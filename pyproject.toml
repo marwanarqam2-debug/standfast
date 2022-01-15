@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling>=1.11"]
+build-backend = "hatchling.build"
+
+[project]
+name = "standfast"
+version = "0.1.0"
+description = "Scaffolding hire and erection operations, from component stock to inspection and billing"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Marwan Othman", email = "marwanarqam2@gmail.com" }]
+keywords = ["scaffolding", "hire", "operations", "cli", "sqlite"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Other Audience",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business"
+]
+dependencies = []
+
+[project.scripts]
+standfast = "standfast.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/marwanothman99/standfast"
+
+[dependency-groups]
+dev = [
+    "mypy>=0.991",
+    "pip-audit>=2.4",
+    "pytest>=7.2",
+    "pytest-cov>=4.0"
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/standfast"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+mypy_path = "src"
+packages = ["standfast"]
+
+[tool.coverage.run]
+branch = true
+source = ["standfast"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
