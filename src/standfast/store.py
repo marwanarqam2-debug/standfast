@@ -120,6 +120,30 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_audit_entity ON audit_log(entity_type, entity_id);
         """,
     ),
+    (
+        2,
+        """
+        CREATE VIEW component_availability AS
+        SELECT c.*,
+            COALESCE((
+                SELECT SUM(hl.quantity - hl.returned_quantity
+                           - hl.damaged_quantity - hl.lost_quantity)
+                FROM hire_lines hl
+                JOIN hires h ON h.id = hl.hire_id
+                WHERE hl.component_id = c.id
+                  AND h.status IN ('reserved', 'on_hire')
+            ), 0) AS committed,
+            c.stock_total - c.stock_damaged - c.stock_lost - COALESCE((
+                SELECT SUM(hl.quantity - hl.returned_quantity
+                           - hl.damaged_quantity - hl.lost_quantity)
+                FROM hire_lines hl
+                JOIN hires h ON h.id = hl.hire_id
+                WHERE hl.component_id = c.id
+                  AND h.status IN ('reserved', 'on_hire')
+            ), 0) AS available
+        FROM components c;
+        """,
+    ),
 )
 
 
