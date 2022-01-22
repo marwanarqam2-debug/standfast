@@ -144,6 +144,98 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         FROM components c;
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE crews (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'inactive')),
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE crew_members (
+            id INTEGER PRIMARY KEY,
+            crew_id INTEGER NOT NULL REFERENCES crews(id),
+            name TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'scaffolder'
+                CHECK (role IN ('supervisor', 'advanced', 'scaffolder',
+                                'labourer', 'driver')),
+            phone TEXT,
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL,
+            UNIQUE (crew_id, name)
+        );
+        CREATE TABLE vehicles (
+            id INTEGER PRIMARY KEY,
+            registration TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL DEFAULT 'truck'
+                CHECK (kind IN ('truck', 'flatbed', 'van', 'pickup', 'other')),
+            capacity_kg INTEGER NOT NULL DEFAULT 0 CHECK (capacity_kg >= 0),
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'maintenance', 'retired')),
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE jobs (
+            id INTEGER PRIMARY KEY,
+            reference TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL
+                CHECK (kind IN ('erect', 'dismantle', 'inspect', 'deliver',
+                                'collect', 'repair')),
+            hire_id INTEGER REFERENCES hires(id),
+            customer_id INTEGER REFERENCES customers(id),
+            site_id INTEGER REFERENCES sites(id),
+            crew_id INTEGER REFERENCES crews(id),
+            vehicle_id INTEGER REFERENCES vehicles(id),
+            scheduled_date TEXT NOT NULL,
+            start_time TEXT NOT NULL,
+            end_time TEXT NOT NULL CHECK (end_time > start_time),
+            status TEXT NOT NULL DEFAULT 'scheduled'
+                CHECK (status IN ('scheduled', 'in_progress', 'completed',
+                                  'cancelled')),
+            notes TEXT,
+            cancel_reason TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            started_at TEXT,
+            completed_at TEXT
+        );
+        CREATE TABLE inspections (
+            id INTEGER PRIMARY KEY,
+            hire_id INTEGER NOT NULL REFERENCES hires(id),
+            job_id INTEGER REFERENCES jobs(id),
+            inspector TEXT NOT NULL,
+            inspected_on TEXT NOT NULL,
+            result TEXT NOT NULL CHECK (result IN ('pass', 'fail', 'advisory')),
+            next_due_date TEXT NOT NULL CHECK (next_due_date > inspected_on),
+            override_reason TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE inspection_defects (
+            id INTEGER PRIMARY KEY,
+            inspection_id INTEGER NOT NULL REFERENCES inspections(id),
+            description TEXT NOT NULL,
+            severity TEXT NOT NULL CHECK (severity IN ('minor', 'major', 'critical')),
+            status TEXT NOT NULL DEFAULT 'open'
+                CHECK (status IN ('open', 'resolved')),
+            resolved_at TEXT,
+            resolved_by TEXT,
+            resolution_note TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_crew_members_crew ON crew_members(crew_id);
+        CREATE INDEX idx_jobs_date_status ON jobs(scheduled_date, status);
+        CREATE INDEX idx_jobs_crew_date ON jobs(crew_id, scheduled_date);
+        CREATE INDEX idx_jobs_vehicle_date ON jobs(vehicle_id, scheduled_date);
+        CREATE INDEX idx_jobs_hire ON jobs(hire_id);
+        CREATE INDEX idx_inspections_hire ON inspections(hire_id, inspected_on);
+        CREATE INDEX idx_inspections_due ON inspections(next_due_date);
+        CREATE INDEX idx_defects_inspection ON inspection_defects(inspection_id, status);
+        """,
+    ),
 )
 
 
