@@ -89,3 +89,40 @@ def require_date_range(start: date, end: date, *, start_field: str, end_field: s
             f"{end_field} ({end.isoformat()}) is before {start_field} ({start.isoformat()})",
             code="date_range_invalid",
         )
+
+
+def require_choice(value: str, choices: tuple[str, ...], *, field: str) -> str:
+    """Return ``value`` normalised to lower case if it is an allowed choice."""
+    cleaned = value.strip().lower()
+    if cleaned not in choices:
+        raise ValidationError(
+            f"{field} must be one of {', '.join(choices)}: {value!r}",
+            code=f"{field.replace(' ', '_')}_invalid",
+        )
+    return cleaned
+
+
+_TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def parse_time(text: str, *, field: str = "time") -> str:
+    """Validate an ``HH:MM`` 24-hour time, returning it zero-padded.
+
+    Times are stored and compared as zero-padded text, which sorts in
+    chronological order within a day; anything looser (``9am``, ``9:00``)
+    is refused rather than guessed at.
+    """
+    cleaned = text.strip()
+    if not _TIME_PATTERN.match(cleaned):
+        raise ValidationError(
+            f"{field} must be a 24-hour time (HH:MM): {text!r}", code="time_invalid"
+        )
+    return cleaned
+
+
+def require_time_range(start: str, end: str) -> None:
+    if end <= start:
+        raise ValidationError(
+            f"end time ({end}) must be after start time ({start})",
+            code="time_range_invalid",
+        )
