@@ -22,6 +22,7 @@ from datetime import date
 
 from standfast.billing import damage_charge, loss_charge, quote_hire
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -318,7 +319,22 @@ def cancel_hire(db: Database, *, actor: str, hire_id: int) -> Row:
 
 
 def close_hire(db: Database, *, actor: str, hire_id: int) -> Row:
-    return _transition(db, actor=actor, hire_id=hire_id, target="closed", action="hire.close")
+    """Close an off-hired hire, unless a critical defect is still open."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        hire = _hire_row(conn, hire_id)
+        _check_transition(hire, "closed")
+        assert_no_open_critical_defects(conn, hire)
+        conn.execute("UPDATE hires SET status = 'closed' WHERE id = ?", (hire_id,))
+        db.audit(
+            conn,
+            actor=actor,
+            action="hire.close",
+            entity_type="hire",
+            entity_id=hire_id,
+            detail={"reference": hire["reference"], "from": hire["status"], "to": "closed"},
+        )
+        return _hire_row(conn, hire_id)
 
 
 def return_items(

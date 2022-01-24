@@ -22,6 +22,7 @@ statutory record can never disagree about whether the visit happened.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
@@ -388,12 +389,51 @@ def cancel_job(db: Database, *, actor: str, job_id: int, reason: str | None = No
         return _job_row(conn, job_id)
 
 
-def complete_job(db: Database, *, actor: str, job_id: int) -> Row:
-    """Complete an in-progress job. Scheduled jobs must be started first."""
+def complete_job(
+    db: Database,
+    *,
+    actor: str,
+    job_id: int,
+    inspection_result: str | None = None,
+    inspection_defects: Sequence[tuple[str, str]] = (),
+    inspection_notes: str | None = None,
+    inspection_next_due: date | None = None,
+    inspection_override_reason: str | None = None,
+    inspected_on: date | None = None,
+) -> Row:
+    """Complete an in-progress job.
+
+    For an ``inspect`` job, passing ``inspection_result`` records the
+    statutory inspection (with any defects) in the same transaction, so
+    the diary and the inspection record agree. Recording an inspection
+    against any other kind is refused.
+    """
     actor = require_actor(actor)
     with db.transaction() as conn:
         job = _job_row(conn, job_id)
         _check_job_transition(job, "completed")
+        inspection: Row | None = None
+        if inspection_result is not None:
+            if job["kind"] != "inspect":
+                raise ValidationError(
+                    f"job {job['reference']} is a {job['kind']} job; only inspect "
+                    "jobs record an inspection",
+                    code="job_inspection_kind_invalid",
+                )
+            from standfast.inspections import record_inspection
+
+            inspection = record_inspection(
+                db,
+                actor=actor,
+                hire_id=int(job["hire_id"]),
+                inspected_on=inspected_on or date.today(),
+                result=inspection_result,
+                defects=inspection_defects,
+                next_due_date=inspection_next_due,
+                override_reason=inspection_override_reason,
+                notes=inspection_notes,
+                job_id=job_id,
+            )
         conn.execute(
             "UPDATE jobs SET status = 'completed', completed_at = ? WHERE id = ?",
             (db.now_iso(), job_id),
@@ -404,6 +444,14 @@ def complete_job(db: Database, *, actor: str, job_id: int) -> Row:
             action="job.complete",
             entity_type="job",
             entity_id=job_id,
-            detail={"reference": job["reference"], "from": job["status"], "to": "completed"},
+            detail={
+                "reference": job["reference"],
+                "from": job["status"],
+                "to": "completed",
+                "inspection_id": inspection["id"] if inspection else None,
+            },
         )
-        return _job_row(conn, job_id)
+        completed = _job_row(conn, job_id)
+    if inspection is not None:
+        completed["inspection"] = inspection
+    return completed
