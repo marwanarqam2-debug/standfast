@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from standfast import __version__
+from standfast import __version__, cli_ops
 from standfast.billing import quote_hire
 from standfast.catalogue import (
     adjust_stock,
@@ -174,12 +174,16 @@ def build_parser() -> argparse.ArgumentParser:
     ret.add_argument("--lost", type=int, default=0)
     ret.add_argument("--date", help="return date, ISO YYYY-MM-DD (default: today)")
 
+    cli_ops.register(sub)
+
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
     )
     overdue = report.add_parser("overdue", help="on-hire hires past their expected end")
     overdue.add_argument("--as-of", help="ISO date (default: today)")
     report.add_parser("summary", help="hire counts by status and units out")
+    jobs_overdue = report.add_parser("jobs-overdue", help="live jobs past their scheduled date")
+    jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
 
     audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
         dest="subcommand", required=True
@@ -209,7 +213,18 @@ def _emit(args: argparse.Namespace, payload: Any) -> None:
 def _format_row(row: Row) -> str:
     parts = []
     for key, value in row.items():
-        if key == "lines" and isinstance(value, list):
+        if key in ("members", "defects") and isinstance(value, list):
+            for item in value:
+                label = "member" if key == "members" else "defect"
+                details = " ".join(f"{k}={v}" for k, v in item.items())
+                parts.append(f"  {label} {details}")
+        elif key == "inspection" and isinstance(value, dict):
+            details = " ".join(f"{k}={v}" for k, v in value.items() if k != "defects")
+            parts.append(f"  inspection {details}")
+            for defect in value.get("defects", []):
+                details = " ".join(f"{k}={v}" for k, v in defect.items())
+                parts.append(f"  defect {details}")
+        elif key == "lines" and isinstance(value, list):
             for line in value:
                 parts.append(
                     f"  line {line['sku']} x{line['quantity']}"
@@ -238,6 +253,10 @@ def run(args: argparse.Namespace) -> Any:
     if command == "init":
         version = db.initialise()
         return {"database": str(db.path), "schema_version": version}
+
+    handled = cli_ops.dispatch(db, args, _actor)
+    if handled is not cli_ops.NOT_HANDLED:
+        return handled
 
     if command == "customer":
         if subcommand == "add":
