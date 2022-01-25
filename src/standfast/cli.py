@@ -32,6 +32,7 @@ from standfast.catalogue import (
     set_customer_status,
 )
 from standfast.errors import StandfastError, ValidationError
+from standfast.health import health_check
 from standfast.hires import (
     add_line,
     cancel_hire,
@@ -45,6 +46,7 @@ from standfast.hires import (
     reserve_hire,
     return_items,
 )
+from standfast.logsetup import configure_logging, get_logger
 from standfast.money import format_money, parse_money
 from standfast.reports import audit_trail, hire_summary, low_stock, stock_report
 from standfast.store import Database, Row
@@ -73,6 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("init", help="create the database and apply migrations")
+    sub.add_parser(
+        "health", help="report database, schema and version status (exit 2 if unhealthy)"
+    )
 
     customer = sub.add_parser("customer", help="manage customers").add_subparsers(
         dest="subcommand", required=True
@@ -254,6 +259,9 @@ def run(args: argparse.Namespace) -> Any:
         version = db.initialise()
         return {"database": str(db.path), "schema_version": version}
 
+    if command == "health":
+        return health_check(db)
+
     handled = cli_ops.dispatch(db, args, _actor)
     if handled is not cli_ops.NOT_HANDLED:
         return handled
@@ -424,14 +432,39 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        configure_logging()
+    except StandfastError as exc:
+        print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+        return exc.exit_code
+    logger = get_logger("cli")
+    try:
         payload = run(args)
     except StandfastError as exc:
+        logger.info(
+            "command failed",
+            extra={
+                "command": args.command,
+                "subcommand": getattr(args, "subcommand", None),
+                "actor": args.actor,
+                "error_code": exc.code,
+            },
+        )
         if args.json:
             print(json.dumps({"error": exc.as_dict()}, sort_keys=True), file=sys.stderr)
         else:
             print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
         return exc.exit_code
+    logger.info(
+        "command completed",
+        extra={
+            "command": args.command,
+            "subcommand": getattr(args, "subcommand", None),
+            "actor": args.actor,
+        },
+    )
     _emit(args, payload)
+    if args.command == "health" and isinstance(payload, dict) and payload["status"] != "ok":
+        return 2
     return 0
 
 

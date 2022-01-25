@@ -12,6 +12,12 @@ standfast [--db PATH] [--actor NAME] [--json] <command> ...
 - `--json` — machine-readable output. Errors are emitted as
   `{"error": {"code": ..., "message": ...}}` on stderr.
 
+Environment variables (see `.env.example`): `STANDFAST_DB`,
+`STANDFAST_ACTOR`, `STANDFAST_LOG_FORMAT` (`text` or `json`) and
+`STANDFAST_LOG_LEVEL` (default `WARNING`; `INFO` records every command,
+completed or failed, with its actor). Logs go to stderr, so `--json` stdout stays
+clean; argument values are never logged.
+
 Exit codes: `0` answered, `1` negative or partial answer (not found,
 conflict, illegal state), `2` unusable input or environment.
 
@@ -20,6 +26,7 @@ conflict, illegal state), `2` unusable input or environment.
 | Command | Purpose |
 |---|---|
 | `init` | Create the database and apply migrations (idempotent) |
+| `health` | Database, schema-version and integrity status; exit 0 when healthy, 2 otherwise |
 
 ## Customers and sites
 
