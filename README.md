@@ -52,6 +52,22 @@ and a hire cannot close with a critical defect still open.
 Add `--json` before the subcommand for machine-readable output on any
 command.
 
+## Docker
+
+```bash
+docker build -t standfast .
+docker run --rm -v standfast-data:/data standfast init
+docker run --rm -v standfast-data:/data standfast health
+docker run --rm -v standfast-data:/data -e STANDFAST_ACTOR=sam \
+    standfast customer add --name "Acme Builders"
+```
+
+The image installs locked dependencies with uv, runs as a non-root user,
+and keeps the database on the `/data` volume (`STANDFAST_DB` points
+there). The container healthcheck runs `standfast --version`;
+`standfast health` reports database and schema status (exit 2 when
+unhealthy).
+
 ## Exit codes
 
 | Code | Meaning |
