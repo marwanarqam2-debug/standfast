@@ -112,3 +112,19 @@ def test_cli_logs_failures_with_error_code(tmp_path, capsys, monkeypatch) -> Non
 
 def test_get_logger_namespaces_under_standfast() -> None:
     assert get_logger("cli").name == "standfast.cli"
+
+
+def test_health_flags_foreign_key_violations(db: Database) -> None:
+    import sqlite3
+
+    conn = sqlite3.connect(db.path)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute(
+        "INSERT INTO inspection_defects (inspection_id, description, severity,"
+        " created_at) VALUES (999, 'orphan defect', 'minor', '2026-01-01T00:00:00+00:00')"
+    )
+    conn.commit()
+    conn.close()
+    report = health_check(db)
+    assert report["status"] == "error"
+    assert report["foreign_key_violations"] == 1

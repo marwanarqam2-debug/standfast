@@ -485,3 +485,66 @@ def test_list_and_overdue_jobs(db: Database, actor: str, yard: dict) -> None:
     with pytest.raises(NotFoundError) as raised:
         get_job(db, 999)
     assert raised.value.code == "job_not_found"
+
+
+def test_list_jobs_filter_validation(db: Database) -> None:
+    with pytest.raises(ValidationError) as raised:
+        list_jobs(db, status="pending")
+    assert raised.value.code == "job_status_invalid"
+    with pytest.raises(ValidationError) as raised:
+        list_jobs(db, kind="paint")
+    assert raised.value.code == "job_kind_invalid"
+    with pytest.raises(ValidationError) as raised:
+        list_jobs(db, date_from=date(2026, 1, 10), date_to=date(2026, 1, 5))
+    assert raised.value.code == "date_range_invalid"
+
+
+def test_schedule_unknown_references(db: Database, actor: str, yard: dict) -> None:
+    hire = make_hire(db, actor, yard)
+    with pytest.raises(NotFoundError) as raised:
+        schedule_job(
+            db,
+            actor=actor,
+            kind="erect",
+            scheduled_date=DAY,
+            start_time="08:00",
+            end_time="09:00",
+            hire_id=999,
+        )
+    assert raised.value.code == "hire_not_found"
+    with pytest.raises(NotFoundError) as raised:
+        schedule_job(
+            db,
+            actor=actor,
+            kind="erect",
+            scheduled_date=DAY,
+            start_time="08:00",
+            end_time="09:00",
+            hire_id=hire["id"],
+            crew_id=999,
+        )
+    assert raised.value.code == "crew_not_found"
+    with pytest.raises(NotFoundError) as raised:
+        schedule_job(
+            db,
+            actor=actor,
+            kind="erect",
+            scheduled_date=DAY,
+            start_time="08:00",
+            end_time="09:00",
+            hire_id=hire["id"],
+            vehicle_id=999,
+        )
+    assert raised.value.code == "vehicle_not_found"
+    with pytest.raises(ValidationError) as raised:
+        schedule_job(
+            db,
+            actor=actor,
+            kind="erect",
+            scheduled_date=DAY,
+            start_time="08:00",
+            end_time="09:00",
+            hire_id=hire["id"],
+            customer_id=999,
+        )
+    assert raised.value.code == "job_customer_mismatch"

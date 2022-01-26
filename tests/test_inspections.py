@@ -306,3 +306,25 @@ def test_inspection_result_refused_on_other_job_kinds(
             inspected_on=date(2026, 1, 12),
         )
     assert raised.value.code == "job_inspection_kind_invalid"
+
+
+def test_inspection_lookup_and_override_edges(db: Database, actor: str, on_hire: dict) -> None:
+    with pytest.raises(NotFoundError) as raised:
+        list_inspections(db, hire_id=999)
+    assert raised.value.code == "hire_not_found"
+    with pytest.raises(ValidationError) as raised:
+        record_inspection(
+            db,
+            actor=actor,
+            hire_id=on_hire["id"],
+            inspected_on=START,
+            result="pass",
+            override_reason="no date given",
+        )
+    assert raised.value.code == "inspection_override_without_date"
+    with pytest.raises(NotFoundError) as raised:
+        resolve_defect(db, actor=actor, defect_id=999)
+    assert raised.value.code == "defect_not_found"
+    with pytest.raises(ValidationError) as raised:
+        inspection_due(db, as_of=START, within_days=-1)
+    assert raised.value.code == "int_negative"
