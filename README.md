@@ -33,8 +33,40 @@ python -m standfast --db yard.db --actor sam component add \
 python -m standfast --db yard.db stock list
 ```
 
+Crews, vehicles and the job diary work the same way:
+
+```bash
+python -m standfast --db yard.db --actor sam crew add --name Alpha \
+    --member "Jo Mercer:supervisor" --member "Pat Doyle:scaffolder"
+python -m standfast --db yard.db --actor sam job schedule --kind erect \
+    --date 2026-01-05 --start 08:00 --end 12:00 --hire-id 1 --crew-id 1
+python -m standfast --db yard.db inspection due
+```
+
+A crew or vehicle cannot be double-booked, job kinds are checked against
+the hire state (no dismantling a scaffold that was never erected), and
+inspections run on the seven-day statutory cycle: the next due date is
+set automatically, may be brought forward with a reason after a failure,
+and a hire cannot close with a critical defect still open.
+
 Add `--json` before the subcommand for machine-readable output on any
 command.
+
+## Docker
+
+```bash
+docker build -t standfast .
+docker run --rm -v standfast-data:/data standfast init
+docker run --rm -v standfast-data:/data standfast health
+docker run --rm -v standfast-data:/data -e STANDFAST_ACTOR=sam \
+    standfast customer add --name "Acme Builders"
+```
+
+The image installs locked dependencies with uv, runs as a non-root user,
+and keeps the database on the `/data` volume (`STANDFAST_DB` points
+there). The container healthcheck runs `standfast --version`;
+`standfast health` reports database and schema status (exit 2 when
+unhealthy).
 
 ## Exit codes
 

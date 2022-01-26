@@ -72,3 +72,56 @@ def test_audit_records_actor(db: Database, actor: str) -> None:
     assert row["actor"] == "sam"
     assert row["action"] == "customer.create"
     assert '"Acme"' in row["detail"]
+
+
+def test_migration_3_upgrades_existing_database_and_keeps_data(tmp_path) -> None:
+    """A v2 yard database gains jobs/inspections tables without losing rows."""
+    import sqlite3
+
+    path = tmp_path / "yard.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    for version, script in MIGRATIONS[:2]:
+        conn.executescript(script)
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (version, "2026-01-01T00:00:00+00:00"),
+        )
+    conn.execute(
+        "INSERT INTO customers (name, created_at) VALUES (?, ?)",
+        ("Acme Builders", "2026-01-01T00:00:00+00:00"),
+    )
+    conn.commit()
+    conn.close()
+
+    database = Database(path)
+    assert database.initialise() == 3
+    with database.read() as read_conn:
+        tables = {
+            row["name"]
+            for row in fetch_all(read_conn, "SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        customer = fetch_one(read_conn, "SELECT name FROM customers WHERE id = 1")
+    assert {
+        "crews",
+        "crew_members",
+        "vehicles",
+        "jobs",
+        "inspections",
+        "inspection_defects",
+    } <= tables
+    assert customer == {"name": "Acme Builders"}
+
+
+def test_migration_3_constraints_reject_bad_rows(db: Database) -> None:
+    import sqlite3
+
+    with db.transaction() as conn, pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO jobs (reference, kind, scheduled_date, start_time, end_time,"
+            " created_by, created_at) VALUES ('JOB-X', 'erect', '2026-01-05',"
+            " '12:00', '12:00', 'sam', ?)",
+            (db.now_iso(),),
+        )
