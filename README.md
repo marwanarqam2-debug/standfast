@@ -2,8 +2,8 @@
 
 Standfast is a command-line system for running a scaffolding hire and
 erection business: component stock, hire contracts, erection and dismantle
-jobs, statutory inspections, damage and loss charges, and billing, all in
-one local SQLite database.
+jobs, statutory inspections, invoicing, payments and credit control, all
+in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
 actually available next Monday, which hires are overdue, what a return with
@@ -48,6 +48,24 @@ the hire state (no dismantling a scaffold that was never erected), and
 inspections run on the seven-day statutory cycle: the next due date is
 set automatically, may be brought forward with a reason after a failure,
 and a hire cannot close with a critical defect still open.
+
+Invoicing turns a returned hire into a bill -- hire weeks, damage and
+loss at replacement cost, deposit applied against the gross total --
+and tracks it through issue, part-payment, overdue and paid:
+
+```bash
+python -m standfast --db yard.db --actor sam invoice from-hire 1 --tax-rate-bp 2000
+python -m standfast --db yard.db --actor sam invoice issue 1
+python -m standfast --db yard.db --actor sam invoice pay 1 --amount 100.00 --reference BANK-1
+python -m standfast --db yard.db report ageing
+python -m standfast --db yard.db customer statement 1
+```
+
+Tax is charged once on the invoice subtotal, rounded half up to the
+cent, so splitting a line never changes the tax. Overpayment is
+refused rather than held as credit, corrections after issue are credit
+notes with a reason, and a customer's unpaid invoices count against
+their credit limit when new hires are reserved.
 
 Add `--json` before the subcommand for machine-readable output on any
 command.
