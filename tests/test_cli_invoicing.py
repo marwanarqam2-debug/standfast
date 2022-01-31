@@ -298,3 +298,42 @@ def test_invoice_cli_exit_codes(cli) -> None:
     code, _, err = cli("customer", "statement", "999", as_json=True)
     assert code == 1
     assert json.loads(err)["error"]["code"] == "customer_not_found"
+
+
+def test_text_reports_and_statement_render(cli) -> None:
+    seed_returned_hire(cli)
+    assert cli("invoice", "from-hire", "1", "--tax-rate-bp", "2000")[0] == 0
+    assert cli("invoice", "issue", "1", "--date", "2026-01-20")[0] == 0
+
+    code, out, _ = cli("report", "ageing", "--as-of", "2026-03-01")
+    assert code == 0
+    assert "bucket bucket=1-30" in out
+    assert "balance=35.20" in out
+    assert "invoice" in out and "INV-000001" in out
+
+    code, out, _ = cli("customer", "statement", "1")
+    assert code == 0
+    assert "entry" in out and "kind=invoice" in out
+    assert "running_balance=35.20" in out
+
+    code, out, _ = cli("report", "exposure", "--as-of", "2026-03-01")
+    assert code == 0
+    assert "customer_name=Acme Builders" in out
+    assert "unpaid_balance=35.20" in out
+
+    code, out, _ = cli("report", "overdue-invoices", "--as-of", "2026-01-21")
+    assert code == 0
+    assert out.strip() == "(none)"
+
+
+def test_from_hire_cli_validation_exit_codes(cli) -> None:
+    seed_returned_hire(cli)
+    code, _, err = cli("invoice", "from-hire", "1", "--tax-rate-bp", "-5", as_json=True)
+    assert code == 2
+    assert json.loads(err)["error"]["code"] == "tax_rate_invalid"
+    code, _, err = cli("invoice", "from-hire", "1", "--payment-terms-days", "400", as_json=True)
+    assert code == 2
+    assert json.loads(err)["error"]["code"] == "payment_terms_invalid"
+    code, _, err = cli("invoice", "from-hire", "999", as_json=True)
+    assert code == 1
+    assert json.loads(err)["error"]["code"] == "hire_not_found"
