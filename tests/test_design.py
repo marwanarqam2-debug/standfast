@@ -1,0 +1,95 @@
+"""Scaffold take-off arithmetic: exact cases, edges and loud validation."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from standfast.design import geometry, make_spec
+from standfast.errors import ValidationError
+
+
+def test_geometry_exact_division() -> None:
+    spec = make_spec(facade_length_m="10", height_m="6")
+    geo = geometry(spec)
+    assert geo.bays == 5
+    assert geo.lifts == 3
+    assert geo.boarded_lifts == 3  # defaults to every lift
+    assert geo.actual_bay_length_m == Decimal("2")
+    assert geo.top_lift_height_m == Decimal("2")
+    assert geo.boards_across == 6  # ceil(1.2 / 0.225)
+
+
+def test_geometry_rounds_part_bay_and_part_lift_up() -> None:
+    spec = make_spec(facade_length_m="10.5", height_m="6.5", bay_length_m="2", lift_height_m="2")
+    geo = geometry(spec)
+    assert geo.bays == 6
+    assert geo.actual_bay_length_m == Decimal("1.75")
+    assert geo.lifts == 4
+    assert geo.top_lift_height_m == Decimal("0.5")
+
+
+def test_geometry_single_bay_single_lift() -> None:
+    geo = geometry(make_spec(facade_length_m="1.8", height_m="1.5", boarded_lifts=1))
+    assert (geo.bays, geo.lifts, geo.boarded_lifts) == (1, 1, 1)
+
+
+def test_boarded_lifts_may_be_fewer_than_lifts() -> None:
+    geo = geometry(make_spec(facade_length_m="10", height_m="8", boarded_lifts=2))
+    assert geo.lifts == 4
+    assert geo.boarded_lifts == 2
+
+
+def test_boarded_lifts_cannot_exceed_lifts() -> None:
+    spec = make_spec(facade_length_m="10", height_m="4", boarded_lifts=3)
+    with pytest.raises(ValidationError) as raised:
+        geometry(spec)
+    assert raised.value.code == "boarded_lifts_exceed_lifts"
+    assert raised.value.exit_code == 2
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "code"),
+    [
+        ({"facade_length_m": "0", "height_m": "6"}, "dimension_out_of_range"),
+        ({"facade_length_m": "-3", "height_m": "6"}, "dimension_out_of_range"),
+        ({"facade_length_m": "501", "height_m": "6"}, "dimension_out_of_range"),
+        ({"facade_length_m": "10", "height_m": "101"}, "dimension_out_of_range"),
+        ({"facade_length_m": "ten", "height_m": "6"}, "dimension_invalid"),
+        ({"facade_length_m": "NaN", "height_m": "6"}, "dimension_invalid"),
+        ({"facade_length_m": "10", "height_m": "6", "width_m": "0.5"}, "dimension_out_of_range"),
+        (
+            {"facade_length_m": "10", "height_m": "6", "lift_height_m": "2.6"},
+            "dimension_out_of_range",
+        ),
+        ({"facade_length_m": "10", "height_m": "6", "load_class": "extreme"}, "load_class_invalid"),
+        (
+            {"facade_length_m": "10", "height_m": "6", "tie_pattern": "sparse"},
+            "tie_pattern_invalid",
+        ),
+        (
+            {"facade_length_m": "10", "height_m": "6", "boarded_lifts": 0},
+            "boarded_lifts_invalid",
+        ),
+    ],
+)
+def test_spec_validation_fails_loudly(kwargs: dict, code: str) -> None:
+    with pytest.raises(ValidationError) as raised:
+        make_spec(**kwargs)  # type: ignore[arg-type]
+    assert raised.value.code == code
+
+
+def test_heavy_loading_refuses_long_bays() -> None:
+    with pytest.raises(ValidationError) as raised:
+        make_spec(facade_length_m="10", height_m="6", bay_length_m="2.4", load_class="heavy")
+    assert raised.value.code == "bay_length_exceeds_load_class"
+    # The same bay is fine for light access work.
+    spec = make_spec(facade_length_m="10", height_m="6", bay_length_m="2.4", load_class="light")
+    assert spec.load_kg_per_m2 == 75
+
+
+def test_load_classes_carry_kg_per_square_metre() -> None:
+    assert make_spec(facade_length_m="10", height_m="6", load_class="light").load_kg_per_m2 == 75
+    assert make_spec(facade_length_m="10", height_m="6", load_class="medium").load_kg_per_m2 == 200
+    assert make_spec(facade_length_m="10", height_m="6", load_class="heavy").load_kg_per_m2 == 300

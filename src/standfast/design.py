@@ -1,0 +1,266 @@
+"""Scaffold design take-off: estimating quantities from facade dimensions.
+
+This module is a pure calculator for an *independent tied scaffold* -- two
+rows of standards (inner and outer) tied back to the building, boarded
+platforms at the lifts the estimator chooses, guardrails and toe boards on
+every boarded lift. Given the facade length, height, nominal bay length,
+lift height, scaffold width, boarded lifts, load class and tie pattern it
+derives the component quantities a yard would need to quote the job:
+standards, ledgers, transoms, boards, toe boards, guardrails, couplers,
+base plates, sole boards, ties and diagonal bracing, plus an estimated
+total weight and erection crew-hours.
+
+**This is an estimating aid, not structural certification.** The formulas
+below are transparent rules of thumb for pricing and stock planning. They
+do not check wind loading, tie pull-out strength, foundation bearing,
+standard buckling or any other structural requirement, and they are no
+substitute for a competent scaffold design to the applicable standard
+(for example TG20 or a bespoke design by a qualified engineer). Every
+result carries that disclaimer, and the CLI prints it.
+
+Rounding rules are explicit and conservative for an estimator: bays and
+lifts round *up* to whole numbers (a part bay still needs its standards),
+boards across the width round up to whole boards, and every component
+count is a whole number. Dimensions are :class:`decimal.Decimal` so a
+facade of exactly 10 m in 2 m bays is exactly five bays, never five bays
+plus a floating-point sliver. Invalid input fails loudly with a typed
+error; nothing is clamped into range.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+
+from standfast.errors import ValidationError
+
+#: Printed with every take-off, in text and JSON alike.
+DISCLAIMER = (
+    "Estimating aid only: quantities, weights and crew-hours are rules of "
+    "thumb for quoting and stock planning, not structural certification. "
+    "A competent scaffold design is still required before erection."
+)
+
+#: Imposed load each class is priced for, in kg per square metre of
+#: boarded platform. Light is access-only work, medium is general
+#: building work with materials, heavy is masonry and similar dense
+#: loading. These are estimating assumptions, stated here so a quote can
+#: be audited against them.
+LOAD_CLASSES: dict[str, int] = {"light": 75, "medium": 200, "heavy": 300}
+
+#: Longest nominal bay the estimator will price for each load class.
+#: Heavier loading on longer bays is exactly where a rule of thumb stops
+#: being safe to quote from, so it is refused rather than extrapolated.
+MAX_BAY_LENGTH_M: dict[str, Decimal] = {
+    "light": Decimal("3.0"),
+    "medium": Decimal("2.4"),
+    "heavy": Decimal("2.0"),
+}
+
+#: How ties back to the building are patterned along the facade and up
+#: its height. ``alternate`` means every second standard position or
+#: every second lift, always including the first.
+TIE_PATTERNS = (
+    "every_bay_every_lift",
+    "alternate_bay_every_lift",
+    "every_bay_alternate_lift",
+    "alternate_bay_alternate_lift",
+)
+
+#: A standard scaffold board is 225 mm wide; platforms are boarded with
+#: whole boards across the width, so the boarded width may overhang the
+#: nominal scaffold width slightly (reported as a warning).
+BOARD_WIDTH_M = Decimal("0.225")
+
+#: 48.3 mm x 3.2 mm steel tube, the scaffold tube this yard stocks.
+TUBE_WEIGHT_KG_PER_M = 4.37
+#: 225 mm x 38 mm timber board, per metre of length.
+BOARD_WEIGHT_KG_PER_M = 4.3
+#: Assumed length of tube in each tie back to the building.
+TIE_TUBE_LENGTH_M = 1.0
+#: Facade diagonal bracing is assumed to span at most this many bays.
+BRACE_SPAN_BAYS = 4
+
+#: Unit weights for fittings, in kg.
+FITTING_WEIGHTS_KG: dict[str, float] = {
+    "couplers_right_angle": 1.1,
+    "couplers_swivel": 1.2,
+    "couplers_sleeve": 1.3,
+    "base_plates": 1.6,
+    "sole_boards": 2.2,
+}
+
+#: Erection handling time per component, in minutes, used only for the
+#: crew-hour estimate. Couplers are quick; ties and diagonals take
+#: positioning and checking, so they carry more time.
+HANDLING_MINUTES: dict[str, float] = {
+    "standards": 3.0,
+    "ledgers": 3.0,
+    "transoms": 2.0,
+    "boards": 2.0,
+    "toe_boards": 2.0,
+    "guardrails": 3.0,
+    "diagonal_bracing": 4.0,
+    "ties": 5.0,
+    "couplers_right_angle": 0.5,
+    "couplers_swivel": 0.5,
+    "couplers_sleeve": 0.5,
+    "base_plates": 2.0,
+    "sole_boards": 2.0,
+}
+
+#: Dismantling is estimated at this fraction of erection time: the
+#: scaffold comes down faster than it went up, but not by half.
+DISMANTLE_FRACTION = 0.6
+
+DimensionInput = Decimal | int | float | str
+
+
+def _dimension(value: DimensionInput, *, field: str) -> Decimal:
+    """Parse a dimension in metres exactly, refusing nonsense loudly."""
+    if isinstance(value, bool):
+        raise ValidationError(f"{field} must be a length in metres", code="dimension_invalid")
+    try:
+        parsed = value if isinstance(value, Decimal) else Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        raise ValidationError(
+            f"{field} must be a length in metres: {value!r}", code="dimension_invalid"
+        ) from None
+    if not parsed.is_finite():
+        raise ValidationError(f"{field} must be finite: {value!r}", code="dimension_invalid")
+    return parsed
+
+
+def _bounded(value: DimensionInput, *, field: str, minimum: Decimal, maximum: Decimal) -> Decimal:
+    parsed = _dimension(value, field=field)
+    if parsed < minimum or parsed > maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} m and {maximum} m: {parsed} m",
+            code="dimension_out_of_range",
+        )
+    return parsed
+
+
+@dataclass(frozen=True)
+class ScaffoldSpec:
+    """Validated inputs to a take-off. Build via :func:`make_spec`."""
+
+    facade_length_m: Decimal
+    height_m: Decimal
+    bay_length_m: Decimal
+    lift_height_m: Decimal
+    width_m: Decimal
+    boarded_lifts: int | None
+    load_class: str
+    tie_pattern: str
+
+    @property
+    def load_kg_per_m2(self) -> int:
+        return LOAD_CLASSES[self.load_class]
+
+
+def make_spec(
+    *,
+    facade_length_m: DimensionInput,
+    height_m: DimensionInput,
+    bay_length_m: DimensionInput = "2.0",
+    lift_height_m: DimensionInput = "2.0",
+    width_m: DimensionInput = "1.2",
+    boarded_lifts: int | None = None,
+    load_class: str = "medium",
+    tie_pattern: str = "alternate_bay_alternate_lift",
+) -> ScaffoldSpec:
+    """Validate take-off inputs, refusing anything outside estimating range.
+
+    Bounds exist so a typo (a 600 m facade, a 20 m lift) fails at the
+    terminal instead of producing a confident, wrong quote. The bay
+    length limit depends on the load class: heavy loading is only
+    priced on bays up to 2.0 m.
+    """
+    clean_load = load_class.strip().lower()
+    if clean_load not in LOAD_CLASSES:
+        raise ValidationError(
+            f"load class must be one of {', '.join(LOAD_CLASSES)}: {load_class!r}",
+            code="load_class_invalid",
+        )
+    clean_tie = tie_pattern.strip().lower()
+    if clean_tie not in TIE_PATTERNS:
+        raise ValidationError(
+            f"tie pattern must be one of {', '.join(TIE_PATTERNS)}: {tie_pattern!r}",
+            code="tie_pattern_invalid",
+        )
+    if boarded_lifts is not None and (
+        isinstance(boarded_lifts, bool) or not isinstance(boarded_lifts, int) or boarded_lifts < 1
+    ):
+        raise ValidationError(
+            "boarded lifts must be a positive whole number", code="boarded_lifts_invalid"
+        )
+    spec = ScaffoldSpec(
+        facade_length_m=_bounded(
+            facade_length_m,
+            field="facade length",
+            minimum=Decimal("0.1"),
+            maximum=Decimal("500"),
+        ),
+        height_m=_bounded(height_m, field="height", minimum=Decimal("0.1"), maximum=Decimal("100")),
+        bay_length_m=_bounded(
+            bay_length_m, field="bay length", minimum=Decimal("0.5"), maximum=Decimal("3.0")
+        ),
+        lift_height_m=_bounded(
+            lift_height_m, field="lift height", minimum=Decimal("1.0"), maximum=Decimal("2.5")
+        ),
+        width_m=_bounded(width_m, field="width", minimum=Decimal("0.6"), maximum=Decimal("2.5")),
+        boarded_lifts=boarded_lifts,
+        load_class=clean_load,
+        tie_pattern=clean_tie,
+    )
+    max_bay = MAX_BAY_LENGTH_M[clean_load]
+    if spec.bay_length_m > max_bay:
+        raise ValidationError(
+            f"bay length {spec.bay_length_m} m exceeds the {max_bay} m estimating "
+            f"limit for {clean_load} loading; shorten the bays or lighten the load class",
+            code="bay_length_exceeds_load_class",
+        )
+    return spec
+
+
+@dataclass(frozen=True)
+class Geometry:
+    """Derived bay/lift geometry: whole bays and lifts, rounded up."""
+
+    bays: int
+    lifts: int
+    boarded_lifts: int
+    actual_bay_length_m: Decimal
+    top_lift_height_m: Decimal
+    boards_across: int
+
+
+def geometry(spec: ScaffoldSpec) -> Geometry:
+    """Derive bays, lifts and boarded lifts from a validated spec.
+
+    ``bays = ceil(facade / bay length)`` and the actual bay is the facade
+    shared equally, so it is never longer than nominal.
+    ``lifts = ceil(height / lift height)``; the top lift may be part
+    height. Boarded lifts default to every lift and may not exceed the
+    lifts that exist. Boards across the width round up to whole
+    225 mm boards.
+    """
+    bays = math.ceil(spec.facade_length_m / spec.bay_length_m)
+    lifts = math.ceil(spec.height_m / spec.lift_height_m)
+    boarded = spec.boarded_lifts if spec.boarded_lifts is not None else lifts
+    if boarded > lifts:
+        raise ValidationError(
+            f"boarded lifts ({boarded}) cannot exceed lifts ({lifts}) for a "
+            f"{spec.height_m} m scaffold in {spec.lift_height_m} m lifts",
+            code="boarded_lifts_exceed_lifts",
+        )
+    return Geometry(
+        bays=bays,
+        lifts=lifts,
+        boarded_lifts=boarded,
+        actual_bay_length_m=spec.facade_length_m / bays,
+        top_lift_height_m=spec.height_m - (lifts - 1) * spec.lift_height_m,
+        boards_across=math.ceil(spec.width_m / BOARD_WIDTH_M),
+    )
