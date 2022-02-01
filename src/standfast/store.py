@@ -236,6 +236,83 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_defects_inspection ON inspection_defects(inspection_id, status);
         """,
     ),
+    (
+        4,
+        """
+        ALTER TABLE customers ADD COLUMN payment_terms_days INTEGER NOT NULL
+            DEFAULT 30 CHECK (payment_terms_days BETWEEN 0 AND 365);
+        CREATE TABLE invoices (
+            id INTEGER PRIMARY KEY,
+            reference TEXT NOT NULL UNIQUE,
+            customer_id INTEGER NOT NULL REFERENCES customers(id),
+            hire_id INTEGER REFERENCES hires(id),
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'issued', 'void')),
+            issued_on TEXT,
+            due_on TEXT,
+            payment_terms_days INTEGER NOT NULL DEFAULT 30
+                CHECK (payment_terms_days BETWEEN 0 AND 365),
+            tax_rate_basis_points INTEGER NOT NULL DEFAULT 0
+                CHECK (tax_rate_basis_points BETWEEN 0 AND 10000),
+            subtotal_cents INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_cents >= 0),
+            tax_cents INTEGER NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
+            deposit_applied_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (deposit_applied_cents >= 0),
+            total_cents INTEGER NOT NULL DEFAULT 0,
+            notes TEXT,
+            void_reason TEXT,
+            voided_on TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            CHECK (total_cents = subtotal_cents + tax_cents - deposit_applied_cents),
+            CHECK (status != 'issued' OR (issued_on IS NOT NULL AND due_on IS NOT NULL
+                                          AND due_on >= issued_on)),
+            CHECK (status != 'void' OR void_reason IS NOT NULL)
+        );
+        CREATE TABLE invoice_lines (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            hire_line_id INTEGER REFERENCES hire_lines(id),
+            kind TEXT NOT NULL
+                CHECK (kind IN ('hire', 'damage', 'loss', 'transport', 'manual')),
+            description TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            weeks INTEGER NOT NULL DEFAULT 1 CHECK (weeks > 0),
+            unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+            created_at TEXT NOT NULL,
+            CHECK (amount_cents = quantity * weeks * unit_price_cents)
+        );
+        CREATE TABLE payments (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            paid_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            method TEXT NOT NULL DEFAULT 'bank_transfer'
+                CHECK (method IN ('bank_transfer', 'card', 'cash', 'cheque', 'other')),
+            reference TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE credit_notes (
+            id INTEGER PRIMARY KEY,
+            reference TEXT NOT NULL UNIQUE,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            issued_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            reason TEXT NOT NULL,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_invoices_customer ON invoices(customer_id, status);
+        CREATE INDEX idx_invoices_hire ON invoices(hire_id, status);
+        CREATE INDEX idx_invoices_due ON invoices(status, due_on);
+        CREATE INDEX idx_invoice_lines_invoice ON invoice_lines(invoice_id);
+        CREATE INDEX idx_invoice_lines_hire_line ON invoice_lines(hire_line_id);
+        CREATE INDEX idx_payments_invoice ON payments(invoice_id, paid_on);
+        CREATE INDEX idx_credit_notes_invoice ON credit_notes(invoice_id, issued_on);
+        """,
+    ),
 )
 
 

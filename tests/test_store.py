@@ -97,7 +97,7 @@ def test_migration_3_upgrades_existing_database_and_keeps_data(tmp_path) -> None
     conn.close()
 
     database = Database(path)
-    assert database.initialise() == 3
+    assert database.initialise() == MIGRATIONS[-1][0]
     with database.read() as read_conn:
         tables = {
             row["name"]
@@ -125,3 +125,104 @@ def test_migration_3_constraints_reject_bad_rows(db: Database) -> None:
             " '12:00', '12:00', 'sam', ?)",
             (db.now_iso(),),
         )
+
+
+def test_migration_4_upgrades_existing_database_and_keeps_data(tmp_path) -> None:
+    """A v3 yard database gains invoicing tables and customer terms intact."""
+    import sqlite3
+
+    path = tmp_path / "yard.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    for version, script in MIGRATIONS[:3]:
+        conn.executescript(script)
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (version, "2026-01-01T00:00:00+00:00"),
+        )
+    conn.execute(
+        "INSERT INTO customers (name, credit_limit_cents, created_at) VALUES (?, ?, ?)",
+        ("Acme Builders", 250000, "2026-01-01T00:00:00+00:00"),
+    )
+    conn.execute(
+        "INSERT INTO hires (reference, customer_id, start_date, expected_end_date,"
+        " deposit_cents, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            "SF-000001",
+            1,
+            "2026-01-05",
+            "2026-01-19",
+            50000,
+            "sam",
+            "2026-01-01T00:00:00+00:00",
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    database = Database(path)
+    assert database.initialise() == 4
+    assert database.initialise() == 4
+    with database.read() as read_conn:
+        tables = {
+            row["name"]
+            for row in fetch_all(read_conn, "SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        customer = fetch_one(
+            read_conn, "SELECT name, credit_limit_cents, payment_terms_days FROM customers"
+        )
+        hire = fetch_one(read_conn, "SELECT reference, deposit_cents FROM hires")
+    assert {"invoices", "invoice_lines", "payments", "credit_notes"} <= tables
+    # Existing customers gain the standard 30-day terms; nothing else moves.
+    assert customer == {
+        "name": "Acme Builders",
+        "credit_limit_cents": 250000,
+        "payment_terms_days": 30,
+    }
+    assert hire == {"reference": "SF-000001", "deposit_cents": 50000}
+
+
+def test_migration_4_constraints_reject_bad_rows(db: Database, actor: str) -> None:
+    import sqlite3
+
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES (?, ?)", ("Acme", db.now_iso())
+        )
+        conn.execute(
+            "INSERT INTO invoices (reference, customer_id, created_by, created_at)"
+            " VALUES ('INV-000001', 1, ?, ?)",
+            (actor, db.now_iso()),
+        )
+    bad_statements = [
+        # Totals must reconcile: total = subtotal + tax - deposit applied.
+        "INSERT INTO invoices (reference, customer_id, subtotal_cents, total_cents,"
+        " created_by, created_at) VALUES ('INV-X1', 1, 100, 99, 'sam', '2026-01-01')",
+        # An issued invoice must carry issue and due dates.
+        "INSERT INTO invoices (reference, customer_id, status, created_by, created_at)"
+        " VALUES ('INV-X2', 1, 'issued', 'sam', '2026-01-01')",
+        # A void invoice must carry its reason.
+        "INSERT INTO invoices (reference, customer_id, status, created_by, created_at)"
+        " VALUES ('INV-X3', 1, 'void', 'sam', '2026-01-01')",
+        # Tax rate is basis points, so above 10000 (100%) is nonsense.
+        "INSERT INTO invoices (reference, customer_id, tax_rate_basis_points,"
+        " created_by, created_at) VALUES ('INV-X4', 1, 10001, 'sam', '2026-01-01')",
+        # Line amount must equal quantity x weeks x unit price.
+        "INSERT INTO invoice_lines (invoice_id, kind, description, quantity, weeks,"
+        " unit_price_cents, amount_cents, created_at)"
+        " VALUES (1, 'manual', 'Work', 2, 3, 100, 601, '2026-01-01')",
+        # Payments and credit notes are strictly positive.
+        "INSERT INTO payments (invoice_id, paid_on, amount_cents, created_by, created_at)"
+        " VALUES (1, '2026-01-02', 0, 'sam', '2026-01-01')",
+        "INSERT INTO credit_notes (reference, invoice_id, issued_on, amount_cents,"
+        " reason, created_by, created_at)"
+        " VALUES ('CN-X1', 1, '2026-01-02', -5, 'oops', 'sam', '2026-01-01')",
+        # Payment terms are bounded.
+        "INSERT INTO customers (name, payment_terms_days, created_at)"
+        " VALUES ('Slow Payer', 366, '2026-01-01')",
+    ]
+    for statement in bad_statements:
+        with db.transaction() as conn, pytest.raises(sqlite3.IntegrityError):
+            conn.execute(statement)

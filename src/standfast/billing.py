@@ -99,3 +99,24 @@ def deposit_balance(*, deposit_cents: int, charges_cents: int) -> int:
     require_non_negative_int(deposit_cents, field="deposit")
     require_non_negative_int(charges_cents, field="charges")
     return deposit_cents - charges_cents
+
+
+def tax_cents(subtotal_cents: int, tax_rate_basis_points: int) -> int:
+    """Tax on ``subtotal_cents``, rounded half up to the nearest cent.
+
+    The rate is in basis points (2000 = 20%). Tax is charged once on
+    the invoice subtotal, never per line: per-line rounding would make
+    the tax depend on how the same charges happen to be split across
+    lines, while subtotal rounding makes splitting a line tax-neutral.
+    ``(subtotal * rate + 5000) // 10000`` is exact round-half-up for
+    the non-negative amounts an invoice can carry, so a half cent
+    always rounds the same way and never depends on binary floating
+    point.
+    """
+    require_non_negative_int(subtotal_cents, field="subtotal")
+    if tax_rate_basis_points < 0 or tax_rate_basis_points > 10_000:
+        raise ValidationError(
+            f"tax rate must be 0-10000 basis points (2000 = 20%): {tax_rate_basis_points}",
+            code="tax_rate_invalid",
+        )
+    return (subtotal_cents * tax_rate_basis_points + 5_000) // 10_000

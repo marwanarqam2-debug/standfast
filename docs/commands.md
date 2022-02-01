@@ -32,10 +32,11 @@ conflict, illegal state), `2` unusable input or environment.
 
 | Command | Purpose |
 |---|---|
-| `customer add --name NAME [--contact-name N] [--email E] [--phone P] [--address A] [--credit-limit AMOUNT]` | Add a customer. A credit limit of `0` means no limit is set |
+| `customer add --name NAME [--contact-name N] [--email E] [--phone P] [--address A] [--credit-limit AMOUNT] [--payment-terms-days N]` | Add a customer. A credit limit of `0` means no limit is set; payment terms default to 30 days |
 | `customer list [--status active\|on_hold\|closed]` | List customers |
 | `customer show ID` | Show one customer |
-| `customer status ID active\|on_hold\|closed` | Change status; closing is refused while hires are live |
+| `customer status ID active\|on_hold\|closed` | Change status; closing is refused while hires are live or invoices unpaid |
+| `customer statement ID [--as-of DATE]` | Issued invoices, payments and credit notes in date order with a running balance; `--as-of` shows the account as it stood then |
 | `site add --customer-id ID --name NAME [--address A] [--access-notes N]` | Add a delivery site |
 | `site list [--customer-id ID]` | List sites |
 
@@ -120,6 +121,42 @@ A fail must record at least one defect, and a pass cannot carry a major
 or critical defect. A hire that has never been inspected is due from its
 start date. A hire cannot close while a critical defect is open.
 
+## Invoices and payments
+
+| Command | Purpose |
+|---|---|
+| `invoice create --customer-id ID [--hire-id ID] [--tax-rate-bp N] [--payment-terms-days N] [--notes TEXT]` | Create a draft invoice (reference `INV-000001`, …). Terms default to the customer's and are snapshotted |
+| `invoice from-hire HIRE_ID [--tax-rate-bp N] [--payment-terms-days N] [--no-deposit] [--notes TEXT]` | Draft an invoice from a hire: hire weeks to the actual (or expected) end, damage and loss at replacement cost, deposit applied |
+| `invoice add-line ID --description TEXT --quantity N --unit-price AMOUNT [--kind manual\|transport] [--weeks N]` | Add a line to a draft invoice |
+| `invoice remove-line ID LINE_ID` | Remove a line from a draft invoice |
+| `invoice show ID [--as-of DATE]` | Invoice with lines, payments, credit notes and derived status |
+| `invoice list [--customer-id ID] [--status STATUS] [--as-of DATE]` | List invoices; statuses: draft, issued, part_paid, paid, overdue, void |
+| `invoice issue ID [--date DATE]` | Issue a draft: lines lock, due date is issue date plus payment terms |
+| `invoice void ID --reason TEXT [--date DATE]` | Void a draft, or an issued invoice with no payments or credit notes |
+| `invoice pay ID --amount AMOUNT [--date DATE] [--method bank_transfer\|card\|cash\|cheque\|other] [--reference TEXT]` | Record a payment, partial or in full |
+| `invoice credit-note ID --amount AMOUNT --reason TEXT [--date DATE]` | Credit part of an issued invoice (reference `CN-000001`, …) |
+
+The stored lifecycle is only draft/issued/void; part_paid, paid and
+overdue are derived from the total, payments, credit notes and due
+date, so they cannot disagree with the money. An invoice due today is
+not overdue; it is overdue tomorrow, and overdue outranks part_paid in
+the headline status (the underlying `payment_state` is always shown).
+
+Tax is `--tax-rate-bp` basis points (2000 = 20%), charged once on the
+subtotal and rounded half up to the cent -- never per line, so
+splitting a line does not change the tax. The deposit held on a hire
+is applied after tax, against the gross total: it is security, not a
+discount. If the deposit exceeds charges plus tax, the total is
+negative and the balance shows the refund due, uncapped.
+
+One live invoice per hire: re-invoicing is refused until the first
+invoice is voided, so damage cannot be charged twice. Overpayment is
+refused (`payment_exceeds_balance`), never held as customer credit;
+credit notes likewise cannot exceed the balance. Payments and credit
+notes cannot predate the invoice. Unpaid issued invoices count
+against the customer's credit limit when a hire is reserved, and a
+customer cannot close while money is owed.
+
 ## Reports and audit
 
 | Command | Purpose |
@@ -127,4 +164,7 @@ start date. A hire cannot close while a critical defect is open.
 | `report overdue [--as-of DATE]` | On-hire hires past their expected end, most overdue first |
 | `report jobs-overdue [--as-of DATE]` | Live jobs past their scheduled date, most overdue first |
 | `report summary` | Hire counts by status and units currently out |
+| `report ageing [--as-of DATE] [--customer-id ID]` | Open balances in current / 1-30 / 31-60 / 61-90 / 90+ day buckets past due date |
+| `report overdue-invoices [--as-of DATE] [--customer-id ID]` | Unpaid invoices past their due date, most overdue first |
+| `report exposure [--as-of DATE]` | Per-customer credit exposure: live hire value plus unpaid invoices, against the credit limit |
 | `audit list [--entity-type TYPE] [--entity-id ID] [--limit N]` | Most recent audit entries, newest first |

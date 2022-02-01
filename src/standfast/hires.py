@@ -24,6 +24,7 @@ from standfast.billing import damage_charge, loss_charge, quote_hire
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
+from standfast.receivables import outstanding_balance_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -236,7 +237,12 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
 
 
 def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
-    """Commit stock for a draft hire, checking every line atomically."""
+    """Commit stock for a draft hire, checking every line atomically.
+
+    The credit check counts this hire's expected value plus what the
+    customer already owes on issued invoices: a customer who has not
+    paid for the last scaffold does not get another one on credit.
+    """
     actor = require_actor(actor)
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
@@ -274,9 +280,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                 end=date.fromisoformat(str(hire["expected_end_date"])),
                 deposit_cents=int(hire["deposit_cents"]),
             )
-            if quote.hire_total_cents > credit_limit:
+            outstanding = outstanding_balance_cents(conn, int(hire["customer_id"]))
+            if quote.hire_total_cents + outstanding > credit_limit:
                 raise ConflictError(
-                    f"hire value {quote.hire_total_cents} cents exceeds customer credit "
+                    f"hire value {quote.hire_total_cents} cents plus unpaid invoice "
+                    f"balance {outstanding} cents exceeds customer credit "
                     f"limit {credit_limit} cents",
                     code="credit_limit_exceeded",
                 )

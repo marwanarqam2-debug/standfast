@@ -7,10 +7,17 @@ database file. There is no server and no network surface.
 
 ```
 cli.py          parse arguments -> call a service -> format text or JSON
+cli_ops.py      crew, vehicle, job and inspection commands
+cli_invoicing.py invoice, payment, ageing, exposure, statement commands
+cli_format.py   text/JSON output formatting
 catalogue.py    customers, sites, components, stock pools
 hires.py        hire lifecycle, stock commitment, returns
-billing.py      pure money arithmetic (weekly hire, damage, loss, deposit)
-reports.py      read-only, set-based reporting queries
+invoicing.py    invoice lifecycle: draft, issue, void, derived status
+hire_invoicing.py translating a hire into invoice lines
+payments.py     payments and credit notes against issued invoices
+receivables.py  balances, ageing, overdue invoices, statements
+billing.py      pure money arithmetic (weekly hire, damage, loss, tax)
+reports.py      read-only reporting, including credit exposure
 store.py        SQLite: migrations, transactions, audit trail
 money.py        integer cents; exact Decimal parsing at the edge
 validate.py     loud input validation (never clamp, default or skip)
@@ -35,6 +42,11 @@ is also covered end-to-end through the real entry point.
   transaction as the change. There is no write path that skips the audit.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
+- Invoice status is derived, not stored beyond draft/issued/void:
+  part_paid, paid and overdue follow from totals, payments, credit
+  notes and the due date. Tax rounds half up on the subtotal, the
+  deposit applies after tax, overpayment is refused, and unpaid
+  invoices count against the credit limit at reservation time.
 - The database file is created `0600`. Foreign keys are always on.
 
 ## Errors and exit codes

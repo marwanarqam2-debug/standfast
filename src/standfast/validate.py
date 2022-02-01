@@ -126,3 +126,27 @@ def require_time_range(start: str, end: str) -> None:
             f"end time ({end}) must be after start time ({start})",
             code="time_range_invalid",
         )
+
+
+MAX_TAX_RATE_BASIS_POINTS = 10_000
+MAX_PAYMENT_TERMS_DAYS = 365
+
+
+def require_tax_rate_basis_points(value: int) -> int:
+    """A tax rate in basis points: 2000 means 20%, 10000 means 100%."""
+    if value < 0 or value > MAX_TAX_RATE_BASIS_POINTS:
+        raise ValidationError(
+            f"tax rate must be 0-{MAX_TAX_RATE_BASIS_POINTS} basis points (2000 = 20%): {value}",
+            code="tax_rate_invalid",
+        )
+    return value
+
+
+def require_payment_terms_days(value: int) -> int:
+    """Payment terms in whole days from issue to due date."""
+    if value < 0 or value > MAX_PAYMENT_TERMS_DAYS:
+        raise ValidationError(
+            f"payment terms must be 0-{MAX_PAYMENT_TERMS_DAYS} days: {value}",
+            code="payment_terms_invalid",
+        )
+    return value

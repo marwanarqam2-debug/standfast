@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from standfast import __version__, cli_ops
+from standfast import __version__, cli_invoicing, cli_ops
 from standfast.billing import quote_hire
 from standfast.catalogue import (
     adjust_stock,
@@ -31,6 +31,7 @@ from standfast.catalogue import (
     repair_stock,
     set_customer_status,
 )
+from standfast.cli_format import emit
 from standfast.errors import StandfastError, ValidationError
 from standfast.health import health_check
 from standfast.hires import (
@@ -47,9 +48,9 @@ from standfast.hires import (
     return_items,
 )
 from standfast.logsetup import configure_logging, get_logger
-from standfast.money import format_money, parse_money
+from standfast.money import parse_money
 from standfast.reports import audit_trail, hire_summary, low_stock, stock_report
-from standfast.store import Database, Row
+from standfast.store import Database
 from standfast.validate import parse_date
 
 DEFAULT_DB = "standfast.db"
@@ -89,6 +90,9 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--phone")
     add.add_argument("--address")
     add.add_argument("--credit-limit", default="0", help="decimal amount; 0 means no limit set")
+    add.add_argument(
+        "--payment-terms-days", type=int, default=30, help="days from invoice issue to due"
+    )
     listing = customer.add_parser("list", help="list customers")
     listing.add_argument("--status")
     show = customer.add_parser("show", help="show one customer")
@@ -96,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
     status = customer.add_parser("status", help="set a customer's status")
     status.add_argument("customer_id", type=int)
     status.add_argument("status", choices=["active", "on_hold", "closed"])
+    statement = customer.add_parser("statement", help="invoices, payments and balance")
+    statement.add_argument("customer_id", type=int)
+    statement.add_argument("--as-of", help="statement as it stood on this ISO date")
 
     site = sub.add_parser("site", help="manage customer sites").add_subparsers(
         dest="subcommand", required=True
@@ -180,6 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     ret.add_argument("--date", help="return date, ISO YYYY-MM-DD (default: today)")
 
     cli_ops.register(sub)
+    cli_invoicing.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
@@ -189,6 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_parser("summary", help="hire counts by status and units out")
     jobs_overdue = report.add_parser("jobs-overdue", help="live jobs past their scheduled date")
     jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
+    cli_invoicing.register_reports(report)
 
     audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
         dest="subcommand", required=True
@@ -199,48 +208,6 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--limit", type=int, default=50)
 
     return parser
-
-
-def _emit(args: argparse.Namespace, payload: Any) -> None:
-    if args.json:
-        print(json.dumps(payload, indent=2, sort_keys=True, default=str))
-    elif isinstance(payload, list):
-        for row in payload:
-            print(_format_row(row))
-        if not payload:
-            print("(none)")
-    elif isinstance(payload, dict):
-        print(_format_row(payload))
-    else:
-        print(payload)
-
-
-def _format_row(row: Row) -> str:
-    parts = []
-    for key, value in row.items():
-        if key in ("members", "defects") and isinstance(value, list):
-            for item in value:
-                label = "member" if key == "members" else "defect"
-                details = " ".join(f"{k}={v}" for k, v in item.items())
-                parts.append(f"  {label} {details}")
-        elif key == "inspection" and isinstance(value, dict):
-            details = " ".join(f"{k}={v}" for k, v in value.items() if k != "defects")
-            parts.append(f"  inspection {details}")
-            for defect in value.get("defects", []):
-                details = " ".join(f"{k}={v}" for k, v in defect.items())
-                parts.append(f"  defect {details}")
-        elif key == "lines" and isinstance(value, list):
-            for line in value:
-                parts.append(
-                    f"  line {line['sku']} x{line['quantity']}"
-                    f" outstanding={line['outstanding']}"
-                    f" rate={format_money(int(line['weekly_rate_cents']))}/week"
-                )
-        elif key.endswith("_cents") and isinstance(value, int):
-            parts.append(f"{key[:-6]}={format_money(value)}")
-        else:
-            parts.append(f"{key}={value}")
-    return " ".join(parts)
 
 
 def _actor(args: argparse.Namespace) -> str:
@@ -265,6 +232,9 @@ def run(args: argparse.Namespace) -> Any:
     handled = cli_ops.dispatch(db, args, _actor)
     if handled is not cli_ops.NOT_HANDLED:
         return handled
+    handled = cli_invoicing.dispatch(db, args, _actor)
+    if handled is not cli_invoicing.NOT_HANDLED:
+        return handled
 
     if command == "customer":
         if subcommand == "add":
@@ -277,6 +247,7 @@ def run(args: argparse.Namespace) -> Any:
                 phone=args.phone,
                 address=args.address,
                 credit_limit_cents=parse_money(args.credit_limit, field="credit limit"),
+                payment_terms_days=args.payment_terms_days,
             )
         if subcommand == "list":
             return list_customers(db, status=args.status)
@@ -462,7 +433,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "actor": args.actor,
         },
     )
-    _emit(args, payload)
+    emit(payload, as_json=args.json)
     if args.command == "health" and isinstance(payload, dict) and payload["status"] != "ok":
         return 2
     return 0

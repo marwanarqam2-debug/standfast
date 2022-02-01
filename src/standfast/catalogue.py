@@ -14,11 +14,13 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.receivables import outstanding_balance_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
     require_actor,
     require_non_negative_int,
+    require_payment_terms_days,
     require_sku,
     require_text,
 )
@@ -49,6 +51,7 @@ def create_customer(
     phone: str | None = None,
     address: str | None = None,
     credit_limit_cents: int = 0,
+    payment_terms_days: int = 30,
 ) -> Row:
     actor = require_actor(actor)
     clean_name = require_text(name, field="customer name")
@@ -56,10 +59,12 @@ def create_customer(
     if clean_email is not None and not _EMAIL_PATTERN.match(clean_email):
         raise ValidationError(f"email is not valid: {email!r}", code="email_invalid")
     require_non_negative_cents(credit_limit_cents, field="credit limit")
+    require_payment_terms_days(payment_terms_days)
     with db.transaction() as conn:
         cursor = conn.execute(
             "INSERT INTO customers (name, contact_name, email, phone, address,"
-            " credit_limit_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            " credit_limit_cents, payment_terms_days, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 clean_name,
                 optional_text(contact_name, field="contact name"),
@@ -67,6 +72,7 @@ def create_customer(
                 optional_text(phone, field="phone", max_length=50),
                 optional_text(address, field="address"),
                 credit_limit_cents,
+                payment_terms_days,
                 db.now_iso(),
             ),
         )
@@ -126,6 +132,12 @@ def set_customer_status(db: Database, *, actor: str, customer_id: int, status: s
                 raise ConflictError(
                     f"customer {customer_id} still has {live['n']} live hire(s)",
                     code="customer_has_live_hires",
+                )
+            unpaid = outstanding_balance_cents(conn, customer_id)
+            if unpaid > 0:
+                raise ConflictError(
+                    f"customer {customer_id} still owes {unpaid} cents on issued invoices",
+                    code="customer_has_unpaid_invoices",
                 )
         conn.execute("UPDATE customers SET status = ? WHERE id = ?", (status, customer_id))
         db.audit(
