@@ -93,3 +93,31 @@ def test_load_classes_carry_kg_per_square_metre() -> None:
     assert make_spec(facade_length_m="10", height_m="6", load_class="light").load_kg_per_m2 == 75
     assert make_spec(facade_length_m="10", height_m="6", load_class="medium").load_kg_per_m2 == 200
     assert make_spec(facade_length_m="10", height_m="6", load_class="heavy").load_kg_per_m2 == 300
+
+
+def test_frame_counts_exact_case() -> None:
+    from standfast.design import frame_counts
+
+    # 10 m facade, 6 m high, 2 m bays, 2 m lifts: 5 bays, 3 lifts,
+    # 6 standard positions per row.
+    geo = geometry(make_spec(facade_length_m="10", height_m="6"))
+    assert frame_counts(geo) == {
+        "standards": 36,  # 2 rows x 6 positions x 3 lifts
+        "ledgers": 40,  # 2 rows x 5 bays x (3 lifts + kicker)
+        "transoms": 18,  # 6 positions x 3 lifts
+        "base_plates": 12,
+        "sole_boards": 12,
+    }
+
+
+def test_frame_counts_single_bay_single_lift() -> None:
+    from standfast.design import frame_counts
+
+    geo = geometry(make_spec(facade_length_m="1.8", height_m="1.5"))
+    assert frame_counts(geo) == {
+        "standards": 4,
+        "ledgers": 4,  # one bay, both rows, lift plus kicker
+        "transoms": 2,
+        "base_plates": 4,
+        "sole_boards": 4,
+    }

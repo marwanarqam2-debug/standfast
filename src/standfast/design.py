@@ -264,3 +264,26 @@ def geometry(spec: ScaffoldSpec) -> Geometry:
         top_lift_height_m=spec.height_m - (lifts - 1) * spec.lift_height_m,
         boards_across=math.ceil(spec.width_m / BOARD_WIDTH_M),
     )
+
+
+def frame_counts(geo: Geometry) -> dict[str, int]:
+    """Standards, ledgers, transoms, base plates and sole boards.
+
+    Two rows of standards (inner and outer) stand at every bay division,
+    so there are ``2 * (bays + 1)`` standard positions, each built from
+    one tube per lift: ``standards = 2 * (bays + 1) * lifts`` pieces.
+    Ledgers run longitudinally along both rows at the top of every lift
+    plus a kicker lift at the base, one tube per bay:
+    ``ledgers = 2 * bays * (lifts + 1)``. A transom crosses the width at
+    every standard position at every lift:
+    ``transoms = (bays + 1) * lifts``. Every standard foot stands on a
+    base plate on a sole board: ``2 * (bays + 1)`` of each.
+    """
+    positions = geo.bays + 1
+    return {
+        "standards": 2 * positions * geo.lifts,
+        "ledgers": 2 * geo.bays * (geo.lifts + 1),
+        "transoms": positions * geo.lifts,
+        "base_plates": 2 * positions,
+        "sole_boards": 2 * positions,
+    }
