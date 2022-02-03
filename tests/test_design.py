@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from standfast.design import geometry, make_spec
+from standfast.design import frame_counts, geometry, make_spec, platform_counts
 from standfast.errors import ValidationError
 
 
@@ -96,8 +96,6 @@ def test_load_classes_carry_kg_per_square_metre() -> None:
 
 
 def test_frame_counts_exact_case() -> None:
-    from standfast.design import frame_counts
-
     # 10 m facade, 6 m high, 2 m bays, 2 m lifts: 5 bays, 3 lifts,
     # 6 standard positions per row.
     geo = geometry(make_spec(facade_length_m="10", height_m="6"))
@@ -111,8 +109,6 @@ def test_frame_counts_exact_case() -> None:
 
 
 def test_frame_counts_single_bay_single_lift() -> None:
-    from standfast.design import frame_counts
-
     geo = geometry(make_spec(facade_length_m="1.8", height_m="1.5"))
     assert frame_counts(geo) == {
         "standards": 4,
@@ -121,3 +117,20 @@ def test_frame_counts_single_bay_single_lift() -> None:
         "base_plates": 4,
         "sole_boards": 4,
     }
+
+
+def test_platform_counts_exact_case() -> None:
+    # 5 bays, 3 boarded lifts, 6 boards across a 1.2 m width.
+    geo = geometry(make_spec(facade_length_m="10", height_m="6"))
+    assert platform_counts(geo) == {
+        "boards": 90,  # 5 bays x 3 lifts x 6 across
+        "toe_boards": 21,  # 3 lifts x (5 outer + 2 ends)
+        "guardrails": 42,  # 3 lifts x (2 rails x 5 bays + 2 rails x 2 ends)
+    }
+
+
+def test_platform_counts_follow_boarded_lifts_not_lifts() -> None:
+    geo = geometry(make_spec(facade_length_m="10", height_m="8", boarded_lifts=1, width_m="0.9"))
+    assert geo.lifts == 4
+    assert geo.boards_across == 4  # exactly 0.9 / 0.225
+    assert platform_counts(geo) == {"boards": 20, "toe_boards": 7, "guardrails": 14}

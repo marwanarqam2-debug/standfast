@@ -287,3 +287,24 @@ def frame_counts(geo: Geometry) -> dict[str, int]:
         "base_plates": 2 * positions,
         "sole_boards": 2 * positions,
     }
+
+
+def platform_counts(geo: Geometry) -> dict[str, int]:
+    """Boards, toe boards and guardrails for the boarded lifts.
+
+    Each boarded lift is a platform ``bays`` long and ``boards_across``
+    whole 225 mm boards wide, one board length per bay:
+    ``boards = bays * boarded_lifts * boards_across``. Toe boards edge
+    the platform on the outer face and both ends:
+    ``toe_boards = boarded_lifts * (bays + 2)`` pieces. Guardrails are
+    two rails (top and mid) along the outer face and both ends of every
+    boarded lift: ``guardrails = boarded_lifts * (2 * bays + 4)`` tubes.
+    The inner face is the building, so it carries neither toe boards nor
+    guardrails in this independent tied layout.
+    """
+    boarded = geo.boarded_lifts
+    return {
+        "boards": geo.bays * boarded * geo.boards_across,
+        "toe_boards": boarded * (geo.bays + 2),
+        "guardrails": boarded * (2 * geo.bays + 4),
+    }
