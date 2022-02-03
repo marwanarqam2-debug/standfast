@@ -6,7 +6,15 @@ from decimal import Decimal
 
 import pytest
 
-from standfast.design import frame_counts, geometry, make_spec, platform_counts
+from standfast.design import (
+    bracing_counts,
+    coupler_counts,
+    frame_counts,
+    geometry,
+    make_spec,
+    platform_counts,
+    tie_count,
+)
 from standfast.errors import ValidationError
 
 
@@ -134,3 +142,40 @@ def test_platform_counts_follow_boarded_lifts_not_lifts() -> None:
     assert geo.lifts == 4
     assert geo.boards_across == 4  # exactly 0.9 / 0.225
     assert platform_counts(geo) == {"boards": 20, "toe_boards": 7, "guardrails": 14}
+
+
+@pytest.mark.parametrize(
+    ("pattern", "expected"),
+    [
+        ("every_bay_every_lift", 18),  # 6 positions x 3 lifts
+        ("alternate_bay_every_lift", 9),  # 3 positions x 3 lifts
+        ("every_bay_alternate_lift", 12),  # 6 positions x 2 levels
+        ("alternate_bay_alternate_lift", 6),  # 3 positions x 2 levels
+    ],
+)
+def test_tie_patterns(pattern: str, expected: int) -> None:
+    spec = make_spec(facade_length_m="10", height_m="6", tie_pattern=pattern)
+    assert tie_count(spec, geometry(spec)) == expected
+
+
+def test_bracing_and_couplers_exact_case() -> None:
+    spec = make_spec(facade_length_m="10", height_m="6")
+    geo = geometry(spec)
+    counts = {**frame_counts(geo), **platform_counts(geo), **bracing_counts(geo)}
+    counts["ties"] = tie_count(spec, geo)
+    assert counts["diagonal_bracing"] == 12  # 6 facade (2 per lift) + 6 ends (2 per lift)
+    assert coupler_counts(counts, geo) == {
+        # 2 x (40 ledgers + 18 transoms + 42 guardrails + 6 ties)
+        "couplers_right_angle": 212,
+        "couplers_swivel": 24,
+        "couplers_sleeve": 24,  # 2 rows x 6 positions x 2 joints
+    }
+
+
+def test_single_lift_needs_no_sleeve_couplers() -> None:
+    spec = make_spec(facade_length_m="1.8", height_m="1.5")
+    geo = geometry(spec)
+    counts = {**frame_counts(geo), **platform_counts(geo), **bracing_counts(geo)}
+    counts["ties"] = tie_count(spec, geo)
+    assert counts["ties"] == 1  # alternate/alternate on 1 bay, 1 lift
+    assert coupler_counts(counts, geo)["couplers_sleeve"] == 0

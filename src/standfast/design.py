@@ -308,3 +308,53 @@ def platform_counts(geo: Geometry) -> dict[str, int]:
         "toe_boards": boarded * (geo.bays + 2),
         "guardrails": boarded * (2 * geo.bays + 4),
     }
+
+
+def tie_count(spec: ScaffoldSpec, geo: Geometry) -> int:
+    """Ties back to the building under the chosen pattern.
+
+    Ties sit at standard positions along the facade and at lift levels
+    up its height. ``every_bay`` ties at all ``bays + 1`` positions;
+    ``alternate_bay`` ties at the first position and every second one
+    after it (``floor(bays / 2) + 1`` positions). ``every_lift`` ties at
+    every lift; ``alternate_lift`` at the first lift and every second
+    one after it (``ceil(lifts / 2)`` levels). The count is positions
+    times levels. This prices the ties; whether that pattern is
+    structurally sufficient for the building, height and wind exposure
+    is a design question this estimator deliberately does not answer.
+    """
+    positions = geo.bays + 1 if spec.tie_pattern.startswith("every_bay") else geo.bays // 2 + 1
+    levels = geo.lifts if spec.tie_pattern.endswith("every_lift") else math.ceil(geo.lifts / 2)
+    return positions * levels
+
+
+def bracing_counts(geo: Geometry) -> dict[str, int]:
+    """Diagonal bracing tubes: facade diagonals plus end diagonals.
+
+    One facade diagonal is allowed per lift for every
+    :data:`BRACE_SPAN_BAYS` bays (rounded up, so a short facade still
+    gets one), and one transverse diagonal at each end per lift:
+    ``diagonal_bracing = lifts * (ceil(bays / 4) + 2)``.
+    """
+    facade = geo.lifts * math.ceil(geo.bays / BRACE_SPAN_BAYS)
+    ends = 2 * geo.lifts
+    return {"diagonal_bracing": facade + ends}
+
+
+def coupler_counts(counts: dict[str, int], geo: Geometry) -> dict[str, int]:
+    """Couplers by type, derived from the tubes they join.
+
+    Right-angle couplers join ledgers, transoms and guardrails to
+    standards (two per tube) and each tie to the scaffold and the
+    building anchor (two per tie). Swivel couplers fix diagonal bracing
+    (two per diagonal, since diagonals meet standards at an angle).
+    Sleeve couplers join standard tubes between lifts: two rows times
+    bay positions times the joints between lifts, so a single-lift
+    scaffold needs none.
+    """
+    return {
+        "couplers_right_angle": 2
+        * (counts["ledgers"] + counts["transoms"] + counts["guardrails"] + counts["ties"]),
+        "couplers_swivel": 2 * counts["diagonal_bracing"],
+        "couplers_sleeve": 2 * (geo.bays + 1) * max(0, geo.lifts - 1),
+    }
