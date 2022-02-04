@@ -179,3 +179,80 @@ def test_single_lift_needs_no_sleeve_couplers() -> None:
     counts["ties"] = tie_count(spec, geo)
     assert counts["ties"] == 1  # alternate/alternate on 1 bay, 1 lift
     assert coupler_counts(counts, geo)["couplers_sleeve"] == 0
+
+
+def test_takeoff_exact_case_totals() -> None:
+    from standfast.design import DISCLAIMER, takeoff
+
+    result = takeoff(make_spec(facade_length_m="10", height_m="6"))
+    quantities = {item.key: item.quantity for item in result.items}
+    assert quantities == {
+        "standards": 36,
+        "ledgers": 40,
+        "transoms": 18,
+        "boards": 90,
+        "toe_boards": 21,
+        "guardrails": 42,
+        "diagonal_bracing": 12,
+        "ties": 6,
+        "couplers_right_angle": 212,
+        "couplers_swivel": 24,
+        "couplers_sleeve": 24,
+        "base_plates": 12,
+        "sole_boards": 12,
+    }
+    assert result.total_components == sum(quantities.values())
+    assert result.platform_area_m2 == 12.0  # 10 m x 1.2 m
+    assert result.imposed_load_kg_per_boarded_lift == 2400.0  # 12 m2 x 200 kg/m2
+    assert result.disclaimer == DISCLAIMER
+    assert "not structural certification" in result.disclaimer
+
+
+def test_takeoff_weight_and_crew_hours_are_derived() -> None:
+    from standfast.design import takeoff
+
+    result = takeoff(make_spec(facade_length_m="10", height_m="6"))
+    # Item weights sum to the total (within per-item rounding).
+    assert abs(sum(item.weight_kg for item in result.items) - result.total_weight_kg) < 0.1
+    assert result.total_weight_kg > 0
+    # Handling minutes: standards/ledgers/guardrails 3, transoms/boards/
+    # toe/base/sole 2, diagonals 4, ties 5, couplers 0.5.
+    minutes = (
+        36 * 3
+        + 40 * 3
+        + 18 * 2
+        + 90 * 2
+        + 21 * 2
+        + 42 * 3
+        + 12 * 4
+        + 6 * 5
+        + (212 + 24 + 24) * 0.5
+        + 12 * 2
+        + 12 * 2
+    )
+    assert result.erection_crew_hours == round(minutes / 60, 2)
+    assert result.dismantle_crew_hours == round(minutes / 60 * 0.6, 2)
+
+
+def test_takeoff_warnings_name_the_assumptions() -> None:
+    from standfast.design import takeoff
+
+    result = takeoff(
+        make_spec(facade_length_m="10.5", height_m="6.5", boarded_lifts=2, width_m="1.2")
+    )
+    joined = " ".join(result.warnings)
+    assert "actual bay length" in joined
+    assert "top lift is part height" in joined
+    assert "only 2 of 4 lifts are boarded" in joined
+    assert "board overhang" in joined
+
+
+def test_takeoff_as_dict_is_json_ready() -> None:
+    import json
+
+    from standfast.design import takeoff
+
+    payload = takeoff(make_spec(facade_length_m="10", height_m="6")).as_dict()
+    assert json.loads(json.dumps(payload))["bays"] == 5
+    assert payload["load_kg_per_m2"] == 200
+    assert len(payload["items"]) == 13  # type: ignore[arg-type]
