@@ -163,8 +163,8 @@ def test_migration_4_upgrades_existing_database_and_keeps_data(tmp_path) -> None
     conn.close()
 
     database = Database(path)
-    assert database.initialise() == 4
-    assert database.initialise() == 4
+    assert database.initialise() == MIGRATIONS[-1][0]
+    assert database.initialise() == MIGRATIONS[-1][0]
     with database.read() as read_conn:
         tables = {
             row["name"]
@@ -226,3 +226,44 @@ def test_migration_4_constraints_reject_bad_rows(db: Database, actor: str) -> No
     for statement in bad_statements:
         with db.transaction() as conn, pytest.raises(sqlite3.IntegrityError):
             conn.execute(statement)
+
+
+def test_migration_5_upgrades_existing_database_and_keeps_data(tmp_path) -> None:
+    """A v4 yard database gains quote tables without losing rows."""
+    import sqlite3
+
+    path = tmp_path / "yard.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    for version, script in MIGRATIONS[:4]:
+        conn.executescript(script)
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (version, "2026-01-01T00:00:00+00:00"),
+        )
+    conn.execute(
+        "INSERT INTO customers (name, payment_terms_days, created_at) VALUES (?, ?, ?)",
+        ("Acme Builders", 14, "2026-01-01T00:00:00+00:00"),
+    )
+    conn.execute(
+        "INSERT INTO invoices (reference, customer_id, created_by, created_at)"
+        " VALUES ('INV-000001', 1, 'sam', '2026-01-01T00:00:00+00:00')"
+    )
+    conn.commit()
+    conn.close()
+
+    database = Database(path)
+    assert database.initialise() == 5
+    assert database.initialise() == 5
+    with database.read() as read_conn:
+        tables = {
+            row["name"]
+            for row in fetch_all(read_conn, "SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        customer = fetch_one(read_conn, "SELECT name, payment_terms_days FROM customers")
+        invoice = fetch_one(read_conn, "SELECT reference FROM invoices")
+    assert {"quotes", "quote_lines"} <= tables
+    assert customer == {"name": "Acme Builders", "payment_terms_days": 14}
+    assert invoice == {"reference": "INV-000001"}
