@@ -267,3 +267,71 @@ def test_migration_5_upgrades_existing_database_and_keeps_data(tmp_path) -> None
     assert {"quotes", "quote_lines"} <= tables
     assert customer == {"name": "Acme Builders", "payment_terms_days": 14}
     assert invoice == {"reference": "INV-000001"}
+
+
+def test_migration_5_constraints_reject_bad_rows(db: Database, actor: str) -> None:
+    import sqlite3
+
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES (?, ?)", ("Acme", db.now_iso())
+        )
+        conn.execute(
+            "INSERT INTO components (sku, name, category, created_at)"
+            " VALUES ('BOARD-225', 'Scaffold board', 'board', ?)",
+            (db.now_iso(),),
+        )
+        conn.execute(
+            "INSERT INTO quotes (reference, customer_id, valid_until, hire_start_date,"
+            " hire_end_date, hire_weeks, created_by, created_at)"
+            " VALUES ('Q-000001', 1, '2026-02-01', '2026-02-02', '2026-02-16', 2, ?, ?)",
+            (actor, db.now_iso()),
+        )
+    quote = (
+        "INSERT INTO quotes (reference, customer_id, valid_until, hire_start_date,"
+        " hire_end_date, hire_weeks, created_by, created_at) VALUES ({}, 1,"
+        " '2026-02-01', '2026-02-02', '2026-02-16', 2, 'sam', '2026-01-01')"
+    )
+    bad_statements = [
+        # Totals must reconcile: total = subtotal + tax.
+        "INSERT INTO quotes (reference, customer_id, valid_until, hire_start_date,"
+        " hire_end_date, hire_weeks, subtotal_cents, total_cents, created_by, created_at)"
+        " VALUES ('Q-X1', 1, '2026-02-01', '2026-02-02', '2026-02-16', 2, 100, 99,"
+        " 'sam', '2026-01-01')",
+        # Hire period cannot run backwards.
+        quote.format("'Q-X2'").replace("'2026-02-16'", "'2026-02-01'"),
+        # A converted quote must name the hire it became.
+        "INSERT INTO quotes (reference, customer_id, status, valid_until,"
+        " hire_start_date, hire_end_date, hire_weeks, sent_on, accepted_on,"
+        " created_by, created_at) VALUES ('Q-X3', 1, 'converted', '2026-02-01',"
+        " '2026-02-02', '2026-02-16', 2, '2026-01-02', '2026-01-03', 'sam', '2026-01-01')",
+        # A sent quote must record when it was sent.
+        "INSERT INTO quotes (reference, customer_id, status, valid_until,"
+        " hire_start_date, hire_end_date, hire_weeks, created_by, created_at)"
+        " VALUES ('Q-X4', 1, 'sent', '2026-02-01', '2026-02-02', '2026-02-16', 2,"
+        " 'sam', '2026-01-01')",
+        # Acceptance cannot predate sending.
+        "INSERT INTO quotes (reference, customer_id, status, valid_until,"
+        " hire_start_date, hire_end_date, hire_weeks, sent_on, accepted_on,"
+        " created_by, created_at) VALUES ('Q-X5', 1, 'accepted', '2026-02-01',"
+        " '2026-02-02', '2026-02-16', 2, '2026-01-05', '2026-01-04', 'sam', '2026-01-01')",
+        # Line amount must equal quantity x weeks x weekly rate.
+        "INSERT INTO quote_lines (quote_id, kind, description, quantity, weeks,"
+        " weekly_rate_cents, amount_cents, created_at)"
+        " VALUES (1, 'manual', 'Work', 2, 3, 100, 601, '2026-01-01')",
+        # Component lines must name a component and SKU; manual lines neither.
+        "INSERT INTO quote_lines (quote_id, kind, description, quantity,"
+        " weekly_rate_cents, amount_cents, created_at)"
+        " VALUES (1, 'component', 'Boards', 2, 100, 200, '2026-01-01')",
+        "INSERT INTO quote_lines (quote_id, component_id, kind, sku, description,"
+        " quantity, weekly_rate_cents, amount_cents, created_at)"
+        " VALUES (1, 1, 'transport', 'BOARD-225', 'Delivery', 1, 100, 100, '2026-01-01')",
+        # Tax rate is basis points, so above 10000 (100%) is nonsense.
+        "INSERT INTO quotes (reference, customer_id, valid_until, hire_start_date,"
+        " hire_end_date, hire_weeks, tax_rate_basis_points, created_by, created_at)"
+        " VALUES ('Q-X6', 1, '2026-02-01', '2026-02-02', '2026-02-16', 2, 10001,"
+        " 'sam', '2026-01-01')",
+    ]
+    for statement in bad_statements:
+        with db.transaction() as conn, pytest.raises(sqlite3.IntegrityError):
+            conn.execute(statement)
