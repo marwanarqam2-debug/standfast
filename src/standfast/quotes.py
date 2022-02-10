@@ -38,13 +38,15 @@ from datetime import date
 from typing import Any
 
 from standfast.billing import chargeable_weeks, tax_cents
-from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
     require_actor,
     require_date_range,
+    require_positive_int,
+    require_sku,
     require_tax_rate_basis_points,
 )
 
@@ -221,3 +223,160 @@ def list_quotes(
             (status, status, customer_id, customer_id),
         )
     return [_enrich(row) for row in rows]
+
+
+def _draft_quote(conn: sqlite3.Connection, quote_id: int) -> Row:
+    quote = _quote_row(conn, quote_id)
+    if quote["status"] != "draft":
+        raise StateError(
+            f"quote {quote['reference']} is {quote['status']}; its lines are locked",
+            code="quote_lines_locked",
+        )
+    return quote
+
+
+def add_quote_line(
+    db: Database,
+    *,
+    actor: str,
+    quote_id: int,
+    kind: str = "component",
+    sku: str | None = None,
+    description: str | None = None,
+    quantity: int,
+    weekly_rate_cents: int | None = None,
+    weeks: int | None = None,
+) -> Row:
+    """Add a priced line to a draft quote and return the whole quote.
+
+    Component lines name a catalogue SKU; the rate defaults to the
+    catalogue weekly rate and weeks to the quote's hire period, and
+    both are snapshotted onto the line so later catalogue changes do
+    not reprice an offer already made. Transport, erection, dismantle
+    and manual lines need a description and an explicit rate, with
+    weeks defaulting to one (a one-off charge). Mixing the two shapes
+    -- a SKU on a labour line, no SKU on a component line -- is refused
+    rather than guessed at.
+    """
+    actor = require_actor(actor)
+    clean_kind = kind.strip().lower()
+    if clean_kind not in LINE_KINDS:
+        raise ValidationError(
+            f"line kind must be one of {', '.join(LINE_KINDS)}: {kind!r}",
+            code="quote_line_kind_invalid",
+        )
+    require_positive_int(quantity, field="quantity")
+    if weeks is not None:
+        require_positive_int(weeks, field="weeks")
+    if weekly_rate_cents is not None:
+        require_non_negative_cents(weekly_rate_cents, field="weekly rate")
+    clean_description = optional_text(description, field="line description")
+    with db.transaction() as conn:
+        quote = _draft_quote(conn, quote_id)
+        component_id: int | None = None
+        clean_sku: str | None = None
+        if clean_kind == "component":
+            if sku is None:
+                raise ValidationError(
+                    "a component line needs a sku", code="quote_line_sku_required"
+                )
+            clean_sku = require_sku(sku)
+            component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+            if component is None:
+                raise NotFoundError(
+                    f"component {clean_sku} does not exist", code="component_not_found"
+                )
+            if component["status"] != "active":
+                raise ConflictError(
+                    f"component {clean_sku} is retired and cannot be quoted",
+                    code="component_retired",
+                )
+            component_id = int(component["id"])
+            rate = (
+                weekly_rate_cents
+                if weekly_rate_cents is not None
+                else int(component["weekly_hire_rate_cents"])
+            )
+            line_weeks = weeks if weeks is not None else int(quote["hire_weeks"])
+            line_description = clean_description or str(component["name"])
+        else:
+            if sku is not None:
+                raise ValidationError(
+                    f"a {clean_kind} line cannot name a component sku; "
+                    "use kind 'component' for stocked items",
+                    code="quote_line_sku_not_allowed",
+                )
+            if clean_description is None:
+                raise ValidationError(
+                    f"a {clean_kind} line needs a description",
+                    code="quote_line_description_required",
+                )
+            if weekly_rate_cents is None:
+                raise ValidationError(
+                    f"a {clean_kind} line needs an explicit rate",
+                    code="quote_line_rate_required",
+                )
+            rate = weekly_rate_cents
+            line_weeks = weeks if weeks is not None else 1
+            line_description = clean_description
+        cursor = conn.execute(
+            "INSERT INTO quote_lines (quote_id, component_id, kind, sku, description,"
+            " quantity, weeks, weekly_rate_cents, amount_cents, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                quote_id,
+                component_id,
+                clean_kind,
+                clean_sku,
+                line_description,
+                quantity,
+                line_weeks,
+                rate,
+                quantity * line_weeks * rate,
+                db.now_iso(),
+            ),
+        )
+        line_id = int(cursor.lastrowid or 0)
+        recompute_quote_totals(conn, quote_id)
+        updated = load_quote(conn, quote_id)
+        db.audit(
+            conn,
+            actor=actor,
+            action="quote.line_add",
+            entity_type="quote",
+            entity_id=quote_id,
+            detail={
+                "line_id": line_id,
+                "kind": clean_kind,
+                "sku": clean_sku,
+                "quantity": quantity,
+                "weeks": line_weeks,
+                "weekly_rate_cents": rate,
+            },
+        )
+        return updated
+
+
+def remove_quote_line(db: Database, *, actor: str, quote_id: int, line_id: int) -> Row:
+    """Remove a line from a draft quote; sent lines are locked."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        _draft_quote(conn, quote_id)
+        cursor = conn.execute(
+            "DELETE FROM quote_lines WHERE id = ? AND quote_id = ?", (line_id, quote_id)
+        )
+        if cursor.rowcount == 0:
+            raise NotFoundError(
+                f"quote {quote_id} has no line {line_id}", code="quote_line_not_found"
+            )
+        recompute_quote_totals(conn, quote_id)
+        updated = load_quote(conn, quote_id)
+        db.audit(
+            conn,
+            actor=actor,
+            action="quote.line_remove",
+            entity_type="quote",
+            entity_id=quote_id,
+            detail={"line_id": line_id},
+        )
+        return updated

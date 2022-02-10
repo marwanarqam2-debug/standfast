@@ -8,7 +8,7 @@ import pytest
 
 from standfast.catalogue import create_component, create_customer, create_site
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.quotes import create_quote, get_quote, list_quotes
+from standfast.quotes import add_quote_line, create_quote, get_quote, list_quotes
 from standfast.store import Database
 
 VALID_UNTIL = date(2026, 2, 1)
@@ -100,3 +100,59 @@ def test_get_and_list_quotes(db: Database, actor: str, customer: int) -> None:
     with pytest.raises(NotFoundError) as raised:
         get_quote(db, 999)
     assert raised.value.code == "quote_not_found"
+
+
+def test_add_component_line_defaults_rate_and_weeks(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    quote = make_quote(db, actor, customer)
+    updated = add_quote_line(
+        db, actor=actor, quote_id=int(quote["id"]), sku="board-225", quantity=90
+    )
+    line = updated["lines"][0]
+    assert line["sku"] == "BOARD-225"
+    assert line["description"] == "Scaffold board 225 mm"
+    assert line["weekly_rate_cents"] == 120  # catalogue rate, snapshotted
+    assert line["weeks"] == 2  # the quote's hire period
+    assert line["amount_cents"] == 90 * 2 * 120
+    assert updated["subtotal_cents"] == 21600
+    assert updated["total_cents"] == 21600  # no tax configured
+
+
+def test_add_manual_labour_and_transport_lines(db: Database, actor: str, customer: int) -> None:
+    quote = make_quote(db, actor, customer, deposit_cents=10000, tax_rate_basis_points=2000)
+    quote_id = int(quote["id"])
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="erection",
+        description="Erect scaffold, 2 crew",
+        quantity=1,
+        weekly_rate_cents=80000,
+    )
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="transport",
+        description="Delivery and collection",
+        quantity=2,
+        weekly_rate_cents=15000,
+    )
+    updated = add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="dismantle",
+        description="Dismantle scaffold",
+        quantity=1,
+        weekly_rate_cents=48000,
+    )
+    # One-off lines price at weeks=1: 80000 + 2*15000 + 48000.
+    assert updated["subtotal_cents"] == 158000
+    assert updated["tax_cents"] == 31600  # 20% on the subtotal
+    assert updated["total_cents"] == 189600
+    assert updated["total_due_cents"] == 199600  # plus deposit held
+    assert all(line["weeks"] == 1 for line in updated["lines"])
+    assert all(line["component_id"] is None for line in updated["lines"])
