@@ -156,3 +156,98 @@ def test_add_manual_labour_and_transport_lines(db: Database, actor: str, custome
     assert updated["total_due_cents"] == 199600  # plus deposit held
     assert all(line["weeks"] == 1 for line in updated["lines"])
     assert all(line["component_id"] is None for line in updated["lines"])
+
+
+def test_tax_rounds_half_up_on_subtotal_not_per_line(
+    db: Database, actor: str, customer: int
+) -> None:
+    # 20% of 3 cents is 0.6 -> 1 cent; split as 1+2 the tax is the same.
+    quote = make_quote(db, actor, customer, tax_rate_basis_points=2000)
+    quote_id = int(quote["id"])
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="manual",
+        description="Odd cent",
+        quantity=1,
+        weekly_rate_cents=1,
+    )
+    updated = add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="manual",
+        description="Two cents",
+        quantity=1,
+        weekly_rate_cents=2,
+    )
+    assert updated["subtotal_cents"] == 3
+    assert updated["tax_cents"] == 1
+
+
+def test_remove_quote_line_recomputes_totals(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    from standfast.quotes import remove_quote_line
+
+    quote = make_quote(db, actor, customer)
+    quote_id = int(quote["id"])
+    updated = add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=10)
+    line_id = int(updated["lines"][0]["id"])
+    removed = remove_quote_line(db, actor=actor, quote_id=quote_id, line_id=line_id)
+    assert removed["lines"] == []
+    assert removed["subtotal_cents"] == 0
+    with pytest.raises(NotFoundError) as raised:
+        remove_quote_line(db, actor=actor, quote_id=quote_id, line_id=line_id)
+    assert raised.value.code == "quote_line_not_found"
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "code"),
+    [
+        ({"kind": "component", "quantity": 1}, "quote_line_sku_required"),
+        (
+            {
+                "kind": "transport",
+                "sku": "BOARD-225",
+                "description": "x",
+                "quantity": 1,
+                "weekly_rate_cents": 100,
+            },
+            "quote_line_sku_not_allowed",
+        ),
+        (
+            {"kind": "erection", "quantity": 1, "weekly_rate_cents": 100},
+            "quote_line_description_required",
+        ),
+        ({"kind": "erection", "description": "x", "quantity": 1}, "quote_line_rate_required"),
+        ({"kind": "rental", "quantity": 1}, "quote_line_kind_invalid"),
+        (
+            {"kind": "manual", "description": "x", "quantity": 0, "weekly_rate_cents": 1},
+            "int_not_positive",
+        ),
+    ],
+)
+def test_add_quote_line_validation(
+    db: Database, actor: str, customer: int, kwargs: dict, code: str
+) -> None:
+    quote = make_quote(db, actor, customer)
+    with pytest.raises(ValidationError) as raised:
+        add_quote_line(db, actor=actor, quote_id=int(quote["id"]), **kwargs)
+    assert raised.value.code == code
+
+
+def test_add_quote_line_unknown_and_retired_component(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    quote = make_quote(db, actor, customer)
+    quote_id = int(quote["id"])
+    with pytest.raises(NotFoundError) as raised:
+        add_quote_line(db, actor=actor, quote_id=quote_id, sku="NOPE-1", quantity=1)
+    assert raised.value.code == "component_not_found"
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET status = 'retired' WHERE sku = 'BOARD-225'")
+    with pytest.raises(ConflictError) as raised:
+        add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=1)
+    assert raised.value.code == "component_retired"
