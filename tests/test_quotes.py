@@ -7,8 +7,16 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_component, create_customer, create_site
-from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.quotes import add_quote_line, create_quote, get_quote, list_quotes
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.quotes import (
+    accept_quote,
+    add_quote_line,
+    create_quote,
+    get_quote,
+    list_quotes,
+    reject_quote,
+    send_quote,
+)
 from standfast.store import Database
 
 VALID_UNTIL = date(2026, 2, 1)
@@ -251,3 +259,68 @@ def test_add_quote_line_unknown_and_retired_component(
     with pytest.raises(ConflictError) as raised:
         add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=1)
     assert raised.value.code == "component_retired"
+
+
+def priced_quote(db: Database, actor: str, customer: int) -> int:
+    quote = make_quote(db, actor, customer)
+    quote_id = int(quote["id"])
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="erection",
+        description="Erect scaffold",
+        quantity=1,
+        weekly_rate_cents=80000,
+    )
+    return quote_id
+
+
+def test_send_accept_happy_path(db: Database, actor: str, customer: int) -> None:
+    quote_id = priced_quote(db, actor, customer)
+    sent = send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    assert sent["status"] == "sent"
+    assert sent["sent_on"] == "2026-01-20"
+    accepted = accept_quote(db, actor=actor, quote_id=quote_id, accepted_on=VALID_UNTIL)
+    assert accepted["status"] == "accepted"  # on valid_until is in time
+    assert accepted["accepted_on"] == VALID_UNTIL.isoformat()
+
+
+def test_send_requires_lines_and_draft_status(db: Database, actor: str, customer: int) -> None:
+    empty = make_quote(db, actor, customer)
+    with pytest.raises(ValidationError) as raised:
+        send_quote(db, actor=actor, quote_id=int(empty["id"]), sent_on=date(2026, 1, 20))
+    assert raised.value.code == "quote_no_lines"
+    quote_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    with pytest.raises(StateError) as raised:
+        send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 21))
+    assert raised.value.code == "quote_transition_invalid"
+    assert raised.value.exit_code == 1
+
+
+def test_lines_lock_once_sent(db: Database, actor: str, customer: int) -> None:
+    quote_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    with pytest.raises(StateError) as raised:
+        add_quote_line(
+            db,
+            actor=actor,
+            quote_id=quote_id,
+            kind="manual",
+            description="Late extra",
+            quantity=1,
+            weekly_rate_cents=100,
+        )
+    assert raised.value.code == "quote_lines_locked"
+
+
+def test_reject_draft_and_sent(db: Database, actor: str, customer: int) -> None:
+    draft_id = priced_quote(db, actor, customer)
+    assert reject_quote(db, actor=actor, quote_id=draft_id)["status"] == "rejected"
+    sent_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=sent_id, sent_on=date(2026, 1, 20))
+    rejected = reject_quote(db, actor=actor, quote_id=sent_id, rejected_on=date(2026, 1, 25))
+    assert rejected["status"] == "rejected"
+    with pytest.raises(StateError):
+        reject_quote(db, actor=actor, quote_id=sent_id)

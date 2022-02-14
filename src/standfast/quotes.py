@@ -380,3 +380,141 @@ def remove_quote_line(db: Database, *, actor: str, quote_id: int, line_id: int) 
             detail={"line_id": line_id},
         )
         return updated
+
+
+def _apply_transition(
+    db: Database,
+    conn: sqlite3.Connection,
+    *,
+    actor: str,
+    quote_id: int,
+    action: str,
+    updates: dict[str, object],
+    detail: dict[str, object],
+) -> Row:
+    """Apply a status update plus audit row; caller holds the transaction
+    and has re-read the quote inside it, so two terminals cannot both
+    accept (or send, or convert) the same quote."""
+    assignments = ", ".join(f"{column} = ?" for column in updates)
+    conn.execute(
+        f"UPDATE quotes SET {assignments} WHERE id = ?",  # noqa: S608 - fixed columns
+        (*updates.values(), quote_id),
+    )
+    updated = load_quote(conn, quote_id)
+    db.audit(
+        conn,
+        actor=actor,
+        action=action,
+        entity_type="quote",
+        entity_id=quote_id,
+        detail={"reference": updated["reference"], **detail},
+    )
+    return updated
+
+
+def send_quote(db: Database, *, actor: str, quote_id: int, sent_on: date | None = None) -> Row:
+    """Send a draft quote: lines lock and validity starts running.
+
+    An empty quote cannot be sent, and a quote whose validity has
+    already run out cannot be sent either -- extend it by creating a
+    fresh quote rather than sending a lapsed offer.
+    """
+    actor = require_actor(actor)
+    sent = sent_on or date.today()
+    with db.transaction() as conn:
+        quote = load_quote(conn, quote_id)
+        if quote["status"] != "draft":
+            raise StateError(
+                f"quote {quote['reference']} is {quote['status']} and cannot be sent",
+                code="quote_transition_invalid",
+            )
+        if not quote["lines"]:
+            raise ValidationError(
+                f"quote {quote['reference']} has no lines to send", code="quote_no_lines"
+            )
+        if sent > date.fromisoformat(str(quote["valid_until"])):
+            raise StateError(
+                f"quote {quote['reference']} was valid until {quote['valid_until']}; "
+                f"it cannot be sent on {sent.isoformat()}",
+                code="quote_expired",
+            )
+        return _apply_transition(
+            db,
+            conn,
+            actor=actor,
+            quote_id=quote_id,
+            action="quote.send",
+            updates={"status": "sent", "sent_on": sent.isoformat()},
+            detail={"sent_on": sent.isoformat(), "total_cents": quote["total_cents"]},
+        )
+
+
+def accept_quote(
+    db: Database, *, actor: str, quote_id: int, accepted_on: date | None = None
+) -> Row:
+    """Accept a sent quote, provided validity has not run out.
+
+    Acceptance on the ``valid_until`` date itself is in time; the day
+    after is not, even if nobody has expired the quote yet. The priced
+    lines are then frozen for conversion to a hire.
+    """
+    actor = require_actor(actor)
+    accepted = accepted_on or date.today()
+    with db.transaction() as conn:
+        quote = _quote_row(conn, quote_id)
+        if quote["status"] != "sent":
+            raise StateError(
+                f"quote {quote['reference']} is {quote['status']} and cannot be accepted",
+                code="quote_transition_invalid",
+            )
+        if accepted < date.fromisoformat(str(quote["sent_on"])):
+            raise ValidationError(
+                f"acceptance date {accepted.isoformat()} is before the quote was "
+                f"sent ({quote['sent_on']})",
+                code="quote_date_before_sent",
+            )
+        if accepted > date.fromisoformat(str(quote["valid_until"])):
+            raise StateError(
+                f"quote {quote['reference']} was valid until {quote['valid_until']}; "
+                f"acceptance on {accepted.isoformat()} is too late",
+                code="quote_expired",
+            )
+        return _apply_transition(
+            db,
+            conn,
+            actor=actor,
+            quote_id=quote_id,
+            action="quote.accept",
+            updates={"status": "accepted", "accepted_on": accepted.isoformat()},
+            detail={"accepted_on": accepted.isoformat()},
+        )
+
+
+def reject_quote(
+    db: Database, *, actor: str, quote_id: int, rejected_on: date | None = None
+) -> Row:
+    """Reject a draft or sent quote; decided quotes cannot be rejected."""
+    actor = require_actor(actor)
+    rejected = rejected_on or date.today()
+    with db.transaction() as conn:
+        quote = _quote_row(conn, quote_id)
+        if quote["status"] not in ("draft", "sent"):
+            raise StateError(
+                f"quote {quote['reference']} is {quote['status']} and cannot be rejected",
+                code="quote_transition_invalid",
+            )
+        if quote["sent_on"] and rejected < date.fromisoformat(str(quote["sent_on"])):
+            raise ValidationError(
+                f"rejection date {rejected.isoformat()} is before the quote was "
+                f"sent ({quote['sent_on']})",
+                code="quote_date_before_sent",
+            )
+        return _apply_transition(
+            db,
+            conn,
+            actor=actor,
+            quote_id=quote_id,
+            action="quote.reject",
+            updates={"status": "rejected", "rejected_on": rejected.isoformat()},
+            detail={"rejected_on": rejected.isoformat()},
+        )
