@@ -12,6 +12,8 @@ from standfast.quotes import (
     accept_quote,
     add_quote_line,
     create_quote,
+    expire_quote,
+    expire_quotes,
     get_quote,
     list_quotes,
     reject_quote,
@@ -324,3 +326,50 @@ def test_reject_draft_and_sent(db: Database, actor: str, customer: int) -> None:
     assert rejected["status"] == "rejected"
     with pytest.raises(StateError):
         reject_quote(db, actor=actor, quote_id=sent_id)
+
+
+def test_expire_after_validity_only(db: Database, actor: str, customer: int) -> None:
+    quote_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    with pytest.raises(StateError) as raised:
+        expire_quote(db, actor=actor, quote_id=quote_id, as_of=VALID_UNTIL)
+    assert raised.value.code == "quote_not_expired"
+    expired = expire_quote(db, actor=actor, quote_id=quote_id, as_of=date(2026, 2, 2))
+    assert expired["status"] == "expired"
+    assert expired["expired_on"] == "2026-02-02"
+    with pytest.raises(StateError):
+        expire_quote(db, actor=actor, quote_id=quote_id, as_of=date(2026, 2, 3))
+
+
+def test_acceptance_after_validity_refused_even_before_expiry(
+    db: Database, actor: str, customer: int
+) -> None:
+    quote_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    with pytest.raises(StateError) as raised:
+        accept_quote(db, actor=actor, quote_id=quote_id, accepted_on=date(2026, 2, 2))
+    assert raised.value.code == "quote_expired"
+    # The quote is still sent; expiry remains an explicit transition.
+    assert get_quote(db, quote_id)["status"] == "sent"
+
+
+def test_send_after_validity_refused(db: Database, actor: str, customer: int) -> None:
+    quote_id = priced_quote(db, actor, customer)
+    with pytest.raises(StateError) as raised:
+        send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 2, 2))
+    assert raised.value.code == "quote_expired"
+
+
+def test_expire_sweep_only_lapsed_open_quotes(db: Database, actor: str, customer: int) -> None:
+    lapsed_draft = priced_quote(db, actor, customer)
+    lapsed_sent = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=lapsed_sent, sent_on=date(2026, 1, 20))
+    accepted_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=accepted_id, sent_on=date(2026, 1, 20))
+    accept_quote(db, actor=actor, quote_id=accepted_id, accepted_on=date(2026, 1, 25))
+    fresh = make_quote(db, actor, customer, valid_until=date(2026, 3, 1))
+    expired = expire_quotes(db, actor=actor, as_of=date(2026, 2, 2))
+    assert [row["id"] for row in expired] == [lapsed_draft, lapsed_sent]
+    assert get_quote(db, accepted_id)["status"] == "accepted"
+    assert get_quote(db, int(fresh["id"]))["status"] == "draft"
+    assert expire_quotes(db, actor=actor, as_of=date(2026, 2, 3)) == []

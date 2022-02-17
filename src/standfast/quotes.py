@@ -518,3 +518,69 @@ def reject_quote(
             updates={"status": "rejected", "rejected_on": rejected.isoformat()},
             detail={"rejected_on": rejected.isoformat()},
         )
+
+
+def expire_quote(db: Database, *, actor: str, quote_id: int, as_of: date | None = None) -> Row:
+    """Expire a draft or sent quote whose validity has run out.
+
+    A quote is still valid *on* its ``valid_until`` date, so expiry
+    needs ``as_of`` strictly after it. Accepted quotes never expire --
+    acceptance froze the offer -- and decided quotes stay decided.
+    """
+    actor = require_actor(actor)
+    effective = as_of or date.today()
+    with db.transaction() as conn:
+        quote = _quote_row(conn, quote_id)
+        if quote["status"] not in ("draft", "sent"):
+            raise StateError(
+                f"quote {quote['reference']} is {quote['status']} and cannot expire",
+                code="quote_transition_invalid",
+            )
+        if effective <= date.fromisoformat(str(quote["valid_until"])):
+            raise StateError(
+                f"quote {quote['reference']} is valid until {quote['valid_until']}; "
+                f"it has not expired on {effective.isoformat()}",
+                code="quote_not_expired",
+            )
+        return _apply_transition(
+            db,
+            conn,
+            actor=actor,
+            quote_id=quote_id,
+            action="quote.expire",
+            updates={"status": "expired", "expired_on": effective.isoformat()},
+            detail={"expired_on": effective.isoformat()},
+        )
+
+
+def expire_quotes(db: Database, *, actor: str, as_of: date | None = None) -> list[Row]:
+    """Expire every draft/sent quote past validity, in one transaction.
+
+    Returns the quotes expired by this sweep (possibly none), so a
+    nightly job can report exactly what lapsed. Each expiry is audited
+    individually, as if expired one by one.
+    """
+    actor = require_actor(actor)
+    effective = as_of or date.today()
+    expired: list[Row] = []
+    with db.transaction() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT id FROM quotes WHERE status IN ('draft', 'sent')"
+            " AND valid_until < ? ORDER BY id",
+            (effective.isoformat(),),
+        )
+        for row in rows:
+            quote_id = int(row["id"])
+            expired.append(
+                _apply_transition(
+                    db,
+                    conn,
+                    actor=actor,
+                    quote_id=quote_id,
+                    action="quote.expire",
+                    updates={"status": "expired", "expired_on": effective.isoformat()},
+                    detail={"expired_on": effective.isoformat(), "sweep": True},
+                )
+            )
+    return expired
