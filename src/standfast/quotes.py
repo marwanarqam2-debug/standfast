@@ -39,6 +39,7 @@ from typing import Any
 
 from standfast.billing import chargeable_weeks, tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.hires import add_line, create_hire, get_hire
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -584,3 +585,108 @@ def expire_quotes(db: Database, *, actor: str, as_of: date | None = None) -> lis
                 )
             )
     return expired
+
+
+def convert_quote(
+    db: Database, *, actor: str, quote_id: int, converted_on: date | None = None
+) -> Row:
+    """Convert an accepted quote into a draft hire, atomically.
+
+    The hire takes the quote's customer, site, period and deposit, and
+    one hire line per quoted component at the quoted weekly rate
+    (duplicate component lines aggregate, provided they agree on rate
+    and weeks). Transport and labour lines stay on the quote as the
+    agreed record; they hold no stock and do not become hire lines.
+    Everything -- hire, lines, quote status, audit rows -- commits or
+    rolls back together: if a component was retired after acceptance,
+    no hire is left behind and the quote stays accepted. Converting
+    twice is a state error. The hire is a *draft*: reserving it still
+    runs the stock and credit checks, exactly as for a hand-made hire.
+    """
+    actor = require_actor(actor)
+    converted = converted_on or date.today()
+    with db.transaction() as conn:
+        quote = load_quote(conn, quote_id)
+        if quote["status"] != "accepted":
+            raise StateError(
+                f"quote {quote['reference']} is {quote['status']} and cannot be converted; "
+                "only an accepted quote becomes a hire",
+                code="quote_transition_invalid",
+            )
+        if converted < date.fromisoformat(str(quote["accepted_on"])):
+            raise ValidationError(
+                f"conversion date {converted.isoformat()} is before acceptance "
+                f"({quote['accepted_on']})",
+                code="quote_date_before_accepted",
+            )
+        component_lines = [line for line in quote["lines"] if line["kind"] == "component"]
+        if not component_lines:
+            raise ValidationError(
+                f"quote {quote['reference']} has no component lines to hire",
+                code="quote_no_component_lines",
+            )
+        aggregated: dict[str, dict[str, int]] = {}
+        for line in component_lines:
+            sku = str(line["sku"])
+            if int(line["weeks"]) != int(quote["hire_weeks"]):
+                raise ConflictError(
+                    f"line for {sku} is priced for {line['weeks']} week(s) but the "
+                    f"hire period is {quote['hire_weeks']} week(s); converting would "
+                    "change the agreed price",
+                    code="quote_conversion_weeks_mismatch",
+                )
+            existing = aggregated.get(sku)
+            if existing is None:
+                aggregated[sku] = {
+                    "quantity": int(line["quantity"]),
+                    "weekly_rate_cents": int(line["weekly_rate_cents"]),
+                }
+            elif existing["weekly_rate_cents"] != int(line["weekly_rate_cents"]):
+                raise ConflictError(
+                    f"quote {quote['reference']} prices {sku} at two different "
+                    "weekly rates; converting would change the agreed price",
+                    code="quote_conversion_rate_conflict",
+                )
+            else:
+                existing["quantity"] += int(line["quantity"])
+        hire = create_hire(
+            db,
+            actor=actor,
+            customer_id=int(quote["customer_id"]),
+            site_id=int(quote["site_id"]) if quote["site_id"] is not None else None,
+            start_date=date.fromisoformat(str(quote["hire_start_date"])),
+            expected_end_date=date.fromisoformat(str(quote["hire_end_date"])),
+            deposit_cents=int(quote["deposit_cents"]),
+            notes=f"Converted from quote {quote['reference']}",
+        )
+        hire_id = int(hire["id"])
+        for sku in sorted(aggregated):
+            add_line(
+                db,
+                actor=actor,
+                hire_id=hire_id,
+                sku=sku,
+                quantity=aggregated[sku]["quantity"],
+                weekly_rate_cents=aggregated[sku]["weekly_rate_cents"],
+            )
+        updated = _apply_transition(
+            db,
+            conn,
+            actor=actor,
+            quote_id=quote_id,
+            action="quote.convert",
+            updates={
+                "status": "converted",
+                "converted_on": converted.isoformat(),
+                "converted_hire_id": hire_id,
+            },
+            detail={
+                "converted_on": converted.isoformat(),
+                "hire_id": hire_id,
+                "hire_reference": hire["reference"],
+            },
+        )
+    # Read the hire back after commit: a separate read connection cannot
+    # see the uncommitted hire inside the conversion transaction.
+    updated["hire"] = get_hire(db, hire_id)
+    return updated

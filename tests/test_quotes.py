@@ -11,6 +11,7 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.quotes import (
     accept_quote,
     add_quote_line,
+    convert_quote,
     create_quote,
     expire_quote,
     expire_quotes,
@@ -373,3 +374,50 @@ def test_expire_sweep_only_lapsed_open_quotes(db: Database, actor: str, customer
     assert get_quote(db, accepted_id)["status"] == "accepted"
     assert get_quote(db, int(fresh["id"]))["status"] == "draft"
     assert expire_quotes(db, actor=actor, as_of=date(2026, 2, 3)) == []
+
+
+def accepted_quote(db: Database, actor: str, customer: int) -> int:
+    quote = make_quote(db, actor, customer, deposit_cents=25000, tax_rate_basis_points=2000)
+    quote_id = int(quote["id"])
+    add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=90)
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        kind="erection",
+        description="Erect scaffold",
+        quantity=1,
+        weekly_rate_cents=80000,
+    )
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    accept_quote(db, actor=actor, quote_id=quote_id, accepted_on=date(2026, 1, 25))
+    return quote_id
+
+
+def test_convert_accepted_quote_creates_draft_hire(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    quote_id = accepted_quote(db, actor, customer)
+    converted = convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 26))
+    assert converted["status"] == "converted"
+    assert converted["converted_hire_reference"] == "SF-000001"
+    hire = converted["hire"]
+    assert hire["status"] == "draft"  # reserving still checks stock and credit
+    assert hire["customer_id"] == customer
+    assert hire["start_date"] == START.isoformat()
+    assert hire["expected_end_date"] == END.isoformat()
+    assert hire["deposit_cents"] == 25000
+    assert hire["notes"] == "Converted from quote Q-000001"
+    # Only the component line becomes a hire line; erection stays on the quote.
+    assert [
+        (line["sku"], line["quantity"], line["weekly_rate_cents"]) for line in hire["lines"]
+    ] == [("BOARD-225", 90, 120)]
+    assert len(converted["lines"]) == 2
+
+
+def test_double_convert_refused(db: Database, actor: str, customer: int, component: None) -> None:
+    quote_id = accepted_quote(db, actor, customer)
+    convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 26))
+    with pytest.raises(StateError) as raised:
+        convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 27))
+    assert raised.value.code == "quote_transition_invalid"
