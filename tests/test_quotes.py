@@ -421,3 +421,80 @@ def test_double_convert_refused(db: Database, actor: str, customer: int, compone
     with pytest.raises(StateError) as raised:
         convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 27))
     assert raised.value.code == "quote_transition_invalid"
+
+
+def test_convert_rolls_back_when_component_retired_after_acceptance(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    from standfast.hires import list_hires
+    from standfast.reports import audit_trail
+
+    quote_id = accepted_quote(db, actor, customer)
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET status = 'retired' WHERE sku = 'BOARD-225'")
+    with pytest.raises(ConflictError) as raised:
+        convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 26))
+    assert raised.value.code == "component_retired"
+    # Atomic: no hire was left behind and the quote is still accepted.
+    assert list_hires(db) == []
+    quote = get_quote(db, quote_id)
+    assert quote["status"] == "accepted"
+    assert quote["converted_hire_id"] is None
+    actions = [row["action"] for row in audit_trail(db, entity_type="quote")]
+    assert "quote.convert" not in actions
+
+
+def test_convert_aggregates_duplicate_component_lines(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    quote = make_quote(db, actor, customer)
+    quote_id = int(quote["id"])
+    add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=40)
+    add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=50)
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    accept_quote(db, actor=actor, quote_id=quote_id, accepted_on=date(2026, 1, 25))
+    converted = convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 26))
+    assert converted["hire"]["lines"][0]["quantity"] == 90
+
+
+def test_convert_refuses_rate_conflict_and_weeks_mismatch(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    quote = make_quote(db, actor, customer)
+    quote_id = int(quote["id"])
+    add_quote_line(db, actor=actor, quote_id=quote_id, sku="BOARD-225", quantity=40)
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=quote_id,
+        sku="BOARD-225",
+        quantity=50,
+        weekly_rate_cents=999,
+    )
+    send_quote(db, actor=actor, quote_id=quote_id, sent_on=date(2026, 1, 20))
+    accept_quote(db, actor=actor, quote_id=quote_id, accepted_on=date(2026, 1, 25))
+    with pytest.raises(ConflictError) as raised:
+        convert_quote(db, actor=actor, quote_id=quote_id, converted_on=date(2026, 1, 26))
+    assert raised.value.code == "quote_conversion_rate_conflict"
+
+    other = make_quote(db, actor, customer)
+    other_id = int(other["id"])
+    add_quote_line(db, actor=actor, quote_id=other_id, sku="BOARD-225", quantity=10, weeks=1)
+    send_quote(db, actor=actor, quote_id=other_id, sent_on=date(2026, 1, 20))
+    accept_quote(db, actor=actor, quote_id=other_id, accepted_on=date(2026, 1, 25))
+    with pytest.raises(ConflictError) as raised:
+        convert_quote(db, actor=actor, quote_id=other_id, converted_on=date(2026, 1, 26))
+    assert raised.value.code == "quote_conversion_weeks_mismatch"
+
+
+def test_convert_requires_accepted_status_and_component_lines(
+    db: Database, actor: str, customer: int
+) -> None:
+    draft_id = priced_quote(db, actor, customer)  # erection line only
+    with pytest.raises(StateError):
+        convert_quote(db, actor=actor, quote_id=draft_id)
+    send_quote(db, actor=actor, quote_id=draft_id, sent_on=date(2026, 1, 20))
+    accept_quote(db, actor=actor, quote_id=draft_id, accepted_on=date(2026, 1, 25))
+    with pytest.raises(ValidationError) as raised:
+        convert_quote(db, actor=actor, quote_id=draft_id, converted_on=date(2026, 1, 26))
+    assert raised.value.code == "quote_no_component_lines"
