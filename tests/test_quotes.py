@@ -498,3 +498,38 @@ def test_convert_requires_accepted_status_and_component_lines(
     with pytest.raises(ValidationError) as raised:
         convert_quote(db, actor=actor, quote_id=draft_id, converted_on=date(2026, 1, 26))
     assert raised.value.code == "quote_no_component_lines"
+
+
+def test_conversion_report_rates_and_values(
+    db: Database, actor: str, customer: int, component: None
+) -> None:
+    from standfast.quotes import conversion_report
+
+    assert conversion_report(db)["acceptance_rate_percent"] is None
+    # One converted, one accepted, one rejected, one expired, one draft.
+    converted_id = accepted_quote(db, actor, customer)
+    convert_quote(db, actor=actor, quote_id=converted_id, converted_on=date(2026, 1, 26))
+    accepted_quote(db, actor, customer)
+    rejected_id = priced_quote(db, actor, customer)
+    send_quote(db, actor=actor, quote_id=rejected_id, sent_on=date(2026, 1, 20))
+    reject_quote(db, actor=actor, quote_id=rejected_id, rejected_on=date(2026, 1, 22))
+    expired_id = priced_quote(db, actor, customer)
+    expire_quote(db, actor=actor, quote_id=expired_id, as_of=date(2026, 2, 2))
+    priced_quote(db, actor, customer)  # still draft, undecided
+
+    report = conversion_report(db)
+    assert report["quotes_total"] == 5
+    assert report["by_status"] == {
+        "draft": 1,
+        "sent": 0,
+        "accepted": 1,
+        "rejected": 1,
+        "expired": 1,
+        "converted": 1,
+    }
+    assert report["decided"] == 4
+    assert report["acceptance_rate_percent"] == 50.0  # 2 of 4 decided
+    assert report["conversion_rate_percent"] == 50.0  # 1 of 2 accepted
+    # Accepted quotes: boards 90x2x120 + erection 80000 = 101600, +20% tax.
+    assert report["accepted_value_cents"] == 2 * 121920
+    assert report["converted_value_cents"] == 121920

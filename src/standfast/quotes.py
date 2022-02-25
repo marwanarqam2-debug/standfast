@@ -690,3 +690,49 @@ def convert_quote(
     # see the uncommitted hire inside the conversion transaction.
     updated["hire"] = get_hire(db, hire_id)
     return updated
+
+
+def conversion_report(db: Database) -> Row:
+    """Quote funnel: how many quotes are accepted and become hires.
+
+    Definitions, stated so the percentages can be trusted:
+
+    * ``decided`` quotes are accepted, converted, rejected or expired --
+      every quote the customer (or the calendar) has answered. Drafts
+      and still-sent quotes are undecided and excluded from rates.
+    * ``acceptance_rate_percent`` is accepted-or-converted over decided:
+      of the quotes that got an answer, how many were yes.
+    * ``conversion_rate_percent`` is converted over accepted-or-converted:
+      of the quotes customers accepted, how many became hires.
+    * Values are quote totals (excluding deposit) in cents. A rate with
+      a zero denominator is ``None``, never a fabricated zero.
+    """
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT status, COUNT(*) AS n, COALESCE(SUM(total_cents), 0) AS value"
+            " FROM quotes GROUP BY status",
+        )
+    by_status = {status: 0 for status in QUOTE_STATUSES}
+    value_by_status = {status: 0 for status in QUOTE_STATUSES}
+    for row in rows:
+        by_status[str(row["status"])] = int(row["n"])
+        value_by_status[str(row["status"])] = int(row["value"])
+    accepted_or_converted = by_status["accepted"] + by_status["converted"]
+    decided = accepted_or_converted + by_status["rejected"] + by_status["expired"]
+
+    def rate(numerator: int, denominator: int) -> float | None:
+        return round(100.0 * numerator / denominator, 1) if denominator else None
+
+    return {
+        "quotes_total": sum(by_status.values()),
+        "by_status": by_status,
+        "decided": decided,
+        "accepted_or_converted": accepted_or_converted,
+        "converted": by_status["converted"],
+        "acceptance_rate_percent": rate(accepted_or_converted, decided),
+        "conversion_rate_percent": rate(by_status["converted"], accepted_or_converted),
+        "quoted_value_cents": sum(value_by_status.values()),
+        "accepted_value_cents": value_by_status["accepted"] + value_by_status["converted"],
+        "converted_value_cents": value_by_status["converted"],
+    }
