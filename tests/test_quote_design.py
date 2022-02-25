@@ -90,3 +90,66 @@ def test_quote_from_design_prices_every_takeoff_item(
     assert quote["design"]["bays"] == 5
     assert quote["design"]["load_class"] == "medium"
     assert "not structural certification" in quote["design"]["disclaimer"]
+
+
+def test_missing_skus_all_named_and_no_quote_created(
+    db: Database, actor: str, customer: int
+) -> None:
+    from standfast.errors import ValidationError
+    from standfast.quotes import list_quotes
+
+    stock_catalogue(db, actor, skip="boards")
+    with pytest.raises(ValidationError) as raised:
+        design_quote(db, actor, customer)
+    assert raised.value.code == "quote_design_sku_missing"
+    assert "boards -> BOARD-225" in raised.value.message
+    assert list_quotes(db) == []  # rolled back, no part-priced draft
+
+
+def test_sku_mapping_override(db: Database, actor: str, customer: int) -> None:
+    stock_catalogue(db, actor, skip="boards")
+    create_component(
+        db,
+        actor=actor,
+        sku="BRD-38",
+        name="Board 38 mm",
+        category="board",
+        stock_total=500,
+        weekly_hire_rate_cents=90,
+    )
+    quote = design_quote(db, actor, customer, sku_mapping={"boards": "brd-38"})
+    board_line = next(line for line in quote["lines"] if line["sku"] == "BRD-38")
+    assert board_line["quantity"] == 90
+    assert board_line["weekly_rate_cents"] == 90
+
+
+def test_unknown_mapping_key_refused(db: Database, actor: str, customer: int) -> None:
+    from standfast.errors import ValidationError
+
+    stock_catalogue(db, actor)
+    with pytest.raises(ValidationError) as raised:
+        design_quote(db, actor, customer, sku_mapping={"boardz": "BOARD-225"})
+    assert raised.value.code == "quote_design_mapping_unknown_item"
+
+
+def test_zero_quantity_item_needs_no_sku(db: Database, actor: str, customer: int) -> None:
+    # Single lift: no sleeve couplers, so their SKU may be absent.
+    stock_catalogue(db, actor, skip="couplers_sleeve")
+    quote = design_quote(db, actor, customer, spec=make_spec(facade_length_m="1.8", height_m="1.5"))
+    skus = {line["sku"] for line in quote["lines"]}
+    assert "COUPLER-SLEEVE" not in skus
+    assert quote["design"]["lifts"] == 1
+
+
+def test_retired_mapped_component_refused(db: Database, actor: str, customer: int) -> None:
+    from standfast.errors import ConflictError
+    from standfast.quotes import list_quotes
+
+    stock_catalogue(db, actor)
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET status = 'retired' WHERE sku = 'BOARD-225'")
+    with pytest.raises(ConflictError) as raised:
+        design_quote(db, actor, customer)
+    assert raised.value.code == "component_retired"
+    assert "boards -> BOARD-225" in raised.value.message
+    assert list_quotes(db) == []
