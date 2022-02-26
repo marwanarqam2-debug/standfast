@@ -223,3 +223,169 @@ def test_quote_mutation_without_actor_exit_2(capsys, db_path: str) -> None:
     )
     assert code == 2
     assert json.loads(capsys.readouterr().err)["error"]["code"] == "actor_required"
+
+
+def priced_cli_quote(capsys, db_path: str) -> None:
+    seed_customer_component(capsys, db_path)
+    assert (
+        main(
+            [
+                "--db",
+                db_path,
+                "--actor",
+                "sam",
+                "quote",
+                "create",
+                "--customer-id",
+                "1",
+                "--valid-until",
+                "2026-02-01",
+                "--start",
+                "2026-02-02",
+                "--end",
+                "2026-02-16",
+                "--deposit",
+                "250.00",
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            [
+                "--db",
+                db_path,
+                "--actor",
+                "sam",
+                "quote",
+                "add-line",
+                "1",
+                "--sku",
+                "BOARD-225",
+                "--quantity",
+                "90",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+
+def test_quote_send_accept_convert_cli(capsys, db_path: str) -> None:
+    priced_cli_quote(capsys, db_path)
+    code, quote = run_json(
+        capsys,
+        ["--db", db_path, "--actor", "sam", "--json", "quote", "send", "1", "--date", "2026-01-20"],
+    )
+    assert (code, quote["status"]) == (0, "sent")  # type: ignore[index]
+    code, quote = run_json(
+        capsys,
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "accept",
+            "1",
+            "--date",
+            "2026-01-25",
+        ],
+    )
+    assert (code, quote["status"]) == (0, "accepted")  # type: ignore[index]
+    code, quote = run_json(
+        capsys,
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "convert",
+            "1",
+            "--date",
+            "2026-01-26",
+        ],
+    )
+    assert code == 0
+    assert quote["status"] == "converted"  # type: ignore[index]
+    assert quote["hire"]["reference"] == "SF-000001"  # type: ignore[index]
+    assert quote["hire"]["lines"][0]["quantity"] == 90  # type: ignore[index]
+    # Double conversion is a negative answer: exit 1 with a stable code.
+    code = main(
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "convert",
+            "1",
+            "--date",
+            "2026-01-27",
+        ]
+    )
+    assert code == 1
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == ("quote_transition_invalid")
+
+
+def test_quote_reject_and_expire_cli(capsys, db_path: str) -> None:
+    priced_cli_quote(capsys, db_path)
+    code, quote = run_json(
+        capsys,
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "reject",
+            "1",
+            "--date",
+            "2026-01-21",
+        ],
+    )
+    assert (code, quote["status"]) == (0, "rejected")  # type: ignore[index]
+    # A second, lapsed quote expires by sweep.
+    assert (
+        main(
+            [
+                "--db",
+                db_path,
+                "--actor",
+                "sam",
+                "quote",
+                "create",
+                "--customer-id",
+                "1",
+                "--valid-until",
+                "2026-02-01",
+                "--start",
+                "2026-02-02",
+                "--end",
+                "2026-02-16",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    code, expired = run_json(
+        capsys,
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "expire-sweep",
+            "--date",
+            "2026-02-02",
+        ],
+    )
+    assert code == 0
+    assert [row["reference"] for row in expired] == ["Q-000002"]  # type: ignore[union-attr]

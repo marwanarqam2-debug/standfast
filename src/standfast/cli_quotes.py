@@ -19,11 +19,17 @@ from standfast.money import parse_money
 from standfast.quotes import (
     LINE_KINDS,
     QUOTE_STATUSES,
+    accept_quote,
     add_quote_line,
+    convert_quote,
     create_quote,
+    expire_quote,
+    expire_quotes,
     get_quote,
     list_quotes,
+    reject_quote,
     remove_quote_line,
+    send_quote,
 )
 from standfast.store import Database
 from standfast.validate import parse_date
@@ -105,6 +111,19 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     listing.add_argument("--status", choices=list(QUOTE_STATUSES))
     listing.add_argument("--customer-id", type=int)
 
+    for name, help_text in (
+        ("send", "send a draft quote, locking its lines"),
+        ("accept", "accept a sent quote within its validity"),
+        ("reject", "reject a draft or sent quote"),
+        ("expire", "expire a quote whose validity has run out"),
+        ("convert", "convert an accepted quote to a draft hire"),
+    ):
+        cmd = quote.add_parser(name, help=help_text)
+        cmd.add_argument("quote_id", type=int)
+        cmd.add_argument("--date", help="ISO date (default: today)")
+    sweep = quote.add_parser("expire-sweep", help="expire every lapsed open quote")
+    sweep.add_argument("--date", help="as-of ISO date (default: today)")
+
 
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
@@ -152,4 +171,19 @@ def dispatch(
             return get_quote(db, args.quote_id)
         if subcommand == "list":
             return list_quotes(db, status=args.status, customer_id=args.customer_id)
+
+        if subcommand in ("send", "accept", "reject", "expire", "convert"):
+            on = parse_date(args.date, field="date") if args.date else None
+            if subcommand == "send":
+                return send_quote(db, actor=actor(args), quote_id=args.quote_id, sent_on=on)
+            if subcommand == "accept":
+                return accept_quote(db, actor=actor(args), quote_id=args.quote_id, accepted_on=on)
+            if subcommand == "reject":
+                return reject_quote(db, actor=actor(args), quote_id=args.quote_id, rejected_on=on)
+            if subcommand == "expire":
+                return expire_quote(db, actor=actor(args), quote_id=args.quote_id, as_of=on)
+            return convert_quote(db, actor=actor(args), quote_id=args.quote_id, converted_on=on)
+        if subcommand == "expire-sweep":
+            on = parse_date(args.date, field="date") if args.date else None
+            return expire_quotes(db, actor=actor(args), as_of=on)
     return NOT_HANDLED
