@@ -29,11 +29,14 @@ Definitions that matter:
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from standfast import __version__
 from standfast.hires import HIRE_STATUSES
+from standfast.inspections import inspection_due
+from standfast.invoicing import INVOICE_STATUSES
 from standfast.quotes import conversion_report
+from standfast.receivables import list_invoices
 from standfast.store import MIGRATIONS, Database, Row, fetch_all, fetch_one
 
 
@@ -143,6 +146,66 @@ def _job_metrics(conn: sqlite3.Connection, as_of: date) -> Row:
     }
 
 
+def _inspection_metrics(db: Database, conn: sqlite3.Connection, as_of: date) -> Row:
+    due = inspection_due(db, as_of=as_of)
+    defects = fetch_one(
+        conn,
+        "SELECT"
+        " COALESCE(SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0) AS open_defects,"
+        " COALESCE(SUM(CASE WHEN status = 'open' AND severity = 'critical'"
+        "   THEN 1 ELSE 0 END), 0) AS open_critical"
+        " FROM inspection_defects",
+    )
+    assert defects is not None
+    return {
+        "overdue": sum(1 for row in due if int(row["days_overdue"]) > 0),
+        "due_today_or_overdue": len(due),
+        "never_inspected_due": sum(1 for row in due if row["never_inspected"]),
+        "open_defects": int(defects["open_defects"]),
+        "open_critical_defects": int(defects["open_critical"]),
+    }
+
+
+def _invoice_metrics(db: Database, as_of: date) -> Row:
+    invoices = list_invoices(db, as_of=as_of)
+    by_status = {status: 0 for status in INVOICE_STATUSES}
+    for invoice in invoices:
+        by_status[str(invoice["status"])] += 1
+    issued = [inv for inv in invoices if inv["lifecycle_status"] == "issued"]
+    overdue = [inv for inv in issued if inv["is_overdue"]]
+    return {
+        "by_status": by_status,
+        "total": len(invoices),
+        "overdue": len(overdue),
+        "overdue_balance_cents": sum(int(inv["balance_cents"]) for inv in overdue),
+        "revenue_invoiced_cents": sum(int(inv["total_cents"]) for inv in issued),
+        "collected_cents": sum(int(inv["paid_cents"]) for inv in issued),
+        "credited_cents": sum(int(inv["credited_cents"]) for inv in issued),
+        "outstanding_cents": sum(max(int(inv["balance_cents"]), 0) for inv in issued),
+    }
+
+
+def _audit_metrics(conn: sqlite3.Connection, as_of: date) -> Row:
+    week_ago = (as_of - timedelta(days=7)).isoformat()
+    row = fetch_one(
+        conn,
+        "SELECT COUNT(*) AS total,"
+        " COALESCE(SUM(CASE WHEN substr(created_at, 1, 10) > ? THEN 1 ELSE 0 END), 0)"
+        "   AS last_7_days,"
+        " COUNT(DISTINCT actor) AS distinct_actors,"
+        " MAX(created_at) AS latest_event_at"
+        " FROM audit_log",
+        (week_ago,),
+    )
+    assert row is not None
+    return {
+        "total_events": int(row["total"]),
+        "events_last_7_days": int(row["last_7_days"]),
+        "distinct_actors": int(row["distinct_actors"]),
+        "latest_event_at": row["latest_event_at"],
+    }
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -157,6 +220,9 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "stock": _stock_metrics(conn),
             "jobs": _job_metrics(conn, effective),
             "quotes": conversion_report(db),
+            "inspections": _inspection_metrics(db, conn, effective),
+            "invoices": _invoice_metrics(db, effective),
+            "audit": _audit_metrics(conn, effective),
         }
         metrics.update(_people_and_fleet_metrics(conn))
     return metrics

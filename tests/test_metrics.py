@@ -69,3 +69,44 @@ def test_metrics_hires_and_stock(db: Database, actor: str) -> None:
     assert stock["utilisation_percent"] == 60.0
     assert stock["out_of_stock_lines"] == 1  # couplers fully committed
     assert metrics["customers"]["by_status"]["active"] == 1
+
+
+def test_metrics_inspections_invoices_and_audit(db: Database, actor: str) -> None:
+    from standfast.hire_invoicing import create_invoice_from_hire
+    from standfast.inspections import record_inspection
+    from standfast.invoicing import issue_invoice
+    from standfast.payments import record_payment
+
+    hire_id = seed_yard(db, actor)
+    # Inspected 2026-01-06, next due 2026-01-13: overdue by 2026-01-20.
+    record_inspection(
+        db,
+        actor=actor,
+        hire_id=hire_id,
+        inspected_on=date(2026, 1, 6),
+        result="advisory",
+        defects=[("Loose toe board", "minor")],
+    )
+    invoice = create_invoice_from_hire(db, actor=actor, hire_id=hire_id, tax_rate_basis_points=0)
+    invoice_id = int(invoice["id"])
+    issue_invoice(db, actor=actor, invoice_id=invoice_id, issued_on=date(2026, 1, 10))
+    record_payment(
+        db, actor=actor, invoice_id=invoice_id, amount_cents=1000, paid_on=date(2026, 1, 12)
+    )
+    metrics = collect_metrics(db, as_of=AS_OF)
+    inspections = metrics["inspections"]
+    assert inspections["overdue"] == 1
+    assert inspections["due_today_or_overdue"] == 1
+    assert inspections["open_defects"] == 1
+    assert inspections["open_critical_defects"] == 0
+    invoices = metrics["invoices"]
+    # Two hire weeks: boards 40x2x120 + couplers 50x2x30 = 12600.
+    assert invoices["revenue_invoiced_cents"] == 12600
+    assert invoices["collected_cents"] == 1000
+    assert invoices["outstanding_cents"] == 11600
+    assert invoices["by_status"]["part_paid"] == 1  # due 2026-02-09, not overdue
+    assert invoices["overdue"] == 0
+    audit = metrics["audit"]
+    assert audit["total_events"] > 0
+    assert audit["distinct_actors"] == 1
+    assert audit["latest_event_at"] is not None
