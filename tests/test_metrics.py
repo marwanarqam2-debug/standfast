@@ -110,3 +110,81 @@ def test_metrics_inspections_invoices_and_audit(db: Database, actor: str) -> Non
     assert audit["total_events"] > 0
     assert audit["distinct_actors"] == 1
     assert audit["latest_event_at"] is not None
+
+
+def test_metrics_overdue_invoice_and_never_inspected(db: Database, actor: str) -> None:
+    from standfast.invoicing import add_invoice_line, create_invoice, issue_invoice
+
+    hire_id = seed_yard(db, actor)
+    assert hire_id == 1
+    invoice = create_invoice(db, actor=actor, customer_id=1, payment_terms_days=7)
+    invoice_id = int(invoice["id"])
+    add_invoice_line(
+        db,
+        actor=actor,
+        invoice_id=invoice_id,
+        description="Transport",
+        quantity=1,
+        unit_price_cents=5000,
+        kind="transport",
+    )
+    issue_invoice(db, actor=actor, invoice_id=invoice_id, issued_on=date(2026, 1, 5))
+    metrics = collect_metrics(db, as_of=AS_OF)  # due 2026-01-12, unpaid
+    assert metrics["invoices"]["overdue"] == 1
+    assert metrics["invoices"]["overdue_balance_cents"] == 5000
+    assert metrics["invoices"]["by_status"]["overdue"] == 1
+    # On-hire since 2026-01-05 and never inspected: due from start date.
+    assert metrics["inspections"]["never_inspected_due"] == 1
+    assert metrics["inspections"]["overdue"] == 1
+
+
+def test_metrics_include_quote_funnel_and_jobs(db: Database, actor: str) -> None:
+    from standfast.jobs import schedule_job
+    from standfast.quotes import add_quote_line, create_quote
+    from standfast.workforce import create_crew
+
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    quote = create_quote(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        valid_until=date(2026, 2, 1),
+        hire_start_date=date(2026, 2, 2),
+        hire_end_date=date(2026, 2, 16),
+    )
+    add_quote_line(
+        db,
+        actor=actor,
+        quote_id=int(quote["id"]),
+        kind="erection",
+        description="Erect",
+        quantity=1,
+        weekly_rate_cents=80000,
+    )
+    crew = create_crew(db, actor=actor, name="Alpha", members=[("Jo Mercer", "supervisor")])
+    schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 1, 19),
+        start_time="08:00",
+        end_time="10:00",
+        crew_id=int(crew["id"]),
+        customer_id=int(customer["id"]),
+    )
+    schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=AS_OF,
+        start_time="08:00",
+        end_time="10:00",
+        crew_id=int(crew["id"]),
+        customer_id=int(customer["id"]),
+    )
+    metrics = collect_metrics(db, as_of=AS_OF)
+    assert metrics["quotes"]["by_status"]["draft"] == 1
+    assert metrics["quotes"]["quoted_value_cents"] == 80000
+    assert metrics["jobs"]["overdue"] == 1
+    assert metrics["jobs"]["due_today"] == 1
+    assert metrics["crews"]["by_status"]["active"] == 1
