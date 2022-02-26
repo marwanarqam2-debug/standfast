@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from standfast import __version__, cli_invoicing, cli_ops
+from standfast import __version__, cli_invoicing, cli_ops, cli_quotes
 from standfast.billing import quote_hire
 from standfast.catalogue import (
     adjust_stock,
@@ -188,6 +188,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cli_ops.register(sub)
     cli_invoicing.register(sub)
+    cli_quotes.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
@@ -234,6 +235,9 @@ def run(args: argparse.Namespace) -> Any:
         return handled
     handled = cli_invoicing.dispatch(db, args, _actor)
     if handled is not cli_invoicing.NOT_HANDLED:
+        return handled
+    handled = cli_quotes.dispatch(db, args, _actor)
+    if handled is not cli_quotes.NOT_HANDLED:
         return handled
 
     if command == "customer":

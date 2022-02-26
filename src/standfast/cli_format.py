@@ -39,6 +39,7 @@ _NESTED_LABELS = {
     "entries": "entry",
     "buckets": "bucket",
     "invoices": "invoice",
+    "items": "item",
 }
 
 
@@ -58,13 +59,21 @@ def format_row(row: Row) -> str:
             for defect in value.get("defects", []):
                 details = " ".join(f"{k}={v}" for k, v in defect.items())
                 parts.append(f"\n  defect {details}")
-        elif key == "lines" and isinstance(value, list) and value and "sku" in value[0]:
+        elif (
+            key == "lines"
+            and isinstance(value, list)
+            and value
+            and "sku" in value[0]
+            and "outstanding" in value[0]
+        ):
             for line in value:
                 parts.append(
                     f"\n  line {line['sku']} x{line['quantity']}"
                     f" outstanding={line['outstanding']}"
                     f" rate={format_money(int(line['weekly_rate_cents']))}/week"
                 )
+        elif isinstance(value, list) and value and not isinstance(value[0], dict):
+            parts.append(f"{key}=" + "; ".join(str(item) for item in value))
         elif isinstance(value, list) and value and isinstance(value[0], dict):
             label = _NESTED_LABELS.get(key, key)
             for item in value:
