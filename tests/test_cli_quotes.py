@@ -389,3 +389,101 @@ def test_quote_reject_and_expire_cli(capsys, db_path: str) -> None:
     )
     assert code == 0
     assert [row["reference"] for row in expired] == ["Q-000002"]  # type: ignore[union-attr]
+
+
+def test_quote_from_design_and_report_cli(capsys, db_path: str) -> None:
+    from standfast.quote_design import DEFAULT_SKU_MAPPING
+
+    assert (
+        main(["--db", db_path, "--actor", "sam", "customer", "add", "--name", "Acme Builders"]) == 0
+    )
+    for key, sku in DEFAULT_SKU_MAPPING.items():
+        category = "board" if "board" in key else "coupler" if "coupler" in key else "tube"
+        if key in ("ties", "base_plates"):
+            category = "fitting"
+        assert (
+            main(
+                [
+                    "--db",
+                    db_path,
+                    "--actor",
+                    "sam",
+                    "component",
+                    "add",
+                    "--sku",
+                    sku,
+                    "--name",
+                    key,
+                    "--category",
+                    category,
+                    "--stock",
+                    "1000",
+                    "--weekly-rate",
+                    "1.00",
+                ]
+            )
+            == 0
+        )
+    capsys.readouterr()
+    code, quote = run_json(
+        capsys,
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "from-design",
+            "--customer-id",
+            "1",
+            "--valid-until",
+            "2026-02-01",
+            "--start",
+            "2026-02-02",
+            "--end",
+            "2026-02-16",
+            "--facade-length",
+            "10",
+            "--height",
+            "6",
+        ],
+    )
+    assert code == 0
+    assert len(quote["lines"]) == 13  # type: ignore[index]
+    assert quote["design"]["bays"] == 5  # type: ignore[index]
+    code, report = run_json(capsys, ["--db", db_path, "--json", "quote", "report"])
+    assert code == 0
+    assert report["quotes_total"] == 1  # type: ignore[index]
+    assert report["by_status"]["draft"] == 1  # type: ignore[index]
+    assert report["conversion_rate_percent"] is None  # type: ignore[index]
+
+
+def test_quote_from_design_bad_sku_map_exit_2(capsys, db_path: str) -> None:
+    code = main(
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "from-design",
+            "--customer-id",
+            "1",
+            "--valid-until",
+            "2026-02-01",
+            "--start",
+            "2026-02-02",
+            "--end",
+            "2026-02-16",
+            "--facade-length",
+            "10",
+            "--height",
+            "6",
+            "--sku-map",
+            "boards",
+        ]
+    )
+    assert code == 2
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == ("quote_design_mapping_invalid")

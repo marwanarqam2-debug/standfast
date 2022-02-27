@@ -15,12 +15,15 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec, takeoff
+from standfast.errors import ValidationError
 from standfast.money import parse_money
+from standfast.quote_design import create_quote_from_design
 from standfast.quotes import (
     LINE_KINDS,
     QUOTE_STATUSES,
     accept_quote,
     add_quote_line,
+    conversion_report,
     convert_quote,
     create_quote,
     expire_quote,
@@ -124,6 +127,25 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     sweep = quote.add_parser("expire-sweep", help="expire every lapsed open quote")
     sweep.add_argument("--date", help="as-of ISO date (default: today)")
 
+    from_design = quote.add_parser("from-design", help="draft a quote from a design take-off")
+    from_design.add_argument("--customer-id", type=int, required=True)
+    from_design.add_argument("--site-id", type=int)
+    from_design.add_argument("--valid-until", required=True, help="ISO date YYYY-MM-DD")
+    from_design.add_argument("--start", required=True, help="hire start, ISO date")
+    from_design.add_argument("--end", required=True, help="hire end, ISO date")
+    from_design.add_argument("--deposit", default="0")
+    from_design.add_argument("--tax-rate-bp", type=int, default=0)
+    from_design.add_argument("--notes")
+    from_design.add_argument(
+        "--sku-map",
+        action="append",
+        default=[],
+        metavar="ITEM=SKU",
+        help="override a take-off item's catalogue SKU (repeatable)",
+    )
+    _design_arguments(from_design)
+    quote.add_parser("report", help="quote funnel: acceptance and conversion rates")
+
 
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
@@ -186,4 +208,31 @@ def dispatch(
         if subcommand == "expire-sweep":
             on = parse_date(args.date, field="date") if args.date else None
             return expire_quotes(db, actor=actor(args), as_of=on)
+
+        if subcommand == "from-design":
+            mapping: dict[str, str] = {}
+            for entry in args.sku_map:
+                key, separator, sku = entry.partition("=")
+                if not separator or not key.strip() or not sku.strip():
+                    raise ValidationError(
+                        f"--sku-map expects ITEM=SKU: {entry!r}",
+                        code="quote_design_mapping_invalid",
+                    )
+                mapping[key.strip()] = sku.strip()
+            return create_quote_from_design(
+                db,
+                actor=actor(args),
+                customer_id=args.customer_id,
+                site_id=args.site_id,
+                spec=_spec(args),
+                valid_until=parse_date(args.valid_until, field="valid-until date"),
+                hire_start_date=parse_date(args.start, field="hire start date"),
+                hire_end_date=parse_date(args.end, field="hire end date"),
+                deposit_cents=parse_money(args.deposit, field="deposit"),
+                tax_rate_basis_points=args.tax_rate_bp,
+                notes=args.notes,
+                sku_mapping=mapping,
+            )
+        if subcommand == "report":
+            return conversion_report(db)
     return NOT_HANDLED
