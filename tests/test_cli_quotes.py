@@ -487,3 +487,26 @@ def test_quote_from_design_bad_sku_map_exit_2(capsys, db_path: str) -> None:
     )
     assert code == 2
     assert json.loads(capsys.readouterr().err)["error"]["code"] == ("quote_design_mapping_invalid")
+
+
+def test_metrics_cli_json_and_text(capsys, db_path: str) -> None:
+    priced_cli_quote(capsys, db_path)
+    code, metrics = run_json(
+        capsys, ["--db", db_path, "--json", "metrics", "--as-of", "2026-01-20"]
+    )
+    assert code == 0
+    assert metrics["as_of"] == "2026-01-20"  # type: ignore[index]
+    assert metrics["schema_version"] == 5  # type: ignore[index]
+    assert metrics["quotes"]["by_status"]["draft"] == 1  # type: ignore[index]
+    assert metrics["stock"]["component_lines"] == 1  # type: ignore[index]
+    assert metrics["audit"]["total_events"] > 0  # type: ignore[index]
+    assert main(["--db", db_path, "metrics", "--as-of", "2026-01-20"]) == 0
+    out = capsys.readouterr().out
+    assert "hires:" in out
+    assert "utilisation_percent" in out
+
+
+def test_metrics_cli_missing_database_exit_2(capsys, tmp_path) -> None:
+    code = main(["--db", str(tmp_path / "absent.db"), "--json", "metrics"])
+    assert code == 2
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "database_missing"

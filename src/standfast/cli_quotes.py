@@ -16,6 +16,7 @@ from typing import Any
 
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec, takeoff
 from standfast.errors import ValidationError
+from standfast.metrics import collect_metrics
 from standfast.money import parse_money
 from standfast.quote_design import create_quote_from_design
 from standfast.quotes import (
@@ -146,6 +147,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     _design_arguments(from_design)
     quote.add_parser("report", help="quote funnel: acceptance and conversion rates")
 
+    metrics = sub.add_parser(
+        "metrics", help="operational metrics snapshot (hires, stock, revenue, audit)"
+    )
+    metrics.add_argument("--as-of", help="ISO date (default: today)")
+
 
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
@@ -235,4 +241,8 @@ def dispatch(
             )
         if subcommand == "report":
             return conversion_report(db)
+
+    if command == "metrics":
+        as_of = parse_date(args.as_of, field="as-of date") if args.as_of else None
+        return collect_metrics(db, as_of=as_of)
     return NOT_HANDLED
