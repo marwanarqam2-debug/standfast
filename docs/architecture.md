@@ -9,6 +9,7 @@ database file. There is no server and no network surface.
 cli.py          parse arguments -> call a service -> format text or JSON
 cli_ops.py      crew, vehicle, job and inspection commands
 cli_invoicing.py invoice, payment, ageing, exposure, statement commands
+cli_quotes.py   design take-off, quote and metrics commands
 cli_format.py   text/JSON output formatting
 catalogue.py    customers, sites, components, stock pools
 hires.py        hire lifecycle, stock commitment, returns
@@ -17,6 +18,10 @@ hire_invoicing.py translating a hire into invoice lines
 payments.py     payments and credit notes against issued invoices
 receivables.py  balances, ageing, overdue invoices, statements
 billing.py      pure money arithmetic (weekly hire, damage, loss, tax)
+design.py       pure scaffold take-off arithmetic (estimating aid)
+quotes.py       quote lifecycle, pricing, conversion to hires
+quote_design.py design take-off items mapped to catalogue SKUs
+metrics.py      operational metrics snapshot derived from records
 reports.py      read-only reporting, including credit exposure
 store.py        SQLite: migrations, transactions, audit trail
 money.py        integer cents; exact Decimal parsing at the edge
@@ -48,6 +53,16 @@ is also covered end-to-end through the real entry point.
   deposit applies after tax, overpayment is refused, and unpaid
   invoices count against the credit limit at reservation time.
 - The database file is created `0600`. Foreign keys are always on.
+- Quotes price a hire before it exists: component lines snapshot
+  catalogue rates, manual lines carry transport and labour, tax
+  rounds half up on the subtotal and the deposit sits on top of the
+  total. Acceptance after `valid_until` is refused, and conversion
+  to a draft hire is atomic and once-only. A quote drafted from a
+  design take-off stores the take-off, so priced lines trace back
+  to the dimensions that produced them. The take-off itself is an
+  estimating aid, not structural certification (see design.md).
+- Metrics are derived on every run from the operational tables;
+  there are no cached counters to drift.
 
 ## Errors and exit codes
 
