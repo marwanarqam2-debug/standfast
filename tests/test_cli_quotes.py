@@ -510,3 +510,62 @@ def test_metrics_cli_missing_database_exit_2(capsys, tmp_path) -> None:
     code = main(["--db", str(tmp_path / "absent.db"), "--json", "metrics"])
     assert code == 2
     assert json.loads(capsys.readouterr().err)["error"]["code"] == "database_missing"
+
+
+def test_quote_show_text_and_remove_line_cli(capsys, db_path: str) -> None:
+    priced_cli_quote(capsys, db_path)
+    assert main(["--db", db_path, "quote", "show", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "reference=Q-000001" in out
+    assert "line id=1" in out
+    assert "sku=BOARD-225" in out
+    code, quote = run_json(
+        capsys, ["--db", db_path, "--actor", "sam", "--json", "quote", "remove-line", "1", "1"]
+    )
+    assert code == 0
+    assert quote["lines"] == []  # type: ignore[index]
+    assert quote["subtotal_cents"] == 0  # type: ignore[index]
+
+
+def test_quote_expire_single_and_unknown_quote_cli(capsys, db_path: str) -> None:
+    priced_cli_quote(capsys, db_path)
+    code, quote = run_json(
+        capsys,
+        [
+            "--db",
+            db_path,
+            "--actor",
+            "sam",
+            "--json",
+            "quote",
+            "expire",
+            "1",
+            "--date",
+            "2026-02-02",
+        ],
+    )
+    assert (code, quote["status"]) == (0, "expired")  # type: ignore[index]
+    code = main(["--db", db_path, "--json", "quote", "show", "999"])
+    assert code == 1
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "quote_not_found"
+
+
+def test_design_takeoff_warnings_in_text(capsys, tmp_path) -> None:
+    code = main(
+        [
+            "--db",
+            str(tmp_path / "absent.db"),
+            "design",
+            "takeoff",
+            "--facade-length",
+            "10.5",
+            "--height",
+            "6.5",
+            "--boarded-lifts",
+            "2",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "warnings=" in out
+    assert "actual bay length" in out
