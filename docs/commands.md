@@ -157,6 +157,69 @@ notes cannot predate the invoice. Unpaid issued invoices count
 against the customer's credit limit when a hire is reserved, and a
 customer cannot close while money is owed.
 
+## Design take-off
+
+| Command | Purpose |
+|---|---|
+| `design takeoff --facade-length M --height M [--bay-length M] [--lift-height M] [--width M] [--boarded-lifts N] [--load-class light\|medium\|heavy] [--tie-pattern PATTERN]` | Component quantities, weight, imposed load and erection/dismantle crew-hours for an independent tied scaffold |
+
+The take-off is pure arithmetic: it needs no database and no actor.
+Load classes price at 75/200/300 kg/m²; tie patterns are
+`every_bay_every_lift`, `alternate_bay_every_lift`,
+`every_bay_alternate_lift` and `alternate_bay_alternate_lift`. Bays,
+lifts and boards across the width round up to whole components, and
+the result warns about part bays, part-height top lifts, unboarded
+lifts and board overhang. **It is an estimating aid, not structural
+certification** — every result carries that disclaimer. Formulas and
+assumptions: [design.md](design.md).
+
+## Quotes
+
+| Command | Purpose |
+|---|---|
+| `quote create --customer-id ID --valid-until DATE --start DATE --end DATE [--site-id ID] [--deposit AMOUNT] [--tax-rate-bp N] [--notes TEXT]` | Create a draft quote (reference `Q-000001`, …); hire weeks derive from the period |
+| `quote from-design --customer-id ID --valid-until DATE --start DATE --end DATE --facade-length M --height M [design options] [--sku-map ITEM=SKU]...` | Draft a quote priced from a design take-off; the take-off is stored on the quote |
+| `quote add-line ID [--kind component\|transport\|erection\|dismantle\|manual] [--sku SKU] [--description TEXT] --quantity N [--weekly-rate AMOUNT] [--weeks N]` | Add a line to a draft. Component lines default to the catalogue rate and the hire weeks; manual lines need a description and rate, weeks default to 1 |
+| `quote remove-line ID LINE_ID` | Remove a line from a draft quote |
+| `quote show ID` | Quote with lines, totals and any stored design |
+| `quote list [--status STATUS] [--customer-id ID]` | List quotes; statuses: draft, sent, accepted, rejected, expired, converted |
+| `quote send ID [--date DATE]` | Send a draft: lines lock. An empty or lapsed quote cannot be sent |
+| `quote accept ID [--date DATE]` | Accept a sent quote; acceptance after `valid_until` is refused even before expiry |
+| `quote reject ID [--date DATE]` | Reject a draft or sent quote |
+| `quote expire ID [--date DATE]` | Expire a draft/sent quote past its validity (valid on the `valid_until` date itself) |
+| `quote expire-sweep [--date DATE]` | Expire every lapsed open quote, reporting what lapsed |
+| `quote convert ID [--date DATE]` | Convert an accepted quote to a draft hire, atomically and once only |
+| `quote report` | Quote funnel: counts by status, acceptance and conversion rates, quoted/accepted/converted values |
+
+Tax is charged once on the subtotal, rounded half up, as on invoices.
+The deposit is held on top of the total (`total_due = total +
+deposit`), never netted off. Conversion carries component lines into
+the hire at the quoted rates; transport and labour lines stay on the
+quote as the agreed record and hold no stock. The converted hire is a
+draft — reserving it still runs the stock and credit checks. If a
+component was retired after acceptance, conversion rolls back whole:
+no hire is left behind and the quote stays accepted.
+
+`quote from-design` maps each take-off item to a catalogue SKU
+(standards `TUBE-STANDARD`, boards `BOARD-225`, right-angle couplers
+`COUPLER-RA`, and so on); `--sku-map boards=BRD-38` overrides any of
+them. Missing or retired SKUs are all named in one error and no
+part-priced quote is created. Add erection, dismantle and transport
+as manual lines afterwards, priced from the take-off's crew-hour and
+weight estimates.
+
+## Metrics
+
+| Command | Purpose |
+|---|---|
+| `metrics [--as-of DATE]` | Operational snapshot: hires by status and units out, stock utilisation, overdue inspections and invoices, revenue invoiced/collected/credited/outstanding, quote funnel, job diary, customers/crews/vehicles and audit volume |
+
+Metrics are derived from the live records on every run — there are no
+cached counters. Utilisation is committed units over serviceable
+stock (owned minus damaged minus lost) across all component lines;
+overdue means strictly before `--as-of` (due today is not overdue).
+Money fields are integer cents in JSON and decimal amounts in text.
+
 ## Reports and audit
 
 | Command | Purpose |

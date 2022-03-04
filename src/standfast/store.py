@@ -313,6 +313,73 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_credit_notes_invoice ON credit_notes(invoice_id, issued_on);
         """,
     ),
+    (
+        5,
+        """
+        CREATE TABLE quotes (
+            id INTEGER PRIMARY KEY,
+            reference TEXT NOT NULL UNIQUE,
+            customer_id INTEGER NOT NULL REFERENCES customers(id),
+            site_id INTEGER REFERENCES sites(id),
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'sent', 'accepted', 'rejected',
+                                  'expired', 'converted')),
+            valid_until TEXT NOT NULL,
+            hire_start_date TEXT NOT NULL,
+            hire_end_date TEXT NOT NULL CHECK (hire_end_date >= hire_start_date),
+            hire_weeks INTEGER NOT NULL CHECK (hire_weeks > 0),
+            deposit_cents INTEGER NOT NULL DEFAULT 0 CHECK (deposit_cents >= 0),
+            tax_rate_basis_points INTEGER NOT NULL DEFAULT 0
+                CHECK (tax_rate_basis_points BETWEEN 0 AND 10000),
+            subtotal_cents INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_cents >= 0),
+            tax_cents INTEGER NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
+            total_cents INTEGER NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
+            design_json TEXT,
+            notes TEXT,
+            sent_on TEXT,
+            accepted_on TEXT,
+            rejected_on TEXT,
+            expired_on TEXT,
+            converted_on TEXT,
+            converted_hire_id INTEGER UNIQUE REFERENCES hires(id),
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            CHECK (total_cents = subtotal_cents + tax_cents),
+            CHECK (status != 'converted' OR converted_hire_id IS NOT NULL),
+            CHECK (converted_hire_id IS NULL OR status = 'converted'),
+            CHECK (status NOT IN ('sent', 'accepted', 'converted')
+                   OR sent_on IS NOT NULL),
+            CHECK (status NOT IN ('accepted', 'converted')
+                   OR accepted_on IS NOT NULL),
+            CHECK (accepted_on IS NULL OR sent_on IS NULL
+                   OR accepted_on >= sent_on),
+            CHECK (rejected_on IS NULL OR sent_on IS NULL
+                   OR rejected_on >= sent_on)
+        );
+        CREATE TABLE quote_lines (
+            id INTEGER PRIMARY KEY,
+            quote_id INTEGER NOT NULL REFERENCES quotes(id),
+            component_id INTEGER REFERENCES components(id),
+            kind TEXT NOT NULL
+                CHECK (kind IN ('component', 'transport', 'erection',
+                                'dismantle', 'manual')),
+            sku TEXT,
+            description TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            weeks INTEGER NOT NULL DEFAULT 1 CHECK (weeks > 0),
+            weekly_rate_cents INTEGER NOT NULL CHECK (weekly_rate_cents >= 0),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+            created_at TEXT NOT NULL,
+            CHECK (amount_cents = quantity * weeks * weekly_rate_cents),
+            CHECK ((kind = 'component') = (component_id IS NOT NULL)),
+            CHECK ((kind = 'component') = (sku IS NOT NULL))
+        );
+        CREATE INDEX idx_quotes_customer ON quotes(customer_id, status);
+        CREATE INDEX idx_quotes_status ON quotes(status, valid_until);
+        CREATE INDEX idx_quote_lines_quote ON quote_lines(quote_id);
+        CREATE INDEX idx_quote_lines_component ON quote_lines(component_id);
+        """,
+    ),
 )
 
 

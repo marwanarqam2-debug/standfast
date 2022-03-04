@@ -1,9 +1,9 @@
 # Standfast
 
 Standfast is a command-line system for running a scaffolding hire and
-erection business: component stock, hire contracts, erection and dismantle
-jobs, statutory inspections, invoicing, payments and credit control, all
-in one local SQLite database.
+erection business: design take-offs and quotes, component stock, hire contracts,
+erection and dismantle jobs, statutory inspections, invoicing, payments
+and credit control, all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
 actually available next Monday, which hires are overdue, what a return with
@@ -67,6 +67,28 @@ refused rather than held as credit, corrections after issue are credit
 notes with a reason, and a customer's unpaid invoices count against
 their credit limit when new hires are reserved.
 
+Quoting starts from the scaffold itself. The design take-off estimates
+component quantities, weight and crew-hours from facade dimensions,
+and a quote can be drafted straight from it:
+
+```bash
+python -m standfast design takeoff --facade-length 10 --height 6 --load-class medium
+python -m standfast --db yard.db --actor sam quote from-design \
+    --customer-id 1 --valid-until 2026-02-01 \
+    --start 2026-02-02 --end 2026-02-16 --facade-length 10 --height 6
+python -m standfast --db yard.db --actor sam quote send 1
+python -m standfast --db yard.db --actor sam quote accept 1
+python -m standfast --db yard.db --actor sam quote convert 1
+python -m standfast --db yard.db metrics
+```
+
+The take-off is an estimating aid, not structural certification; it
+says so in every result. Quotes enforce their validity at acceptance,
+convert to a draft hire atomically and once only, and report their
+acceptance and conversion rates. `metrics` snapshots the yard --
+hires, stock utilisation, overdue inspections and invoices, revenue
+invoiced and collected, audit volume -- derived from the live records.
+
 Add `--json` before the subcommand for machine-readable output on any
 command.
 
@@ -97,6 +119,7 @@ unhealthy).
 ## Documentation
 
 - [Command reference](docs/commands.md)
+- [Design take-off](docs/design.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
