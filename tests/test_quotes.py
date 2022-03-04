@@ -8,6 +8,7 @@ import pytest
 
 from standfast.catalogue import create_component, create_customer, create_site
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.quote_conversion import convert_quote
 from standfast.quote_lifecycle import (
     accept_quote,
     expire_quote,
@@ -17,7 +18,6 @@ from standfast.quote_lifecycle import (
 )
 from standfast.quotes import (
     add_quote_line,
-    convert_quote,
     create_quote,
     get_quote,
     list_quotes,
@@ -505,7 +505,7 @@ def test_convert_requires_accepted_status_and_component_lines(
 def test_conversion_report_rates_and_values(
     db: Database, actor: str, customer: int, component: None
 ) -> None:
-    from standfast.quotes import conversion_report
+    from standfast.quote_conversion import conversion_report
 
     assert conversion_report(db)["acceptance_rate_percent"] is None
     # One converted, one accepted, one rejected, one expired, one draft.

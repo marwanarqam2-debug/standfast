@@ -18,6 +18,7 @@ from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.metrics import collect_metrics
 from standfast.money import parse_money
+from standfast.quote_conversion import conversion_report, convert_quote
 from standfast.quote_design import create_quote_from_design
 from standfast.quote_lifecycle import (
     accept_quote,
@@ -30,8 +31,6 @@ from standfast.quotes import (
     LINE_KINDS,
     QUOTE_STATUSES,
     add_quote_line,
-    conversion_report,
-    convert_quote,
     create_quote,
     get_quote,
     list_quotes,
