@@ -8,17 +8,19 @@ import pytest
 
 from standfast.catalogue import create_component, create_customer, create_site
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.quotes import (
+from standfast.quote_lifecycle import (
     accept_quote,
+    expire_quote,
+    expire_quotes,
+    reject_quote,
+    send_quote,
+)
+from standfast.quotes import (
     add_quote_line,
     convert_quote,
     create_quote,
-    expire_quote,
-    expire_quotes,
     get_quote,
     list_quotes,
-    reject_quote,
-    send_quote,
 )
 from standfast.store import Database
 
