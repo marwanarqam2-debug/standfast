@@ -14,7 +14,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec, takeoff
+from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.metrics import collect_metrics
 from standfast.money import parse_money
@@ -37,6 +37,7 @@ from standfast.quotes import (
     remove_quote_line,
 )
 from standfast.store import Database
+from standfast.takeoff import takeoff
 from standfast.validate import parse_date
 
 NOT_HANDLED = object()

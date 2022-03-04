@@ -182,7 +182,8 @@ def test_single_lift_needs_no_sleeve_couplers() -> None:
 
 
 def test_takeoff_exact_case_totals() -> None:
-    from standfast.design import DISCLAIMER, takeoff
+    from standfast.design import DISCLAIMER
+    from standfast.takeoff import takeoff
 
     result = takeoff(make_spec(facade_length_m="10", height_m="6"))
     quantities = {item.key: item.quantity for item in result.items}
@@ -209,7 +210,7 @@ def test_takeoff_exact_case_totals() -> None:
 
 
 def test_takeoff_weight_and_crew_hours_are_derived() -> None:
-    from standfast.design import takeoff
+    from standfast.takeoff import takeoff
 
     result = takeoff(make_spec(facade_length_m="10", height_m="6"))
     # Item weights sum to the total (within per-item rounding).
@@ -235,7 +236,7 @@ def test_takeoff_weight_and_crew_hours_are_derived() -> None:
 
 
 def test_takeoff_warnings_name_the_assumptions() -> None:
-    from standfast.design import takeoff
+    from standfast.takeoff import takeoff
 
     result = takeoff(
         make_spec(facade_length_m="10.5", height_m="6.5", boarded_lifts=2, width_m="1.2")
@@ -250,7 +251,7 @@ def test_takeoff_warnings_name_the_assumptions() -> None:
 def test_takeoff_as_dict_is_json_ready() -> None:
     import json
 
-    from standfast.design import takeoff
+    from standfast.takeoff import takeoff
 
     payload = takeoff(make_spec(facade_length_m="10", height_m="6")).as_dict()
     assert json.loads(json.dumps(payload))["bays"] == 5

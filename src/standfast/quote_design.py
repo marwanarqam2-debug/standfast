@@ -28,10 +28,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 
-from standfast.design import ITEM_KEYS, ScaffoldSpec, takeoff
+from standfast.design import ScaffoldSpec
 from standfast.errors import ConflictError, ValidationError
 from standfast.quotes import add_quote_line, create_quote, load_quote
 from standfast.store import Database, Row, fetch_one
+from standfast.takeoff import ITEM_KEYS, takeoff
 from standfast.validate import require_actor, require_sku
 
 #: Standard catalogue SKUs for each take-off item. A yard creates these
