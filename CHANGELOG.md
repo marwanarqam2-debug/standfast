@@ -6,6 +6,37 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2023-12-24
+
+### Added
+
+- Scaffold design take-off (`design takeoff`): component quantities
+  for an independent tied scaffold from facade length, height, bay
+  length, lift height, width, boarded lifts, load class
+  (light/medium/heavy at 75/200/300 kg/m²) and tie pattern --
+  standards, ledgers, transoms, boards, toe boards, guardrails,
+  couplers by type, base plates, sole boards, ties and diagonal
+  bracing -- plus estimated total weight, imposed load per boarded
+  lift and erection/dismantle crew-hours. Formulas and assumptions
+  are documented in `docs/design.md`; every result states it is an
+  estimating aid, not structural certification. Invalid dimensions
+  fail loudly; nothing is clamped.
+- Quotes: draft quotes priced by component lines (catalogue rates
+  snapshotted) and transport/erection/dismantle/manual lines, sent,
+  accepted, rejected or expired under an enforced validity date, and
+  converted to a draft hire atomically and once only. Tax rounds half
+  up on the subtotal; the deposit is held on top of the total.
+  `quote from-design` drafts a quote from a design take-off through a
+  configurable item-to-SKU mapping (missing or retired SKUs are all
+  named, nothing part-priced is created) and stores the take-off on
+  the quote. `quote report` gives acceptance and conversion rates.
+- `metrics` command: operational snapshot derived from the live
+  records -- hires by status, units out and committed, stock
+  utilisation, overdue inspections and invoices, revenue invoiced,
+  collected, credited and outstanding, quote funnel, job diary and
+  audit volume -- in text and JSON.
+- Migration 5 adds quotes and quote lines, preserving existing data.
+
 ## [0.3.0] - 2023-12-24
 
 ### Added

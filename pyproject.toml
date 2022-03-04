@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "standfast"
-version = "0.3.0"
+version = "0.4.0"
 description = "Scaffolding hire and erection operations, from component stock to inspection and billing"
 readme = "README.md"
 license = { text = "MIT" }
@@ -54,6 +54,6 @@ branch = true
 source = ["standfast"]
 
 [tool.coverage.report]
-fail_under = 94
+fail_under = 95
 show_missing = true
 skip_covered = true
