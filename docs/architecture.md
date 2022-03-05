@@ -18,8 +18,11 @@ hire_invoicing.py translating a hire into invoice lines
 payments.py     payments and credit notes against issued invoices
 receivables.py  balances, ageing, overdue invoices, statements
 billing.py      pure money arithmetic (weekly hire, damage, loss, tax)
-design.py       pure scaffold take-off arithmetic (estimating aid)
-quotes.py       quote lifecycle, pricing, conversion to hires
+design.py       scaffold spec validation and component count formulas
+takeoff.py      take-off assembly: weight, load, crew-hours, warnings
+quotes.py       quote creation, lines and pricing
+quote_lifecycle.py quote send/accept/reject/expire transitions
+quote_conversion.py conversion to hires and the funnel report
 quote_design.py design take-off items mapped to catalogue SKUs
 metrics.py      operational metrics snapshot derived from records
 reports.py      read-only reporting, including credit exposure

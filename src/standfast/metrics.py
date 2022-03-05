@@ -35,7 +35,7 @@ from standfast import __version__
 from standfast.hires import HIRE_STATUSES
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
-from standfast.quotes import conversion_report
+from standfast.quote_conversion import conversion_report
 from standfast.receivables import list_invoices
 from standfast.store import MIGRATIONS, Database, Row, fetch_all, fetch_one
 

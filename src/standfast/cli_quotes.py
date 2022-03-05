@@ -14,28 +14,30 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec, takeoff
+from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.metrics import collect_metrics
 from standfast.money import parse_money
+from standfast.quote_conversion import conversion_report, convert_quote
 from standfast.quote_design import create_quote_from_design
+from standfast.quote_lifecycle import (
+    accept_quote,
+    expire_quote,
+    expire_quotes,
+    reject_quote,
+    send_quote,
+)
 from standfast.quotes import (
     LINE_KINDS,
     QUOTE_STATUSES,
-    accept_quote,
     add_quote_line,
-    conversion_report,
-    convert_quote,
     create_quote,
-    expire_quote,
-    expire_quotes,
     get_quote,
     list_quotes,
-    reject_quote,
     remove_quote_line,
-    send_quote,
 )
 from standfast.store import Database
+from standfast.takeoff import takeoff
 from standfast.validate import parse_date
 
 NOT_HANDLED = object()
