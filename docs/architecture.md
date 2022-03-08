@@ -26,7 +26,8 @@ quote_conversion.py conversion to hires and the funnel report
 quote_design.py design take-off items mapped to catalogue SKUs
 metrics.py      operational metrics snapshot derived from records
 reports.py      read-only reporting, including credit exposure
-store.py        SQLite: migrations, transactions, audit trail
+store.py        SQLite: transactions, audit trail
+migrations.py   append-only schema migration history
 money.py        integer cents; exact Decimal parsing at the edge
 validate.py     loud input validation (never clamp, default or skip)
 errors.py       typed errors with stable codes and exit statuses

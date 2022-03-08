@@ -9,7 +9,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Split the quote and design modules at their seams
-  (`quote_lifecycle`, `quote_conversion`, `takeoff`) so no source
+  (`quote_lifecycle`, `quote_conversion`, `takeoff`, `migrations`)
+  so no source
   file exceeds 500 lines. No behaviour change.
 
 ## [0.4.0] - 2023-12-24
