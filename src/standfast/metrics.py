@@ -35,9 +35,10 @@ from standfast import __version__
 from standfast.hires import HIRE_STATUSES
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
+from standfast.migrations import MIGRATIONS
 from standfast.quote_conversion import conversion_report
 from standfast.receivables import list_invoices
-from standfast.store import MIGRATIONS, Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one
 
 
 def _counts_by_status(
