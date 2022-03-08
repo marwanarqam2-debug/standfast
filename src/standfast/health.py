@@ -13,7 +13,8 @@ import sqlite3
 
 from standfast import __version__
 from standfast.errors import StandfastError
-from standfast.store import MIGRATIONS, Database, Row, fetch_one
+from standfast.migrations import MIGRATIONS
+from standfast.store import Database, Row, fetch_one
 
 
 def health_check(db: Database) -> Row:
