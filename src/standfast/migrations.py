@@ -359,4 +359,130 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_quote_lines_component ON quote_lines(component_id);
         """,
     ),
+    (
+        6,
+        """
+        CREATE TABLE yards (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            address TEXT,
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'closed')),
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE yard_locations (
+            id INTEGER PRIMARY KEY,
+            yard_id INTEGER NOT NULL REFERENCES yards(id),
+            code TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'bay'
+                CHECK (kind IN ('bay', 'rack', 'quarantine')),
+            capacity_units INTEGER NOT NULL DEFAULT 0
+                CHECK (capacity_units >= 0),
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'blocked', 'closed')),
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE (yard_id, code)
+        );
+        CREATE TABLE component_locations (
+            id INTEGER PRIMARY KEY,
+            component_id INTEGER NOT NULL REFERENCES components(id),
+            location_id INTEGER NOT NULL REFERENCES yard_locations(id),
+            condition_pool TEXT NOT NULL DEFAULT 'serviceable'
+                CHECK (condition_pool IN ('serviceable', 'damaged')),
+            quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+            updated_at TEXT NOT NULL,
+            UNIQUE (component_id, location_id, condition_pool)
+        );
+        ALTER TABLE vehicles ADD COLUMN payload_kg INTEGER NOT NULL
+            DEFAULT 0 CHECK (payload_kg >= 0);
+        ALTER TABLE vehicles ADD COLUMN volume_litres INTEGER NOT NULL
+            DEFAULT 0 CHECK (volume_litres >= 0);
+        UPDATE vehicles SET payload_kg = capacity_kg;
+        CREATE TABLE deliveries (
+            id INTEGER PRIMARY KEY,
+            reference TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL
+                CHECK (kind IN ('delivery', 'collection', 'transfer')),
+            hire_id INTEGER REFERENCES hires(id),
+            job_id INTEGER REFERENCES jobs(id),
+            vehicle_id INTEGER REFERENCES vehicles(id),
+            driver_member_id INTEGER REFERENCES crew_members(id),
+            from_yard_id INTEGER REFERENCES yards(id),
+            to_yard_id INTEGER REFERENCES yards(id),
+            scheduled_date TEXT NOT NULL,
+            window_start TEXT NOT NULL,
+            window_end TEXT NOT NULL CHECK (window_end > window_start),
+            status TEXT NOT NULL DEFAULT 'planned'
+                CHECK (status IN ('planned', 'loaded', 'in_transit',
+                                  'delivered', 'failed', 'cancelled')),
+            distance_metres INTEGER NOT NULL DEFAULT 0
+                CHECK (distance_metres >= 0),
+            base_rate_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (base_rate_cents >= 0),
+            per_km_rate_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (per_km_rate_cents >= 0),
+            waiting_block_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (waiting_block_cents >= 0),
+            waiting_minutes INTEGER NOT NULL DEFAULT 0
+                CHECK (waiting_minutes >= 0),
+            distance_charge_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (distance_charge_cents >= 0),
+            waiting_charge_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (waiting_charge_cents >= 0),
+            charge_cents INTEGER NOT NULL DEFAULT 0 CHECK (charge_cents >= 0),
+            received_by TEXT,
+            delivered_at TEXT,
+            loaded_at TEXT,
+            dispatched_at TEXT,
+            failed_reason TEXT,
+            cancel_reason TEXT,
+            notes TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            CHECK (charge_cents = base_rate_cents + distance_charge_cents
+                                  + waiting_charge_cents),
+            CHECK (kind = 'transfer' OR hire_id IS NOT NULL),
+            CHECK (kind != 'transfer' OR (from_yard_id IS NOT NULL
+                                          AND to_yard_id IS NOT NULL
+                                          AND from_yard_id != to_yard_id)),
+            CHECK (status != 'delivered' OR (received_by IS NOT NULL
+                                             AND delivered_at IS NOT NULL)),
+            CHECK (status != 'failed' OR failed_reason IS NOT NULL),
+            CHECK (status != 'cancelled' OR cancel_reason IS NOT NULL)
+        );
+        CREATE TABLE delivery_lines (
+            id INTEGER PRIMARY KEY,
+            delivery_id INTEGER NOT NULL REFERENCES deliveries(id),
+            component_id INTEGER NOT NULL REFERENCES components(id),
+            hire_line_id INTEGER REFERENCES hire_lines(id),
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            loaded_quantity INTEGER NOT NULL DEFAULT 0
+                CHECK (loaded_quantity >= 0),
+            delivered_quantity INTEGER NOT NULL DEFAULT 0
+                CHECK (delivered_quantity >= 0),
+            condition_notes TEXT,
+            UNIQUE (delivery_id, component_id),
+            CHECK (loaded_quantity <= quantity),
+            CHECK (delivered_quantity <= loaded_quantity)
+        );
+        CREATE INDEX idx_yard_locations_yard ON yard_locations(yard_id, status);
+        CREATE INDEX idx_component_locations_component
+            ON component_locations(component_id, condition_pool);
+        CREATE INDEX idx_component_locations_location
+            ON component_locations(location_id);
+        CREATE INDEX idx_deliveries_date_status
+            ON deliveries(scheduled_date, status);
+        CREATE INDEX idx_deliveries_hire ON deliveries(hire_id, status);
+        CREATE INDEX idx_deliveries_vehicle
+            ON deliveries(vehicle_id, scheduled_date, status);
+        CREATE INDEX idx_deliveries_driver
+            ON deliveries(driver_member_id, scheduled_date, status);
+        CREATE INDEX idx_deliveries_job ON deliveries(job_id);
+        CREATE INDEX idx_delivery_lines_delivery ON delivery_lines(delivery_id);
+        CREATE INDEX idx_delivery_lines_component
+            ON delivery_lines(component_id);
+        """,
+    ),
 )
