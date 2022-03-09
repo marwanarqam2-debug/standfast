@@ -1,9 +1,11 @@
 """Crews and vehicles: who goes out, and in what.
 
 A crew is a named team with members and roles; a vehicle is a registered
-truck, flatbed or van. Both have a status, and neither can be taken out
-of service while live jobs are booked against it -- the diary in
-:mod:`standfast.jobs` depends on them being there.
+truck, flatbed or van with a payload (kg) and load volume (litres) that
+transport load planning checks against. Both have a status, and neither
+can be taken out of service while live jobs or deliveries are booked
+against it -- the diary in :mod:`standfast.jobs` and the delivery plan in
+:mod:`standfast.deliveries` depend on them being there.
 """
 
 from __future__ import annotations
@@ -147,6 +149,20 @@ def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> R
                     f"crew {crew['name']!r} still has {live['n']} live job(s)",
                     code="crew_has_live_jobs",
                 )
+            driving = fetch_one(
+                conn,
+                "SELECT COUNT(*) AS n FROM deliveries d"
+                " JOIN crew_members m ON m.id = d.driver_member_id"
+                " WHERE m.crew_id = ?"
+                " AND d.status IN ('planned', 'loaded', 'in_transit')",
+                (crew_id,),
+            )
+            if driving is not None and int(driving["n"]) > 0:
+                raise ConflictError(
+                    f"crew {crew['name']!r} still has a driver on "
+                    f"{driving['n']} live delivery(ies)",
+                    code="crew_has_live_deliveries",
+                )
         conn.execute("UPDATE crews SET status = ? WHERE id = ?", (clean_status, crew_id))
         db.audit(
             conn,
@@ -183,12 +199,33 @@ def create_vehicle(
     registration: str,
     kind: str = "truck",
     capacity_kg: int = 0,
+    payload_kg: int | None = None,
+    volume_litres: int = 0,
     notes: str | None = None,
 ) -> Row:
+    """Register a vehicle.
+
+    ``payload_kg`` is the legal load limit transport planning checks;
+    ``capacity_kg`` is its pre-transport name, kept in sync so older
+    records and reports agree. Giving both with different values is
+    refused rather than guessed at; giving one sets both. Zero means
+    "not recorded", and load planning refuses to verify such a vehicle.
+    """
     actor = require_actor(actor)
     clean_reg = require_text(registration, field="registration", max_length=32).upper()
     clean_kind = require_choice(kind, VEHICLE_KINDS, field="vehicle kind")
     require_non_negative_int(capacity_kg, field="capacity")
+    require_non_negative_int(volume_litres, field="volume")
+    if payload_kg is not None:
+        require_non_negative_int(payload_kg, field="payload")
+        if capacity_kg and payload_kg != capacity_kg:
+            raise ValidationError(
+                f"payload {payload_kg} kg disagrees with capacity {capacity_kg} kg",
+                code="vehicle_capacity_mismatch",
+            )
+        capacity_kg = payload_kg
+    else:
+        payload_kg = capacity_kg
     with db.transaction() as conn:
         if (
             fetch_one(conn, "SELECT id FROM vehicles WHERE registration = ?", (clean_reg,))
@@ -196,9 +233,17 @@ def create_vehicle(
         ):
             raise ConflictError(f"vehicle {clean_reg} already exists", code="vehicle_exists")
         cursor = conn.execute(
-            "INSERT INTO vehicles (registration, kind, capacity_kg, notes, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (clean_reg, clean_kind, capacity_kg, optional_text(notes, field="notes"), db.now_iso()),
+            "INSERT INTO vehicles (registration, kind, capacity_kg, payload_kg,"
+            " volume_litres, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                clean_reg,
+                clean_kind,
+                capacity_kg,
+                payload_kg,
+                volume_litres,
+                optional_text(notes, field="notes"),
+                db.now_iso(),
+            ),
         )
         vehicle_id = int(cursor.lastrowid or 0)
         db.audit(
@@ -207,7 +252,12 @@ def create_vehicle(
             action="vehicle.create",
             entity_type="vehicle",
             entity_id=vehicle_id,
-            detail={"registration": clean_reg, "kind": clean_kind},
+            detail={
+                "registration": clean_reg,
+                "kind": clean_kind,
+                "payload_kg": payload_kg,
+                "volume_litres": volume_litres,
+            },
         )
         row = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
     assert row is not None
@@ -232,6 +282,18 @@ def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str
                 raise ConflictError(
                     f"vehicle {vehicle['registration']} still has {live['n']} live job(s)",
                     code="vehicle_has_live_jobs",
+                )
+            carrying = fetch_one(
+                conn,
+                "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
+                " AND status IN ('planned', 'loaded', 'in_transit')",
+                (vehicle_id,),
+            )
+            if carrying is not None and int(carrying["n"]) > 0:
+                raise ConflictError(
+                    f"vehicle {vehicle['registration']} still has "
+                    f"{carrying['n']} live delivery(ies)",
+                    code="vehicle_has_live_deliveries",
                 )
         conn.execute("UPDATE vehicles SET status = ? WHERE id = ?", (clean_status, vehicle_id))
         db.audit(
