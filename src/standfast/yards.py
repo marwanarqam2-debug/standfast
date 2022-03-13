@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_non_negative_int,
     require_text,
 )
 
@@ -150,3 +151,179 @@ def require_active_yard(conn: sqlite3.Connection, yard_id: int) -> Row:
     if yard["status"] != "active":
         raise ConflictError(f"yard {yard['name']!r} is closed", code="yard_closed")
     return yard
+
+
+# -- locations ---------------------------------------------------------------
+
+
+def _location_row(conn: sqlite3.Connection, location_id: int) -> Row:
+    row = fetch_one(
+        conn,
+        "SELECT l.*, y.name AS yard_name, y.status AS yard_status,"
+        " COALESCE(SUM(cl.quantity), 0) AS units_stored"
+        " FROM yard_locations l JOIN yards y ON y.id = l.yard_id"
+        " LEFT JOIN component_locations cl ON cl.location_id = l.id"
+        " WHERE l.id = ? GROUP BY l.id",
+        (location_id,),
+    )
+    if row is None:
+        raise NotFoundError(f"location {location_id} does not exist", code="location_not_found")
+    capacity = int(row["capacity_units"])
+    row["capacity_remaining"] = capacity - int(row["units_stored"]) if capacity else None
+    return row
+
+
+def create_location(
+    db: Database,
+    *,
+    actor: str,
+    yard_id: int,
+    code: str,
+    kind: str = "bay",
+    capacity_units: int = 0,
+    notes: str | None = None,
+) -> Row:
+    """Add a bay, rack or quarantine area to an active yard.
+
+    ``capacity_units`` is the most units (all components, both
+    condition pools) the location may hold; 0 means no stated limit.
+    Codes are upper-cased and unique within the yard, so ``A1`` in the
+    north yard and ``A1`` in the south yard are different places.
+    """
+    actor = require_actor(actor)
+    clean_code = require_text(code, field="location code", max_length=32).upper()
+    clean_kind = require_choice(kind, LOCATION_KINDS, field="location kind")
+    require_non_negative_int(capacity_units, field="capacity")
+    with db.transaction() as conn:
+        yard = require_active_yard(conn, yard_id)
+        duplicate = fetch_one(
+            conn,
+            "SELECT id FROM yard_locations WHERE yard_id = ? AND code = ?",
+            (yard_id, clean_code),
+        )
+        if duplicate is not None:
+            raise ConflictError(
+                f"yard {yard['name']!r} already has a location {clean_code}",
+                code="location_exists",
+            )
+        cursor = conn.execute(
+            "INSERT INTO yard_locations (yard_id, code, kind, capacity_units, notes,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                yard_id,
+                clean_code,
+                clean_kind,
+                capacity_units,
+                optional_text(notes, field="notes"),
+                db.now_iso(),
+            ),
+        )
+        location_id = int(cursor.lastrowid or 0)
+        db.audit(
+            conn,
+            actor=actor,
+            action="location.create",
+            entity_type="yard_location",
+            entity_id=location_id,
+            detail={"yard_id": yard_id, "code": clean_code, "kind": clean_kind},
+        )
+        return _location_row(conn, location_id)
+
+
+def get_location(db: Database, location_id: int) -> Row:
+    with db.read() as conn:
+        return _location_row(conn, location_id)
+
+
+def list_locations(
+    db: Database, *, yard_id: int | None = None, status: str | None = None
+) -> list[Row]:
+    if status is not None:
+        status = require_choice(status, LOCATION_STATUSES, field="location status")
+    with db.read() as conn:
+        if yard_id is not None:
+            _yard_row(conn, yard_id)
+        rows = fetch_all(
+            conn,
+            "SELECT l.*, y.name AS yard_name, y.status AS yard_status,"
+            " COALESCE(SUM(cl.quantity), 0) AS units_stored"
+            " FROM yard_locations l JOIN yards y ON y.id = l.yard_id"
+            " LEFT JOIN component_locations cl ON cl.location_id = l.id"
+            " WHERE (? IS NULL OR l.yard_id = ?) AND (? IS NULL OR l.status = ?)"
+            " GROUP BY l.id ORDER BY y.name, l.code",
+            (yard_id, yard_id, status, status),
+        )
+    for row in rows:
+        capacity = int(row["capacity_units"])
+        row["capacity_remaining"] = capacity - int(row["units_stored"]) if capacity else None
+    return rows
+
+
+def set_location_status(db: Database, *, actor: str, location_id: int, status: str) -> Row:
+    """Block, close or reopen a location.
+
+    A location holding stock cannot leave service: the units would
+    become unfindable. Pick or move them first.
+    """
+    actor = require_actor(actor)
+    clean_status = require_choice(status, LOCATION_STATUSES, field="location status")
+    with db.transaction() as conn:
+        location = _location_row(conn, location_id)
+        if clean_status != "active" and int(location["units_stored"]) > 0:
+            raise ConflictError(
+                f"location {location['code']} still holds {location['units_stored']} unit(s)",
+                code="location_has_stock",
+            )
+        conn.execute(
+            "UPDATE yard_locations SET status = ? WHERE id = ?", (clean_status, location_id)
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="location.status",
+            entity_type="yard_location",
+            entity_id=location_id,
+            detail={"code": location["code"], "from": location["status"], "to": clean_status},
+        )
+        return _location_row(conn, location_id)
+
+
+def require_usable_location(conn: sqlite3.Connection, location_id: int) -> Row:
+    """Fetch a location inside a transaction, refusing unusable ones.
+
+    Stock movements need an active location in an active yard; a
+    blocked bay (forklift damage, stocktake) or a closed yard refuses
+    put-away, picks and moves alike.
+    """
+    location = _location_row(conn, location_id)
+    if location["yard_status"] != "active":
+        raise ConflictError(f"yard {location['yard_name']!r} is closed", code="yard_closed")
+    if location["status"] != "active":
+        raise ConflictError(
+            f"location {location['code']} is {location['status']} and cannot take stock movements",
+            code="location_not_active",
+        )
+    return location
+
+
+def check_location_capacity(location: Row, additional_units: int) -> None:
+    """Refuse a put-away or move that would overfill a location.
+
+    Capacity counts every unit stored there, all components and both
+    condition pools. A capacity of 0 means no stated limit. Filling a
+    location exactly to capacity is allowed; one unit over is refused
+    with the exact excess.
+    """
+    if additional_units < 0:
+        raise ValidationError("additional units must not be negative", code="int_negative")
+    capacity = int(location["capacity_units"])
+    if capacity == 0:
+        return
+    used = int(location["units_stored"])
+    if used + additional_units > capacity:
+        raise ConflictError(
+            f"location {location['code']} holds {used} of {capacity} unit(s); "
+            f"adding {additional_units} would exceed capacity by "
+            f"{used + additional_units - capacity}",
+            code="location_capacity_exceeded",
+        )
