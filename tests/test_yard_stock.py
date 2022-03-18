@@ -125,3 +125,92 @@ def test_damaged_pool_put_away_bounded_by_damaged_stock(db: Database, actor: str
     )
     assert row["expected_in_yards"] == 5
     assert row["unlocated"] == 0
+
+
+def test_pick_takes_units_off_the_shelf(db: Database, actor: str) -> None:
+    from standfast.yard_stock import pick
+
+    _, bay = seed(db, actor)
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=100)
+    row = pick(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=30)
+    assert row["quantity"] == 70
+    assert row["located_total"] == 70
+    assert row["unlocated"] == 30
+    row = pick(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=70)
+    assert row["quantity"] == 0  # emptied locations drop their row
+    assert row["located_total"] == 0
+    with pytest.raises(ConflictError) as excinfo:
+        pick(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=1)
+    assert excinfo.value.code == "location_insufficient_stock"
+    assert "holds 0 serviceable unit(s)" in excinfo.value.message
+
+
+def test_pick_validation_and_blocked_evacuation(db: Database, actor: str) -> None:
+    from standfast.yard_stock import pick
+
+    _, bay = seed(db, actor)
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=10)
+    with pytest.raises(ValidationError):
+        pick(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=0)
+    with pytest.raises(NotFoundError):
+        pick(db, actor=actor, sku="BOARD-225", location_id=999, quantity=1)
+    with pytest.raises(NotFoundError):
+        pick(db, actor=actor, sku="NOPE-1", location_id=bay, quantity=1)
+    # A blocked bay cannot be filled, but it can be emptied.
+    with db.transaction() as conn:
+        conn.execute("UPDATE yard_locations SET status = 'blocked' WHERE id = ?", (bay,))
+    row = pick(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=10)
+    assert row["quantity"] == 0
+
+
+def test_move_conserves_located_total(db: Database, actor: str) -> None:
+    from standfast.yard_stock import move
+
+    yard_id, bay = seed(db, actor)
+    rack = create_location(db, actor=actor, yard_id=yard_id, code="RACK-3", kind="rack")
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=100)
+    row = move(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        from_location_id=bay,
+        to_location_id=int(rack["id"]),
+        quantity=25,
+    )
+    assert row["quantity"] == 25
+    assert row["located_total"] == 100  # conserved
+    assert row["unlocated"] == 0
+    assert row["location_code"] == "RACK-3"
+
+
+def test_move_refusals(db: Database, actor: str) -> None:
+    from standfast.yard_stock import move
+
+    yard_id, bay = seed(db, actor)
+    small = create_location(db, actor=actor, yard_id=yard_id, code="B2", capacity_units=10)
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=100)
+    with pytest.raises(ValidationError) as excinfo:
+        move(db, actor=actor, sku="BOARD-225", from_location_id=bay, to_location_id=bay, quantity=1)
+    assert excinfo.value.code == "location_move_same"
+    with pytest.raises(ConflictError) as excinfo:
+        move(
+            db,
+            actor=actor,
+            sku="BOARD-225",
+            from_location_id=bay,
+            to_location_id=int(small["id"]),
+            quantity=11,
+        )
+    assert excinfo.value.code == "location_capacity_exceeded"
+    with pytest.raises(ConflictError) as excinfo:
+        move(
+            db,
+            actor=actor,
+            sku="BOARD-225",
+            from_location_id=int(small["id"]),
+            to_location_id=bay,
+            quantity=1,
+        )
+    assert excinfo.value.code == "location_insufficient_stock"
+    with pytest.raises(NotFoundError):
+        move(db, actor=actor, sku="BOARD-225", from_location_id=bay, to_location_id=999, quantity=1)

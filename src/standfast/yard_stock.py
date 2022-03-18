@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
 from standfast.yards import check_location_capacity, require_usable_location
@@ -168,3 +168,181 @@ def put_away(
             },
         )
         return _movement_row(conn, component, location_id, clean_pool)
+
+
+def _source_location(conn: sqlite3.Connection, location_id: int) -> Row:
+    """Fetch a location stock is leaving.
+
+    A blocked location may be picked from or moved out of -- that is how
+    it gets emptied for repair -- but a closed yard refuses everything.
+    """
+    row = fetch_one(
+        conn,
+        "SELECT l.*, y.name AS yard_name, y.status AS yard_status"
+        " FROM yard_locations l JOIN yards y ON y.id = l.yard_id WHERE l.id = ?",
+        (location_id,),
+    )
+    if row is None:
+        raise NotFoundError(f"location {location_id} does not exist", code="location_not_found")
+    if row["yard_status"] != "active":
+        raise ConflictError(f"yard {row['yard_name']!r} is closed", code="yard_closed")
+    return row
+
+
+def _stored_at(conn: sqlite3.Connection, component_id: int, location_id: int, pool: str) -> int:
+    row = fetch_one(
+        conn,
+        "SELECT quantity FROM component_locations"
+        " WHERE component_id = ? AND location_id = ? AND condition_pool = ?",
+        (component_id, location_id, pool),
+    )
+    return int(row["quantity"]) if row is not None else 0
+
+
+def _decrement(
+    conn: sqlite3.Connection,
+    db: Database,
+    *,
+    component_id: int,
+    location_id: int,
+    pool: str,
+    quantity: int,
+    sku: str,
+    location_code: str,
+) -> None:
+    stored = _stored_at(conn, component_id, location_id, pool)
+    if quantity > stored:
+        raise ConflictError(
+            f"location {location_code} holds {stored} {pool} unit(s) of {sku}; "
+            f"cannot take {quantity}",
+            code="location_insufficient_stock",
+        )
+    if quantity == stored:
+        conn.execute(
+            "DELETE FROM component_locations"
+            " WHERE component_id = ? AND location_id = ? AND condition_pool = ?",
+            (component_id, location_id, pool),
+        )
+    else:
+        conn.execute(
+            "UPDATE component_locations SET quantity = quantity - ?, updated_at = ?"
+            " WHERE component_id = ? AND location_id = ? AND condition_pool = ?",
+            (quantity, db.now_iso(), component_id, location_id, pool),
+        )
+
+
+def pick(
+    db: Database,
+    *,
+    actor: str,
+    sku: str,
+    location_id: int,
+    quantity: int,
+    pool: str = "serviceable",
+) -> Row:
+    """Take units off a shelf, e.g. to load a delivery.
+
+    Picked units become unlocated: the pools still expect them in
+    yards until the hire is dispatched or the stock is written off, so
+    the reconciliation report shows them as unlocated in between.
+    Picking more than the location holds is refused with the exact
+    stored quantity.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    clean_pool = require_choice(pool, CONDITION_POOLS, field="condition pool")
+    require_positive_int(quantity, field="quantity")
+    with db.transaction() as conn:
+        component = _component(conn, clean_sku)
+        location = _source_location(conn, location_id)
+        _decrement(
+            conn,
+            db,
+            component_id=int(component["id"]),
+            location_id=location_id,
+            pool=clean_pool,
+            quantity=quantity,
+            sku=clean_sku,
+            location_code=str(location["code"]),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="component_location.pick",
+            entity_type="component",
+            entity_id=int(component["id"]),
+            detail={
+                "sku": clean_sku,
+                "location_id": location_id,
+                "location_code": location["code"],
+                "pool": clean_pool,
+                "quantity": quantity,
+            },
+        )
+        return _movement_row(conn, component, location_id, clean_pool)
+
+
+def move(
+    db: Database,
+    *,
+    actor: str,
+    sku: str,
+    from_location_id: int,
+    to_location_id: int,
+    quantity: int,
+    pool: str = "serviceable",
+) -> Row:
+    """Move units between locations, conserving the located total.
+
+    The destination must be usable and have capacity; the source may
+    be blocked (evacuation) but must hold the units. Moving within
+    the same location is refused as meaningless.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    clean_pool = require_choice(pool, CONDITION_POOLS, field="condition pool")
+    require_positive_int(quantity, field="quantity")
+    if from_location_id == to_location_id:
+        raise ValidationError(
+            "source and destination locations are the same",
+            code="location_move_same",
+        )
+    with db.transaction() as conn:
+        component = _component(conn, clean_sku)
+        source = _source_location(conn, from_location_id)
+        destination = require_usable_location(conn, to_location_id)
+        check_location_capacity(destination, quantity)
+        _decrement(
+            conn,
+            db,
+            component_id=int(component["id"]),
+            location_id=from_location_id,
+            pool=clean_pool,
+            quantity=quantity,
+            sku=clean_sku,
+            location_code=str(source["code"]),
+        )
+        conn.execute(
+            "INSERT INTO component_locations (component_id, location_id, condition_pool,"
+            " quantity, updated_at) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT (component_id, location_id, condition_pool) DO UPDATE SET"
+            " quantity = quantity + excluded.quantity, updated_at = excluded.updated_at",
+            (component["id"], to_location_id, clean_pool, quantity, db.now_iso()),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="component_location.move",
+            entity_type="component",
+            entity_id=int(component["id"]),
+            detail={
+                "sku": clean_sku,
+                "from_location_id": from_location_id,
+                "from_code": source["code"],
+                "to_location_id": to_location_id,
+                "to_code": destination["code"],
+                "pool": clean_pool,
+                "quantity": quantity,
+            },
+        )
+        return _movement_row(conn, component, to_location_id, clean_pool)
