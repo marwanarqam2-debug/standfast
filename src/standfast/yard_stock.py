@@ -26,7 +26,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
 from standfast.yards import check_location_capacity, require_usable_location
 
@@ -346,3 +346,79 @@ def move(
             },
         )
         return _movement_row(conn, component, to_location_id, clean_pool)
+
+
+def reconciliation_report(
+    db: Database, *, sku: str | None = None, discrepancies_only: bool = False
+) -> list[Row]:
+    """Compare located quantities with the reconciliation rule, per pool.
+
+    Every component gets a serviceable and a damaged row. ``unlocated``
+    units are expected in yards but not shelved anywhere (not yet put
+    away, or picked for loading); a negative ``unlocated`` means more
+    units are shelved than the pools expect in yards -- typically a
+    hire dispatched without picking, a repair, or a write-off that
+    bypassed locations. The report names the drift; it never adjusts
+    either side to hide it.
+    """
+    clean_sku = require_sku(sku) if sku is not None else None
+    with db.read() as conn:
+        if clean_sku is not None:
+            _component(conn, clean_sku)
+        components = fetch_all_components(conn, clean_sku)
+    rows: list[Row] = []
+    for component in components:
+        for pool in CONDITION_POOLS:
+            if pool == "damaged":
+                expected = int(component["stock_damaged"])
+                located = int(component["located_damaged"])
+            else:
+                expected = (
+                    int(component["stock_total"])
+                    - int(component["stock_damaged"])
+                    - int(component["stock_lost"])
+                    - int(component["on_hire_outstanding"])
+                )
+                located = int(component["located_serviceable"])
+            unlocated = expected - located
+            if unlocated == 0:
+                status = "reconciled"
+            elif unlocated > 0:
+                status = "unlocated"
+            else:
+                status = "over_located"
+            if discrepancies_only and status == "reconciled":
+                continue
+            rows.append(
+                {
+                    "sku": component["sku"],
+                    "component_name": component["name"],
+                    "condition_pool": pool,
+                    "expected_in_yards": expected,
+                    "located": located,
+                    "unlocated": unlocated,
+                    "status": status,
+                }
+            )
+    return rows
+
+
+def fetch_all_components(conn: sqlite3.Connection, sku: str | None) -> list[Row]:
+    """Components with located totals and on-hire outstanding, for reports."""
+    return fetch_all(
+        conn,
+        "SELECT c.*, "
+        " COALESCE((SELECT SUM(quantity) FROM component_locations cl"
+        "   WHERE cl.component_id = c.id AND cl.condition_pool = 'serviceable'), 0)"
+        "   AS located_serviceable,"
+        " COALESCE((SELECT SUM(quantity) FROM component_locations cl"
+        "   WHERE cl.component_id = c.id AND cl.condition_pool = 'damaged'), 0)"
+        "   AS located_damaged,"
+        " COALESCE((SELECT SUM(hl.quantity - hl.returned_quantity"
+        "   - hl.damaged_quantity - hl.lost_quantity)"
+        "   FROM hire_lines hl JOIN hires h ON h.id = hl.hire_id"
+        "   WHERE hl.component_id = c.id AND h.status = 'on_hire'), 0)"
+        "   AS on_hire_outstanding"
+        " FROM components c WHERE (? IS NULL OR c.sku = ?) ORDER BY c.sku",
+        (sku, sku),
+    )

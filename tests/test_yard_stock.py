@@ -214,3 +214,49 @@ def test_move_refusals(db: Database, actor: str) -> None:
     assert excinfo.value.code == "location_insufficient_stock"
     with pytest.raises(NotFoundError):
         move(db, actor=actor, sku="BOARD-225", from_location_id=bay, to_location_id=999, quantity=1)
+
+
+def test_reconciliation_report_statuses(db: Database, actor: str) -> None:
+    from standfast.yard_stock import pick, reconciliation_report
+
+    _, bay = seed(db, actor)
+    rows = reconciliation_report(db)
+    by_pool = {row["condition_pool"]: row for row in rows}
+    assert by_pool["serviceable"]["expected_in_yards"] == 100
+    assert by_pool["serviceable"]["located"] == 0
+    assert by_pool["serviceable"]["unlocated"] == 100
+    assert by_pool["serviceable"]["status"] == "unlocated"
+    assert by_pool["damaged"]["status"] == "reconciled"
+
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=100)
+    assert reconciliation_report(db, discrepancies_only=True) == []
+    pick(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=30)
+    rows = reconciliation_report(db, sku="BOARD-225", discrepancies_only=True)
+    assert len(rows) == 1
+    assert rows[0]["unlocated"] == 30
+    with pytest.raises(NotFoundError):
+        reconciliation_report(db, sku="NOPE-1")
+
+
+def test_reconciliation_flags_over_located_after_dispatch(db: Database, actor: str) -> None:
+    from standfast.yard_stock import reconciliation_report
+
+    _, bay = seed(db, actor)
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 1, 5),
+        expected_end_date=date(2026, 2, 2),
+    )
+    add_line(db, actor=actor, hire_id=int(hire["id"]), sku="BOARD-225", quantity=30)
+    reserve_hire(db, actor=actor, hire_id=int(hire["id"]))
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=100)
+    dispatch_hire(db, actor=actor, hire_id=int(hire["id"]))  # dispatched without picking
+    rows = reconciliation_report(db, discrepancies_only=True)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "over_located"
+    assert rows[0]["expected_in_yards"] == 70
+    assert rows[0]["located"] == 100
+    assert rows[0]["unlocated"] == -30
