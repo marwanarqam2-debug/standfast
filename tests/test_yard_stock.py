@@ -260,3 +260,36 @@ def test_reconciliation_flags_over_located_after_dispatch(db: Database, actor: s
     assert rows[0]["expected_in_yards"] == 70
     assert rows[0]["located"] == 100
     assert rows[0]["unlocated"] == -30
+
+
+def test_stock_by_location_and_component_location_listing(db: Database, actor: str) -> None:
+    from standfast.yard_stock import list_component_locations, stock_by_location
+
+    yard_id, bay = seed(db, actor, capacity=200)
+    empty = create_location(db, actor=actor, yard_id=yard_id, code="B2")
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=40)
+    report = stock_by_location(db)
+    assert [row["code"] for row in report] == ["A1", "B2"]
+    assert report[0]["units_stored"] == 40
+    assert report[0]["capacity_remaining"] == 160
+    assert report[0]["stock"] == [
+        {
+            "sku": "BOARD-225",
+            "component_name": "Scaffold board",
+            "condition_pool": "serviceable",
+            "quantity": 40,
+        }
+    ]
+    assert report[1]["stock"] == []  # empty bays still show
+    assert stock_by_location(db, yard_id=yard_id)[0]["code"] == "A1"
+    with pytest.raises(NotFoundError):
+        stock_by_location(db, yard_id=999)
+
+    rows = list_component_locations(db, sku="BOARD-225")
+    assert len(rows) == 1
+    assert rows[0]["location_code"] == "A1"
+    assert list_component_locations(db, location_id=int(empty["id"])) == []
+    with pytest.raises(NotFoundError):
+        list_component_locations(db, sku="NOPE-1")
+    with pytest.raises(NotFoundError):
+        list_component_locations(db, location_id=999)

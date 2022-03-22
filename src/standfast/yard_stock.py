@@ -422,3 +422,54 @@ def fetch_all_components(conn: sqlite3.Connection, sku: str | None) -> list[Row]
         " FROM components c WHERE (? IS NULL OR c.sku = ?) ORDER BY c.sku",
         (sku, sku),
     )
+
+
+def list_component_locations(
+    db: Database, *, sku: str | None = None, location_id: int | None = None
+) -> list[Row]:
+    """Every shelved quantity, optionally for one component or location."""
+    clean_sku = require_sku(sku) if sku is not None else None
+    with db.read() as conn:
+        if clean_sku is not None:
+            _component(conn, clean_sku)
+        if location_id is not None:
+            _source_location(conn, location_id)
+        return fetch_all(
+            conn,
+            "SELECT cl.*, c.sku, c.name AS component_name, l.code AS location_code,"
+            " l.kind AS location_kind, l.yard_id, y.name AS yard_name"
+            " FROM component_locations cl"
+            " JOIN components c ON c.id = cl.component_id"
+            " JOIN yard_locations l ON l.id = cl.location_id"
+            " JOIN yards y ON y.id = l.yard_id"
+            " WHERE cl.quantity > 0"
+            " AND (? IS NULL OR c.sku = ?) AND (? IS NULL OR cl.location_id = ?)"
+            " ORDER BY y.name, l.code, c.sku, cl.condition_pool",
+            (clean_sku, clean_sku, location_id, location_id),
+        )
+
+
+def stock_by_location(db: Database, *, yard_id: int | None = None) -> list[Row]:
+    """What sits where: every location with its shelved stock nested.
+
+    Empty locations are included -- a bay with nothing in it is exactly
+    what a put-away decision needs to see -- with capacity and the
+    remaining room beside the stock lines.
+    """
+    from standfast.yards import list_locations
+
+    locations = list_locations(db, yard_id=yard_id)
+    shelved = list_component_locations(db)
+    by_location: dict[int, list[Row]] = {}
+    for row in shelved:
+        by_location.setdefault(int(row["location_id"]), []).append(
+            {
+                "sku": row["sku"],
+                "component_name": row["component_name"],
+                "condition_pool": row["condition_pool"],
+                "quantity": row["quantity"],
+            }
+        )
+    for location in locations:
+        location["stock"] = by_location.get(int(location["id"]), [])
+    return locations
