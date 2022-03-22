@@ -217,7 +217,8 @@ def test_move_refusals(db: Database, actor: str) -> None:
 
 
 def test_reconciliation_report_statuses(db: Database, actor: str) -> None:
-    from standfast.yard_stock import pick, reconciliation_report
+    from standfast.yard_reports import reconciliation_report
+    from standfast.yard_stock import pick
 
     _, bay = seed(db, actor)
     rows = reconciliation_report(db)
@@ -239,7 +240,7 @@ def test_reconciliation_report_statuses(db: Database, actor: str) -> None:
 
 
 def test_reconciliation_flags_over_located_after_dispatch(db: Database, actor: str) -> None:
-    from standfast.yard_stock import reconciliation_report
+    from standfast.yard_reports import reconciliation_report
 
     _, bay = seed(db, actor)
     customer = create_customer(db, actor=actor, name="Acme Builders")
@@ -263,7 +264,7 @@ def test_reconciliation_flags_over_located_after_dispatch(db: Database, actor: s
 
 
 def test_stock_by_location_and_component_location_listing(db: Database, actor: str) -> None:
-    from standfast.yard_stock import list_component_locations, stock_by_location
+    from standfast.yard_reports import list_component_locations, stock_by_location
 
     yard_id, bay = seed(db, actor, capacity=200)
     empty = create_location(db, actor=actor, yard_id=yard_id, code="B2")
@@ -311,7 +312,7 @@ def _hire_with_boards(db: Database, actor: str, quantity: int, *, reserve: bool 
 
 
 def test_pick_list_allocates_deterministically(db: Database, actor: str) -> None:
-    from standfast.yard_stock import pick_list
+    from standfast.yard_reports import pick_list
 
     yard_id, bay = seed(db, actor)
     rack = create_location(db, actor=actor, yard_id=yard_id, code="A0", kind="rack")
@@ -332,7 +333,7 @@ def test_pick_list_allocates_deterministically(db: Database, actor: str) -> None
 
 
 def test_pick_list_reports_shortfall_and_ignores_damaged(db: Database, actor: str) -> None:
-    from standfast.yard_stock import pick_list
+    from standfast.yard_reports import pick_list
 
     yard_id, bay = seed(db, actor)
     quarantine = create_location(db, actor=actor, yard_id=yard_id, code="Q1", kind="quarantine")
@@ -358,7 +359,7 @@ def test_pick_list_reports_shortfall_and_ignores_damaged(db: Database, actor: st
 
 def test_pick_list_hire_states(db: Database, actor: str) -> None:
     from standfast.errors import StateError
-    from standfast.yard_stock import pick_list
+    from standfast.yard_reports import pick_list
 
     seed(db, actor)
     draft_id = _hire_with_boards(db, actor, 10, reserve=False)
