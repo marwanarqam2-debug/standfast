@@ -293,3 +293,81 @@ def test_stock_by_location_and_component_location_listing(db: Database, actor: s
         list_component_locations(db, sku="NOPE-1")
     with pytest.raises(NotFoundError):
         list_component_locations(db, location_id=999)
+
+
+def _hire_with_boards(db: Database, actor: str, quantity: int, *, reserve: bool = True) -> int:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 1, 5),
+        expected_end_date=date(2026, 2, 2),
+    )
+    add_line(db, actor=actor, hire_id=int(hire["id"]), sku="BOARD-225", quantity=quantity)
+    if reserve:
+        reserve_hire(db, actor=actor, hire_id=int(hire["id"]))
+    return int(hire["id"])
+
+
+def test_pick_list_allocates_deterministically(db: Database, actor: str) -> None:
+    from standfast.yard_stock import pick_list
+
+    yard_id, bay = seed(db, actor)
+    rack = create_location(db, actor=actor, yard_id=yard_id, code="A0", kind="rack")
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=40)
+    put_away(db, actor=actor, sku="BOARD-225", location_id=int(rack["id"]), quantity=40)
+    hire_id = _hire_with_boards(db, actor, 50)
+    result = pick_list(db, hire_id=hire_id)
+    assert result["reference"] == "SF-000001"
+    assert result["total_shortfall"] == 0
+    line = result["lines"][0]
+    assert line["quantity_required"] == 50
+    assert line["located_available"] == 80
+    # Yard name, then location code: A0 before A1 regardless of put-away order.
+    assert [(a["location_code"], a["quantity"]) for a in line["allocations"]] == [
+        ("A0", 40),
+        ("A1", 10),
+    ]
+
+
+def test_pick_list_reports_shortfall_and_ignores_damaged(db: Database, actor: str) -> None:
+    from standfast.yard_stock import pick_list
+
+    yard_id, bay = seed(db, actor)
+    quarantine = create_location(db, actor=actor, yard_id=yard_id, code="Q1", kind="quarantine")
+    put_away(db, actor=actor, sku="BOARD-225", location_id=bay, quantity=20)
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET stock_damaged = 10 WHERE sku = 'BOARD-225'")
+    put_away(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        location_id=int(quarantine["id"]),
+        quantity=10,
+        pool="damaged",
+    )
+    hire_id = _hire_with_boards(db, actor, 50)
+    result = pick_list(db, hire_id=hire_id)
+    line = result["lines"][0]
+    assert line["located_available"] == 20  # damaged pool never allocated
+    assert line["allocated"] == 20
+    assert line["shortfall"] == 30
+    assert result["total_shortfall"] == 30
+
+
+def test_pick_list_hire_states(db: Database, actor: str) -> None:
+    from standfast.errors import StateError
+    from standfast.yard_stock import pick_list
+
+    seed(db, actor)
+    draft_id = _hire_with_boards(db, actor, 10, reserve=False)
+    assert pick_list(db, hire_id=draft_id)["hire_status"] == "draft"
+    with pytest.raises(NotFoundError):
+        pick_list(db, hire_id=999)
+    reserve_hire(db, actor=actor, hire_id=draft_id)
+    dispatch_hire(db, actor=actor, hire_id=draft_id)
+    with pytest.raises(StateError) as excinfo:
+        pick_list(db, hire_id=draft_id)
+    assert excinfo.value.code == "pick_list_hire_state_invalid"
+    assert excinfo.value.exit_code == 1

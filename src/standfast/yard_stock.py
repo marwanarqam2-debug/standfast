@@ -25,10 +25,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
-from standfast.yards import check_location_capacity, require_usable_location
+from standfast.yards import check_location_capacity, list_locations, require_usable_location
 
 CONDITION_POOLS = ("serviceable", "damaged")
 
@@ -456,8 +456,6 @@ def stock_by_location(db: Database, *, yard_id: int | None = None) -> list[Row]:
     what a put-away decision needs to see -- with capacity and the
     remaining room beside the stock lines.
     """
-    from standfast.yards import list_locations
-
     locations = list_locations(db, yard_id=yard_id)
     shelved = list_component_locations(db)
     by_location: dict[int, list[Row]] = {}
@@ -473,3 +471,89 @@ def stock_by_location(db: Database, *, yard_id: int | None = None) -> list[Row]:
     for location in locations:
         location["stock"] = by_location.get(int(location["id"]), [])
     return locations
+
+
+def pick_list(db: Database, *, hire_id: int) -> Row:
+    """Where to pull a hire's components from, in deterministic order.
+
+    For each hire line (SKU order) the serviceable locations holding
+    that component are allocated greedily -- active locations first,
+    then yard name, location code and id -- until the line quantity is
+    covered or the shelves run out. A shortfall is reported per line,
+    never hidden: located stock may be unlocated, out on another hire,
+    or simply not put away yet. Locations are not reserved by a pick
+    list; two pick lists can point at the same bay, and the pick
+    itself is what takes units off the shelf.
+    """
+    with db.read() as conn:
+        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
+        if hire is None:
+            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        if hire["status"] not in ("draft", "reserved"):
+            raise StateError(
+                f"hire {hire['reference']} is {hire['status']}; pick lists are for "
+                "draft or reserved hires",
+                code="pick_list_hire_state_invalid",
+            )
+        lines = fetch_all(
+            conn,
+            "SELECT hl.quantity, c.id AS component_id, c.sku, c.name AS component_name"
+            " FROM hire_lines hl JOIN components c ON c.id = hl.component_id"
+            " WHERE hl.hire_id = ? ORDER BY c.sku",
+            (hire_id,),
+        )
+        result_lines: list[Row] = []
+        total_shortfall = 0
+        for line in lines:
+            shelves = fetch_all(
+                conn,
+                "SELECT cl.location_id, cl.quantity, l.code AS location_code,"
+                " l.status AS location_status, l.yard_id, y.name AS yard_name"
+                " FROM component_locations cl"
+                " JOIN yard_locations l ON l.id = cl.location_id"
+                " JOIN yards y ON y.id = l.yard_id"
+                " WHERE cl.component_id = ? AND cl.condition_pool = 'serviceable'"
+                " AND cl.quantity > 0 AND y.status = 'active'"
+                " AND l.status IN ('active', 'blocked')"
+                " ORDER BY CASE l.status WHEN 'active' THEN 0 ELSE 1 END,"
+                " y.name, l.code, l.id",
+                (line["component_id"],),
+            )
+            required = int(line["quantity"])
+            located_available = sum(int(shelf["quantity"]) for shelf in shelves)
+            allocations: list[Row] = []
+            remaining = required
+            for shelf in shelves:
+                if remaining == 0:
+                    break
+                take = min(remaining, int(shelf["quantity"]))
+                allocations.append(
+                    {
+                        "location_id": shelf["location_id"],
+                        "yard_id": shelf["yard_id"],
+                        "yard_name": shelf["yard_name"],
+                        "location_code": shelf["location_code"],
+                        "location_status": shelf["location_status"],
+                        "quantity": take,
+                    }
+                )
+                remaining -= take
+            total_shortfall += remaining
+            result_lines.append(
+                {
+                    "sku": line["sku"],
+                    "component_name": line["component_name"],
+                    "quantity_required": required,
+                    "located_available": located_available,
+                    "allocated": required - remaining,
+                    "shortfall": remaining,
+                    "allocations": allocations,
+                }
+            )
+    return {
+        "hire_id": hire_id,
+        "reference": hire["reference"],
+        "hire_status": hire["status"],
+        "lines": result_lines,
+        "total_shortfall": total_shortfall,
+    }
