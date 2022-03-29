@@ -51,13 +51,15 @@ JOB_KINDS_FOR_DELIVERY: dict[str, tuple[str, ...]] = {
     "transfer": ("deliver", "collect", "repair"),
 }
 
-DELIVERY_SELECT = (
+_DELIVERY_COLUMNS = (
     "SELECT d.*, h.reference AS hire_reference, h.customer_id,"
     " c.name AS customer_name, s.name AS site_name,"
     " v.registration AS vehicle_registration, v.payload_kg AS vehicle_payload_kg,"
     " v.volume_litres AS vehicle_volume_litres,"
     " m.name AS driver_name, m.crew_id AS driver_crew_id, cr.name AS driver_crew_name,"
     " fy.name AS from_yard_name, ty.name AS to_yard_name, j.reference AS job_reference"
+)
+_DELIVERY_FROM = (
     " FROM deliveries d"
     " LEFT JOIN hires h ON h.id = d.hire_id"
     " LEFT JOIN customers c ON c.id = h.customer_id"
@@ -68,6 +70,14 @@ DELIVERY_SELECT = (
     " LEFT JOIN yards fy ON fy.id = d.from_yard_id"
     " LEFT JOIN yards ty ON ty.id = d.to_yard_id"
     " LEFT JOIN jobs j ON j.id = d.job_id"
+)
+DELIVERY_SELECT = _DELIVERY_COLUMNS + _DELIVERY_FROM
+DELIVERY_LIST_SELECT = (
+    _DELIVERY_COLUMNS + ", COALESCE((SELECT SUM(quantity) FROM delivery_lines"  # noqa: S608
+    "   WHERE delivery_id = d.id), 0) AS total_quantity,"
+    " COALESCE((SELECT SUM(dl.quantity * c2.weight_grams)"
+    "   FROM delivery_lines dl JOIN components c2 ON c2.id = dl.component_id"
+    "   WHERE dl.delivery_id = d.id), 0) AS total_weight_grams" + _DELIVERY_FROM
 )
 
 
@@ -421,3 +431,60 @@ def plan_delivery(
             },
         )
         return delivery_row(conn, delivery_id)
+
+
+def list_deliveries(
+    db: Database,
+    *,
+    status: str | None = None,
+    kind: str | None = None,
+    hire_id: int | None = None,
+    vehicle_id: int | None = None,
+    driver_member_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> list[Row]:
+    """Deliveries in schedule order, filtered as asked.
+
+    Rows carry totals (quantity, weight) but not lines; ``show`` one
+    delivery for its lines.
+    """
+    if status is not None:
+        status = require_choice(status, DELIVERY_STATUSES, field="delivery status")
+    if kind is not None:
+        kind = require_choice(kind, DELIVERY_KINDS, field="delivery kind")
+    if date_from is not None and date_to is not None and date_to < date_from:
+        raise ValidationError(
+            f"to date ({date_to.isoformat()}) is before from date ({date_from.isoformat()})",
+            code="date_range_invalid",
+        )
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            DELIVERY_LIST_SELECT
+            + " WHERE (? IS NULL OR d.status = ?) AND (? IS NULL OR d.kind = ?)"
+            " AND (? IS NULL OR d.hire_id = ?) AND (? IS NULL OR d.vehicle_id = ?)"
+            " AND (? IS NULL OR d.driver_member_id = ?)"
+            " AND (? IS NULL OR d.scheduled_date >= ?)"
+            " AND (? IS NULL OR d.scheduled_date <= ?)"
+            " ORDER BY d.scheduled_date, d.window_start, d.id",
+            (
+                status,
+                status,
+                kind,
+                kind,
+                hire_id,
+                hire_id,
+                vehicle_id,
+                vehicle_id,
+                driver_member_id,
+                driver_member_id,
+                date_from.isoformat() if date_from else None,
+                date_from.isoformat() if date_from else None,
+                date_to.isoformat() if date_to else None,
+                date_to.isoformat() if date_to else None,
+            ),
+        )
+    for row in rows:
+        row["distance_km"] = format_distance_km(int(row["distance_metres"]))
+    return rows

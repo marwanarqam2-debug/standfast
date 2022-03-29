@@ -381,3 +381,30 @@ def test_linked_job_is_not_a_self_conflict(db: Database, actor: str) -> None:
         driver_member_id=driver_id,
     )
     assert delivery["job_id"] == job["id"]
+
+
+def test_list_deliveries_filters(db: Database, actor: str) -> None:
+    from standfast.deliveries import list_deliveries
+
+    hire_id = seed_hire(db, actor)
+    driver_id, vehicle_id = _crew_and_vehicle(db, actor)
+    plan(db, actor, hire_id=hire_id, vehicle_id=vehicle_id, driver_member_id=driver_id)
+    plan(db, actor, hire_id=hire_id, scheduled_date=date(2026, 1, 7))
+    rows = list_deliveries(db)
+    assert [row["reference"] for row in rows] == ["DLV-000001", "DLV-000002"]
+    assert rows[0]["total_quantity"] == 70
+    assert rows[0]["total_weight_grams"] == 800000
+    assert "lines" not in rows[0]
+    assert len(list_deliveries(db, status="planned")) == 2
+    assert list_deliveries(db, status="delivered") == []
+    assert len(list_deliveries(db, kind="delivery", hire_id=hire_id)) == 2
+    assert len(list_deliveries(db, vehicle_id=vehicle_id)) == 1
+    assert len(list_deliveries(db, driver_member_id=driver_id)) == 1
+    assert len(list_deliveries(db, date_from=date(2026, 1, 6))) == 1
+    assert len(list_deliveries(db, date_to=date(2026, 1, 6))) == 1
+    with pytest.raises(ValidationError):
+        list_deliveries(db, status="teleported")
+    with pytest.raises(ValidationError):
+        list_deliveries(db, kind="teleport")
+    with pytest.raises(ValidationError):
+        list_deliveries(db, date_from=date(2026, 1, 7), date_to=date(2026, 1, 6))
