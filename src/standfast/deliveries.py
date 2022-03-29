@@ -24,6 +24,7 @@ import sqlite3
 from collections.abc import Sequence
 from datetime import date
 
+from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.jobs import check_crew_vehicle
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -350,6 +351,15 @@ def plan_delivery(
 
         check_crew_vehicle(conn, None, vehicle_id)
         check_driver(conn, driver_member_id)
+        check_delivery_conflicts(
+            conn,
+            scheduled_date=scheduled_date,
+            window_start=clean_start,
+            window_end=clean_end,
+            vehicle_id=vehicle_id,
+            driver_member_id=driver_member_id,
+            linked_job_id=job_id,
+        )
         resolved = _resolve_lines(conn, kind=clean_kind, hire=hire, lines=lines)
 
         cursor = conn.execute(

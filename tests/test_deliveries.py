@@ -271,3 +271,113 @@ def test_tariff_snapshot_and_waiting_at_plan(db: Database, actor: str) -> None:
     assert delivery["distance_charge_cents"] == 2000
     assert delivery["waiting_charge_cents"] == 2000
     assert delivery["charge_cents"] == 8000
+
+
+def _crew_and_vehicle(db: Database, actor: str) -> tuple[int, int]:
+    crew = create_crew(db, actor=actor, name="Alpha", members=[("Dee Driver", "driver")])
+    vehicle = create_vehicle(db, actor=actor, registration="SF24 ABC", payload_kg=3500)
+    return int(crew["members"][0]["id"]), int(vehicle["id"])
+
+
+def test_vehicle_and_driver_cannot_double_book_deliveries(db: Database, actor: str) -> None:
+    hire_id = seed_hire(db, actor)
+    driver_id, vehicle_id = _crew_and_vehicle(db, actor)
+    plan(db, actor, hire_id=hire_id, vehicle_id=vehicle_id, driver_member_id=driver_id)
+    with pytest.raises(ConflictError) as excinfo:
+        plan(
+            db,
+            actor,
+            hire_id=hire_id,
+            vehicle_id=vehicle_id,
+            window_start="09:00",
+            window_end="11:00",
+        )
+    assert excinfo.value.code == "vehicle_conflict"
+    assert "DLV-000001" in excinfo.value.message
+    with pytest.raises(ConflictError) as excinfo:
+        plan(
+            db,
+            actor,
+            hire_id=hire_id,
+            driver_member_id=driver_id,
+            window_start="09:30",
+            window_end="10:30",
+        )
+    assert excinfo.value.code == "driver_conflict"
+    # Back-to-back is fine: one window ends exactly when the next starts.
+    later = plan(
+        db,
+        actor,
+        hire_id=hire_id,
+        vehicle_id=vehicle_id,
+        driver_member_id=driver_id,
+        window_start="10:00",
+        window_end="12:00",
+    )
+    assert later["window_start"] == "10:00"
+    # A different date is fine too.
+    plan(
+        db,
+        actor,
+        hire_id=hire_id,
+        vehicle_id=vehicle_id,
+        scheduled_date=date(2026, 1, 6),
+    )
+
+
+def test_delivery_conflicts_with_job_diary(db: Database, actor: str) -> None:
+    hire_id = seed_hire(db, actor)
+    driver_id, vehicle_id = _crew_and_vehicle(db, actor)
+    crew_id = 1
+    schedule_job(
+        db,
+        actor=actor,
+        kind="erect",
+        scheduled_date=DAY,
+        start_time="08:00",
+        end_time="12:00",
+        hire_id=hire_id,
+        crew_id=crew_id,
+    )
+    # The driver's crew is erecting; the driver cannot also deliver.
+    with pytest.raises(ConflictError) as excinfo:
+        plan(db, actor, hire_id=hire_id, driver_member_id=driver_id)
+    assert excinfo.value.code == "crew_conflict"
+    schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 1, 6),
+        start_time="08:00",
+        end_time="10:00",
+        hire_id=hire_id,
+        vehicle_id=vehicle_id,
+    )
+    with pytest.raises(ConflictError) as excinfo:
+        plan(db, actor, hire_id=hire_id, vehicle_id=vehicle_id, scheduled_date=date(2026, 1, 6))
+    assert excinfo.value.code == "vehicle_conflict"
+
+
+def test_linked_job_is_not_a_self_conflict(db: Database, actor: str) -> None:
+    hire_id = seed_hire(db, actor)
+    driver_id, vehicle_id = _crew_and_vehicle(db, actor)
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=DAY,
+        start_time="08:00",
+        end_time="10:00",
+        hire_id=hire_id,
+        crew_id=1,
+        vehicle_id=vehicle_id,
+    )
+    delivery = plan_delivery(
+        db,
+        actor=actor,
+        kind="delivery",
+        job_id=int(job["id"]),
+        vehicle_id=vehicle_id,
+        driver_member_id=driver_id,
+    )
+    assert delivery["job_id"] == job["id"]
