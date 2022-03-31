@@ -65,8 +65,8 @@ def load_plan(db: Database, *, delivery_id: int, vehicle_id: int | None = None) 
     """Plan the load for a delivery against its (or a given) vehicle.
 
     Planning never refuses an overload -- it reports it, with the exact
-    excess, so the planner can reassign a bigger vehicle or split
-    the trip before anyone loads
+    excess and a multi-trip split suggestion, so the planner can
+    reassign a bigger vehicle or split the trip before anyone loads
     anything. Loading is where overload is refused.
     """
     with db.read() as conn:
@@ -91,6 +91,7 @@ def load_plan(db: Database, *, delivery_id: int, vehicle_id: int | None = None) 
         "vehicle_volume_litres": int(vehicle["volume_litres"]) if vehicle is not None else None,
         "total_quantity": delivery["total_quantity"],
         **assessment,
+        "split_suggestion": suggest_trips(delivery["lines"], payload_kg=payload_kg),
         "lines": [
             {
                 "sku": line["sku"],
@@ -100,4 +101,88 @@ def load_plan(db: Database, *, delivery_id: int, vehicle_id: int | None = None) 
             }
             for line in delivery["lines"]
         ],
+    }
+
+
+MAX_SUGGESTED_TRIPS = 500
+
+
+def suggest_trips(lines: Sequence[Row], *, payload_kg: int | None) -> Row:
+    """Split a load into trips that each fit the payload.
+
+    First-fit decreasing by unit weight (heaviest components placed
+    first, SKU order breaking ties), splitting line quantities across
+    trips as needed. It is a suggestion for the planner, not a
+    booking: each trip still needs its own delivery, vehicle slot and
+    driver. A single unit heavier than the payload can never travel
+    on this vehicle and is named in ``impossible_skus``; components
+    with unrecorded weight ride in the first trip and are flagged,
+    since their true weight is unknown.
+    """
+    if payload_kg is None or payload_kg == 0:
+        return {
+            "trips": [],
+            "trips_needed": None,
+            "impossible_skus": [],
+            "unknown_weight_skus": [
+                str(line["sku"]) for line in lines if int(line["weight_grams"]) == 0
+            ],
+            "reason": "vehicle payload is not recorded",
+        }
+    payload_grams = payload_kg * GRAMS_PER_KG
+    impossible = [str(line["sku"]) for line in lines if int(line["weight_grams"]) > payload_grams]
+    unknown = [str(line["sku"]) for line in lines if int(line["weight_grams"]) == 0]
+    total_weight = sum(int(line["weight_grams"]) * int(line["quantity"]) for line in lines)
+    if total_weight > payload_grams * MAX_SUGGESTED_TRIPS:
+        return {
+            "trips": [],
+            "trips_needed": None,
+            "impossible_skus": impossible,
+            "unknown_weight_skus": unknown,
+            "reason": f"load needs more than {MAX_SUGGESTED_TRIPS} trips on this vehicle",
+        }
+    ordered = sorted(lines, key=lambda line: (-int(line["weight_grams"]), str(line["sku"])))
+    trips: list[Row] = []
+
+    def new_trip() -> Row:
+        trip: Row = {"lines": [], "total_quantity": 0, "total_weight_grams": 0}
+        trips.append(trip)
+        return trip
+
+    for line in ordered:
+        unit_weight = int(line["weight_grams"])
+        remaining = int(line["quantity"])
+        if unit_weight > payload_grams:
+            continue  # impossible on this vehicle; named above
+        if unit_weight == 0:
+            trip = trips[0] if trips else new_trip()
+            trip["lines"].append({"sku": line["sku"], "quantity": remaining})
+            trip["total_quantity"] += remaining
+            continue
+        for trip in trips:
+            if remaining == 0:
+                break
+            space = payload_grams - int(trip["total_weight_grams"])
+            take = min(remaining, space // unit_weight)
+            if take > 0:
+                trip["lines"].append({"sku": line["sku"], "quantity": take})
+                trip["total_quantity"] += take
+                trip["total_weight_grams"] += take * unit_weight
+                remaining -= take
+        per_trip = payload_grams // unit_weight
+        while remaining > 0:
+            take = min(remaining, per_trip)
+            trip = new_trip()
+            trip["lines"].append({"sku": line["sku"], "quantity": take})
+            trip["total_quantity"] += take
+            trip["total_weight_grams"] += take * unit_weight
+            remaining -= take
+    for index, trip in enumerate(trips, start=1):
+        trip["trip"] = index
+    return {
+        "trips": trips,
+        "trips_needed": len(trips) if not impossible else None,
+        "impossible_skus": impossible,
+        "unknown_weight_skus": unknown,
+        "reason": None,
     }

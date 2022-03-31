@@ -101,3 +101,46 @@ def test_assess_load_quantity_keys() -> None:
     assert loaded["total_weight_grams"] == 4000
     assert loaded["excess_grams"] == 1000
     assert loaded["unknown_weight_skus"] == []  # none loaded, none unknown
+
+
+def test_split_suggestion_when_over_payload(db: Database, actor: str) -> None:
+    hire_id = seed_hire(db, actor)  # 800 kg total
+    small = create_vehicle(db, actor=actor, registration="SF24 SML", payload_kg=500)
+    delivery = plan(db, actor, hire_id=hire_id, vehicle_id=int(small["id"]))
+    result = load_plan(db, delivery_id=int(delivery["id"]))
+    assert result["fits"] is False
+    assert result["excess_grams"] == 300000
+    suggestion = result["split_suggestion"]
+    assert suggestion["trips_needed"] == 2
+    trips = suggestion["trips"]
+    assert all(trip["total_weight_grams"] <= 500000 for trip in trips)
+    carried = {}
+    for trip in trips:
+        for line in trip["lines"]:
+            carried[line["sku"]] = carried.get(line["sku"], 0) + line["quantity"]
+    assert carried == {"BOARD-225": 50, "TUBE-48-3M": 20}  # nothing lost or invented
+
+
+def test_suggest_trips_edges() -> None:
+    from standfast.delivery_load import suggest_trips
+
+    lines = [
+        {"sku": "HEAVY", "weight_grams": 600000, "quantity": 2},
+        {"sku": "LIGHT", "weight_grams": 1000, "quantity": 10},
+        {"sku": "MYSTERY", "weight_grams": 0, "quantity": 5},
+    ]
+    suggestion = suggest_trips(lines, payload_kg=500)
+    assert suggestion["impossible_skus"] == ["HEAVY"]
+    assert suggestion["trips_needed"] is None
+    assert suggestion["unknown_weight_skus"] == ["MYSTERY"]
+    assert suggestion["trips"][0]["total_quantity"] == 15
+    assert suggest_trips(lines, payload_kg=None)["trips_needed"] is None
+    assert suggest_trips(lines, payload_kg=0)["reason"] == "vehicle payload is not recorded"
+    huge = [{"sku": "BOARD", "weight_grams": 12000, "quantity": 100000}]
+    suggestion = suggest_trips(huge, payload_kg=500)
+    assert suggestion["trips"] == []
+    assert "more than 500 trips" in suggestion["reason"]
+    exact = [{"sku": "BOARD", "weight_grams": 10000, "quantity": 50}]
+    suggestion = suggest_trips(exact, payload_kg=500)
+    assert suggestion["trips_needed"] == 1
+    assert suggestion["trips"][0]["total_weight_grams"] == 500000
