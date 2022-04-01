@@ -39,7 +39,7 @@ DELIVERY_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _check_transition(delivery: Row, target: str) -> None:
+def check_delivery_transition(delivery: Row, target: str) -> None:
     if target not in DELIVERY_TRANSITIONS[str(delivery["status"])]:
         raise StateError(
             f"delivery {delivery['reference']} is {delivery['status']} and cannot become {target}",
@@ -109,7 +109,7 @@ def load_delivery(
     actor = require_actor(actor)
     with db.transaction() as conn:
         delivery = delivery_row(conn, delivery_id)
-        _check_transition(delivery, "loaded")
+        check_delivery_transition(delivery, "loaded")
         chosen_vehicle = vehicle_id if vehicle_id is not None else delivery["vehicle_id"]
         chosen_driver = (
             driver_member_id if driver_member_id is not None else delivery["driver_member_id"]
@@ -203,7 +203,7 @@ def unload_delivery(db: Database, *, actor: str, delivery_id: int) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
         delivery = delivery_row(conn, delivery_id)
-        _check_transition(delivery, "planned")
+        check_delivery_transition(delivery, "planned")
         conn.execute(
             "UPDATE delivery_lines SET loaded_quantity = 0 WHERE delivery_id = ?",
             (delivery_id,),
@@ -235,7 +235,7 @@ def dispatch_delivery(
     actor = require_actor(actor)
     with db.transaction() as conn:
         delivery = delivery_row(conn, delivery_id)
-        _check_transition(delivery, "in_transit")
+        check_delivery_transition(delivery, "in_transit")
         chosen_driver = (
             driver_member_id if driver_member_id is not None else delivery["driver_member_id"]
         )
@@ -274,7 +274,7 @@ def dispatch_delivery(
         return delivery_row(conn, delivery_id)
 
 
-def _reprice_waiting(delivery: Row, waiting_minutes: int | None) -> Row:
+def reprice_waiting(delivery: Row, waiting_minutes: int | None) -> Row:
     """Recompute the charge when actual waiting time is known.
 
     Returns the charge fields to store. The tariff snapshot on the
@@ -339,7 +339,7 @@ def complete_delivery(
             ) from None
     with db.transaction() as conn:
         delivery = delivery_row(conn, delivery_id)
-        _check_transition(delivery, "delivered")
+        check_delivery_transition(delivery, "delivered")
         quantities = _requested_quantities(
             delivery,
             delivered_lines,
@@ -390,7 +390,7 @@ def complete_delivery(
                     f"condition note for {sku} is repeated", code="delivery_line_duplicate"
                 )
             notes_by_sku[sku] = optional_text(note, field="condition notes")
-        pricing = _reprice_waiting(delivery, waiting_minutes)
+        pricing = reprice_waiting(delivery, waiting_minutes)
         for line in delivery["lines"]:
             sku = str(line["sku"])
             if sku in notes_by_sku:
