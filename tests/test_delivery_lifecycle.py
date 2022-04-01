@@ -1,0 +1,116 @@
+"""Delivery lifecycle: load, unload, dispatch, complete, fail, cancel."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+from tests.test_deliveries import plan, seed_hire
+
+from standfast.delivery_lifecycle import load_delivery
+from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.store import Database
+from standfast.workforce import create_crew, create_vehicle
+
+
+def seed_delivery(db: Database, actor: str, *, payload_kg: int = 3500) -> tuple[int, int, int]:
+    """Planned delivery with vehicle and driver; returns their ids."""
+    hire_id = seed_hire(db, actor)
+    crew = create_crew(db, actor=actor, name="Alpha", members=[("Dee Driver", "driver")])
+    vehicle = create_vehicle(db, actor=actor, registration="SF24 ABC", payload_kg=payload_kg)
+    delivery = plan(
+        db,
+        actor,
+        hire_id=hire_id,
+        vehicle_id=int(vehicle["id"]),
+        driver_member_id=int(crew["members"][0]["id"]),
+    )
+    return int(delivery["id"]), int(vehicle["id"]), int(crew["members"][0]["id"])
+
+
+def test_load_full_delivery(db: Database, actor: str) -> None:
+    delivery_id, _, _ = seed_delivery(db, actor)
+    loaded = load_delivery(db, actor=actor, delivery_id=delivery_id)
+    assert loaded["status"] == "loaded"
+    assert loaded["loaded_at"] is not None
+    assert loaded["total_loaded_quantity"] == 70
+    assert loaded["loaded_weight_grams"] == 800000
+    with pytest.raises(StateError) as excinfo:
+        load_delivery(db, actor=actor, delivery_id=delivery_id)
+    assert excinfo.value.code == "delivery_transition_invalid"
+
+
+def test_load_part_load_and_validation(db: Database, actor: str) -> None:
+    delivery_id, _, _ = seed_delivery(db, actor)
+    loaded = load_delivery(
+        db, actor=actor, delivery_id=delivery_id, loaded_lines=[("BOARD-225", 10)]
+    )
+    assert loaded["total_loaded_quantity"] == 10  # unlisted lines load zero
+    assert loaded["loaded_weight_grams"] == 120000
+
+    delivery_id2, _, _ = seed_delivery_second(db, actor)
+    with pytest.raises(ConflictError) as excinfo:
+        load_delivery(db, actor=actor, delivery_id=delivery_id2, loaded_lines=[("BOARD-225", 51)])
+    assert excinfo.value.code == "delivery_quantity_exceeds_line"
+    with pytest.raises(ValidationError):
+        load_delivery(db, actor=actor, delivery_id=delivery_id2, loaded_lines=[("COUPLER-01", 1)])
+    with pytest.raises(ValidationError):
+        load_delivery(db, actor=actor, delivery_id=delivery_id2, loaded_lines=[])
+    with pytest.raises(ValidationError):
+        load_delivery(
+            db,
+            actor=actor,
+            delivery_id=delivery_id2,
+            loaded_lines=[("BOARD-225", 1), ("BOARD-225", 1)],
+        )
+
+
+def seed_delivery_second(db: Database, actor: str) -> tuple[int, int, int]:
+    from tests.test_deliveries import seed_hire_reserved_only
+
+    hire_id = seed_hire_reserved_only(db, actor)
+    delivery = plan(
+        db,
+        actor,
+        hire_id=hire_id,
+        vehicle_id=1,
+        driver_member_id=1,
+        scheduled_date=date(2026, 1, 6),
+    )
+    return int(delivery["id"]), 1, 1
+
+
+def test_load_refuses_overload_with_exact_excess(db: Database, actor: str) -> None:
+    delivery_id, _, _ = seed_delivery(db, actor, payload_kg=799)
+    with pytest.raises(ConflictError) as excinfo:
+        load_delivery(db, actor=actor, delivery_id=delivery_id)
+    assert excinfo.value.code == "delivery_overloaded"
+    assert "exceeds vehicle SF24 ABC payload 799000 g by 1000 g" in excinfo.value.message
+    # A part-load that fits the same vehicle is fine.
+    loaded = load_delivery(
+        db,
+        actor=actor,
+        delivery_id=delivery_id,
+        loaded_lines=[("BOARD-225", 50), ("TUBE-48-3M", 19)],
+    )
+    assert loaded["loaded_weight_grams"] == 790000
+
+
+def test_load_requires_vehicle_with_recorded_payload(db: Database, actor: str) -> None:
+    hire_id = seed_hire(db, actor)
+    delivery = plan(db, actor, hire_id=hire_id)
+    with pytest.raises(ConflictError) as excinfo:
+        load_delivery(db, actor=actor, delivery_id=int(delivery["id"]))
+    assert excinfo.value.code == "delivery_vehicle_required"
+    mystery = create_vehicle(db, actor=actor, registration="SF24 ???")
+    with pytest.raises(ConflictError) as excinfo:
+        load_delivery(
+            db, actor=actor, delivery_id=int(delivery["id"]), vehicle_id=int(mystery["id"])
+        )
+    assert excinfo.value.code == "vehicle_payload_unknown"
+    # Assigning a proper vehicle at load time works.
+    proper = create_vehicle(db, actor=actor, registration="SF24 ABC", payload_kg=3500)
+    loaded = load_delivery(
+        db, actor=actor, delivery_id=int(delivery["id"]), vehicle_id=int(proper["id"])
+    )
+    assert loaded["vehicle_registration"] == "SF24 ABC"
