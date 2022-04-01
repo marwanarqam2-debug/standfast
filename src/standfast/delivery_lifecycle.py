@@ -190,3 +190,83 @@ def load_delivery(
             },
         )
         return delivery_row(conn, delivery_id)
+
+
+def unload_delivery(db: Database, *, actor: str, delivery_id: int) -> Row:
+    """Take a loaded delivery back to planned, clearing loaded quantities.
+
+    The vehicle and driver assignment stays; only the physical load
+    is undone, so the trip can be re-planned or re-loaded differently.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        delivery = delivery_row(conn, delivery_id)
+        _check_transition(delivery, "planned")
+        conn.execute(
+            "UPDATE delivery_lines SET loaded_quantity = 0 WHERE delivery_id = ?",
+            (delivery_id,),
+        )
+        conn.execute(
+            "UPDATE deliveries SET status = 'planned', loaded_at = NULL WHERE id = ?",
+            (delivery_id,),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="delivery.unload",
+            entity_type="delivery",
+            entity_id=delivery_id,
+            detail={"reference": delivery["reference"]},
+        )
+        return delivery_row(conn, delivery_id)
+
+
+def dispatch_delivery(
+    db: Database, *, actor: str, delivery_id: int, driver_member_id: int | None = None
+) -> Row:
+    """Send a loaded delivery out: it is now in transit.
+
+    A driver must be named by dispatch time -- loading can happen
+    before the driver is assigned, driving cannot. The driver may be
+    assigned or changed here, with conflict checks.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        delivery = delivery_row(conn, delivery_id)
+        _check_transition(delivery, "in_transit")
+        chosen_driver = (
+            driver_member_id if driver_member_id is not None else delivery["driver_member_id"]
+        )
+        if chosen_driver is None:
+            raise ConflictError(
+                f"delivery {delivery['reference']} has no driver to dispatch with",
+                code="delivery_driver_required",
+            )
+        check_driver(conn, int(chosen_driver))
+        check_delivery_conflicts(
+            conn,
+            scheduled_date=date.fromisoformat(str(delivery["scheduled_date"])),
+            window_start=str(delivery["window_start"]),
+            window_end=str(delivery["window_end"]),
+            vehicle_id=int(delivery["vehicle_id"]) if delivery["vehicle_id"] else None,
+            driver_member_id=int(chosen_driver),
+            exclude_delivery_id=delivery_id,
+            linked_job_id=int(delivery["job_id"]) if delivery["job_id"] is not None else None,
+        )
+        conn.execute(
+            "UPDATE deliveries SET status = 'in_transit', driver_member_id = ?,"
+            " dispatched_at = ? WHERE id = ?",
+            (chosen_driver, db.now_iso(), delivery_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="delivery.dispatch",
+            entity_type="delivery",
+            entity_id=delivery_id,
+            detail={
+                "reference": delivery["reference"],
+                "driver_member_id": int(chosen_driver),
+            },
+        )
+        return delivery_row(conn, delivery_id)

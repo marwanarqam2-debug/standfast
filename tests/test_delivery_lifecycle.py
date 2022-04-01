@@ -114,3 +114,55 @@ def test_load_requires_vehicle_with_recorded_payload(db: Database, actor: str) -
         db, actor=actor, delivery_id=int(delivery["id"]), vehicle_id=int(proper["id"])
     )
     assert loaded["vehicle_registration"] == "SF24 ABC"
+
+
+def test_unload_and_reload(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import unload_delivery
+
+    delivery_id, _, _ = seed_delivery(db, actor)
+    with pytest.raises(StateError):
+        unload_delivery(db, actor=actor, delivery_id=delivery_id)  # still planned
+    load_delivery(db, actor=actor, delivery_id=delivery_id)
+    unloaded = unload_delivery(db, actor=actor, delivery_id=delivery_id)
+    assert unloaded["status"] == "planned"
+    assert unloaded["total_loaded_quantity"] == 0
+    assert unloaded["loaded_at"] is None
+    assert unloaded["vehicle_id"] is not None  # assignment stays
+    reloaded = load_delivery(
+        db, actor=actor, delivery_id=delivery_id, loaded_lines=[("TUBE-48-3M", 20)]
+    )
+    assert reloaded["total_loaded_quantity"] == 20
+
+
+def test_dispatch_requires_driver(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import dispatch_delivery
+
+    delivery_id, _, driver_id = seed_delivery(db, actor)
+    with pytest.raises(StateError):
+        dispatch_delivery(db, actor=actor, delivery_id=delivery_id)  # not loaded yet
+    load_delivery(db, actor=actor, delivery_id=delivery_id)
+    dispatched = dispatch_delivery(db, actor=actor, delivery_id=delivery_id)
+    assert dispatched["status"] == "in_transit"
+    assert dispatched["dispatched_at"] is not None
+    assert dispatched["driver_member_id"] == driver_id
+
+    # A delivery loaded without a driver cannot dispatch until one is named.
+    from tests.test_deliveries import seed_hire_reserved_only
+
+    hire_id = seed_hire_reserved_only(db, actor)
+    vehicle = create_vehicle(db, actor=actor, registration="SF24 XYZ", payload_kg=3500)
+    second = plan(
+        db,
+        actor,
+        hire_id=hire_id,
+        vehicle_id=int(vehicle["id"]),
+        scheduled_date=date(2026, 1, 7),
+    )
+    load_delivery(db, actor=actor, delivery_id=int(second["id"]))
+    with pytest.raises(ConflictError) as excinfo:
+        dispatch_delivery(db, actor=actor, delivery_id=int(second["id"]))
+    assert excinfo.value.code == "delivery_driver_required"
+    dispatched = dispatch_delivery(
+        db, actor=actor, delivery_id=int(second["id"]), driver_member_id=driver_id
+    )
+    assert dispatched["status"] == "in_transit"
