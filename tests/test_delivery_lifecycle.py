@@ -166,3 +166,92 @@ def test_dispatch_requires_driver(db: Database, actor: str) -> None:
         db, actor=actor, delivery_id=int(second["id"]), driver_member_id=driver_id
     )
     assert dispatched["status"] == "in_transit"
+
+
+def _in_transit(db: Database, actor: str) -> int:
+    from standfast.delivery_lifecycle import dispatch_delivery
+
+    delivery_id, _, _ = seed_delivery(db, actor)
+    load_delivery(db, actor=actor, delivery_id=delivery_id)
+    dispatch_delivery(db, actor=actor, delivery_id=delivery_id)
+    return delivery_id
+
+
+def test_complete_with_proof_of_delivery(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import complete_delivery
+
+    delivery_id = _in_transit(db, actor)
+    completed = complete_delivery(db, actor=actor, delivery_id=delivery_id, received_by="Jo Mercer")
+    assert completed["status"] == "delivered"
+    assert completed["received_by"] == "Jo Mercer"
+    assert completed["delivered_at"] is not None
+    assert completed["total_delivered_quantity"] == 70
+    with pytest.raises(StateError):
+        complete_delivery(db, actor=actor, delivery_id=delivery_id, received_by="Jo")
+
+
+def test_complete_short_delivery_condition_notes_and_waiting(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import complete_delivery
+
+    delivery_id = _in_transit(db, actor)
+    completed = complete_delivery(
+        db,
+        actor=actor,
+        delivery_id=delivery_id,
+        received_by="Jo Mercer",
+        delivered_lines=[("BOARD-225", 48), ("TUBE-48-3M", 20)],
+        condition_notes=[("BOARD-225", "2 boards refused: split ends")],
+        waiting_minutes=46,
+        delivered_at="2026-01-05T09:30:00+00:00",
+    )
+    assert completed["total_delivered_quantity"] == 68
+    board = next(line for line in completed["lines"] if line["sku"] == "BOARD-225")
+    assert board["delivered_quantity"] == 48
+    assert board["condition_notes"] == "2 boards refused: split ends"
+    assert completed["delivered_at"] == "2026-01-05T09:30:00+00:00"
+    # Waiting repriced from the snapshot tariff: 46 min = 2 blocks.
+    assert completed["waiting_minutes"] == 46
+    assert completed["waiting_charge_cents"] == 2500
+    assert completed["charge_cents"] == 5000 + 2500
+
+
+def test_complete_validation(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import complete_delivery
+
+    delivery_id, _, _ = seed_delivery(db, actor)
+    with pytest.raises(StateError):  # not in transit yet
+        complete_delivery(db, actor=actor, delivery_id=delivery_id, received_by="Jo")
+    from standfast.delivery_lifecycle import dispatch_delivery
+
+    load_delivery(db, actor=actor, delivery_id=delivery_id)
+    dispatch_delivery(db, actor=actor, delivery_id=delivery_id)
+    with pytest.raises(ValidationError):
+        complete_delivery(db, actor=actor, delivery_id=delivery_id, received_by="  ")
+    with pytest.raises(ConflictError):
+        complete_delivery(
+            db,
+            actor=actor,
+            delivery_id=delivery_id,
+            received_by="Jo",
+            delivered_lines=[("BOARD-225", 51)],
+        )
+    with pytest.raises(ValidationError):
+        complete_delivery(
+            db,
+            actor=actor,
+            delivery_id=delivery_id,
+            received_by="Jo",
+            condition_notes=[("COUPLER-01", "fine")],
+        )
+    with pytest.raises(ValidationError):
+        complete_delivery(
+            db,
+            actor=actor,
+            delivery_id=delivery_id,
+            received_by="Jo",
+            delivered_at="next Tuesday",
+        )
+    with pytest.raises(ValidationError):
+        complete_delivery(
+            db, actor=actor, delivery_id=delivery_id, received_by="Jo", waiting_minutes=-1
+        )

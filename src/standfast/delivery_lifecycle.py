@@ -17,7 +17,7 @@ same transaction, so the trip and the return never disagree.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 
 from standfast.deliveries import check_driver, delivery_row
 from standfast.delivery_conflicts import check_delivery_conflicts
@@ -25,7 +25,8 @@ from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.jobs import check_crew_vehicle
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import require_actor, require_sku
+from standfast.transport_charges import Tariff, calculate_charge
+from standfast.validate import optional_text, require_actor, require_sku, require_text
 
 DELIVERY_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "planned": ("loaded", "failed", "cancelled"),
@@ -267,6 +268,128 @@ def dispatch_delivery(
             detail={
                 "reference": delivery["reference"],
                 "driver_member_id": int(chosen_driver),
+            },
+        )
+        return delivery_row(conn, delivery_id)
+
+
+def _reprice_waiting(delivery: Row, waiting_minutes: int | None) -> Row:
+    """Recompute the charge when actual waiting time is known.
+
+    Returns the charge fields to store. The tariff snapshot on the
+    delivery is reused, so only the waiting component can move.
+    """
+    minutes = int(delivery["waiting_minutes"]) if waiting_minutes is None else waiting_minutes
+    charge = calculate_charge(
+        distance_metres=int(delivery["distance_metres"]),
+        waiting_minutes=minutes,
+        tariff=Tariff(
+            base_cents=int(delivery["base_rate_cents"]),
+            per_km_cents=int(delivery["per_km_rate_cents"]),
+            waiting_block_cents=int(delivery["waiting_block_cents"]),
+        ),
+    )
+    return {
+        "waiting_minutes": minutes,
+        "distance_charge_cents": charge.distance_cents,
+        "waiting_charge_cents": charge.waiting_cents,
+        "charge_cents": charge.total_cents,
+    }
+
+
+def complete_delivery(
+    db: Database,
+    *,
+    actor: str,
+    delivery_id: int,
+    received_by: str,
+    delivered_lines: Sequence[tuple[str, int]] | None = None,
+    condition_notes: Sequence[tuple[str, str]] = (),
+    waiting_minutes: int | None = None,
+    delivered_at: str | None = None,
+) -> Row:
+    """Record proof of delivery and close the trip.
+
+    ``received_by`` names who took the load; delivered quantities
+    default to what was loaded and may be less (short delivery,
+    refused boards) but never more. Condition notes attach per line.
+    Actual waiting time, when given, reprices the waiting component
+    of the charge from the snapshotted tariff.
+    """
+    actor = require_actor(actor)
+    clean_received_by = require_text(received_by, field="received by", max_length=100)
+    if delivered_at is not None:
+        try:
+            datetime.fromisoformat(delivered_at)
+        except ValueError:
+            raise ValidationError(
+                f"delivered at must be an ISO timestamp: {delivered_at!r}",
+                code="timestamp_invalid",
+            ) from None
+    with db.transaction() as conn:
+        delivery = delivery_row(conn, delivery_id)
+        _check_transition(delivery, "delivered")
+        quantities = _requested_quantities(
+            delivery,
+            delivered_lines,
+            default_key="loaded_quantity",
+            cap_key="loaded_quantity",
+            field="delivered",
+        )
+        notes_by_sku: dict[str, str | None] = {}
+        known_skus = {str(line["sku"]) for line in delivery["lines"]}
+        for raw_sku, note in condition_notes:
+            sku = require_sku(raw_sku)
+            if sku not in known_skus:
+                raise ValidationError(
+                    f"delivery {delivery['reference']} has no line for {sku}",
+                    code="delivery_line_not_on_delivery",
+                )
+            if sku in notes_by_sku:
+                raise ValidationError(
+                    f"condition note for {sku} is repeated", code="delivery_line_duplicate"
+                )
+            notes_by_sku[sku] = optional_text(note, field="condition notes")
+        pricing = _reprice_waiting(delivery, waiting_minutes)
+        for line in delivery["lines"]:
+            sku = str(line["sku"])
+            if sku in notes_by_sku:
+                conn.execute(
+                    "UPDATE delivery_lines SET delivered_quantity = ?,"
+                    " condition_notes = ? WHERE id = ?",
+                    (quantities[sku], notes_by_sku[sku], line["id"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE delivery_lines SET delivered_quantity = ? WHERE id = ?",
+                    (quantities[sku], line["id"]),
+                )
+        conn.execute(
+            "UPDATE deliveries SET status = 'delivered', received_by = ?,"
+            " delivered_at = ?, waiting_minutes = ?, distance_charge_cents = ?,"
+            " waiting_charge_cents = ?, charge_cents = ? WHERE id = ?",
+            (
+                clean_received_by,
+                delivered_at or db.now_iso(),
+                pricing["waiting_minutes"],
+                pricing["distance_charge_cents"],
+                pricing["waiting_charge_cents"],
+                pricing["charge_cents"],
+                delivery_id,
+            ),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="delivery.complete",
+            entity_type="delivery",
+            entity_id=delivery_id,
+            detail={
+                "reference": delivery["reference"],
+                "received_by": clean_received_by,
+                "delivered_quantity": sum(quantities.values()),
+                "waiting_minutes": pricing["waiting_minutes"],
+                "charge_cents": pricing["charge_cents"],
             },
         )
         return delivery_row(conn, delivery_id)
