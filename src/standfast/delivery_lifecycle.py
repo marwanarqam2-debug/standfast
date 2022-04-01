@@ -23,6 +23,7 @@ from standfast.deliveries import check_driver, delivery_row
 from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.hires import return_items
 from standfast.jobs import check_crew_vehicle
 from standfast.store import Database, Row, fetch_one
 from standfast.transport_charges import Tariff, calculate_charge
@@ -307,6 +308,8 @@ def complete_delivery(
     condition_notes: Sequence[tuple[str, str]] = (),
     waiting_minutes: int | None = None,
     delivered_at: str | None = None,
+    record_returns: bool = False,
+    damaged_lines: Sequence[tuple[str, int]] = (),
 ) -> Row:
     """Record proof of delivery and close the trip.
 
@@ -315,6 +318,14 @@ def complete_delivery(
     refused boards) but never more. Condition notes attach per line.
     Actual waiting time, when given, reprices the waiting component
     of the charge from the snapshotted tariff.
+
+    For a collection, ``record_returns`` also records the hire return
+    in the same transaction: delivered quantities come back as
+    returned units, except any ``damaged_lines`` quantities, which
+    come back damaged. Lost units are not invented here -- they stay
+    outstanding on the hire until accounted for. Without the flag the
+    collection is proof of transport only and the return is recorded
+    separately, so the two are never double-counted by accident.
     """
     actor = require_actor(actor)
     clean_received_by = require_text(received_by, field="received by", max_length=100)
@@ -336,6 +347,35 @@ def complete_delivery(
             cap_key="loaded_quantity",
             field="delivered",
         )
+        if record_returns and delivery["kind"] != "collection":
+            raise ValidationError(
+                "only a collection can record hire returns",
+                code="delivery_returns_kind_invalid",
+            )
+        if damaged_lines and not record_returns:
+            raise ValidationError(
+                "damaged lines only make sense with record_returns",
+                code="delivery_returns_kind_invalid",
+            )
+        damaged_by_sku: dict[str, int] = {}
+        for raw_sku, quantity in damaged_lines:
+            sku = require_sku(raw_sku)
+            if sku in damaged_by_sku:
+                raise ValidationError(
+                    f"damaged line for {sku} is repeated", code="delivery_line_duplicate"
+                )
+            if sku not in quantities:
+                raise ValidationError(
+                    f"delivery {delivery['reference']} has no line for {sku}",
+                    code="delivery_line_not_on_delivery",
+                )
+            if quantity < 0 or quantity > quantities[sku]:
+                raise ConflictError(
+                    f"damaged quantity {quantity} for {sku} exceeds the "
+                    f"{quantities[sku]} unit(s) delivered",
+                    code="delivery_quantity_exceeds_line",
+                )
+            damaged_by_sku[sku] = quantity
         notes_by_sku: dict[str, str | None] = {}
         known_skus = {str(line["sku"]) for line in delivery["lines"]}
         for raw_sku, note in condition_notes:
@@ -390,6 +430,25 @@ def complete_delivery(
                 "delivered_quantity": sum(quantities.values()),
                 "waiting_minutes": pricing["waiting_minutes"],
                 "charge_cents": pricing["charge_cents"],
+                "record_returns": record_returns,
             },
         )
-        return delivery_row(conn, delivery_id)
+        completed = delivery_row(conn, delivery_id)
+        if record_returns:
+            returns = []
+            for sku, quantity in quantities.items():
+                damaged = damaged_by_sku.get(sku, 0)
+                if quantity == 0:
+                    continue
+                returns.append(
+                    return_items(
+                        db,
+                        actor=actor,
+                        hire_id=int(delivery["hire_id"]),
+                        sku=sku,
+                        returned=quantity - damaged,
+                        damaged=damaged,
+                    )
+                )
+            completed["returns"] = returns
+        return completed

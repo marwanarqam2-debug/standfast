@@ -255,3 +255,78 @@ def test_complete_validation(db: Database, actor: str) -> None:
         complete_delivery(
             db, actor=actor, delivery_id=delivery_id, received_by="Jo", waiting_minutes=-1
         )
+
+
+def _collection_in_transit(db: Database, actor: str) -> tuple[int, int]:
+    from tests.test_deliveries import seed_hire
+
+    from standfast.delivery_lifecycle import dispatch_delivery
+
+    hire_id = seed_hire(db, actor, dispatch=True)
+    crew = create_crew(db, actor=actor, name="Alpha", members=[("Dee Driver", "driver")])
+    vehicle = create_vehicle(db, actor=actor, registration="SF24 ABC", payload_kg=3500)
+    delivery = plan(
+        db,
+        actor,
+        kind="collection",
+        hire_id=hire_id,
+        vehicle_id=int(vehicle["id"]),
+        driver_member_id=int(crew["members"][0]["id"]),
+    )
+    load_delivery(db, actor=actor, delivery_id=int(delivery["id"]))
+    dispatch_delivery(db, actor=actor, delivery_id=int(delivery["id"]))
+    return int(delivery["id"]), hire_id
+
+
+def test_collection_completion_records_returns(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import complete_delivery
+    from standfast.hires import get_hire
+
+    delivery_id, hire_id = _collection_in_transit(db, actor)
+    completed = complete_delivery(
+        db,
+        actor=actor,
+        delivery_id=delivery_id,
+        received_by="Yard Gate",
+        delivered_lines=[("BOARD-225", 50), ("TUBE-48-3M", 18)],
+        damaged_lines=[("BOARD-225", 3)],
+        record_returns=True,
+    )
+    assert completed["status"] == "delivered"
+    hire = get_hire(db, hire_id)
+    lines = {line["sku"]: line for line in hire["lines"]}
+    assert lines["BOARD-225"]["returned_quantity"] == 47
+    assert lines["BOARD-225"]["damaged_quantity"] == 3
+    assert lines["TUBE-48-3M"]["returned_quantity"] == 18
+    assert lines["TUBE-48-3M"]["outstanding"] == 2  # lost/short stays outstanding
+    assert hire["status"] == "on_hire"
+    assert len(completed["returns"]) == 2
+
+
+def test_collection_without_flag_records_no_return(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import complete_delivery
+    from standfast.hires import get_hire
+
+    delivery_id, hire_id = _collection_in_transit(db, actor)
+    complete_delivery(db, actor=actor, delivery_id=delivery_id, received_by="Yard Gate")
+    hire = get_hire(db, hire_id)
+    assert all(line["returned_quantity"] == 0 for line in hire["lines"])
+
+
+def test_record_returns_validation(db: Database, actor: str) -> None:
+    from standfast.delivery_lifecycle import complete_delivery
+
+    delivery_id = _in_transit(db, actor)  # a delivery, not a collection
+    with pytest.raises(ValidationError) as excinfo:
+        complete_delivery(
+            db, actor=actor, delivery_id=delivery_id, received_by="Jo", record_returns=True
+        )
+    assert excinfo.value.code == "delivery_returns_kind_invalid"
+    with pytest.raises(ValidationError):
+        complete_delivery(
+            db,
+            actor=actor,
+            delivery_id=delivery_id,
+            received_by="Jo",
+            damaged_lines=[("BOARD-225", 1)],
+        )
