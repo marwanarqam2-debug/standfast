@@ -199,3 +199,153 @@ def test_yard_reports_cli(cli) -> None:
     code, _, err = cli("report", "pick-list", "999", as_json=True)
     assert code == 1
     assert json.loads(err)["error"]["code"] == "hire_not_found"
+
+
+def seed_hire_cli(cli) -> None:
+    seed_stock(cli)
+    assert cli("customer", "add", "--name", "Acme Builders")[0] == 0
+    assert (
+        cli(
+            "hire",
+            "create",
+            "--customer-id",
+            "1",
+            "--start",
+            "2026-01-05",
+            "--expected-end",
+            "2026-02-02",
+        )[0]
+        == 0
+    )
+    assert cli("hire", "add-line", "1", "--sku", "BOARD-225", "--quantity", "50")[0] == 0
+    assert cli("hire", "reserve", "1")[0] == 0
+    assert (
+        cli(
+            "crew",
+            "add",
+            "--name",
+            "Alpha",
+            "--member",
+            "Dee Driver:driver",
+        )[0]
+        == 0
+    )
+    assert (
+        cli(
+            "vehicle",
+            "add",
+            "--registration",
+            "SF24 ABC",
+            "--kind",
+            "flatbed",
+            "--capacity-kg",
+            "3500",
+        )[0]
+        == 0
+    )
+
+
+def test_delivery_plan_list_show_load_plan_cli(cli) -> None:
+    seed_hire_cli(cli)
+    code, out, _ = cli(
+        "delivery",
+        "plan",
+        "--kind",
+        "delivery",
+        "--hire-id",
+        "1",
+        "--vehicle-id",
+        "1",
+        "--driver-member-id",
+        "1",
+        "--from-yard-id",
+        "1",
+        "--date",
+        "2026-01-05",
+        "--window-start",
+        "08:00",
+        "--window-end",
+        "10:00",
+        "--distance-km",
+        "12.5",
+        as_json=True,
+    )
+    assert code == 0
+    delivery = json.loads(out)
+    assert delivery["reference"] == "DLV-000001"
+    assert delivery["charge_cents"] == 5000 + 1875
+    assert delivery["lines"][0]["quantity"] == 50
+    code, out, _ = cli("delivery", "list", "--status", "planned", as_json=True)
+    assert len(json.loads(out)) == 1
+    code, out, _ = cli("delivery", "show", "1")
+    assert "reference=DLV-000001" in out
+    code, out, _ = cli("delivery", "load-plan", "1", as_json=True)
+    result = json.loads(out)
+    assert result["fits"] is True
+    assert result["total_weight_grams"] == 600000
+    code, _, err = cli("delivery", "show", "999", as_json=True)
+    assert code == 1
+    assert json.loads(err)["error"]["code"] == "delivery_not_found"
+
+
+def test_delivery_plan_cli_validation(cli) -> None:
+    seed_hire_cli(cli)
+    code, _, err = cli(
+        "delivery",
+        "plan",
+        "--kind",
+        "delivery",
+        "--hire-id",
+        "1",
+        "--date",
+        "2026-01-05",
+        "--window-start",
+        "08:00",
+        "--window-end",
+        "10:00",
+        "--line",
+        "BOARD-225",
+        as_json=True,
+    )
+    assert code == 2
+    assert json.loads(err)["error"]["code"] == "delivery_line_format_invalid"
+    code, _, err = cli(
+        "delivery",
+        "plan",
+        "--kind",
+        "delivery",
+        "--hire-id",
+        "1",
+        "--date",
+        "2026-01-05",
+        "--window-start",
+        "08:00",
+        "--window-end",
+        "10:00",
+        "--distance-km",
+        "1.0001",
+        as_json=True,
+    )
+    assert code == 2
+    assert json.loads(err)["error"]["code"] == "distance_fractional_metre"
+    code, out, _ = cli(
+        "delivery",
+        "plan",
+        "--kind",
+        "delivery",
+        "--hire-id",
+        "1",
+        "--date",
+        "2026-01-05",
+        "--window-start",
+        "08:00",
+        "--window-end",
+        "10:00",
+        "--line",
+        "BOARD-225:10",
+        "--base-charge",
+        "40.00",
+        as_json=True,
+    )
+    assert code == 0
+    assert json.loads(out)["charge_cents"] == 4000
