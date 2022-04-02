@@ -1,0 +1,87 @@
+"""CLI end-to-end: yards, locations, component locations, deliveries."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from standfast.cli import main
+
+
+@pytest.fixture
+def cli(tmp_path, capsys):
+    db_path = str(tmp_path / "yard.db")
+
+    def run(*argv: str, actor: str | None = "sam", as_json: bool = False):
+        args = ["--db", db_path]
+        if actor is not None:
+            args += ["--actor", actor]
+        if as_json:
+            args.append("--json")
+        code = main([*args, *argv])
+        captured = capsys.readouterr()
+        return code, captured.out, captured.err
+
+    return run
+
+
+def seed_stock(cli) -> None:
+    assert cli("init")[0] == 0
+    assert cli("yard", "add", "--name", "North Yard")[0] == 0
+    assert cli("location", "add", "--yard-id", "1", "--code", "A1", "--capacity", "100")[0] == 0
+    assert (
+        cli(
+            "component",
+            "add",
+            "--sku",
+            "BOARD-225",
+            "--name",
+            "Scaffold board",
+            "--category",
+            "board",
+            "--stock",
+            "100",
+            "--weight-grams",
+            "12000",
+        )[0]
+        == 0
+    )
+
+
+def test_yard_and_location_cli_json(cli) -> None:
+    seed_stock(cli)
+    code, out, _ = cli("yard", "list", as_json=True)
+    assert code == 0
+    yards = json.loads(out)
+    assert yards[0]["name"] == "North Yard"
+    assert yards[0]["location_count"] == 1
+    code, out, _ = cli("location", "show", "1", as_json=True)
+    location = json.loads(out)
+    assert location["code"] == "A1"
+    assert location["capacity_remaining"] == 100
+    code, out, _ = cli("location", "list", "--yard-id", "1")
+    assert code == 0
+    assert "code=A1" in out
+    code, out, _ = cli("yard", "show", "1")
+    assert "name=North Yard" in out
+
+
+def test_yard_location_cli_errors_and_status(cli) -> None:
+    seed_stock(cli)
+    code, _, err = cli("yard", "add", "--name", "North Yard", as_json=True)
+    assert code == 1
+    assert json.loads(err)["error"]["code"] == "yard_exists"
+    code, _, err = cli("yard", "show", "999", as_json=True)
+    assert code == 1
+    assert json.loads(err)["error"]["code"] == "yard_not_found"
+    code, _, _ = cli("yard", "add", "--name", "South Yard", actor=None)
+    assert code == 2  # actor required for mutations
+    assert cli("location", "status", "1", "blocked")[0] == 0
+    code, out, _ = cli("location", "list", "--status", "blocked", as_json=True)
+    assert len(json.loads(out)) == 1
+    assert cli("location", "status", "1", "active")[0] == 0
+    assert cli("yard", "add", "--name", "South Yard")[0] == 0
+    assert cli("yard", "status", "2", "closed")[0] == 0
+    code, out, _ = cli("yard", "list", "--status", "closed", as_json=True)
+    assert [y["name"] for y in json.loads(out)] == ["South Yard"]
