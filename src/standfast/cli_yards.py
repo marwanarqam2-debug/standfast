@@ -14,6 +14,13 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.store import Database
+from standfast.yard_reports import (
+    list_component_locations,
+    pick_list,
+    reconciliation_report,
+    stock_by_location,
+)
+from standfast.yard_stock import move, pick, put_away
 from standfast.yards import (
     create_location,
     create_yard,
@@ -67,6 +74,44 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     status.add_argument("location_id", type=int)
     status.add_argument("status", choices=["active", "blocked", "closed"])
 
+    stock = sub.add_parser(
+        "component-location", help="where components are shelved"
+    ).add_subparsers(dest="subcommand", required=True)
+    for name, help_text in (
+        ("put-away", "shelve units at a location"),
+        ("pick", "take units off a shelf"),
+    ):
+        cmd = stock.add_parser(name, help=help_text)
+        cmd.add_argument("--sku", required=True)
+        cmd.add_argument("--location-id", type=int, required=True)
+        cmd.add_argument("--quantity", type=int, required=True)
+        cmd.add_argument("--pool", default="serviceable", choices=["serviceable", "damaged"])
+    move_cmd = stock.add_parser("move", help="move units between locations")
+    move_cmd.add_argument("--sku", required=True)
+    move_cmd.add_argument("--from-location-id", type=int, required=True)
+    move_cmd.add_argument("--to-location-id", type=int, required=True)
+    move_cmd.add_argument("--quantity", type=int, required=True)
+    move_cmd.add_argument("--pool", default="serviceable", choices=["serviceable", "damaged"])
+    listing = stock.add_parser("list", help="list shelved quantities")
+    listing.add_argument("--sku")
+    listing.add_argument("--location-id", type=int)
+
+
+def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    by_location = report.add_parser("stock-by-location", help="what sits in every yard location")
+    by_location.add_argument("--yard-id", type=int)
+    pick_cmd = report.add_parser("pick-list", help="where to pull a hire's components from")
+    pick_cmd.add_argument("hire_id", type=int)
+    reconciliation = report.add_parser(
+        "reconciliation", help="located quantities against the stock pools"
+    )
+    reconciliation.add_argument("--sku")
+    reconciliation.add_argument(
+        "--discrepancies-only",
+        action="store_true",
+        help="only rows that do not reconcile",
+    )
+
 
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
@@ -103,6 +148,48 @@ def dispatch(
         if subcommand == "status":
             return set_location_status(
                 db, actor=actor(args), location_id=args.location_id, status=args.status
+            )
+
+    if command == "component-location":
+        if subcommand == "put-away":
+            return put_away(
+                db,
+                actor=actor(args),
+                sku=args.sku,
+                location_id=args.location_id,
+                quantity=args.quantity,
+                pool=args.pool,
+            )
+        if subcommand == "pick":
+            return pick(
+                db,
+                actor=actor(args),
+                sku=args.sku,
+                location_id=args.location_id,
+                quantity=args.quantity,
+                pool=args.pool,
+            )
+        if subcommand == "move":
+            return move(
+                db,
+                actor=actor(args),
+                sku=args.sku,
+                from_location_id=args.from_location_id,
+                to_location_id=args.to_location_id,
+                quantity=args.quantity,
+                pool=args.pool,
+            )
+        if subcommand == "list":
+            return list_component_locations(db, sku=args.sku, location_id=args.location_id)
+
+    if command == "report":
+        if subcommand == "stock-by-location":
+            return stock_by_location(db, yard_id=args.yard_id)
+        if subcommand == "pick-list":
+            return pick_list(db, hire_id=args.hire_id)
+        if subcommand == "reconciliation":
+            return reconciliation_report(
+                db, sku=args.sku, discrepancies_only=args.discrepancies_only
             )
 
     return NOT_HANDLED

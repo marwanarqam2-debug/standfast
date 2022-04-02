@@ -85,3 +85,117 @@ def test_yard_location_cli_errors_and_status(cli) -> None:
     assert cli("yard", "status", "2", "closed")[0] == 0
     code, out, _ = cli("yard", "list", "--status", "closed", as_json=True)
     assert [y["name"] for y in json.loads(out)] == ["South Yard"]
+
+
+def test_component_location_cli_flow(cli) -> None:
+    seed_stock(cli)
+    code, out, _ = cli(
+        "component-location",
+        "put-away",
+        "--sku",
+        "BOARD-225",
+        "--location-id",
+        "1",
+        "--quantity",
+        "60",
+        as_json=True,
+    )
+    assert code == 0
+    row = json.loads(out)
+    assert row["quantity"] == 60
+    assert row["unlocated"] == 40
+    assert cli("location", "add", "--yard-id", "1", "--code", "RACK-3", "--kind", "rack")[0] == 0
+    code, out, _ = cli(
+        "component-location",
+        "move",
+        "--sku",
+        "BOARD-225",
+        "--from-location-id",
+        "1",
+        "--to-location-id",
+        "2",
+        "--quantity",
+        "25",
+        as_json=True,
+    )
+    assert json.loads(out)["location_code"] == "RACK-3"
+    code, out, _ = cli(
+        "component-location",
+        "pick",
+        "--sku",
+        "BOARD-225",
+        "--location-id",
+        "1",
+        "--quantity",
+        "35",
+        as_json=True,
+    )
+    assert json.loads(out)["quantity"] == 0
+    code, out, _ = cli("component-location", "list", "--sku", "BOARD-225", as_json=True)
+    rows = json.loads(out)
+    assert len(rows) == 1
+    assert rows[0]["quantity"] == 25
+    code, _, err = cli(
+        "component-location",
+        "put-away",
+        "--sku",
+        "BOARD-225",
+        "--location-id",
+        "1",
+        "--quantity",
+        "76",
+        as_json=True,
+    )
+    assert code == 1  # only 75 unlocated
+    assert json.loads(err)["error"]["code"] == "location_exceeds_stock"
+
+
+def test_yard_reports_cli(cli) -> None:
+    seed_stock(cli)
+    assert (
+        cli(
+            "component-location",
+            "put-away",
+            "--sku",
+            "BOARD-225",
+            "--location-id",
+            "1",
+            "--quantity",
+            "100",
+        )[0]
+        == 0
+    )
+    code, out, _ = cli("report", "stock-by-location", as_json=True)
+    assert code == 0
+    report = json.loads(out)
+    assert report[0]["stock"][0]["quantity"] == 100
+    code, out, _ = cli("report", "stock-by-location")
+    assert "stock sku=BOARD-225" in out
+    code, out, _ = cli("report", "reconciliation", "--discrepancies-only", as_json=True)
+    assert json.loads(out) == []
+    # Hire for the pick list.
+    assert cli("customer", "add", "--name", "Acme Builders")[0] == 0
+    assert (
+        cli(
+            "hire",
+            "create",
+            "--customer-id",
+            "1",
+            "--start",
+            "2026-01-05",
+            "--expected-end",
+            "2026-02-02",
+        )[0]
+        == 0
+    )
+    assert cli("hire", "add-line", "1", "--sku", "BOARD-225", "--quantity", "50")[0] == 0
+    assert cli("hire", "reserve", "1")[0] == 0
+    code, out, _ = cli("report", "pick-list", "1", as_json=True)
+    result = json.loads(out)
+    assert result["total_shortfall"] == 0
+    assert result["lines"][0]["allocations"][0]["location_code"] == "A1"
+    code, out, _ = cli("report", "pick-list", "1")
+    assert "allocation" in out
+    code, _, err = cli("report", "pick-list", "999", as_json=True)
+    assert code == 1
+    assert json.loads(err)["error"]["code"] == "hire_not_found"

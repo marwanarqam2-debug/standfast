@@ -200,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     jobs_overdue = report.add_parser("jobs-overdue", help="live jobs past their scheduled date")
     jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
     cli_invoicing.register_reports(report)
+    cli_yards.register_reports(report)
 
     audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
         dest="subcommand", required=True
