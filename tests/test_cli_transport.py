@@ -349,3 +349,122 @@ def test_delivery_plan_cli_validation(cli) -> None:
     )
     assert code == 0
     assert json.loads(out)["charge_cents"] == 4000
+
+
+def _planned_delivery_cli(cli) -> None:
+    seed_hire_cli(cli)
+    assert (
+        cli(
+            "delivery",
+            "plan",
+            "--kind",
+            "delivery",
+            "--hire-id",
+            "1",
+            "--vehicle-id",
+            "1",
+            "--driver-member-id",
+            "1",
+            "--date",
+            "2026-01-05",
+            "--window-start",
+            "08:00",
+            "--window-end",
+            "10:00",
+            "--distance-km",
+            "10",
+        )[0]
+        == 0
+    )
+
+
+def test_delivery_lifecycle_cli_flow(cli) -> None:
+    _planned_delivery_cli(cli)
+    code, out, _ = cli("delivery", "load", "1", as_json=True)
+    assert json.loads(out)["status"] == "loaded"
+    assert cli("delivery", "unload", "1")[0] == 0
+    assert cli("delivery", "load", "1", "--loaded-line", "BOARD-225:50")[0] == 0
+    code, out, _ = cli("delivery", "dispatch", "1", as_json=True)
+    assert json.loads(out)["status"] == "in_transit"
+    code, out, _ = cli(
+        "delivery",
+        "complete",
+        "1",
+        "--received-by",
+        "Jo Mercer",
+        "--condition",
+        "BOARD-225:all sound",
+        "--waiting-minutes",
+        "31",
+        as_json=True,
+    )
+    completed = json.loads(out)
+    assert completed["status"] == "delivered"
+    assert completed["charge_cents"] == 5000 + 1500 + 1250
+    code, out, _ = cli("delivery", "note", "1")
+    assert code == 0
+    assert "DELIVERY NOTE DLV-000001" in out
+    assert "Received by: Jo Mercer" in out
+    code, out, _ = cli("delivery", "note", "1", as_json=True)
+    assert json.loads(out)["proof"]["received_by"] == "Jo Mercer"
+    code, _, err = cli("delivery", "complete", "1", "--received-by", "Jo", as_json=True)
+    assert code == 1
+    assert json.loads(err)["error"]["code"] == "delivery_transition_invalid"
+
+
+def test_delivery_fail_cancel_reschedule_cli(cli) -> None:
+    _planned_delivery_cli(cli)
+    code, out, _ = cli(
+        "delivery",
+        "reschedule",
+        "1",
+        "--date",
+        "2026-01-06",
+        "--window-start",
+        "13:00",
+        "--window-end",
+        "15:00",
+        as_json=True,
+    )
+    assert json.loads(out)["scheduled_date"] == "2026-01-06"
+    code, out, _ = cli("delivery", "cancel", "1", "--reason", "Customer postponed", as_json=True)
+    assert json.loads(out)["status"] == "cancelled"
+    # A second delivery that fails on the road.
+    assert (
+        cli(
+            "delivery",
+            "plan",
+            "--kind",
+            "delivery",
+            "--hire-id",
+            "1",
+            "--vehicle-id",
+            "1",
+            "--driver-member-id",
+            "1",
+            "--date",
+            "2026-01-07",
+            "--window-start",
+            "08:00",
+            "--window-end",
+            "10:00",
+        )[0]
+        == 0
+    )
+    assert cli("delivery", "load", "2")[0] == 0
+    assert cli("delivery", "dispatch", "2")[0] == 0
+    code, out, _ = cli(
+        "delivery",
+        "fail",
+        "2",
+        "--reason",
+        "Gate locked",
+        "--waiting-minutes",
+        "45",
+        as_json=True,
+    )
+    assert code == 0
+    failed = json.loads(out)
+    assert failed["status"] == "failed"
+    assert failed["failed_reason"] == "Gate locked"
+    assert failed["waiting_charge_cents"] == 1250
