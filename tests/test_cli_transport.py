@@ -468,3 +468,36 @@ def test_delivery_fail_cancel_reschedule_cli(cli) -> None:
     assert failed["status"] == "failed"
     assert failed["failed_reason"] == "Gate locked"
     assert failed["waiting_charge_cents"] == 1250
+
+
+def test_vehicle_payload_cli(cli) -> None:
+    assert cli("init")[0] == 0
+    code, out, _ = cli(
+        "vehicle",
+        "add",
+        "--registration",
+        "SF24 ABC",
+        "--payload-kg",
+        "7500",
+        "--volume-litres",
+        "18000",
+        as_json=True,
+    )
+    assert code == 0
+    vehicle = json.loads(out)
+    assert vehicle["payload_kg"] == 7500
+    assert vehicle["capacity_kg"] == 7500
+    assert vehicle["volume_litres"] == 18000
+    code, _, err = cli(
+        "vehicle",
+        "add",
+        "--registration",
+        "SF24 XYZ",
+        "--capacity-kg",
+        "3500",
+        "--payload-kg",
+        "3000",
+        as_json=True,
+    )
+    assert code == 2
+    assert json.loads(err)["error"]["code"] == "vehicle_capacity_mismatch"
