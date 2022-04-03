@@ -83,8 +83,53 @@ is exactly one week and eight days bills two.
 |---|---|
 | `crew add --name NAME [--member NAME:ROLE]... [--notes TEXT]` | Add a crew. Roles: supervisor, advanced, scaffolder, labourer, driver |
 | `crew list [--status active\|inactive]` | List crews with member counts |
-| `vehicle add --registration REG [--kind truck\|flatbed\|van\|pickup\|other] [--capacity-kg N] [--notes TEXT]` | Add a vehicle (registration stored upper-case) |
+| `vehicle add --registration REG [--kind truck\|flatbed\|van\|pickup\|other] [--payload-kg N] [--volume-litres N] [--capacity-kg N] [--notes TEXT]` | Add a vehicle (registration stored upper-case). Payload is the legal load limit; `--capacity-kg` is its legacy name and must agree if both are given |
 | `vehicle list [--status active\|maintenance\|retired]` | List vehicles |
+
+## Yards and locations
+
+| Command | Purpose |
+|---|---|
+| `yard add --name NAME [--address TEXT] [--notes TEXT]` | Add a yard |
+| `yard list [--status active\|closed]` | List yards with location and stored-unit counts |
+| `yard show ID` | Show one yard |
+| `yard status ID active\|closed` | Close or reopen; closing is refused with stock stored or live deliveries |
+| `location add --yard-id ID --code CODE [--kind bay\|rack\|quarantine] [--capacity N] [--notes TEXT]` | Add a location (code stored upper-case, unique within the yard). Capacity 0 means no stated limit |
+| `location list [--yard-id ID] [--status active\|blocked\|closed]` | List locations with stored units and remaining capacity |
+| `location show ID` | Show one location |
+| `location status ID active\|blocked\|closed` | Block, close or reopen; a location holding stock cannot leave service |
+| `component-location put-away --sku SKU --location-id ID --quantity N [--pool serviceable\|damaged]` | Shelve units, under quantity conservation and location capacity |
+| `component-location pick --sku SKU --location-id ID --quantity N [--pool POOL]` | Take units off a shelf (they become unlocated) |
+| `component-location move --sku SKU --from-location-id ID --to-location-id ID --quantity N [--pool POOL]` | Move units between locations, conserving the located total |
+| `component-location list [--sku SKU] [--location-id ID]` | List shelved quantities |
+
+Located quantities may lag the stock pools (unlocated stock) but never
+exceed what the reconciliation rule expects in yards — see
+[transport.md](transport.md). Put-away beyond that is refused
+(`location_exceeds_stock`, exit 1), as is overfilling a location
+(`location_capacity_exceeded`, with the exact excess).
+
+## Deliveries
+
+| Command | Purpose |
+|---|---|
+| `delivery plan --kind delivery\|collection\|transfer [--hire-id ID] [--job-id ID] [--vehicle-id ID] [--driver-member-id ID] [--from-yard-id ID] [--to-yard-id ID] [--date DATE] [--window-start HH:MM] [--window-end HH:MM] [--distance-km KM] [--waiting-minutes N] [--base-charge AMOUNT] [--per-km-rate AMOUNT] [--waiting-block-charge AMOUNT] [--line SKU:QTY]... [--notes TEXT]` | Plan a trip (reference `DLV-000001`, …). Lines default from the hire; date and window may be inherited from a linked job |
+| `delivery list [--status STATUS] [--kind KIND] [--hire-id ID] [--vehicle-id ID] [--driver-member-id ID] [--from DATE] [--to DATE]` | Deliveries in schedule order with totals |
+| `delivery show ID` | Show one delivery with its lines |
+| `delivery load-plan ID [--vehicle-id ID]` | Planned weight against payload: exact excess and a multi-trip split suggestion |
+| `delivery load ID [--vehicle-id ID] [--driver-member-id ID] [--loaded-line SKU:QTY]...` | Load onto the vehicle; overload and unrecorded payload are refused |
+| `delivery unload ID` | Loaded → planned, clearing loaded quantities |
+| `delivery dispatch ID [--driver-member-id ID]` | Loaded → in transit; a driver must be named |
+| `delivery complete ID --received-by NAME [--delivered-line SKU:QTY]... [--condition SKU:NOTE]... [--waiting-minutes N] [--delivered-at TIMESTAMP] [--record-returns] [--damaged-line SKU:QTY]...` | Record proof of delivery. `--record-returns` (collections) records the hire return atomically |
+| `delivery fail ID --reason TEXT [--waiting-minutes N]` | Mark a live delivery failed; the charge stands |
+| `delivery cancel ID --reason TEXT` | Cancel a planned delivery, freeing its slots |
+| `delivery reschedule ID --date DATE --window-start HH:MM --window-end HH:MM [--vehicle-id ID] [--driver-member-id ID]` | Move a planned delivery; conflicts are re-checked |
+| `delivery note ID` | The delivery note as text, or structured data with `--json` |
+
+Vehicle and driver cannot be double-booked across deliveries or the
+job diary. Charges are base + per-kilometre + waiting blocks, in
+integer cents, with rates snapshotted at planning — see
+[transport.md](transport.md) for the full rules.
 
 ## Jobs
 
@@ -227,6 +272,9 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `report overdue [--as-of DATE]` | On-hire hires past their expected end, most overdue first |
 | `report jobs-overdue [--as-of DATE]` | Live jobs past their scheduled date, most overdue first |
 | `report summary` | Hire counts by status and units currently out |
+| `report stock-by-location [--yard-id ID]` | What sits in every yard location, empty locations included |
+| `report pick-list HIRE_ID` | Where to pull a draft or reserved hire's components from, with shortfalls |
+| `report reconciliation [--sku SKU] [--discrepancies-only]` | Located quantities against the stock pools, per component and condition pool |
 | `report ageing [--as-of DATE] [--customer-id ID]` | Open balances in current / 1-30 / 31-60 / 61-90 / 90+ day buckets past due date |
 | `report overdue-invoices [--as-of DATE] [--customer-id ID]` | Unpaid invoices past their due date, most overdue first |
 | `report exposure [--as-of DATE]` | Per-customer credit exposure: live hire value plus unpaid invoices, against the credit limit |

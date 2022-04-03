@@ -2,7 +2,8 @@
 
 Standfast is a command-line system for running a scaffolding hire and
 erection business: design take-offs and quotes, component stock, hire contracts,
-erection and dismantle jobs, statutory inspections, invoicing, payments
+erection and dismantle jobs, statutory inspections, yards and
+locations, deliveries and collections, invoicing, payments
 and credit control, all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -89,6 +90,32 @@ acceptance and conversion rates. `metrics` snapshots the yard --
 hires, stock utilisation, overdue inspections and invoices, revenue
 invoiced and collected, audit volume -- derived from the live records.
 
+Yards know where stock sits, and deliveries move it under payload
+limits:
+
+```bash
+python -m standfast --db yard.db --actor sam yard add --name "North Yard"
+python -m standfast --db yard.db --actor sam location add --yard-id 1 --code A1 --capacity 500
+python -m standfast --db yard.db --actor sam component-location put-away \
+    --sku TUBE-48-3M --location-id 1 --quantity 500
+python -m standfast --db yard.db report reconciliation --discrepancies-only
+python -m standfast --db yard.db --actor sam delivery plan --kind delivery \
+    --hire-id 1 --vehicle-id 1 --driver-member-id 1 --from-yard-id 1 \
+    --date 2026-01-05 --window-start 08:00 --window-end 10:00 --distance-km 12.5
+python -m standfast --db yard.db delivery load-plan 1
+python -m standfast --db yard.db --actor sam delivery load 1
+python -m standfast --db yard.db delivery note 1
+```
+
+Located quantities reconcile to the stock pools by an explicit rule
+(serviceable in yards is owned minus damaged, lost and on-hire
+outstanding); put-away can lag but never exceed it, and drift is
+reported rather than hidden. Loading refuses an overloaded vehicle
+with the exact excess, vehicles and drivers cannot be double-booked
+across deliveries or the job diary, and transport charges are base
+plus per-kilometre plus waiting blocks in integer cents. See
+[docs/transport.md](docs/transport.md).
+
 Add `--json` before the subcommand for machine-readable output on any
 command.
 
@@ -120,6 +147,7 @@ unhealthy).
 
 - [Command reference](docs/commands.md)
 - [Design take-off](docs/design.md)
+- [Yards and transport](docs/transport.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
