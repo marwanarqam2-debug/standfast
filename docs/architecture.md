@@ -10,6 +10,8 @@ cli.py          parse arguments -> call a service -> format text or JSON
 cli_ops.py      crew, vehicle, job and inspection commands
 cli_invoicing.py invoice, payment, ageing, exposure, statement commands
 cli_quotes.py   design take-off, quote and metrics commands
+cli_yards.py    yard, location, component-location and yard report commands
+cli_deliveries.py delivery planning and lifecycle commands
 cli_format.py   text/JSON output formatting
 catalogue.py    customers, sites, components, stock pools
 hires.py        hire lifecycle, stock commitment, returns
@@ -25,6 +27,16 @@ quote_lifecycle.py quote send/accept/reject/expire transitions
 quote_conversion.py conversion to hires and the funnel report
 quote_design.py design take-off items mapped to catalogue SKUs
 metrics.py      operational metrics snapshot derived from records
+yards.py        yards and bay/rack/quarantine locations with capacity
+yard_stock.py   put-away, pick and move under quantity conservation
+yard_reports.py reconciliation, stock by location, pick lists
+deliveries.py   delivery, collection and transfer planning
+delivery_conflicts.py vehicle/driver double-booking across diary and trips
+delivery_load.py payload assessment and multi-trip split suggestions
+delivery_lifecycle.py load, unload, dispatch, proof of delivery
+delivery_amendments.py reschedule, fail, cancel
+delivery_note.py delivery note data and plain-text rendering
+transport_charges.py base + distance + waiting charge arithmetic
 reports.py      read-only reporting, including credit exposure
 store.py        SQLite: transactions, audit trail
 migrations.py   append-only schema migration history
@@ -67,6 +79,18 @@ is also covered end-to-end through the real entry point.
   estimating aid, not structural certification (see design.md).
 - Metrics are derived on every run from the operational tables;
   there are no cached counters to drift.
+- Located stock reconciles to the pools by one explicit rule:
+  serviceable expected in yards is owned minus damaged minus lost
+  minus on-hire outstanding, damaged expected is the damaged pool,
+  and lost units are never located. Put-away may lag expectation
+  (unlocated stock) but never exceed it; drift from other operations
+  is reported, never hidden (see transport.md).
+- A vehicle or driver cannot be promised to overlapping deliveries
+  or diary jobs; loading refuses overload to the gram and vehicles
+  with no recorded payload. Transport charges are integer cents
+  (base + per-kilometre + waiting blocks) with rates snapshotted at
+  planning, and a collection can record the hire return in the same
+  transaction as proof of delivery.
 
 ## Errors and exit codes
 

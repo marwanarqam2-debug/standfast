@@ -99,7 +99,7 @@ def _check_hire_for_kind(conn: sqlite3.Connection, kind: str, hire_id: int | Non
     return hire
 
 
-def _check_crew_vehicle(
+def check_crew_vehicle(
     conn: sqlite3.Connection, crew_id: int | None, vehicle_id: int | None
 ) -> None:
     if crew_id is not None:
@@ -122,7 +122,7 @@ def _check_crew_vehicle(
             )
 
 
-def _check_conflicts(
+def check_diary_conflicts(
     conn: sqlite3.Connection,
     *,
     scheduled_date: date,
@@ -132,11 +132,13 @@ def _check_conflicts(
     vehicle_id: int | None,
     exclude_job_id: int | None = None,
 ) -> None:
-    """Refuse overlaps for the same crew or vehicle on the same date.
+    """Refuse diary overlaps for the same crew or vehicle on the same date.
 
     Two jobs overlap when each starts before the other ends; a job ending
     at 12:00 and another starting at 12:00 do not overlap. Cancelled and
-    completed jobs free their slot.
+    completed jobs free their slot. Delivery planning reuses this check
+    so a vehicle or a driver's crew cannot be promised to a delivery and
+    a job at the same time.
     """
     if crew_id is None and vehicle_id is None:
         return
@@ -227,8 +229,8 @@ def schedule_job(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
-        _check_crew_vehicle(conn, crew_id, vehicle_id)
-        _check_conflicts(
+        check_crew_vehicle(conn, crew_id, vehicle_id)
+        check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
             start_time=clean_start,
@@ -305,8 +307,8 @@ def reschedule_job(
         )
         new_crew = crew_id if crew_id is not None else job["crew_id"]
         new_vehicle = vehicle_id if vehicle_id is not None else job["vehicle_id"]
-        _check_crew_vehicle(conn, new_crew, new_vehicle)
-        _check_conflicts(
+        check_crew_vehicle(conn, new_crew, new_vehicle)
+        check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
             start_time=clean_start,

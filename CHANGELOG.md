@@ -6,12 +6,52 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2023-12-24
+
+### Added
+
+- Yards and locations: depots with bay, rack and quarantine locations,
+  each with a code unique within its yard and an optional capacity in
+  units. Component quantities per location and condition pool
+  (serviceable/damaged) move by put-away, pick and move under quantity
+  conservation: located stock may lag the pools (unlocated) but never
+  exceed what the reconciliation rule expects in yards — serviceable
+  is owned minus damaged, lost and on-hire outstanding; damaged is
+  the damaged pool; lost units are never located. Capacity is exact
+  (full is allowed, one over refused with the excess), blocked
+  locations can be emptied but not filled, and `report
+  reconciliation`, `report stock-by-location` and `report pick-list`
+  surface drift, shelf contents and deterministic pick allocations
+  with shortfalls.
+- Transport: deliveries, collections and inter-yard transfers planned
+  against hires (lines default from the hire, collections from
+  outstanding quantities) or between yards, optionally attached to a
+  diary job and inheriting its window. Vehicles record payload (kg)
+  and volume (litres); load planning reports exact excess over
+  payload and suggests multi-trip splits, and loading refuses
+  overload and unrecorded payload. Vehicle and driver cannot be
+  double-booked across deliveries or the job diary. Lifecycle
+  planned → loaded → in transit → delivered, with unload, fail and
+  cancel; completion records proof of delivery, per-line condition
+  notes and actual waiting time, and a collection can record the
+  hire return (including damaged quantities) in the same
+  transaction. `delivery note` prints the driver's note as text or
+  JSON.
+- Transport charges in integer cents: base per trip including 30
+  minutes of waiting, per-kilometre on whole-metre distance rounded
+  half up, and waiting beyond the included half hour per started
+  15-minute block. Rates are snapshotted at planning; the stored
+  charge always reconciles with its breakdown.
+- Migration 6 adds yards, yard locations, component locations,
+  deliveries and delivery lines, and vehicle payload/volume
+  (payload backfilled from the existing capacity), preserving
+  existing data.
+
 ### Changed
 
 - Split the quote and design modules at their seams
   (`quote_lifecycle`, `quote_conversion`, `takeoff`, `migrations`)
-  so no source
-  file exceeds 500 lines. No behaviour change.
+  so no source file exceeds 500 lines. No behaviour change.
 
 ## [0.4.0] - 2023-12-24
 

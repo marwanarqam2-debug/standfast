@@ -77,7 +77,13 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         default="truck",
         choices=["truck", "flatbed", "van", "pickup", "other"],
     )
-    add.add_argument("--capacity-kg", type=int, default=0)
+    add.add_argument("--capacity-kg", type=int, default=0, help="legacy name for payload")
+    add.add_argument(
+        "--payload-kg",
+        type=int,
+        help="legal load limit checked when loading deliveries",
+    )
+    add.add_argument("--volume-litres", type=int, default=0, help="load volume in litres")
     add.add_argument("--notes")
     listing = vehicle.add_parser("list", help="list vehicles")
     listing.add_argument("--status", choices=["active", "maintenance", "retired"])
@@ -193,6 +199,8 @@ def dispatch(
                 registration=args.registration,
                 kind=args.kind,
                 capacity_kg=args.capacity_kg,
+                payload_kg=args.payload_kg,
+                volume_litres=args.volume_litres,
                 notes=args.notes,
             )
         if subcommand == "list":

@@ -40,6 +40,10 @@ _NESTED_LABELS = {
     "buckets": "bucket",
     "invoices": "invoice",
     "items": "item",
+    "stock": "stock",
+    "allocations": "allocation",
+    "trips": "trip",
+    "returns": "return",
 }
 
 
