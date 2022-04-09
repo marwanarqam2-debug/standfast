@@ -68,3 +68,47 @@ def test_supplier_creation_is_audited(db: Database, actor: str) -> None:
         ).fetchall()
     assert [(row[0], row[1]) for row in rows] == [("supplier.create", actor)]
     assert supplier["id"] == 1
+
+
+def test_update_supplier_fields(db: Database, actor: str) -> None:
+    from standfast.suppliers import update_supplier
+
+    supplier = create_supplier(db, actor=actor, name="TubeCo", email="a@tubeco.example")
+    updated = update_supplier(
+        db, actor=actor, supplier_id=int(supplier["id"]), phone="01234", email=""
+    )
+    assert updated["phone"] == "01234"
+    assert updated["email"] is None  # empty string clears
+    assert updated["name"] == "TubeCo"
+    with pytest.raises(ValidationError) as exc:
+        update_supplier(db, actor=actor, supplier_id=int(supplier["id"]))
+    assert exc.value.code == "supplier_update_empty"
+    with pytest.raises(ValidationError):
+        update_supplier(db, actor=actor, supplier_id=int(supplier["id"]), email="bad")
+
+
+def test_update_supplier_name_clash(db: Database, actor: str) -> None:
+    from standfast.suppliers import update_supplier
+
+    create_supplier(db, actor=actor, name="TubeCo")
+    other = create_supplier(db, actor=actor, name="BoardCo")
+    with pytest.raises(ConflictError) as exc:
+        update_supplier(db, actor=actor, supplier_id=int(other["id"]), name="TubeCo")
+    assert exc.value.code == "supplier_exists"
+    renamed = update_supplier(db, actor=actor, supplier_id=int(other["id"]), name="BoardCo Ltd")
+    assert renamed["name"] == "BoardCo Ltd"
+
+
+def test_supplier_status_round_trip(db: Database, actor: str) -> None:
+    from standfast.suppliers import set_supplier_status
+
+    supplier = create_supplier(db, actor=actor, name="TubeCo")
+    inactive = set_supplier_status(
+        db, actor=actor, supplier_id=int(supplier["id"]), status="inactive"
+    )
+    assert inactive["status"] == "inactive"
+    assert [row["name"] for row in list_suppliers(db, status="inactive")] == ["TubeCo"]
+    active = set_supplier_status(db, actor=actor, supplier_id=int(supplier["id"]), status="active")
+    assert active["status"] == "active"
+    with pytest.raises(ValidationError):
+        set_supplier_status(db, actor=actor, supplier_id=int(supplier["id"]), status="closed")

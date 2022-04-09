@@ -135,3 +135,105 @@ def _price_rows(
         " ORDER BY s.name, c.sku",
         (supplier_id, supplier_id, component_id, component_id, int(include_inactive)),
     )
+
+
+def update_supplier(
+    db: Database,
+    *,
+    actor: str,
+    supplier_id: int,
+    name: str | None = None,
+    contact_name: str | None = None,
+    email: str | None = None,
+    phone: str | None = None,
+    address: str | None = None,
+    payment_terms_days: int | None = None,
+    notes: str | None = None,
+) -> Row:
+    """Update the fields given; omitted fields keep their values.
+
+    Passing an empty string clears an optional field. Renaming onto
+    another supplier's name is refused, as is an update that changes
+    nothing at all -- a no-op in the audit trail would be noise.
+    """
+    actor = require_actor(actor)
+    updates: dict[str, object] = {}
+    if name is not None:
+        updates["name"] = require_text(name, field="supplier name")
+    if contact_name is not None:
+        updates["contact_name"] = optional_text(contact_name, field="contact name")
+    if email is not None:
+        updates["email"] = _clean_email(email)
+    if phone is not None:
+        updates["phone"] = optional_text(phone, field="phone", max_length=50)
+    if address is not None:
+        updates["address"] = optional_text(address, field="address")
+    if payment_terms_days is not None:
+        updates["payment_terms_days"] = require_payment_terms_days(payment_terms_days)
+    if notes is not None:
+        updates["notes"] = optional_text(notes, field="notes")
+    if not updates:
+        raise ValidationError("nothing to update", code="supplier_update_empty")
+    with db.transaction() as conn:
+        supplier = supplier_row(conn, supplier_id)
+        if "name" in updates and updates["name"] != supplier["name"]:
+            clash = fetch_one(
+                conn,
+                "SELECT id FROM suppliers WHERE name = ? AND id != ?",
+                (updates["name"], supplier_id),
+            )
+            if clash is not None:
+                raise ConflictError(
+                    f"supplier {updates['name']!r} already exists", code="supplier_exists"
+                )
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        conn.execute(
+            f"UPDATE suppliers SET {assignments} WHERE id = ?",  # noqa: S608 - fixed columns
+            (*updates.values(), supplier_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="supplier.update",
+            entity_type="supplier",
+            entity_id=supplier_id,
+            detail={"fields": sorted(updates)},
+        )
+        return supplier_row(conn, supplier_id)
+
+
+def set_supplier_status(db: Database, *, actor: str, supplier_id: int, status: str) -> Row:
+    """Activate or deactivate a supplier.
+
+    Deactivation is refused while purchase orders are still open
+    (draft, sent or part-received): those orders must be received or
+    cancelled first, so nothing is stranded with a supplier the yard
+    no longer deals with.
+    """
+    actor = require_actor(actor)
+    clean_status = require_choice(status, SUPPLIER_STATUSES, field="supplier status")
+    with db.transaction() as conn:
+        supplier = supplier_row(conn, supplier_id)
+        if clean_status == "inactive" and supplier["status"] != "inactive":
+            open_orders = fetch_one(
+                conn,
+                "SELECT COUNT(*) AS n FROM purchase_orders WHERE supplier_id = ?"
+                " AND status IN ('draft', 'sent', 'part_received')",
+                (supplier_id,),
+            )
+            if open_orders is not None and int(open_orders["n"]) > 0:
+                raise ConflictError(
+                    f"supplier {supplier['name']!r} still has {open_orders['n']} "
+                    "open purchase order(s)",
+                    code="supplier_has_open_orders",
+                )
+        conn.execute("UPDATE suppliers SET status = ? WHERE id = ?", (clean_status, supplier_id))
+        db.audit(
+            conn,
+            actor=actor,
+            action="supplier.status",
+            entity_type="supplier",
+            entity_id=supplier_id,
+            detail={"from": supplier["status"], "to": clean_status},
+        )
+        return supplier_row(conn, supplier_id)
