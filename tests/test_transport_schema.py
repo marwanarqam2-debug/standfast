@@ -34,8 +34,8 @@ def test_migration_6_upgrades_v5_database_and_backfills_payload(tmp_path) -> Non
     conn.close()
 
     database = Database(path)
-    assert database.initialise() == 6
-    assert database.initialise() == 6
+    assert database.initialise() == 7
+    assert database.initialise() == 7
     with database.read() as read_conn:
         tables = {
             row["name"]

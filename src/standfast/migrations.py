@@ -9,7 +9,10 @@ guessed at.
 
 from __future__ import annotations
 
+from standfast.schema_v7 import MIGRATION_7
+
 # Append-only. Never edit a shipped migration; add the next number.
+# Migration 7 lives in standfast.schema_v7 to keep this file readable.
 MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
         1,
@@ -485,4 +488,5 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON delivery_lines(component_id);
         """,
     ),
+    (7, MIGRATION_7),
 )
