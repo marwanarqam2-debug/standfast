@@ -190,3 +190,106 @@ def test_list_purchase_orders_filters(db: Database, actor: str) -> None:
         list_purchase_orders(db, status="pending")
     with pytest.raises(NotFoundError):
         get_purchase_order(db, 99)
+
+
+def test_send_sets_expected_from_longest_lead(db: Database, actor: str) -> None:
+    from datetime import date
+
+    from standfast.purchasing import send_purchase_order
+
+    supplier_id = _setup(db, actor)
+    set_supplier_price(
+        db,
+        actor=actor,
+        supplier_id=supplier_id,
+        sku="BOARD-225",
+        unit_price_cents=1200,
+        lead_days=12,
+    )
+    order = create_purchase_order(db, actor=actor, supplier_id=supplier_id)
+    add_purchase_order_line(
+        db, actor=actor, purchase_order_id=int(order["id"]), sku="TUBE-48", quantity=10
+    )
+    add_purchase_order_line(
+        db, actor=actor, purchase_order_id=int(order["id"]), sku="BOARD-225", quantity=5
+    )
+    sent = send_purchase_order(
+        db, actor=actor, purchase_order_id=int(order["id"]), sent_on=date(2026, 1, 5)
+    )
+    assert sent["status"] == "sent"
+    assert sent["sent_on"] == "2026-01-05"
+    assert sent["expected_on"] == "2026-01-17"  # longest lead: boards, 12 days
+
+
+def test_send_guards(db: Database, actor: str) -> None:
+    from datetime import date
+
+    from standfast.errors import StateError
+    from standfast.purchasing import send_purchase_order
+
+    supplier_id = _setup(db, actor)
+    order = create_purchase_order(db, actor=actor, supplier_id=supplier_id)
+    with pytest.raises(StateError) as exc:
+        send_purchase_order(db, actor=actor, purchase_order_id=int(order["id"]))
+    assert exc.value.code == "purchase_order_empty"
+    add_purchase_order_line(
+        db, actor=actor, purchase_order_id=int(order["id"]), sku="TUBE-48", quantity=10
+    )
+    with pytest.raises(ValidationError):
+        send_purchase_order(
+            db,
+            actor=actor,
+            purchase_order_id=int(order["id"]),
+            sent_on=date(2026, 1, 10),
+            expected_on=date(2026, 1, 9),
+        )
+    send_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=int(order["id"]),
+        sent_on=date(2026, 1, 10),
+        expected_on=date(2026, 1, 10),
+    )
+    with pytest.raises(StateError):
+        send_purchase_order(db, actor=actor, purchase_order_id=int(order["id"]))
+    with pytest.raises(StateError):
+        add_purchase_order_line(
+            db, actor=actor, purchase_order_id=int(order["id"]), sku="TUBE-48", quantity=10
+        )
+
+
+def test_cancel_draft_and_sent(db: Database, actor: str) -> None:
+    from datetime import date
+
+    from standfast.errors import StateError
+    from standfast.purchasing import cancel_purchase_order, send_purchase_order
+
+    supplier_id = _setup(db, actor)
+    draft = create_purchase_order(db, actor=actor, supplier_id=supplier_id)
+    cancelled = cancel_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=int(draft["id"]),
+        reason="duplicate",
+        cancelled_on=date(2026, 1, 6),
+    )
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["cancel_reason"] == "duplicate"
+    with pytest.raises(StateError):
+        cancel_purchase_order(db, actor=actor, purchase_order_id=int(draft["id"]), reason="again")
+    with pytest.raises(ValidationError):
+        cancel_purchase_order(db, actor=actor, purchase_order_id=int(draft["id"]), reason=" ")
+
+    sent_order = create_purchase_order(db, actor=actor, supplier_id=supplier_id)
+    add_purchase_order_line(
+        db, actor=actor, purchase_order_id=int(sent_order["id"]), sku="TUBE-48", quantity=10
+    )
+    send_purchase_order(db, actor=actor, purchase_order_id=int(sent_order["id"]))
+    # An open order blocks supplier deactivation.
+    with pytest.raises(ConflictError) as exc:
+        set_supplier_status(db, actor=actor, supplier_id=supplier_id, status="inactive")
+    assert exc.value.code == "supplier_has_open_orders"
+    cancel_purchase_order(
+        db, actor=actor, purchase_order_id=int(sent_order["id"]), reason="supplier cannot deliver"
+    )
+    set_supplier_status(db, actor=actor, supplier_id=supplier_id, status="inactive")

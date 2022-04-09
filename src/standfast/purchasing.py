@@ -14,6 +14,7 @@ rounded half up, exactly as on invoices and quotes.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, timedelta
 
 from standfast.billing import tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
@@ -27,6 +28,7 @@ from standfast.validate import (
     require_positive_int,
     require_sku,
     require_tax_rate_basis_points,
+    require_text,
 )
 
 PURCHASE_ORDER_STATUSES = ("draft", "sent", "part_received", "received", "cancelled")
@@ -291,5 +293,115 @@ def remove_purchase_order_line(
             entity_type="purchase_order",
             entity_id=purchase_order_id,
             detail={"reference": order["reference"], "sku": clean_sku},
+        )
+        return purchase_order_row(conn, purchase_order_id)
+
+
+def send_purchase_order(
+    db: Database,
+    *,
+    actor: str,
+    purchase_order_id: int,
+    sent_on: date | None = None,
+    expected_on: date | None = None,
+) -> Row:
+    """Send a draft order to its supplier.
+
+    An order with no lines cannot be sent. The expected date defaults
+    to the sent date plus the longest lead time on the supplier's
+    price list for the ordered components (0 when a line was priced
+    by hand), and may not precede the sent date.
+    """
+    actor = require_actor(actor)
+    sent = sent_on or date.today()
+    if expected_on is not None and expected_on < sent:
+        raise ValidationError(
+            f"expected date {expected_on.isoformat()} is before sent date {sent.isoformat()}",
+            code="date_range_invalid",
+        )
+    with db.transaction() as conn:
+        order = _draft_order(conn, purchase_order_id, "be sent")
+        if not order["lines"]:
+            raise StateError(
+                f"purchase order {order['reference']} has no lines and cannot be sent",
+                code="purchase_order_empty",
+            )
+        require_active_supplier(conn, int(order["supplier_id"]))
+        if expected_on is None:
+            lead_row = fetch_one(
+                conn,
+                "SELECT COALESCE(MAX(sc.lead_days), 0) AS lead FROM purchase_order_lines pol"
+                " LEFT JOIN supplier_components sc"
+                "   ON sc.supplier_id = ? AND sc.component_id = pol.component_id"
+                "  AND sc.status = 'active'"
+                " WHERE pol.purchase_order_id = ?",
+                (order["supplier_id"], purchase_order_id),
+            )
+            lead_days = int(lead_row["lead"]) if lead_row is not None else 0
+            expected_on = sent + timedelta(days=lead_days)
+        conn.execute(
+            "UPDATE purchase_orders SET status = 'sent', sent_on = ?, expected_on = ? WHERE id = ?",
+            (sent.isoformat(), expected_on.isoformat(), purchase_order_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="purchase_order.send",
+            entity_type="purchase_order",
+            entity_id=purchase_order_id,
+            detail={
+                "reference": order["reference"],
+                "sent_on": sent.isoformat(),
+                "expected_on": expected_on.isoformat(),
+                "total_cents": order["total_cents"],
+            },
+        )
+        return purchase_order_row(conn, purchase_order_id)
+
+
+def cancel_purchase_order(
+    db: Database,
+    *,
+    actor: str,
+    purchase_order_id: int,
+    reason: str,
+    cancelled_on: date | None = None,
+) -> Row:
+    """Cancel an order, or only its outstanding remainder.
+
+    Draft and sent orders cancel outright. A part-received order
+    cancels the unreceived remainder: goods already received stay in
+    stock and on the receipt history, and the order's outstanding
+    quantity stops counting as on-order. A fully received order
+    cannot be cancelled -- there is nothing left to cancel.
+    """
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="cancel reason")
+    cancelled = cancelled_on or date.today()
+    with db.transaction() as conn:
+        order = purchase_order_row(conn, purchase_order_id)
+        if order["status"] not in OPEN_PURCHASE_ORDER_STATUSES:
+            raise StateError(
+                f"purchase order {order['reference']} is {order['status']} and cannot be cancelled",
+                code="purchase_order_transition_invalid",
+            )
+        conn.execute(
+            "UPDATE purchase_orders SET status = 'cancelled', cancelled_on = ?,"
+            " cancel_reason = ? WHERE id = ?",
+            (cancelled.isoformat(), clean_reason, purchase_order_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="purchase_order.cancel",
+            entity_type="purchase_order",
+            entity_id=purchase_order_id,
+            detail={
+                "reference": order["reference"],
+                "from": order["status"],
+                "reason": clean_reason,
+                "outstanding_quantity": order["outstanding_quantity"],
+                "received_quantity": order["received_quantity"],
+            },
         )
         return purchase_order_row(conn, purchase_order_id)
