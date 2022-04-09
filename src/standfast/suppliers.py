@@ -15,12 +15,16 @@ import re
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_non_negative_int,
     require_payment_terms_days,
+    require_positive_int,
+    require_sku,
     require_text,
 )
 
@@ -237,3 +241,152 @@ def set_supplier_status(db: Database, *, actor: str, supplier_id: int, status: s
             detail={"from": supplier["status"], "to": clean_status},
         )
         return supplier_row(conn, supplier_id)
+
+
+def set_supplier_price(
+    db: Database,
+    *,
+    actor: str,
+    supplier_id: int,
+    sku: str,
+    unit_price_cents: int,
+    lead_days: int = 0,
+    minimum_order_quantity: int = 1,
+    supplier_sku: str | None = None,
+) -> Row:
+    """Set (or replace) a supplier's price for one component.
+
+    Re-pricing an existing row updates it in place and reactivates it
+    if it had been withdrawn; purchase orders already placed keep the
+    price they snapshotted. The supplier must be active and the
+    component must exist -- pricing a retired component is allowed so
+    a replacement line can be sourced before it is reactivated, but
+    ordering it is a purchasing decision checked there.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    require_non_negative_cents(unit_price_cents, field="unit price")
+    require_non_negative_int(lead_days, field="lead days")
+    require_positive_int(minimum_order_quantity, field="minimum order quantity")
+    with db.transaction() as conn:
+        supplier = require_active_supplier(conn, supplier_id)
+        component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+        if component is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        conn.execute(
+            "INSERT INTO supplier_components (supplier_id, component_id, supplier_sku,"
+            " unit_price_cents, lead_days, minimum_order_quantity, status, created_at,"
+            " updated_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)"
+            " ON CONFLICT (supplier_id, component_id) DO UPDATE SET"
+            " supplier_sku = excluded.supplier_sku,"
+            " unit_price_cents = excluded.unit_price_cents,"
+            " lead_days = excluded.lead_days,"
+            " minimum_order_quantity = excluded.minimum_order_quantity,"
+            " status = 'active', updated_at = excluded.updated_at",
+            (
+                supplier_id,
+                component["id"],
+                optional_text(supplier_sku, field="supplier sku", max_length=64),
+                unit_price_cents,
+                lead_days,
+                minimum_order_quantity,
+                db.now_iso(),
+                db.now_iso(),
+            ),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="supplier.price_set",
+            entity_type="supplier",
+            entity_id=supplier_id,
+            detail={
+                "supplier": supplier["name"],
+                "sku": clean_sku,
+                "unit_price_cents": unit_price_cents,
+                "lead_days": lead_days,
+                "minimum_order_quantity": minimum_order_quantity,
+            },
+        )
+        rows = _price_rows(conn, supplier_id=supplier_id, component_id=int(component["id"]))
+    assert rows
+    return rows[0]
+
+
+def remove_supplier_price(db: Database, *, actor: str, supplier_id: int, sku: str) -> Row:
+    """Withdraw a price-list row without deleting its history."""
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    with db.transaction() as conn:
+        supplier_row(conn, supplier_id)
+        component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+        if component is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        cursor = conn.execute(
+            "UPDATE supplier_components SET status = 'inactive', updated_at = ?"
+            " WHERE supplier_id = ? AND component_id = ? AND status = 'active'",
+            (db.now_iso(), supplier_id, component["id"]),
+        )
+        if cursor.rowcount == 0:
+            raise NotFoundError(
+                f"supplier {supplier_id} has no active price for {clean_sku}",
+                code="supplier_price_not_found",
+            )
+        db.audit(
+            conn,
+            actor=actor,
+            action="supplier.price_remove",
+            entity_type="supplier",
+            entity_id=supplier_id,
+            detail={"sku": clean_sku},
+        )
+        rows = _price_rows(
+            conn,
+            supplier_id=supplier_id,
+            component_id=int(component["id"]),
+            include_inactive=True,
+        )
+    assert rows
+    return rows[0]
+
+
+def list_supplier_prices(
+    db: Database,
+    *,
+    supplier_id: int | None = None,
+    sku: str | None = None,
+    include_inactive: bool = False,
+) -> list[Row]:
+    """Price-list rows by supplier and/or component, cheapest first per SKU."""
+    with db.read() as conn:
+        if supplier_id is not None:
+            supplier_row(conn, supplier_id)
+        component_id: int | None = None
+        if sku is not None:
+            clean_sku = require_sku(sku)
+            component = fetch_one(conn, "SELECT id FROM components WHERE sku = ?", (clean_sku,))
+            if component is None:
+                raise NotFoundError(
+                    f"component {clean_sku} does not exist", code="component_not_found"
+                )
+            component_id = int(component["id"])
+        rows = _price_rows(
+            conn,
+            supplier_id=supplier_id,
+            component_id=component_id,
+            include_inactive=include_inactive,
+        )
+    rows.sort(
+        key=lambda row: (str(row["sku"]), int(row["unit_price_cents"]), int(row["lead_days"]))
+    )
+    return rows
+
+
+def price_for(conn: sqlite3.Connection, *, supplier_id: int, component_id: int) -> Row | None:
+    """The active price row a purchase order line would snapshot, if any."""
+    return fetch_one(
+        conn,
+        "SELECT * FROM supplier_components WHERE supplier_id = ? AND component_id = ?"
+        " AND status = 'active'",
+        (supplier_id, component_id),
+    )

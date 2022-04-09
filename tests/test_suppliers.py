@@ -112,3 +112,118 @@ def test_supplier_status_round_trip(db: Database, actor: str) -> None:
     assert active["status"] == "active"
     with pytest.raises(ValidationError):
         set_supplier_status(db, actor=actor, supplier_id=int(supplier["id"]), status="closed")
+
+
+def _priced(db: Database, actor: str) -> tuple[int, int]:
+    from standfast.suppliers import set_supplier_price
+
+    create_component(db, actor=actor, sku="TUBE-48", name="Tube", category="tube")
+    create_component(db, actor=actor, sku="BOARD-225", name="Board", category="board")
+    tube_co = create_supplier(db, actor=actor, name="TubeCo")
+    board_co = create_supplier(db, actor=actor, name="BoardCo")
+    set_supplier_price(
+        db,
+        actor=actor,
+        supplier_id=int(tube_co["id"]),
+        sku="TUBE-48",
+        unit_price_cents=1800,
+        lead_days=5,
+        minimum_order_quantity=10,
+        supplier_sku="TC-48",
+    )
+    set_supplier_price(
+        db,
+        actor=actor,
+        supplier_id=int(board_co["id"]),
+        sku="TUBE-48",
+        unit_price_cents=1750,
+        lead_days=9,
+    )
+    return int(tube_co["id"]), int(board_co["id"])
+
+
+def test_price_list_set_show_and_cheapest_first(db: Database, actor: str) -> None:
+    from standfast.suppliers import list_supplier_prices
+
+    tube_co, _ = _priced(db, actor)
+    shown = get_supplier(db, tube_co)
+    assert len(shown["prices"]) == 1
+    price = shown["prices"][0]
+    assert price["sku"] == "TUBE-48"
+    assert price["unit_price_cents"] == 1800
+    assert price["lead_days"] == 5
+    assert price["minimum_order_quantity"] == 10
+    assert price["supplier_sku"] == "TC-48"
+    rows = list_supplier_prices(db, sku="TUBE-48")
+    assert [row["supplier_name"] for row in rows] == ["BoardCo", "TubeCo"]
+    assert list_suppliers(db)[1]["priced_components"] == 1
+
+
+def test_repricing_updates_in_place(db: Database, actor: str) -> None:
+    from standfast.suppliers import list_supplier_prices, set_supplier_price
+
+    tube_co, _ = _priced(db, actor)
+    set_supplier_price(
+        db,
+        actor=actor,
+        supplier_id=tube_co,
+        sku="TUBE-48",
+        unit_price_cents=1650,
+        lead_days=3,
+    )
+    rows = list_supplier_prices(db, supplier_id=tube_co)
+    assert len(rows) == 1
+    assert rows[0]["unit_price_cents"] == 1650
+    assert rows[0]["lead_days"] == 3
+    assert rows[0]["minimum_order_quantity"] == 1
+
+
+def test_remove_price_withdraws_and_reprice_reactivates(db: Database, actor: str) -> None:
+    from standfast.suppliers import (
+        list_supplier_prices,
+        remove_supplier_price,
+        set_supplier_price,
+    )
+
+    tube_co, _ = _priced(db, actor)
+    removed = remove_supplier_price(db, actor=actor, supplier_id=tube_co, sku="TUBE-48")
+    assert removed["status"] == "inactive"
+    assert list_supplier_prices(db, supplier_id=tube_co) == []
+    assert len(list_supplier_prices(db, supplier_id=tube_co, include_inactive=True)) == 1
+    with pytest.raises(NotFoundError) as exc:
+        remove_supplier_price(db, actor=actor, supplier_id=tube_co, sku="TUBE-48")
+    assert exc.value.code == "supplier_price_not_found"
+    set_supplier_price(db, actor=actor, supplier_id=tube_co, sku="TUBE-48", unit_price_cents=1700)
+    assert len(list_supplier_prices(db, supplier_id=tube_co)) == 1
+
+
+def test_price_validation(db: Database, actor: str) -> None:
+    from standfast.suppliers import set_supplier_price, set_supplier_status
+
+    tube_co, _ = _priced(db, actor)
+    with pytest.raises(NotFoundError):
+        set_supplier_price(db, actor=actor, supplier_id=tube_co, sku="NOPE-1", unit_price_cents=1)
+    with pytest.raises(ValidationError):
+        set_supplier_price(db, actor=actor, supplier_id=tube_co, sku="TUBE-48", unit_price_cents=-1)
+    with pytest.raises(ValidationError):
+        set_supplier_price(
+            db,
+            actor=actor,
+            supplier_id=tube_co,
+            sku="TUBE-48",
+            unit_price_cents=1,
+            minimum_order_quantity=0,
+        )
+    with pytest.raises(ValidationError):
+        set_supplier_price(
+            db,
+            actor=actor,
+            supplier_id=tube_co,
+            sku="TUBE-48",
+            unit_price_cents=1,
+            lead_days=-1,
+        )
+    set_supplier_status(db, actor=actor, supplier_id=tube_co, status="inactive")
+    with pytest.raises(ConflictError) as exc:
+        set_supplier_price(db, actor=actor, supplier_id=tube_co, sku="TUBE-48", unit_price_cents=1)
+    assert exc.value.code == "supplier_inactive"
