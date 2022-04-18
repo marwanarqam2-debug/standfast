@@ -20,6 +20,8 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.purchasing import purchase_order_row
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor, require_positive_int, require_sku
+from standfast.yard_stock import expected_in_yards, located_quantity
+from standfast.yards import check_location_capacity, require_usable_location
 
 
 def receipt_row(conn: sqlite3.Connection, receipt_id: int) -> Row:
@@ -79,6 +81,7 @@ def receive_purchase_order(
     purchase_order_id: int,
     lines: Sequence[tuple[str, int]],
     received_on: date | None = None,
+    location_id: int | None = None,
     notes: str | None = None,
 ) -> Row:
     """Record a delivery against a sent or part-received order.
@@ -87,6 +90,13 @@ def receive_purchase_order(
     before anything is written: the component must be on the order,
     the quantity positive and no more than the line's outstanding
     quantity, and a component may appear only once per receipt.
+
+    With ``location_id`` every received unit is put away serviceable
+    at that location in the same transaction: the location must be
+    usable and have capacity for the whole delivery, and the located
+    total must still reconcile with the stock pools afterwards. If
+    any of that fails, the receipt itself is refused too -- goods are
+    never booked in but left nowhere.
     """
     actor = require_actor(actor)
     received = received_on or date.today()
@@ -133,6 +143,22 @@ def receive_purchase_order(
                     f"{order['reference']}: only {outstanding} outstanding",
                     code="receipt_exceeds_outstanding",
                 )
+        location = None
+        if location_id is not None:
+            location = require_usable_location(conn, location_id)
+            check_location_capacity(location, sum(qty for _, qty in cleaned))
+            for clean_sku, quantity in cleaned:
+                component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+                assert component is not None
+                located = located_quantity(conn, int(component["id"]), "serviceable")
+                expected_after = expected_in_yards(conn, component, "serviceable") + quantity
+                if located + quantity > expected_after:
+                    raise ConflictError(
+                        f"putting away {quantity} unit(s) of {clean_sku} would locate "
+                        f"{located + quantity}, but only {expected_after} will be "
+                        "expected in yards; reconcile locations first",
+                        code="location_exceeds_stock",
+                    )
         cursor = conn.execute(
             "INSERT INTO goods_receipts (reference, purchase_order_id, received_on,"
             " received_by, notes, created_at) VALUES ('pending', ?, ?, ?, ?, ?)",
@@ -154,7 +180,7 @@ def receive_purchase_order(
             conn.execute(
                 "INSERT INTO goods_receipt_lines (goods_receipt_id, purchase_order_line_id,"
                 " component_id, quantity, location_id) VALUES (?, ?, ?, ?, ?)",
-                (receipt_id, line["id"], line["component_id"], quantity, None),
+                (receipt_id, line["id"], line["component_id"], quantity, location_id),
             )
             conn.execute(
                 "UPDATE purchase_order_lines SET received_quantity = received_quantity + ?"
@@ -165,6 +191,18 @@ def receive_purchase_order(
                 "UPDATE components SET stock_total = stock_total + ? WHERE id = ?",
                 (quantity, line["component_id"]),
             )
+        if location is not None:
+            for clean_sku, quantity in cleaned:
+                line = order_lines[clean_sku]
+                conn.execute(
+                    "INSERT INTO component_locations (component_id, location_id,"
+                    " condition_pool, quantity, updated_at)"
+                    " VALUES (?, ?, 'serviceable', ?, ?)"
+                    " ON CONFLICT (component_id, location_id, condition_pool) DO UPDATE SET"
+                    " quantity = quantity + excluded.quantity,"
+                    " updated_at = excluded.updated_at",
+                    (line["component_id"], location_id, quantity, db.now_iso()),
+                )
         updated = purchase_order_row(conn, purchase_order_id)
         new_status = "received" if int(updated["outstanding_quantity"]) == 0 else "part_received"
         conn.execute(
@@ -182,6 +220,7 @@ def receive_purchase_order(
                 "purchase_order": order["reference"],
                 "received_on": received.isoformat(),
                 "lines": [{"sku": sku, "quantity": qty} for sku, qty in cleaned],
+                "location_id": location_id,
             },
         )
         db.audit(

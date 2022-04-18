@@ -212,3 +212,83 @@ def test_fully_received_order_cannot_cancel(db: Database, actor: str) -> None:
     )
     with pytest.raises(StateError):
         cancel_purchase_order(db, actor=actor, purchase_order_id=order_id, reason="too late")
+
+
+def _yard_location(db: Database, actor: str, capacity: int = 0) -> int:
+    from standfast.yards import create_location, create_yard
+
+    yard = create_yard(db, actor=actor, name="North Yard")
+    location = create_location(
+        db, actor=actor, yard_id=int(yard["id"]), code="A1", capacity_units=capacity
+    )
+    return int(location["id"])
+
+
+def test_receipt_put_away_locates_serviceable_stock(db: Database, actor: str) -> None:
+    from standfast.yard_reports import reconciliation_report
+
+    order_id = _sent_order(db, actor)
+    location_id = _yard_location(db, actor)
+    receipt = receive_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=order_id,
+        lines=[("TUBE-48", 20)],
+        received_on=date(2026, 1, 9),
+        location_id=location_id,
+    )
+    assert receipt["lines"][0]["location_code"] == "A1"
+    rows = {(row["sku"], row["condition_pool"]): row for row in reconciliation_report(db)}
+    # 10 pre-existing tubes are unlocated; the 20 received are shelved.
+    tube = rows[("TUBE-48", "serviceable")]
+    assert tube["located"] == 20
+    assert tube["expected_in_yards"] == 30
+    assert tube["unlocated"] == 10
+
+
+def test_receipt_put_away_capacity_is_exact_and_atomic(db: Database, actor: str) -> None:
+    order_id = _sent_order(db, actor)
+    location_id = _yard_location(db, actor, capacity=25)
+    with pytest.raises(ConflictError) as exc:
+        receive_purchase_order(
+            db,
+            actor=actor,
+            purchase_order_id=order_id,
+            lines=[("TUBE-48", 20), ("BOARD-225", 10)],
+            received_on=date(2026, 1, 9),
+            location_id=location_id,
+        )
+    assert exc.value.code == "location_capacity_exceeded"
+    # Nothing was received: stock and order are untouched.
+    assert get_component(db, "TUBE-48")["stock_total"] == 10
+    assert get_purchase_order(db, order_id)["status"] == "sent"
+    assert list_goods_receipts(db, purchase_order_id=order_id) == []
+    # Exactly filling the location is allowed.
+    receive_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=order_id,
+        lines=[("TUBE-48", 20), ("BOARD-225", 5)],
+        received_on=date(2026, 1, 9),
+        location_id=location_id,
+    )
+    assert get_purchase_order(db, order_id)["status"] == "part_received"
+
+
+def test_receipt_put_away_refuses_blocked_location(db: Database, actor: str) -> None:
+    from standfast.yards import set_location_status
+
+    order_id = _sent_order(db, actor)
+    location_id = _yard_location(db, actor)
+    set_location_status(db, actor=actor, location_id=location_id, status="blocked")
+    with pytest.raises(ConflictError) as exc:
+        receive_purchase_order(
+            db,
+            actor=actor,
+            purchase_order_id=order_id,
+            lines=[("TUBE-48", 1)],
+            received_on=date(2026, 1, 9),
+            location_id=location_id,
+        )
+    assert exc.value.code == "location_not_active"
+    assert get_component(db, "TUBE-48")["stock_total"] == 10
