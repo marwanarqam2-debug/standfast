@@ -219,6 +219,7 @@ def create_component(
     weekly_hire_rate_cents: int = 0,
     replacement_cost_cents: int = 0,
     weight_grams: int = 0,
+    reorder_point: int = 0,
     description: str | None = None,
 ) -> Row:
     actor = require_actor(actor)
@@ -233,14 +234,15 @@ def create_component(
     require_non_negative_cents(weekly_hire_rate_cents, field="weekly hire rate")
     require_non_negative_cents(replacement_cost_cents, field="replacement cost")
     require_non_negative_int(weight_grams, field="weight")
+    require_non_negative_int(reorder_point, field="reorder point")
     with db.transaction() as conn:
         existing = fetch_one(conn, "SELECT id FROM components WHERE sku = ?", (clean_sku,))
         if existing is not None:
             raise ConflictError(f"component sku {clean_sku} already exists", code="sku_exists")
         cursor = conn.execute(
             "INSERT INTO components (sku, name, category, description, stock_total,"
-            " weekly_hire_rate_cents, replacement_cost_cents, weight_grams, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " weekly_hire_rate_cents, replacement_cost_cents, weight_grams, reorder_point,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 clean_sku,
                 clean_name,
@@ -250,6 +252,7 @@ def create_component(
                 weekly_hire_rate_cents,
                 replacement_cost_cents,
                 weight_grams,
+                reorder_point,
                 db.now_iso(),
             ),
         )
@@ -353,6 +356,43 @@ def repair_stock(db: Database, *, actor: str, sku: str, quantity: int) -> Row:
             entity_type="component",
             entity_id=int(row["id"]),
             detail={"sku": clean_sku, "quantity": quantity},
+        )
+        updated = _component_by_id(conn, int(row["id"]))
+    assert updated is not None
+    return updated
+
+
+def set_reorder_point(db: Database, *, actor: str, sku: str, reorder_point: int) -> Row:
+    """Set the availability level at which purchasing should reorder.
+
+    Zero means "not configured": the component never appears in
+    reorder suggestions. The point is compared against available
+    stock plus stock already on order (see
+    :mod:`standfast.purchasing_reports`), so it is the buffer the
+    yard wants left after committed hires are covered.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    require_non_negative_int(reorder_point, field="reorder point")
+    with db.transaction() as conn:
+        row = _component_by_sku(conn, clean_sku)
+        if row is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        conn.execute(
+            "UPDATE components SET reorder_point = ? WHERE id = ?",
+            (reorder_point, row["id"]),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="component.reorder_point",
+            entity_type="component",
+            entity_id=int(row["id"]),
+            detail={
+                "sku": clean_sku,
+                "from": row["reorder_point"],
+                "to": reorder_point,
+            },
         )
         updated = _component_by_id(conn, int(row["id"]))
     assert updated is not None
