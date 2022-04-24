@@ -13,6 +13,8 @@ the suggested quantity up to that supplier's minimum order.
 
 from __future__ import annotations
 
+from datetime import date
+
 from standfast.store import Database, Row, fetch_all
 
 
@@ -104,8 +106,6 @@ def supplier_report(db: Database) -> list[Row]:
     Averages are rounded to one decimal; ``None`` means no data, not
     zero.
     """
-    from datetime import date
-
     with db.read() as conn:
         suppliers = fetch_all(conn, "SELECT * FROM suppliers ORDER BY name")
         orders = fetch_all(
@@ -183,4 +183,65 @@ def supplier_report(db: Database) -> list[Row]:
                 else None,
             }
         )
+    return rows
+
+
+def purchase_order_ageing(db: Database, *, as_of: date | None = None) -> list[Row]:
+    """Open orders by how long they have been outstanding.
+
+    Only sent and part-received orders age; drafts have not been
+    promised to anyone and received/cancelled orders are done. Age
+    counts from the sent date, overdue from the expected date: an
+    order expected today is not yet overdue. Buckets are ``not_due``,
+    ``overdue_1_7``, ``overdue_8_30`` and ``overdue_31_plus`` days.
+    Most overdue first, so the top of the list is who to chase.
+    """
+    today = as_of or date.today()
+    with db.read() as conn:
+        orders = fetch_all(
+            conn,
+            "SELECT po.*, s.name AS supplier_name,"
+            " COALESCE(SUM(pol.quantity - pol.received_quantity), 0)"
+            " AS outstanding_quantity,"
+            " COALESCE(SUM((pol.quantity - pol.received_quantity)"
+            " * pol.unit_price_cents), 0) AS outstanding_value_cents"
+            " FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id"
+            " LEFT JOIN purchase_order_lines pol ON pol.purchase_order_id = po.id"
+            " WHERE po.status IN ('sent', 'part_received')"
+            " GROUP BY po.id ORDER BY po.expected_on, po.id",
+        )
+    rows: list[Row] = []
+    for order in orders:
+        sent_on = date.fromisoformat(str(order["sent_on"]))
+        expected_on = (
+            date.fromisoformat(str(order["expected_on"]))
+            if order["expected_on"] is not None
+            else None
+        )
+        days_overdue = max(0, (today - expected_on).days) if expected_on else 0
+        if days_overdue == 0:
+            bucket = "not_due"
+        elif days_overdue <= 7:
+            bucket = "overdue_1_7"
+        elif days_overdue <= 30:
+            bucket = "overdue_8_30"
+        else:
+            bucket = "overdue_31_plus"
+        rows.append(
+            {
+                "purchase_order_id": int(order["id"]),
+                "reference": order["reference"],
+                "supplier_name": order["supplier_name"],
+                "status": order["status"],
+                "sent_on": order["sent_on"],
+                "expected_on": order["expected_on"],
+                "age_days": (today - sent_on).days,
+                "days_overdue": days_overdue,
+                "bucket": bucket,
+                "outstanding_quantity": int(order["outstanding_quantity"]),
+                "outstanding_value_cents": int(order["outstanding_value_cents"]),
+                "total_cents": int(order["total_cents"]),
+            }
+        )
+    rows.sort(key=lambda row: (-int(row["days_overdue"]), str(row["reference"])))
     return rows

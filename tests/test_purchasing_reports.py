@@ -94,3 +94,49 @@ def test_supplier_report_cancelled_remainder(db: Database, actor: str) -> None:
     assert tube["ordered_value_cents"] == 0  # cancelled orders leave ordered spend
     assert tube["received_value_cents"] == 3000  # but received goods were paid for
     assert tube["open_orders"] == 0
+
+
+def test_purchase_order_ageing_buckets_and_boundaries(db: Database, actor: str) -> None:
+    from standfast.purchasing_reports import purchase_order_ageing
+
+    _, order_id = _supplier_with_order(db, actor)  # sent 5 Jan, expected 10 Jan
+    receive_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=order_id,
+        lines=[("TUBE-48", 4)],
+        received_on=date(2026, 1, 8),
+    )
+    # Expected today: not overdue yet.
+    rows = purchase_order_ageing(db, as_of=date(2026, 1, 10))
+    assert len(rows) == 1
+    assert rows[0]["age_days"] == 5
+    assert rows[0]["days_overdue"] == 0
+    assert rows[0]["bucket"] == "not_due"
+    assert rows[0]["outstanding_quantity"] == 6
+    assert rows[0]["outstanding_value_cents"] == 6000
+    assert purchase_order_ageing(db, as_of=date(2026, 1, 17))[0]["bucket"] == "overdue_1_7"
+    assert purchase_order_ageing(db, as_of=date(2026, 1, 18))[0]["bucket"] == "overdue_8_30"
+    assert purchase_order_ageing(db, as_of=date(2026, 2, 9))[0]["bucket"] == "overdue_8_30"
+    assert purchase_order_ageing(db, as_of=date(2026, 2, 10))[0]["bucket"] == "overdue_31_plus"
+
+
+def test_ageing_excludes_drafts_and_completed(db: Database, actor: str) -> None:
+    from standfast.purchasing_reports import purchase_order_ageing
+
+    supplier_id, order_id = _supplier_with_order(db, actor)
+    draft = create_purchase_order(db, actor=actor, supplier_id=supplier_id)
+    add_purchase_order_line(
+        db, actor=actor, purchase_order_id=int(draft["id"]), sku="TUBE-48", quantity=5
+    )
+    assert [row["reference"] for row in purchase_order_ageing(db, as_of=date(2026, 2, 1))] == [
+        "PO-000001"
+    ]
+    receive_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=order_id,
+        lines=[("TUBE-48", 10)],
+        received_on=date(2026, 1, 9),
+    )
+    assert purchase_order_ageing(db, as_of=date(2026, 2, 1)) == []
