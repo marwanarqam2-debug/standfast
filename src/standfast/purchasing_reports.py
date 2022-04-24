@@ -90,3 +90,97 @@ def reorder_suggestions(db: Database) -> list[Row]:
             }
         )
     return rows
+
+
+def supplier_report(db: Database) -> list[Row]:
+    """Spend and lead-time performance per supplier.
+
+    ``ordered_value_cents`` is the ex-tax value of orders actually
+    sent and not cancelled; ``received_value_cents`` is the ex-tax
+    value of goods received, including the received part of an order
+    whose remainder was later cancelled. Actual lead time is measured
+    sent-to-fully-received over completed orders, and on-time counts
+    those whose last receipt landed on or before the expected date.
+    Averages are rounded to one decimal; ``None`` means no data, not
+    zero.
+    """
+    from datetime import date
+
+    with db.read() as conn:
+        suppliers = fetch_all(conn, "SELECT * FROM suppliers ORDER BY name")
+        orders = fetch_all(
+            conn,
+            "SELECT po.*, COALESCE(SUM(pol.received_quantity * pol.unit_price_cents), 0)"
+            " AS received_value, COALESCE(SUM((pol.quantity - pol.received_quantity)"
+            " * pol.unit_price_cents), 0) AS outstanding_value"
+            " FROM purchase_orders po"
+            " LEFT JOIN purchase_order_lines pol ON pol.purchase_order_id = po.id"
+            " GROUP BY po.id",
+        )
+        last_receipt = {
+            int(row["purchase_order_id"]): str(row["last_received_on"])
+            for row in fetch_all(
+                conn,
+                "SELECT purchase_order_id, MAX(received_on) AS last_received_on"
+                " FROM goods_receipts GROUP BY purchase_order_id",
+            )
+        }
+        promised = {
+            int(row["supplier_id"]): row
+            for row in fetch_all(
+                conn,
+                "SELECT supplier_id, COUNT(*) AS priced,"
+                " AVG(lead_days) AS avg_lead FROM supplier_components"
+                " WHERE status = 'active' GROUP BY supplier_id",
+            )
+        }
+    rows: list[Row] = []
+    for supplier in suppliers:
+        supplier_id = int(supplier["id"])
+        mine = [order for order in orders if int(order["supplier_id"]) == supplier_id]
+        sent = [order for order in mine if order["sent_on"] is not None]
+        live = [order for order in sent if order["status"] != "cancelled"]
+        completed = [order for order in mine if order["status"] == "received"]
+        lead_days: list[int] = []
+        on_time = 0
+        for order in completed:
+            received_on = last_receipt.get(int(order["id"]))
+            if received_on is None or order["sent_on"] is None:
+                continue
+            lead_days.append(
+                (date.fromisoformat(received_on) - date.fromisoformat(str(order["sent_on"]))).days
+            )
+            if order["expected_on"] is not None and received_on <= str(order["expected_on"]):
+                on_time += 1
+        price_row = promised.get(supplier_id)
+        rows.append(
+            {
+                "supplier_id": supplier_id,
+                "supplier_name": supplier["name"],
+                "status": supplier["status"],
+                "priced_components": int(price_row["priced"]) if price_row else 0,
+                "promised_lead_days": round(float(price_row["avg_lead"]), 1)
+                if price_row and price_row["avg_lead"] is not None
+                else None,
+                "orders_sent": len(sent),
+                "open_orders": sum(
+                    1 for order in mine if order["status"] in ("sent", "part_received")
+                ),
+                "orders_received": len(completed),
+                "ordered_value_cents": sum(int(order["subtotal_cents"]) for order in live),
+                "received_value_cents": sum(int(order["received_value"]) for order in mine),
+                "outstanding_value_cents": sum(
+                    int(order["outstanding_value"])
+                    for order in mine
+                    if order["status"] in ("sent", "part_received")
+                ),
+                "actual_lead_days": round(sum(lead_days) / len(lead_days), 1)
+                if lead_days
+                else None,
+                "on_time_orders": on_time,
+                "on_time_percent": round(100.0 * on_time / len(lead_days), 1)
+                if lead_days
+                else None,
+            }
+        )
+    return rows
