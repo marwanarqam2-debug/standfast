@@ -23,7 +23,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -302,3 +302,170 @@ def list_repair_orders(
             (status, status, component_id, component_id),
         )
     return rows
+
+
+def _transition(order: Row, allowed: tuple[str, ...], action: str) -> None:
+    if order["status"] not in allowed:
+        raise StateError(
+            f"repair order {order['reference']} is {order['status']} and cannot {action}",
+            code="repair_order_transition_invalid",
+        )
+
+
+def start_repair_order(
+    db: Database, *, actor: str, repair_order_id: int, started_on: date | None = None
+) -> Row:
+    actor = require_actor(actor)
+    started = started_on or date.today()
+    with db.transaction() as conn:
+        order = repair_order_row(conn, repair_order_id)
+        _transition(order, ("queued",), "be started")
+        if started.isoformat() < str(order["raised_on"]):
+            raise ValidationError(
+                f"started date {started.isoformat()} is before the order was "
+                f"raised ({order['raised_on']})",
+                code="date_range_invalid",
+            )
+        conn.execute(
+            "UPDATE repair_orders SET status = 'in_progress', started_on = ? WHERE id = ?",
+            (started.isoformat(), repair_order_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="repair_order.start",
+            entity_type="repair_order",
+            entity_id=repair_order_id,
+            detail={"reference": order["reference"], "started_on": started.isoformat()},
+        )
+        return repair_order_row(conn, repair_order_id)
+
+
+def await_parts(db: Database, *, actor: str, repair_order_id: int) -> Row:
+    """Park an in-progress order while parts are sourced."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        order = repair_order_row(conn, repair_order_id)
+        _transition(order, ("in_progress",), "await parts")
+        conn.execute(
+            "UPDATE repair_orders SET status = 'awaiting_parts' WHERE id = ?",
+            (repair_order_id,),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="repair_order.await_parts",
+            entity_type="repair_order",
+            entity_id=repair_order_id,
+            detail={"reference": order["reference"]},
+        )
+        return repair_order_row(conn, repair_order_id)
+
+
+def resume_repair_order(db: Database, *, actor: str, repair_order_id: int) -> Row:
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        order = repair_order_row(conn, repair_order_id)
+        _transition(order, ("awaiting_parts",), "be resumed")
+        conn.execute(
+            "UPDATE repair_orders SET status = 'in_progress' WHERE id = ?",
+            (repair_order_id,),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="repair_order.resume",
+            entity_type="repair_order",
+            entity_id=repair_order_id,
+            detail={"reference": order["reference"]},
+        )
+        return repair_order_row(conn, repair_order_id)
+
+
+def reprioritise_repair_order(
+    db: Database, *, actor: str, repair_order_id: int, priority: str
+) -> Row:
+    actor = require_actor(actor)
+    clean_priority = require_choice(priority, REPAIR_PRIORITIES, field="priority")
+    with db.transaction() as conn:
+        order = repair_order_row(conn, repair_order_id)
+        _transition(order, OPEN_REPAIR_STATUSES, "be reprioritised")
+        conn.execute(
+            "UPDATE repair_orders SET priority = ? WHERE id = ?",
+            (clean_priority, repair_order_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="repair_order.reprioritise",
+            entity_type="repair_order",
+            entity_id=repair_order_id,
+            detail={
+                "reference": order["reference"],
+                "from": order["priority"],
+                "to": clean_priority,
+            },
+        )
+        return repair_order_row(conn, repair_order_id)
+
+
+def cancel_repair_order(db: Database, *, actor: str, repair_order_id: int, reason: str) -> Row:
+    """Cancel an open order, releasing its claim on the damaged pool.
+
+    Units raised from quarantine go back onto that shelf when it is
+    still usable and has capacity; otherwise they stay unlocated
+    damaged stock for the next put-away, and the returned row says so
+    in ``returned_to_location``. Parts already consumed stay consumed
+    and costed -- they were fitted or used finding the fault.
+    """
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="cancel reason")
+    with db.transaction() as conn:
+        order = repair_order_row(conn, repair_order_id)
+        _transition(order, OPEN_REPAIR_STATUSES, "be cancelled")
+        returned = False
+        if order["from_location_id"] is not None:
+            from standfast.errors import StandfastError
+            from standfast.yards import check_location_capacity, require_usable_location
+
+            try:
+                location = require_usable_location(conn, int(order["from_location_id"]))
+                check_location_capacity(location, int(order["quantity"]))
+            except StandfastError:
+                location = None
+            if location is not None:
+                conn.execute(
+                    "INSERT INTO component_locations (component_id, location_id,"
+                    " condition_pool, quantity, updated_at)"
+                    " VALUES (?, ?, 'damaged', ?, ?)"
+                    " ON CONFLICT (component_id, location_id, condition_pool) DO UPDATE SET"
+                    " quantity = quantity + excluded.quantity,"
+                    " updated_at = excluded.updated_at",
+                    (
+                        order["component_id"],
+                        order["from_location_id"],
+                        order["quantity"],
+                        db.now_iso(),
+                    ),
+                )
+                returned = True
+        conn.execute(
+            "UPDATE repair_orders SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
+            (clean_reason, repair_order_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="repair_order.cancel",
+            entity_type="repair_order",
+            entity_id=repair_order_id,
+            detail={
+                "reference": order["reference"],
+                "from": order["status"],
+                "reason": clean_reason,
+                "returned_to_location": returned,
+            },
+        )
+        row = repair_order_row(conn, repair_order_id)
+    row["returned_to_location"] = returned
+    return row

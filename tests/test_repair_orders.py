@@ -205,3 +205,83 @@ def test_raise_from_quarantine_conserves_locations(db: Database, actor: str) -> 
     assert damaged_row["expected_in_yards"] == 10
     assert damaged_row["located"] == 6
     assert damaged_row["unlocated"] == 4
+
+
+def test_repair_lifecycle_transitions(db: Database, actor: str) -> None:
+    from standfast.errors import StateError
+    from standfast.workshop import (
+        await_parts,
+        reprioritise_repair_order,
+        resume_repair_order,
+        start_repair_order,
+    )
+
+    _damaged(db, actor)
+    order = raise_repair_order(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        quantity=2,
+        fault_description="split",
+        raised_on=date(2026, 1, 6),
+    )
+    order_id = int(order["id"])
+    with pytest.raises(StateError):
+        await_parts(db, actor=actor, repair_order_id=order_id)
+    with pytest.raises(ValidationError):
+        start_repair_order(db, actor=actor, repair_order_id=order_id, started_on=date(2026, 1, 5))
+    started = start_repair_order(
+        db, actor=actor, repair_order_id=order_id, started_on=date(2026, 1, 7)
+    )
+    assert started["status"] == "in_progress"
+    assert started["started_on"] == "2026-01-07"
+    with pytest.raises(StateError):
+        start_repair_order(db, actor=actor, repair_order_id=order_id)
+    assert await_parts(db, actor=actor, repair_order_id=order_id)["status"] == "awaiting_parts"
+    assert resume_repair_order(db, actor=actor, repair_order_id=order_id)["status"] == "in_progress"
+    bumped = reprioritise_repair_order(db, actor=actor, repair_order_id=order_id, priority="urgent")
+    assert bumped["priority"] == "urgent"
+
+
+def test_cancel_releases_claim_and_returns_to_quarantine(db: Database, actor: str) -> None:
+    from standfast.errors import StateError
+    from standfast.workshop import cancel_repair_order
+    from standfast.yard_reports import reconciliation_report
+
+    _damaged(db, actor, damaged=10)
+    yard = create_yard(db, actor=actor, name="North Yard")
+    quarantine = create_location(
+        db, actor=actor, yard_id=int(yard["id"]), code="Q1", kind="quarantine"
+    )
+    put_away(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        location_id=int(quarantine["id"]),
+        quantity=10,
+        pool="damaged",
+    )
+    order = raise_repair_order(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        quantity=10,
+        fault_description="all split",
+        from_location_id=int(quarantine["id"]),
+    )
+    cancelled = cancel_repair_order(
+        db, actor=actor, repair_order_id=int(order["id"]), reason="boards beyond saving"
+    )
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["returned_to_location"] is True
+    rows = {(r["sku"], r["condition_pool"]): r for r in reconciliation_report(db)}
+    assert rows[("BOARD-225", "damaged")]["located"] == 10
+    assert rows[("BOARD-225", "damaged")]["unlocated"] == 0
+    # The claim is released: the whole pool can be raised again.
+    raise_repair_order(db, actor=actor, sku="BOARD-225", quantity=10, fault_description="retry")
+    with pytest.raises(StateError):
+        cancel_repair_order(
+            db, actor=actor, repair_order_id=int(order["id"]), reason="already cancelled"
+        )
+    with pytest.raises(ValidationError):
+        cancel_repair_order(db, actor=actor, repair_order_id=2, reason=" ")
