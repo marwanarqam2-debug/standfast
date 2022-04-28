@@ -285,3 +285,16 @@ def test_cancel_releases_claim_and_returns_to_quarantine(db: Database, actor: st
         )
     with pytest.raises(ValidationError):
         cancel_repair_order(db, actor=actor, repair_order_id=2, reason=" ")
+
+
+def test_direct_repair_cannot_bypass_open_order(db: Database, actor: str) -> None:
+    from standfast.catalogue import repair_stock
+
+    _damaged(db, actor, damaged=10)
+    raise_repair_order(db, actor=actor, sku="BOARD-225", quantity=7, fault_description="split")
+    # Three unclaimed units may still be repaired directly.
+    repaired = repair_stock(db, actor=actor, sku="BOARD-225", quantity=3)
+    assert repaired["stock_damaged"] == 7
+    with pytest.raises(ConflictError) as exc:
+        repair_stock(db, actor=actor, sku="BOARD-225", quantity=1)
+    assert exc.value.code == "repair_claimed_by_workshop"

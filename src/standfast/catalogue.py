@@ -331,7 +331,12 @@ def adjust_stock(db: Database, *, actor: str, sku: str, delta: int, reason: str)
 
 
 def repair_stock(db: Database, *, actor: str, sku: str, quantity: int) -> Row:
-    """Return damaged units to the available pool after repair."""
+    """Return damaged units to the available pool after repair.
+
+    Units claimed by an open workshop repair order cannot be repaired
+    directly: the order owns them until it completes, scraps or is
+    cancelled, so the pools and the workshop record cannot disagree.
+    """
     actor = require_actor(actor)
     clean_sku = require_sku(sku)
     if quantity <= 0:
@@ -344,6 +349,20 @@ def repair_stock(db: Database, *, actor: str, sku: str, quantity: int) -> Row:
             raise ConflictError(
                 f"only {row['stock_damaged']} damaged unit(s) of {clean_sku} await repair",
                 code="repair_exceeds_damaged",
+            )
+        claimed_row = fetch_one(
+            conn,
+            "SELECT COALESCE(SUM(quantity), 0) AS claimed FROM repair_orders"
+            " WHERE component_id = ?"
+            " AND status IN ('queued', 'in_progress', 'awaiting_parts')",
+            (row["id"],),
+        )
+        claimed = int(claimed_row["claimed"]) if claimed_row is not None else 0
+        if quantity > int(row["stock_damaged"]) - claimed:
+            raise ConflictError(
+                f"{claimed} damaged unit(s) of {clean_sku} are claimed by open "
+                "repair orders; complete or cancel those first",
+                code="repair_claimed_by_workshop",
             )
         conn.execute(
             "UPDATE components SET stock_damaged = stock_damaged - ? WHERE id = ?",

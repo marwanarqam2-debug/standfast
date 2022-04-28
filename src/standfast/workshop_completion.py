@@ -19,7 +19,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import require_actor, require_non_negative_int
+from standfast.validate import require_actor, require_non_negative_int, require_text
 from standfast.workshop import repair_order_row
 from standfast.workshop_costing import decrement_located, recompute_repair_costs
 from standfast.yard_stock import expected_in_yards, located_quantity
@@ -198,8 +198,6 @@ def scrap_repair_order(
     already off. Scrapping is allowed from the queue: inspection may
     condemn a board before work starts.
     """
-    from standfast.validate import require_text
-
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="scrap reason")
     require_non_negative_int(labour_minutes, field="labour minutes")
