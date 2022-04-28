@@ -182,3 +182,67 @@ def test_complete_guards(db: Database, actor: str) -> None:
         complete_repair_order(
             db, actor=actor, repair_order_id=int(order["id"]), completed_on=date(2026, 1, 5)
         )
+
+
+def test_scrap_writes_off_owned_and_damaged(db: Database, actor: str) -> None:
+    from standfast.workshop_completion import scrap_repair_order
+
+    _setup(db, actor)
+    yard = create_yard(db, actor=actor, name="North Yard")
+    quarantine = create_location(
+        db, actor=actor, yard_id=int(yard["id"]), code="Q1", kind="quarantine"
+    )
+    put_away(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        location_id=int(quarantine["id"]),
+        quantity=10,
+        pool="damaged",
+    )
+    order_id = _started(db, actor, quantity=4)
+    finished = scrap_repair_order(
+        db,
+        actor=actor,
+        repair_order_id=order_id,
+        reason="split through the grain",
+        completed_on=date(2026, 1, 9),
+        labour_minutes=15,
+    )
+    assert finished["status"] == "scrapped"
+    assert finished["outcome"] == "scrapped"
+    assert finished["scrap_reason"] == "split through the grain"
+    component = get_component(db, "BOARD-225")
+    assert component["stock_total"] == 46
+    assert component["stock_damaged"] == 6
+    assert component["available"] == 40  # unchanged: scrapped units were unavailable
+    rows = {(r["sku"], r["condition_pool"]): r for r in reconciliation_report(db)}
+    assert rows[("BOARD-225", "damaged")]["located"] == 6
+    assert rows[("BOARD-225", "damaged")]["unlocated"] == 0
+    with pytest.raises(StateError):
+        scrap_repair_order(db, actor=actor, repair_order_id=order_id, reason="again")
+
+
+def test_scrap_from_queue_and_reason_required(db: Database, actor: str) -> None:
+    from standfast.workshop_completion import scrap_repair_order
+
+    _setup(db, actor)
+    order = raise_repair_order(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        quantity=3,
+        fault_description="condemned on inspection",
+        raised_on=date(2026, 1, 6),
+    )
+    with pytest.raises(ValidationError):
+        scrap_repair_order(db, actor=actor, repair_order_id=int(order["id"]), reason=" ")
+    finished = scrap_repair_order(
+        db,
+        actor=actor,
+        repair_order_id=int(order["id"]),
+        reason="condemned",
+        completed_on=date(2026, 1, 6),
+    )
+    assert finished["status"] == "scrapped"
+    assert get_component(db, "BOARD-225")["stock_total"] == 47
