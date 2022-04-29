@@ -79,3 +79,44 @@ def test_queue_orders_by_priority_then_age(db: Database, actor: str) -> None:
     )
     await_parts(db, actor=actor, repair_order_id=int(queue[0]["id"]))
     assert repair_queue(db, as_of=date(2026, 1, 10))[0]["status"] == "awaiting_parts"
+
+
+def test_turnaround_report(db: Database, actor: str) -> None:
+    from standfast.workshop_completion import scrap_repair_order
+    from standfast.workshop_reports import turnaround_report
+
+    _setup(db, actor)
+    # Repaired in 2, 4 and 9 days; scrapped in 1.
+    for raised, completed in [
+        (date(2026, 1, 5), date(2026, 1, 7)),
+        (date(2026, 1, 5), date(2026, 1, 9)),
+        (date(2026, 1, 5), date(2026, 1, 14)),
+    ]:
+        order_id = _raise(db, actor, 2, "normal", raised)
+        start_repair_order(db, actor=actor, repair_order_id=order_id, started_on=raised)
+        complete_repair_order(db, actor=actor, repair_order_id=order_id, completed_on=completed)
+    scrap_id = _raise(db, actor, 3, "normal", date(2026, 1, 5))
+    scrap_repair_order(
+        db,
+        actor=actor,
+        repair_order_id=scrap_id,
+        reason="condemned",
+        completed_on=date(2026, 1, 6),
+    )
+    report = turnaround_report(db)
+    assert report["repaired"]["orders"] == 3
+    assert report["repaired"]["units"] == 6
+    assert report["repaired"]["average_days"] == 5.0
+    assert report["repaired"]["median_days"] == 4.0
+    assert report["repaired"]["fastest_days"] == 2
+    assert report["repaired"]["slowest_days"] == 9
+    assert report["scrapped"]["orders"] == 1
+    assert report["scrapped"]["average_days"] == 1.0
+    assert {(row["sku"], row["outcome"]) for row in report["by_component"]} == {
+        ("BOARD-225", "repaired"),
+        ("BOARD-225", "scrapped"),
+    }
+    windowed = turnaround_report(db, date_from=date(2026, 1, 8), date_to=date(2026, 1, 31))
+    assert windowed["repaired"]["orders"] == 2
+    assert windowed["scrapped"]["orders"] == 0
+    assert windowed["scrapped"]["average_days"] is None
