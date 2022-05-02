@@ -120,3 +120,56 @@ def test_turnaround_report(db: Database, actor: str) -> None:
     assert windowed["repaired"]["orders"] == 2
     assert windowed["scrapped"]["orders"] == 0
     assert windowed["scrapped"]["average_days"] is None
+
+
+def test_repair_vs_replacement(db: Database, actor: str) -> None:
+    from standfast.workshop_costing import add_repair_part, log_labour
+    from standfast.workshop_reports import repair_vs_replacement
+
+    _setup(db, actor)
+    # Cheap repair: 5 boards, 1h labour (45.00) + 5 pins (7.50) = 52.50
+    # against 5 x 24.00 = 120.00 replacement: 43.8% economic.
+    cheap = _raise(db, actor, 5, "normal", date(2026, 1, 5))
+    start_repair_order(db, actor=actor, repair_order_id=cheap, started_on=date(2026, 1, 6))
+    log_labour(db, actor=actor, repair_order_id=cheap, minutes=60)
+    add_repair_part(db, actor=actor, repair_order_id=cheap, sku="PIN-01", quantity=5)
+    complete_repair_order(db, actor=actor, repair_order_id=cheap, completed_on=date(2026, 1, 7))
+    # Dear repair: 2 boards, 2h labour = 90.00 against 48.00: exceeds.
+    dear = _raise(db, actor, 2, "normal", date(2026, 1, 5))
+    start_repair_order(db, actor=actor, repair_order_id=dear, started_on=date(2026, 1, 6))
+    log_labour(db, actor=actor, repair_order_id=dear, minutes=120)
+    # Marginal open order: 4 boards, 90 min = 67.50 against 96.00 = 70.3%
+    # is economic; 100 min = 75.00 is 78.1% marginal.
+    marginal = _raise(db, actor, 4, "normal", date(2026, 1, 5))
+    start_repair_order(db, actor=actor, repair_order_id=marginal, started_on=date(2026, 1, 6))
+    log_labour(db, actor=actor, repair_order_id=marginal, minutes=100)
+
+    rows = repair_vs_replacement(db)
+    assert [row["reference"] for row in rows] == ["RO-000002", "RO-000003", "RO-000001"]
+    assert rows[0]["verdict"] == "exceeds_replacement"
+    assert rows[0]["ratio_percent"] == 187.5
+    assert rows[0]["cost_per_unit_cents"] == 4500
+    assert rows[1]["verdict"] == "marginal"
+    assert rows[1]["status"] == "in_progress"  # open orders included, cost so far
+    assert rows[2]["verdict"] == "economic"
+    assert rows[2]["total_cost_cents"] == 5250
+    assert rows[2]["cost_per_unit_cents"] == 1050
+    assert [row["reference"] for row in repair_vs_replacement(db, only_exceeds=True)] == [
+        "RO-000002"
+    ]
+    finished = repair_vs_replacement(db, include_open=False)
+    assert [row["reference"] for row in finished] == ["RO-000001"]
+
+
+def test_repair_vs_replacement_unknown_without_replacement_cost(db: Database, actor: str) -> None:
+    from standfast.workshop_reports import repair_vs_replacement
+
+    create_component(
+        db, actor=actor, sku="ODD-1", name="Odd fitting", category="other", stock_total=5
+    )
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET stock_damaged = 2 WHERE sku = 'ODD-1'")
+    raise_repair_order(db, actor=actor, sku="ODD-1", quantity=2, fault_description="bent")
+    rows = repair_vs_replacement(db)
+    assert rows[0]["verdict"] == "unknown"
+    assert rows[0]["ratio_percent"] is None
