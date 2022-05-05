@@ -22,6 +22,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -281,3 +282,145 @@ def set_maintenance_schedule_status(
             detail={"from": schedule["status"], "to": clean_status},
         )
         return schedule_row(conn, schedule_id)
+
+
+def record_service(
+    db: Database,
+    *,
+    actor: str,
+    schedule_id: int,
+    serviced_on: date,
+    performed_by: str,
+    odometer_km: int | None = None,
+    cost_cents: int = 0,
+    notes: str | None = None,
+) -> Row:
+    """Record a completed service and reset the schedule's next due.
+
+    Next due counts from when the service was actually done, not from
+    when it was due: servicing late does not shorten the next
+    interval, and servicing early does not bank the spare days. A
+    kilometre schedule needs the odometer reading, readings never go
+    backwards, and the vehicle's odometer advances to the reading.
+    """
+    actor = require_actor(actor)
+    clean_performer = require_text(performed_by, field="performed by")
+    require_non_negative_cents(cost_cents, field="service cost")
+    if odometer_km is not None:
+        require_non_negative_int(odometer_km, field="odometer km")
+    if serviced_on > date.today():
+        raise ValidationError(
+            f"service date {serviced_on.isoformat()} is in the future",
+            code="service_date_in_future",
+        )
+    with db.transaction() as conn:
+        schedule = schedule_row(conn, schedule_id)
+        if schedule["status"] != "active":
+            raise ConflictError(
+                f"schedule {schedule_id} is inactive and takes no service records",
+                code="maintenance_schedule_inactive",
+            )
+        if schedule["interval_km"] is not None and odometer_km is None:
+            raise ValidationError(
+                "a kilometre schedule needs --odometer-km with the service",
+                code="odometer_required",
+            )
+        if schedule["last_done_on"] is not None and serviced_on.isoformat() < str(
+            schedule["last_done_on"]
+        ):
+            raise ValidationError(
+                f"service date {serviced_on.isoformat()} is before the last recorded "
+                f"service ({schedule['last_done_on']})",
+                code="date_range_invalid",
+            )
+        if odometer_km is not None:
+            if schedule["last_done_km"] is not None and odometer_km < int(schedule["last_done_km"]):
+                raise ValidationError(
+                    f"odometer {odometer_km} km is below the last recorded "
+                    f"{schedule['last_done_km']} km; readings do not go backwards",
+                    code="odometer_rollback",
+                )
+            if schedule["vehicle_id"] is not None:
+                vehicle = fetch_one(
+                    conn, "SELECT * FROM vehicles WHERE id = ?", (schedule["vehicle_id"],)
+                )
+                assert vehicle is not None
+                if odometer_km < int(vehicle["odometer_km"]):
+                    raise ValidationError(
+                        f"odometer {odometer_km} km is below the vehicle's recorded "
+                        f"{vehicle['odometer_km']} km",
+                        code="odometer_rollback",
+                    )
+                conn.execute(
+                    "UPDATE vehicles SET odometer_km = ? WHERE id = ?",
+                    (odometer_km, schedule["vehicle_id"]),
+                )
+        cursor = conn.execute(
+            "INSERT INTO service_records (schedule_id, serviced_on, odometer_km,"
+            " performed_by, cost_cents, notes, created_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                schedule_id,
+                serviced_on.isoformat(),
+                odometer_km,
+                clean_performer,
+                cost_cents,
+                optional_text(notes, field="notes"),
+                actor,
+                db.now_iso(),
+            ),
+        )
+        record_id = int(cursor.lastrowid or 0)
+        next_due_on = (
+            (serviced_on + timedelta(days=int(schedule["interval_days"]))).isoformat()
+            if schedule["interval_days"] is not None
+            else None
+        )
+        next_due_km = (
+            int(odometer_km) + int(schedule["interval_km"])
+            if schedule["interval_km"] is not None and odometer_km is not None
+            else None
+        )
+        conn.execute(
+            "UPDATE maintenance_schedules SET last_done_on = ?,"
+            " last_done_km = COALESCE(?, last_done_km), next_due_on = ?,"
+            " next_due_km = ? WHERE id = ?",
+            (
+                serviced_on.isoformat(),
+                odometer_km,
+                next_due_on,
+                next_due_km,
+                schedule_id,
+            ),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="maintenance_schedule.service",
+            entity_type="maintenance_schedule",
+            entity_id=schedule_id,
+            detail={
+                "service_kind": schedule["service_kind"],
+                "serviced_on": serviced_on.isoformat(),
+                "performed_by": clean_performer,
+                "odometer_km": odometer_km,
+                "cost_cents": cost_cents,
+                "next_due_on": next_due_on,
+                "next_due_km": next_due_km,
+            },
+        )
+        updated = schedule_row(conn, schedule_id)
+        record = fetch_one(conn, "SELECT * FROM service_records WHERE id = ?", (record_id,))
+    updated["service_record"] = record
+    return updated
+
+
+def list_service_records(db: Database, *, schedule_id: int) -> list[Row]:
+    with db.read() as conn:
+        schedule_row(conn, schedule_id)
+        return fetch_all(
+            conn,
+            "SELECT * FROM service_records WHERE schedule_id = ?"
+            " ORDER BY serviced_on DESC, id DESC",
+            (schedule_id,),
+        )

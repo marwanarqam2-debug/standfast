@@ -136,3 +136,111 @@ def test_schedule_status_and_reactivation_guard(db: Database, actor: str) -> Non
     )
     assert reactivated["status"] == "active"
     assert get_maintenance_schedule(db, int(first["id"]))["service_records"] == []
+
+
+def test_record_service_resets_next_due(db: Database, actor: str) -> None:
+    from standfast.maintenance import list_service_records, record_service
+    from standfast.workforce import list_vehicles
+
+    vehicle_id = _vehicle(db, actor)
+    schedule = create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="full service",
+        vehicle_id=vehicle_id,
+        interval_days=180,
+        interval_km=10000,
+        last_done_on=date(2025, 7, 1),
+        last_done_km=70000,
+    )
+    assert schedule["next_due_on"] == "2025-12-28"
+    assert schedule["next_due_km"] == 80000
+    # Serviced late, at higher mileage: both clocks restart from actuals.
+    updated = record_service(
+        db,
+        actor=actor,
+        schedule_id=int(schedule["id"]),
+        serviced_on=date(2026, 1, 15),
+        performed_by="City Garage",
+        odometer_km=81500,
+        cost_cents=32000,
+    )
+    assert updated["last_done_on"] == "2026-01-15"
+    assert updated["next_due_on"] == "2026-07-14"
+    assert updated["next_due_km"] == 91500
+    assert updated["service_record"]["cost_cents"] == 32000
+    assert list_vehicles(db)[0]["odometer_km"] == 81500
+    records = list_service_records(db, schedule_id=int(schedule["id"]))
+    assert len(records) == 1
+    assert records[0]["performed_by"] == "City Garage"
+
+
+def test_record_service_guards(db: Database, actor: str) -> None:
+    from standfast.maintenance import record_service
+
+    vehicle_id = _vehicle(db, actor)
+    schedule = create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="oil service",
+        vehicle_id=vehicle_id,
+        interval_km=10000,
+        last_done_km=70000,
+    )
+    schedule_id = int(schedule["id"])
+    with pytest.raises(ValidationError) as exc:
+        record_service(
+            db,
+            actor=actor,
+            schedule_id=schedule_id,
+            serviced_on=date(2026, 1, 15),
+            performed_by="Garage",
+        )
+    assert exc.value.code == "odometer_required"
+    with pytest.raises(ValidationError) as exc:
+        record_service(
+            db,
+            actor=actor,
+            schedule_id=schedule_id,
+            serviced_on=date(2026, 1, 15),
+            performed_by="Garage",
+            odometer_km=69999,
+        )
+    assert exc.value.code == "odometer_rollback"
+    with pytest.raises(ValidationError) as exc:
+        record_service(
+            db,
+            actor=actor,
+            schedule_id=schedule_id,
+            serviced_on=date(2999, 1, 1),
+            performed_by="Garage",
+            odometer_km=71000,
+        )
+    assert exc.value.code == "service_date_in_future"
+    record_service(
+        db,
+        actor=actor,
+        schedule_id=schedule_id,
+        serviced_on=date(2026, 1, 15),
+        performed_by="Garage",
+        odometer_km=71000,
+    )
+    with pytest.raises(ValidationError):
+        record_service(
+            db,
+            actor=actor,
+            schedule_id=schedule_id,
+            serviced_on=date(2026, 1, 14),
+            performed_by="Garage",
+            odometer_km=71500,
+        )
+    set_maintenance_schedule_status(db, actor=actor, schedule_id=schedule_id, status="inactive")
+    with pytest.raises(ConflictError):
+        record_service(
+            db,
+            actor=actor,
+            schedule_id=schedule_id,
+            serviced_on=date(2026, 2, 1),
+            performed_by="Garage",
+            odometer_km=72000,
+        )
