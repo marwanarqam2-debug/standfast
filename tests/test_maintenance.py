@@ -244,3 +244,75 @@ def test_record_service_guards(db: Database, actor: str) -> None:
             performed_by="Garage",
             odometer_km=72000,
         )
+
+
+def test_maintenance_due_boundaries(db: Database, actor: str) -> None:
+    from standfast.maintenance import record_service
+    from standfast.maintenance_reports import maintenance_due
+
+    vehicle_id = _vehicle(db, actor)
+    mot = create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="mot",
+        vehicle_id=vehicle_id,
+        safety_critical=True,
+        interval_days=365,
+        next_due_on=date(2026, 2, 1),
+    )
+    create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="oil service",
+        vehicle_id=vehicle_id,
+        interval_km=10000,
+        next_due_km=80000,
+    )
+    create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="thorough examination",
+        equipment_name="Forklift FL-2",
+        interval_days=182,
+        next_due_on=date(2026, 6, 1),
+    )
+    # On the due date the MOT is due soon (0 days), not overdue.
+    rows = maintenance_due(db, as_of=date(2026, 2, 1))
+    assert [row["service_kind"] for row in rows] == ["mot"]
+    assert rows[0]["status"] == "due_soon"
+    assert rows[0]["days_until_due"] == 0
+    # The day after, it is overdue by one day.
+    rows = maintenance_due(db, as_of=date(2026, 2, 2))
+    assert rows[0]["status"] == "overdue"
+    assert rows[0]["days_overdue"] == 1
+    # Within-window includes the forklift only when the window reaches it.
+    rows = maintenance_due(db, as_of=date(2026, 2, 2), within_days=30)
+    assert "thorough examination" not in [row["service_kind"] for row in rows]
+    rows = maintenance_due(db, as_of=date(2026, 2, 2), within_days=200)
+    assert "thorough examination" in [row["service_kind"] for row in rows]
+    # Kilometre limit: due soon within 1000 km, overdue at the limit.
+    record_service(
+        db,
+        actor=actor,
+        schedule_id=int(mot["id"]),
+        serviced_on=date(2026, 2, 2),
+        performed_by="Garage",
+        odometer_km=79500,
+    )
+    rows = maintenance_due(db, as_of=date(2026, 2, 3))
+    oil = [row for row in rows if row["service_kind"] == "oil service"]
+    assert oil and oil[0]["status"] == "due_soon"
+    assert oil[0]["km_until_due"] == 500
+    with db.transaction() as conn:
+        conn.execute("UPDATE vehicles SET odometer_km = 80000 WHERE id = ?", (vehicle_id,))
+    rows = maintenance_due(db, as_of=date(2026, 2, 3))
+    oil = [row for row in rows if row["service_kind"] == "oil service"]
+    assert oil[0]["status"] == "overdue"
+    assert oil[0]["km_until_due"] == 0
+    # include_all shows healthy schedules too; inactive never show.
+    all_rows = maintenance_due(db, as_of=date(2026, 2, 3), include_all=True)
+    assert {row["service_kind"] for row in all_rows} == {
+        "mot",
+        "oil service",
+        "thorough examination",
+    }
