@@ -316,3 +316,130 @@ def test_maintenance_due_boundaries(db: Database, actor: str) -> None:
         "oil service",
         "thorough examination",
     }
+
+
+def test_safety_critical_overdue_blocks_job_planning(db: Database, actor: str) -> None:
+    from standfast.catalogue import create_customer
+    from standfast.jobs import reschedule_job, schedule_job
+
+    vehicle_id = _vehicle(db, actor)
+    customer = create_customer(db, actor=actor, name="Acme")
+    create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="mot",
+        vehicle_id=vehicle_id,
+        safety_critical=True,
+        interval_days=365,
+        next_due_on=date(2026, 2, 1),
+    )
+    create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="valet",
+        vehicle_id=vehicle_id,
+        safety_critical=False,
+        interval_days=30,
+        next_due_on=date(2026, 1, 1),
+    )
+    # On the due date itself planning is allowed; the routine valet
+    # being long overdue does not block anything.
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 2, 1),
+        start_time="08:00",
+        end_time="10:00",
+        customer_id=int(customer["id"]),
+        vehicle_id=vehicle_id,
+    )
+    # The day after the MOT falls due, planning is refused.
+    with pytest.raises(ConflictError) as exc:
+        schedule_job(
+            db,
+            actor=actor,
+            kind="deliver",
+            scheduled_date=date(2026, 2, 2),
+            start_time="08:00",
+            end_time="10:00",
+            customer_id=int(customer["id"]),
+            vehicle_id=vehicle_id,
+        )
+    assert exc.value.code == "vehicle_maintenance_overdue"
+    assert "mot" in exc.value.message
+    # Rescheduling into the overdue period is refused too.
+    with pytest.raises(ConflictError):
+        reschedule_job(
+            db,
+            actor=actor,
+            job_id=int(job["id"]),
+            scheduled_date=date(2026, 2, 3),
+            start_time="08:00",
+            end_time="10:00",
+        )
+    # Recording the MOT unblocks planning.
+    from standfast.maintenance import list_maintenance_schedules, record_service
+
+    mot = next(s for s in list_maintenance_schedules(db) if s["service_kind"] == "mot")
+    record_service(
+        db,
+        actor=actor,
+        schedule_id=int(mot["id"]),
+        serviced_on=date(2026, 2, 1),
+        performed_by="Garage",
+    )
+    schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 2, 2),
+        start_time="08:00",
+        end_time="10:00",
+        customer_id=int(customer["id"]),
+        vehicle_id=vehicle_id,
+    )
+
+
+def test_safety_critical_km_limit_blocks_planning(db: Database, actor: str) -> None:
+    from standfast.catalogue import create_customer
+    from standfast.jobs import schedule_job
+
+    vehicle_id = _vehicle(db, actor)
+    customer = create_customer(db, actor=actor, name="Acme")
+    create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="brake inspection",
+        vehicle_id=vehicle_id,
+        safety_critical=True,
+        interval_km=20000,
+        next_due_km=80000,
+    )
+    with db.transaction() as conn:
+        conn.execute("UPDATE vehicles SET odometer_km = 79999 WHERE id = ?", (vehicle_id,))
+    schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 3, 1),
+        start_time="08:00",
+        end_time="10:00",
+        customer_id=int(customer["id"]),
+        vehicle_id=vehicle_id,
+    )
+    with db.transaction() as conn:
+        conn.execute("UPDATE vehicles SET odometer_km = 80000 WHERE id = ?", (vehicle_id,))
+    with pytest.raises(ConflictError) as exc:
+        schedule_job(
+            db,
+            actor=actor,
+            kind="deliver",
+            scheduled_date=date(2026, 3, 2),
+            start_time="08:00",
+            end_time="10:00",
+            customer_id=int(customer["id"]),
+            vehicle_id=vehicle_id,
+        )
+    assert exc.value.code == "vehicle_maintenance_overdue"
+    assert "80000" in exc.value.message

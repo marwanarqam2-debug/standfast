@@ -424,3 +424,44 @@ def list_service_records(db: Database, *, schedule_id: int) -> list[Row]:
             " ORDER BY serviced_on DESC, id DESC",
             (schedule_id,),
         )
+
+
+def check_vehicle_maintenance(
+    conn: sqlite3.Connection, vehicle_id: int, scheduled_date: date
+) -> None:
+    """Refuse planning a vehicle past a safety-critical service due date.
+
+    Called inside the planning transaction by the job diary and
+    delivery planning. A service due on the scheduled date itself
+    does not block -- it may be done that day -- but any later date
+    does, as does an odometer that has already reached a
+    safety-critical kilometre limit, whatever the date.
+    """
+    vehicle = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
+    if vehicle is None:
+        raise NotFoundError(f"vehicle {vehicle_id} does not exist", code="vehicle_not_found")
+    overdue = fetch_all(
+        conn,
+        "SELECT * FROM maintenance_schedules WHERE vehicle_id = ?"
+        " AND status = 'active' AND safety_critical = 1"
+        " AND ((next_due_on IS NOT NULL AND next_due_on < ?)"
+        "      OR (next_due_km IS NOT NULL AND next_due_km <= ?))"
+        " ORDER BY next_due_on, id",
+        (vehicle_id, scheduled_date.isoformat(), int(vehicle["odometer_km"])),
+    )
+    for schedule in overdue:
+        if schedule["next_due_on"] is not None and str(schedule["next_due_on"]) < (
+            scheduled_date.isoformat()
+        ):
+            detail = f"was due on {schedule['next_due_on']}"
+        else:
+            detail = (
+                f"was due at {schedule['next_due_km']} km and the odometer "
+                f"reads {vehicle['odometer_km']} km"
+            )
+        raise ConflictError(
+            f"vehicle {vehicle['registration']} cannot be planned for "
+            f"{scheduled_date.isoformat()}: safety-critical "
+            f"{schedule['service_kind']} {detail}",
+            code="vehicle_maintenance_overdue",
+        )
