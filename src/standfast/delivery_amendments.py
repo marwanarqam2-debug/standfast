@@ -131,7 +131,12 @@ def reschedule_delivery(
         chosen_driver = (
             driver_member_id if driver_member_id is not None else delivery["driver_member_id"]
         )
-        check_crew_vehicle(conn, None, int(chosen_vehicle) if chosen_vehicle is not None else None)
+        check_crew_vehicle(
+            conn,
+            None,
+            int(chosen_vehicle) if chosen_vehicle is not None else None,
+            scheduled_date,
+        )
         check_driver(conn, int(chosen_driver) if chosen_driver is not None else None)
         check_delivery_conflicts(
             conn,

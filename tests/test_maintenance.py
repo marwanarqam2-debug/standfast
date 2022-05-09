@@ -443,3 +443,63 @@ def test_safety_critical_km_limit_blocks_planning(db: Database, actor: str) -> N
         )
     assert exc.value.code == "vehicle_maintenance_overdue"
     assert "80000" in exc.value.message
+
+
+def test_safety_critical_overdue_blocks_delivery_planning(db: Database, actor: str) -> None:
+    from standfast.catalogue import create_component, create_customer
+    from standfast.deliveries import plan_delivery
+    from standfast.delivery_amendments import reschedule_delivery
+    from standfast.hires import add_line, create_hire, reserve_hire
+
+    vehicle_id = _vehicle(db, actor)
+    create_component(db, actor=actor, sku="TUBE-48", name="Tube", category="tube", stock_total=50)
+    customer = create_customer(db, actor=actor, name="Acme")
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 1, 5),
+        expected_end_date=date(2026, 2, 2),
+    )
+    add_line(db, actor=actor, hire_id=int(hire["id"]), sku="TUBE-48", quantity=10)
+    reserve_hire(db, actor=actor, hire_id=int(hire["id"]))
+    create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="mot",
+        vehicle_id=vehicle_id,
+        safety_critical=True,
+        interval_days=365,
+        next_due_on=date(2026, 1, 10),
+    )
+    delivery = plan_delivery(
+        db,
+        actor=actor,
+        kind="delivery",
+        hire_id=int(hire["id"]),
+        vehicle_id=vehicle_id,
+        scheduled_date=date(2026, 1, 10),
+        window_start="08:00",
+        window_end="10:00",
+    )
+    with pytest.raises(ConflictError) as exc:
+        plan_delivery(
+            db,
+            actor=actor,
+            kind="delivery",
+            hire_id=int(hire["id"]),
+            vehicle_id=vehicle_id,
+            scheduled_date=date(2026, 1, 11),
+            window_start="08:00",
+            window_end="10:00",
+        )
+    assert exc.value.code == "vehicle_maintenance_overdue"
+    with pytest.raises(ConflictError):
+        reschedule_delivery(
+            db,
+            actor=actor,
+            delivery_id=int(delivery["id"]),
+            scheduled_date=date(2026, 1, 12),
+            window_start="08:00",
+            window_end="10:00",
+        )

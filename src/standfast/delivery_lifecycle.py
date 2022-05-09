@@ -119,7 +119,12 @@ def load_delivery(
                 f"delivery {delivery['reference']} has no vehicle to load onto",
                 code="delivery_vehicle_required",
             )
-        check_crew_vehicle(conn, None, int(chosen_vehicle))
+        check_crew_vehicle(
+            conn,
+            None,
+            int(chosen_vehicle),
+            date.fromisoformat(str(delivery["scheduled_date"])),
+        )
         check_driver(conn, int(chosen_driver) if chosen_driver is not None else None)
         check_delivery_conflicts(
             conn,
