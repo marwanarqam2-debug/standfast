@@ -23,6 +23,7 @@ from standfast import (
     cli_ops,
     cli_purchasing,
     cli_quotes,
+    cli_workshop,
     cli_yards,
 )
 from standfast.billing import quote_hire
@@ -212,6 +213,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_yards.register(sub)
     cli_deliveries.register(sub)
     cli_purchasing.register(sub)
+    cli_workshop.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
@@ -224,6 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_invoicing.register_reports(report)
     cli_yards.register_reports(report)
     cli_purchasing.register_reports(report)
+    cli_workshop.register_reports(report)
 
     audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
         dest="subcommand", required=True
@@ -272,6 +275,9 @@ def run(args: argparse.Namespace) -> Any:
         return handled
     handled = cli_purchasing.dispatch(db, args, _actor)
     if handled is not cli_purchasing.NOT_HANDLED:
+        return handled
+    handled = cli_workshop.dispatch(db, args, _actor)
+    if handled is not cli_workshop.NOT_HANDLED:
         return handled
 
     if command == "customer":
