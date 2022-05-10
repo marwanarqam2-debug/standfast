@@ -156,3 +156,31 @@ def test_purchase_order_cli_flow(cli) -> None:
     assert json.loads(out)["total_quantity"] == 8
     code, out, _ = cli("purchase-order", "list", "--status", "received", as_json=True)
     assert len(json.loads(out)) == 1
+
+
+def test_purchasing_reports_cli(cli) -> None:
+    seed(cli)
+    assert cli("component", "reorder-point", "TUBE-48", "--quantity", "25")[0] == 0
+    code, out, _ = cli("report", "reorder", as_json=True)
+    rows = json.loads(out)
+    assert rows[0]["sku"] == "TUBE-48"
+    assert rows[0]["available"] == 10
+    assert rows[0]["suggested_quantity"] == 15
+    assert rows[0]["supplier_name"] == "TubeCo"
+    code, out, _ = cli("report", "reorder")
+    assert "suggested_quantity=15" in out
+    # Ordering and sending covers the gap; ageing then shows the order.
+    assert cli("purchase-order", "create", "--supplier-id", "1")[0] == 0
+    assert cli("purchase-order", "add-line", "1", "--sku", "TUBE-48", "--quantity", "20")[0] == 0
+    assert cli("purchase-order", "send", "1", "--date", "2026-01-05")[0] == 0
+    code, out, _ = cli("report", "reorder", as_json=True)
+    assert json.loads(out) == []
+    code, out, _ = cli("report", "purchase-order-ageing", "--as-of", "2026-01-20", as_json=True)
+    ageing = json.loads(out)
+    assert ageing[0]["bucket"] == "overdue_8_30"
+    assert ageing[0]["days_overdue"] == 10
+    code, out, _ = cli("report", "suppliers", as_json=True)
+    assert code == 0
+    suppliers = json.loads(out)
+    assert suppliers[0]["ordered_value_cents"] == 30000
+    assert suppliers[0]["open_orders"] == 1

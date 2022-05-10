@@ -27,6 +27,11 @@ from standfast.purchasing import (
     remove_purchase_order_line,
     send_purchase_order,
 )
+from standfast.purchasing_reports import (
+    purchase_order_ageing,
+    reorder_suggestions,
+    supplier_report,
+)
 from standfast.store import Database
 from standfast.suppliers import (
     create_supplier,
@@ -160,6 +165,15 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     listing.add_argument("--purchase-order-id", type=int)
 
 
+def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    report.add_parser("reorder", help="components below their reorder point")
+    report.add_parser("suppliers", help="supplier spend and lead-time performance")
+    ageing = report.add_parser(
+        "purchase-order-ageing", help="open purchase orders by age and overdue bucket"
+    )
+    ageing.add_argument("--as-of", help="ISO date (default: today)")
+
+
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
@@ -282,6 +296,17 @@ def dispatch(
             )
         if subcommand == "receipts":
             return list_goods_receipts(db, purchase_order_id=args.purchase_order_id)
+
+    if command == "report":
+        if subcommand == "reorder":
+            return reorder_suggestions(db)
+        if subcommand == "suppliers":
+            return supplier_report(db)
+        if subcommand == "purchase-order-ageing":
+            return purchase_order_ageing(
+                db,
+                as_of=parse_date(args.as_of, field="as-of date") if args.as_of else None,
+            )
 
     if command == "goods-receipt":
         if subcommand == "show":
