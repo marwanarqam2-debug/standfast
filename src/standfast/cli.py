@@ -20,6 +20,7 @@ from standfast import (
     __version__,
     cli_deliveries,
     cli_invoicing,
+    cli_maintenance,
     cli_ops,
     cli_purchasing,
     cli_quotes,
@@ -214,6 +215,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_deliveries.register(sub)
     cli_purchasing.register(sub)
     cli_workshop.register(sub)
+    cli_maintenance.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
@@ -278,6 +280,9 @@ def run(args: argparse.Namespace) -> Any:
         return handled
     handled = cli_workshop.dispatch(db, args, _actor)
     if handled is not cli_workshop.NOT_HANDLED:
+        return handled
+    handled = cli_maintenance.dispatch(db, args, _actor)
+    if handled is not cli_maintenance.NOT_HANDLED:
         return handled
 
     if command == "customer":

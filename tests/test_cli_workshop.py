@@ -226,3 +226,81 @@ def test_workshop_reports_cli(cli) -> None:
     report = json.loads(out)
     assert report["scrapped"]["orders"] == 1
     assert report["scrapped"]["average_days"] == 2.0
+
+
+def test_maintenance_cli_flow(cli) -> None:
+    assert cli("init")[0] == 0
+    assert cli("vehicle", "add", "--registration", "SF24 ABC", "--payload-kg", "3500")[0] == 0
+    code, out, _ = cli(
+        "maintenance",
+        "add",
+        "--service",
+        "mot",
+        "--vehicle-id",
+        "1",
+        "--safety-critical",
+        "--interval-days",
+        "365",
+        "--last-done",
+        "2025-02-01",
+        as_json=True,
+    )
+    assert code == 0
+    schedule = json.loads(out)
+    assert schedule["next_due_on"] == "2026-02-01"
+    assert schedule["safety_critical"] is True
+    assert (
+        cli(
+            "maintenance",
+            "add",
+            "--service",
+            "thorough examination",
+            "--equipment",
+            "Forklift FL-2",
+            "--interval-days",
+            "182",
+            "--next-due",
+            "2026-01-15",
+        )[0]
+        == 0
+    )
+    code, out, _ = cli("maintenance", "due", "--as-of", "2026-01-20", as_json=True)
+    due = json.loads(out)
+    assert [row["service_kind"] for row in due] == ["thorough examination", "mot"]
+    assert due[0]["status"] == "overdue"
+    assert due[1]["status"] == "due_soon"
+    code, out, _ = cli(
+        "maintenance",
+        "service",
+        "1",
+        "--date",
+        "2026-01-25",
+        "--performed-by",
+        "City Garage",
+        "--odometer-km",
+        "81200",
+        "--cost",
+        "54.85",
+        as_json=True,
+    )
+    updated = json.loads(out)
+    assert updated["next_due_on"] == "2027-01-25"
+    assert updated["service_record"]["cost_cents"] == 5485
+    code, out, _ = cli("maintenance", "records", "1", as_json=True)
+    assert len(json.loads(out)) == 1
+    code, out, _ = cli("maintenance", "list", "--safety-critical", as_json=True)
+    assert len(json.loads(out)) == 1
+    code, out, _ = cli("maintenance", "show", "1")
+    assert "service_kind=mot" in out
+    code, _, err = cli(
+        "maintenance",
+        "add",
+        "--service",
+        "mot",
+        "--vehicle-id",
+        "1",
+        "--interval-days",
+        "365",
+    )
+    assert code == 1
+    assert "maintenance_schedule_exists" in err
