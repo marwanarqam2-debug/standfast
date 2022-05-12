@@ -503,3 +503,72 @@ def test_safety_critical_overdue_blocks_delivery_planning(db: Database, actor: s
             window_start="08:00",
             window_end="10:00",
         )
+
+
+def test_maintenance_more_validation(db: Database, actor: str) -> None:
+    from standfast.maintenance import check_vehicle_maintenance, record_service
+    from standfast.workforce import set_vehicle_status
+
+    vehicle_id = _vehicle(db, actor)
+    with pytest.raises(NotFoundError):
+        get_maintenance_schedule(db, 99)
+    with pytest.raises(ValidationError) as exc:
+        create_maintenance_schedule(
+            db,
+            actor=actor,
+            service_kind="oil",
+            vehicle_id=vehicle_id,
+            interval_km=10000,
+            next_due_on=date(2026, 6, 1),
+        )
+    assert exc.value.code == "maintenance_interval_mismatch"
+    with pytest.raises(ValidationError):
+        create_maintenance_schedule(
+            db,
+            actor=actor,
+            service_kind="mot",
+            vehicle_id=vehicle_id,
+            interval_days=365,
+            next_due_km=80000,
+        )
+    with pytest.raises(NotFoundError):
+        create_maintenance_schedule(
+            db,
+            actor=actor,
+            service_kind="check",
+            equipment_name="Forklift",
+            yard_id=99,
+            interval_days=30,
+        )
+    schedule = create_maintenance_schedule(
+        db,
+        actor=actor,
+        service_kind="oil",
+        vehicle_id=vehicle_id,
+        interval_km=10000,
+        next_due_km=80000,
+    )
+    assert len(list_maintenance_schedules(db, status="active")) == 1
+    assert list_maintenance_schedules(db, status="inactive") == []
+    # Odometer below the vehicle's recorded reading is refused even
+    # when the schedule itself has no last-done reading.
+    with db.transaction() as conn:
+        conn.execute("UPDATE vehicles SET odometer_km = 75000 WHERE id = ?", (vehicle_id,))
+    with pytest.raises(ValidationError) as exc:
+        record_service(
+            db,
+            actor=actor,
+            schedule_id=int(schedule["id"]),
+            serviced_on=date(2026, 1, 15),
+            performed_by="Garage",
+            odometer_km=74000,
+        )
+    assert exc.value.code == "odometer_rollback"
+    with db.read() as conn, pytest.raises(NotFoundError):
+        check_vehicle_maintenance(conn, 99, date(2026, 1, 15))
+    set_vehicle_status(db, actor=actor, vehicle_id=vehicle_id, status="retired")
+    with pytest.raises(ConflictError) as exc:
+        create_maintenance_schedule(
+            db, actor=actor, service_kind="mot", vehicle_id=vehicle_id, interval_days=365
+        )
+    assert exc.value.code == "vehicle_retired"

@@ -293,3 +293,28 @@ def test_cancel_draft_and_sent(db: Database, actor: str) -> None:
         db, actor=actor, purchase_order_id=int(sent_order["id"]), reason="supplier cannot deliver"
     )
     set_supplier_status(db, actor=actor, supplier_id=supplier_id, status="inactive")
+
+
+def test_line_unknown_and_retired_component(db: Database, actor: str) -> None:
+    supplier_id = _setup(db, actor)
+    order = create_purchase_order(db, actor=actor, supplier_id=supplier_id)
+    with pytest.raises(NotFoundError):
+        add_purchase_order_line(
+            db, actor=actor, purchase_order_id=int(order["id"]), sku="NOPE-1", quantity=1
+        )
+    with pytest.raises(NotFoundError):
+        remove_purchase_order_line(
+            db, actor=actor, purchase_order_id=int(order["id"]), sku="NOPE-1"
+        )
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET status = 'retired' WHERE sku = 'BOARD-225'")
+    with pytest.raises(ConflictError) as exc:
+        add_purchase_order_line(
+            db,
+            actor=actor,
+            purchase_order_id=int(order["id"]),
+            sku="BOARD-225",
+            quantity=1,
+            unit_price_cents=100,
+        )
+    assert exc.value.code == "component_retired"

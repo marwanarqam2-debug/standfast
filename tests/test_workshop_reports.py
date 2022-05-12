@@ -173,3 +173,13 @@ def test_repair_vs_replacement_unknown_without_replacement_cost(db: Database, ac
     rows = repair_vs_replacement(db)
     assert rows[0]["verdict"] == "unknown"
     assert rows[0]["ratio_percent"] is None
+
+
+def test_turnaround_window_validation(db: Database, actor: str) -> None:
+    import pytest as _pytest
+
+    from standfast.errors import ValidationError
+    from standfast.workshop_reports import turnaround_report
+
+    with _pytest.raises(ValidationError):
+        turnaround_report(db, date_from=date(2026, 2, 1), date_to=date(2026, 1, 1))

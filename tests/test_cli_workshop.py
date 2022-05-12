@@ -304,3 +304,31 @@ def test_maintenance_cli_flow(cli) -> None:
     )
     assert code == 1
     assert "maintenance_schedule_exists" in err
+
+
+def test_repair_order_cli_transitions(cli) -> None:
+    seed_damaged(cli)
+    assert (
+        cli(
+            "repair-order",
+            "raise",
+            "--sku",
+            "BOARD-225",
+            "--quantity",
+            "3",
+            "--fault",
+            "split",
+            "--date",
+            "2026-01-21",
+        )[0]
+        == 0
+    )
+    assert cli("repair-order", "reprioritise", "1", "urgent")[0] == 0
+    assert cli("repair-order", "start", "1", "--date", "2026-01-22")[0] == 0
+    assert cli("repair-order", "await-parts", "1")[0] == 0
+    assert cli("repair-order", "resume", "1")[0] == 0
+    assert cli("repair-order", "add-part", "1", "--sku", "PIN-01", "--quantity", "3")[0] == 0
+    assert cli("repair-order", "remove-part", "1", "--sku", "PIN-01")[0] == 0
+    code, out, _ = cli("repair-order", "cancel", "1", "--reason", "not worth it", as_json=True)
+    assert code == 0
+    assert json.loads(out)["status"] == "cancelled"

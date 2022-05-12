@@ -227,3 +227,32 @@ def test_price_validation(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as exc:
         set_supplier_price(db, actor=actor, supplier_id=tube_co, sku="TUBE-48", unit_price_cents=1)
     assert exc.value.code == "supplier_inactive"
+
+
+def test_update_supplier_all_fields_and_price_unknowns(db: Database, actor: str) -> None:
+    from standfast.suppliers import (
+        list_supplier_prices,
+        remove_supplier_price,
+        update_supplier,
+    )
+
+    supplier = create_supplier(db, actor=actor, name="TubeCo")
+    updated = update_supplier(
+        db,
+        actor=actor,
+        supplier_id=int(supplier["id"]),
+        contact_name="Jo",
+        address="1 Yard Way",
+        payment_terms_days=14,
+        notes="delivers Tuesdays",
+    )
+    assert updated["contact_name"] == "Jo"
+    assert updated["address"] == "1 Yard Way"
+    assert updated["payment_terms_days"] == 14
+    assert updated["notes"] == "delivers Tuesdays"
+    with pytest.raises(NotFoundError):
+        remove_supplier_price(db, actor=actor, supplier_id=int(supplier["id"]), sku="NOPE-1")
+    with pytest.raises(NotFoundError):
+        list_supplier_prices(db, sku="NOPE-1")
+    with pytest.raises(NotFoundError):
+        list_supplier_prices(db, supplier_id=99)

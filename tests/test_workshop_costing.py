@@ -157,3 +157,23 @@ def test_costing_requires_started_order(db: Database, actor: str) -> None:
         add_repair_part(
             db, actor=actor, repair_order_id=int(order["id"]), sku="BOARD-225", quantity=1
         )
+
+
+def test_parts_taken_across_shelves_and_unknowns(db: Database, actor: str) -> None:
+    order_id = _order(db, actor)
+    yard = create_yard(db, actor=actor, name="North Yard")
+    first = create_location(db, actor=actor, yard_id=int(yard["id"]), code="A1")
+    second = create_location(db, actor=actor, yard_id=int(yard["id"]), code="A2")
+    put_away(db, actor=actor, sku="PIN-01", location_id=int(first["id"]), quantity=3)
+    put_away(db, actor=actor, sku="PIN-01", location_id=int(second["id"]), quantity=5)
+    add_repair_part(db, actor=actor, repair_order_id=order_id, sku="PIN-01", quantity=6)
+    from standfast.yard_reports import list_component_locations
+
+    shelves = {
+        row["location_code"]: row["quantity"] for row in list_component_locations(db, sku="PIN-01")
+    }
+    assert shelves == {"A2": 2}  # A1 emptied first, then A2 part-taken
+    with pytest.raises(NotFoundError):
+        add_repair_part(db, actor=actor, repair_order_id=order_id, sku="NOPE-1", quantity=1)
+    with pytest.raises(NotFoundError):
+        remove_repair_part(db, actor=actor, repair_order_id=order_id, sku="NOPE-1")

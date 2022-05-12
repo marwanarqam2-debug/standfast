@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_component, get_component
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.goods_receipts import (
     get_goods_receipt,
     list_goods_receipts,
@@ -292,3 +292,28 @@ def test_receipt_put_away_refuses_blocked_location(db: Database, actor: str) -> 
         )
     assert exc.value.code == "location_not_active"
     assert get_component(db, "TUBE-48")["stock_total"] == 10
+
+
+def test_receipt_unknown_and_putaway_drift_refused(db: Database, actor: str) -> None:
+    from standfast.catalogue import adjust_stock
+    from standfast.yard_stock import put_away
+
+    order_id = _sent_order(db, actor)
+    with pytest.raises(NotFoundError):
+        get_goods_receipt(db, 99)
+    location_id = _yard_location(db, actor)
+    # Shelve all 10 existing tubes, then write 5 off behind locations'
+    # back: located (10) now exceeds expected in yards (5).
+    put_away(db, actor=actor, sku="TUBE-48", location_id=location_id, quantity=10)
+    adjust_stock(db, actor=actor, sku="TUBE-48", delta=-5, reason="stocktake write-off")
+    with pytest.raises(ConflictError) as exc:
+        receive_purchase_order(
+            db,
+            actor=actor,
+            purchase_order_id=order_id,
+            lines=[("TUBE-48", 5)],
+            received_on=date(2026, 1, 9),
+            location_id=location_id,
+        )
+    assert exc.value.code == "location_exceeds_stock"
+    assert get_component(db, "TUBE-48")["stock_total"] == 5

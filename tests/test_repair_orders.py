@@ -298,3 +298,83 @@ def test_direct_repair_cannot_bypass_open_order(db: Database, actor: str) -> Non
     with pytest.raises(ConflictError) as exc:
         repair_stock(db, actor=actor, sku="BOARD-225", quantity=1)
     assert exc.value.code == "repair_claimed_by_workshop"
+
+
+def test_raise_unknowns_and_source_mismatches(db: Database, actor: str) -> None:
+    _damaged(db, actor)
+    with pytest.raises(NotFoundError):
+        get_repair_order(db, 99)
+    with pytest.raises(NotFoundError) as exc:
+        raise_repair_order(
+            db,
+            actor=actor,
+            sku="BOARD-225",
+            quantity=1,
+            fault_description="x",
+            from_location_id=99,
+        )
+    assert exc.value.code == "location_not_found"
+    with pytest.raises(ValidationError):
+        raise_repair_order(
+            db,
+            actor=actor,
+            sku="BOARD-225",
+            quantity=1,
+            fault_description="x",
+            source="hire",
+            source_inspection_id=1,
+        )
+    with pytest.raises(ValidationError):
+        raise_repair_order(
+            db,
+            actor=actor,
+            sku="BOARD-225",
+            quantity=1,
+            fault_description="x",
+            source="inspection",
+        )
+    with pytest.raises(NotFoundError) as exc:
+        raise_repair_order(
+            db,
+            actor=actor,
+            sku="BOARD-225",
+            quantity=1,
+            fault_description="x",
+            source="hire",
+            source_hire_id=99,
+        )
+    assert exc.value.code == "hire_not_found"
+
+
+def test_cancel_when_quarantine_no_longer_usable(db: Database, actor: str) -> None:
+    from standfast.workshop import cancel_repair_order
+    from standfast.yards import set_location_status
+
+    _damaged(db, actor, damaged=10)
+    yard = create_yard(db, actor=actor, name="North Yard")
+    quarantine = create_location(
+        db, actor=actor, yard_id=int(yard["id"]), code="Q1", kind="quarantine"
+    )
+    put_away(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        location_id=int(quarantine["id"]),
+        quantity=10,
+        pool="damaged",
+    )
+    order = raise_repair_order(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        quantity=10,
+        fault_description="split",
+        from_location_id=int(quarantine["id"]),
+    )
+    # The quarantine bay is blocked while the boards are in the workshop.
+    set_location_status(db, actor=actor, location_id=int(quarantine["id"]), status="blocked")
+    cancelled = cancel_repair_order(
+        db, actor=actor, repair_order_id=int(order["id"]), reason="workshop closed"
+    )
+    assert cancelled["returned_to_location"] is False
+    assert get_component(db, "BOARD-225")["stock_damaged"] == 10
