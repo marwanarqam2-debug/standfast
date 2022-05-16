@@ -20,8 +20,11 @@ from standfast import (
     __version__,
     cli_deliveries,
     cli_invoicing,
+    cli_maintenance,
     cli_ops,
+    cli_purchasing,
     cli_quotes,
+    cli_workshop,
     cli_yards,
 )
 from standfast.billing import quote_hire
@@ -37,6 +40,7 @@ from standfast.catalogue import (
     list_sites,
     repair_stock,
     set_customer_status,
+    set_reorder_point,
 )
 from standfast.cli_format import emit
 from standfast.errors import StandfastError, ValidationError
@@ -133,6 +137,12 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--weekly-rate", default="0")
     add.add_argument("--replacement-cost", default="0")
     add.add_argument("--weight-grams", type=int, default=0)
+    add.add_argument(
+        "--reorder-point",
+        type=int,
+        default=0,
+        help="availability level that triggers reorder suggestions",
+    )
     add.add_argument("--description")
     listing = component.add_parser("list", help="list components with availability")
     listing.add_argument("--category")
@@ -145,6 +155,11 @@ def build_parser() -> argparse.ArgumentParser:
     repair = component.add_parser("repair", help="return damaged units to stock")
     repair.add_argument("sku")
     repair.add_argument("--quantity", type=int, required=True)
+    reorder = component.add_parser(
+        "reorder-point", help="set the reorder point (0 = not configured)"
+    )
+    reorder.add_argument("sku")
+    reorder.add_argument("--quantity", type=int, required=True)
 
     stock = sub.add_parser("stock", help="stock reports").add_subparsers(
         dest="subcommand", required=True
@@ -198,6 +213,9 @@ def build_parser() -> argparse.ArgumentParser:
     cli_quotes.register(sub)
     cli_yards.register(sub)
     cli_deliveries.register(sub)
+    cli_purchasing.register(sub)
+    cli_workshop.register(sub)
+    cli_maintenance.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
@@ -209,6 +227,8 @@ def build_parser() -> argparse.ArgumentParser:
     jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
     cli_invoicing.register_reports(report)
     cli_yards.register_reports(report)
+    cli_purchasing.register_reports(report)
+    cli_workshop.register_reports(report)
 
     audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
         dest="subcommand", required=True
@@ -254,6 +274,15 @@ def run(args: argparse.Namespace) -> Any:
         return handled
     handled = cli_deliveries.dispatch(db, args, _actor)
     if handled is not cli_deliveries.NOT_HANDLED:
+        return handled
+    handled = cli_purchasing.dispatch(db, args, _actor)
+    if handled is not cli_purchasing.NOT_HANDLED:
+        return handled
+    handled = cli_workshop.dispatch(db, args, _actor)
+    if handled is not cli_workshop.NOT_HANDLED:
+        return handled
+    handled = cli_maintenance.dispatch(db, args, _actor)
+    if handled is not cli_maintenance.NOT_HANDLED:
         return handled
 
     if command == "customer":
@@ -303,6 +332,7 @@ def run(args: argparse.Namespace) -> Any:
                 weekly_hire_rate_cents=parse_money(args.weekly_rate, field="weekly rate"),
                 replacement_cost_cents=parse_money(args.replacement_cost, field="replacement cost"),
                 weight_grams=args.weight_grams,
+                reorder_point=args.reorder_point,
                 description=args.description,
             )
         if subcommand == "list":
@@ -315,6 +345,10 @@ def run(args: argparse.Namespace) -> Any:
             )
         if subcommand == "repair":
             return repair_stock(db, actor=_actor(args), sku=args.sku, quantity=args.quantity)
+        if subcommand == "reorder-point":
+            return set_reorder_point(
+                db, actor=_actor(args), sku=args.sku, reorder_point=args.quantity
+            )
 
     if command == "stock":
         if subcommand == "list":

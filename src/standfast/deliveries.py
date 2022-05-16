@@ -359,7 +359,7 @@ def plan_delivery(
         if to_yard_id is not None:
             require_active_yard(conn, to_yard_id)
 
-        check_crew_vehicle(conn, None, vehicle_id)
+        check_crew_vehicle(conn, None, vehicle_id, scheduled_date)
         check_driver(conn, driver_member_id)
         check_delivery_conflicts(
             conn,

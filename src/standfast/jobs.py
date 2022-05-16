@@ -100,8 +100,17 @@ def _check_hire_for_kind(conn: sqlite3.Connection, kind: str, hire_id: int | Non
 
 
 def check_crew_vehicle(
-    conn: sqlite3.Connection, crew_id: int | None, vehicle_id: int | None
+    conn: sqlite3.Connection,
+    crew_id: int | None,
+    vehicle_id: int | None,
+    scheduled_date: date | None = None,
 ) -> None:
+    """Crew and vehicle exist, are in service, and may legally go out.
+
+    With ``scheduled_date`` given, a vehicle past a safety-critical
+    maintenance due date is refused for that date (see
+    :func:`standfast.maintenance.check_vehicle_maintenance`).
+    """
     if crew_id is not None:
         crew = fetch_one(conn, "SELECT * FROM crews WHERE id = ?", (crew_id,))
         if crew is None:
@@ -120,6 +129,10 @@ def check_crew_vehicle(
                 f"vehicle {vehicle['registration']} is {vehicle['status']} and cannot take jobs",
                 code="vehicle_not_active",
             )
+        if scheduled_date is not None:
+            from standfast.maintenance import check_vehicle_maintenance
+
+            check_vehicle_maintenance(conn, vehicle_id, scheduled_date)
 
 
 def check_diary_conflicts(
@@ -229,7 +242,7 @@ def schedule_job(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
-        check_crew_vehicle(conn, crew_id, vehicle_id)
+        check_crew_vehicle(conn, crew_id, vehicle_id, scheduled_date)
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
@@ -307,7 +320,7 @@ def reschedule_job(
         )
         new_crew = crew_id if crew_id is not None else job["crew_id"]
         new_vehicle = vehicle_id if vehicle_id is not None else job["vehicle_id"]
-        check_crew_vehicle(conn, new_crew, new_vehicle)
+        check_crew_vehicle(conn, new_crew, new_vehicle, scheduled_date)
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,

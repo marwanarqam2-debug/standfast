@@ -3,7 +3,8 @@
 Standfast is a command-line system for running a scaffolding hire and
 erection business: design take-offs and quotes, component stock, hire contracts,
 erection and dismantle jobs, statutory inspections, yards and
-locations, deliveries and collections, invoicing, payments
+locations, deliveries and collections, workshop repairs, purchasing
+from suppliers, vehicle and equipment maintenance, invoicing, payments
 and credit control, all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -116,6 +117,34 @@ across deliveries or the job diary, and transport charges are base
 plus per-kilometre plus waiting blocks in integer cents. See
 [docs/transport.md](docs/transport.md).
 
+Damaged stock goes through the workshop, and replacement stock comes
+from suppliers:
+
+```bash
+python -m standfast --db yard.db --actor sam repair-order raise \
+    --sku BOARD-225 --quantity 6 --fault "split ends" \
+    --source hire --hire-id 1 --priority high --labour-rate 45.00
+python -m standfast --db yard.db --actor sam repair-order start 1
+python -m standfast --db yard.db --actor sam repair-order complete 1
+python -m standfast --db yard.db report repair-vs-replacement
+python -m standfast --db yard.db --actor sam supplier add --name TubeCo
+python -m standfast --db yard.db --actor sam supplier price 1 \
+    --sku TUBE-48 --unit-price 15.00 --lead-days 5
+python -m standfast --db yard.db report reorder
+python -m standfast --db yard.db maintenance due
+```
+
+Repair orders claim units from the damaged pool — the same board
+cannot be promised to two repairs, or repaired behind the workshop's
+back — and cost their parts and labour, so repair-versus-replace is a
+query, not an opinion. Purchase orders snapshot supplier prices,
+goods receipts may arrive in part but never over-receive, and reorder
+suggestions compare available plus on-order stock against each
+component's reorder point. A vehicle past a safety-critical service
+due date cannot be planned for a job or delivery. See
+[docs/workshop.md](docs/workshop.md) and
+[docs/purchasing.md](docs/purchasing.md).
+
 Add `--json` before the subcommand for machine-readable output on any
 command.
 
@@ -148,6 +177,8 @@ unhealthy).
 - [Command reference](docs/commands.md)
 - [Design take-off](docs/design.md)
 - [Yards and transport](docs/transport.md)
+- [Workshop and maintenance](docs/workshop.md)
+- [Purchasing and suppliers](docs/purchasing.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
