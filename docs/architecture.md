@@ -12,6 +12,9 @@ cli_invoicing.py invoice, payment, ageing, exposure, statement commands
 cli_quotes.py   design take-off, quote and metrics commands
 cli_yards.py    yard, location, component-location and yard report commands
 cli_deliveries.py delivery planning and lifecycle commands
+cli_purchasing.py supplier, purchase order and receipt commands
+cli_workshop.py repair order and workshop report commands
+cli_maintenance.py maintenance schedule and service commands
 cli_format.py   text/JSON output formatting
 catalogue.py    customers, sites, components, stock pools
 hires.py        hire lifecycle, stock commitment, returns
@@ -37,6 +40,17 @@ delivery_lifecycle.py load, unload, dispatch, proof of delivery
 delivery_amendments.py reschedule, fail, cancel
 delivery_note.py delivery note data and plain-text rendering
 transport_charges.py base + distance + waiting charge arithmetic
+suppliers.py    suppliers and per-component price lists
+purchasing.py   purchase order drafting, sending, cancelling
+goods_receipts.py partial receipts, over-receipt refusal, put-away
+purchasing_reports.py reorder suggestions, supplier report, ageing
+workshop.py     repair orders claiming the damaged pool
+workshop_costing.py parts consumption and labour costing
+workshop_completion.py complete-as-repaired and scrap write-off
+workshop_reports.py queue, turnaround, repair vs replacement
+maintenance.py  service schedules, records, safety-critical block
+maintenance_reports.py due and overdue service reporting
+schema_v7.py    migration 7 (workshop, purchasing, maintenance)
 reports.py      read-only reporting, including credit exposure
 store.py        SQLite: transactions, audit trail
 migrations.py   append-only schema migration history
@@ -85,6 +99,19 @@ is also covered end-to-end through the real entry point.
   and lost units are never located. Put-away may lag expectation
   (unlocated stock) but never exceed it; drift from other operations
   is reported, never hidden (see transport.md).
+- Repair orders allocate against the damaged pool without moving it:
+  open orders claim units, direct repair cannot bypass a claim, and
+  completion or scrap moves the pools atomically with any shelved
+  quantities. Parts consume serviceable stock only; labour and parts
+  costs reconcile on the order in integer cents (see workshop.md).
+- Purchase order lines snapshot supplier prices; goods receipts
+  increase owned stock in the same transaction as the receipt, may
+  fulfil an order in part, and refuse over-receipt exactly. Reorder
+  position is available plus on-order against the reorder point
+  (see purchasing.md).
+- A vehicle past a safety-critical maintenance due date (or at its
+  kilometre limit) cannot be planned for a job or delivery; the
+  check runs inside the planning transaction.
 - A vehicle or driver cannot be promised to overlapping deliveries
   or diary jobs; loading refuses overload to the gram and vehicles
   with no recorded payload. Transport charges are integer cents

@@ -44,11 +44,12 @@ conflict, illegal state), `2` unusable input or environment.
 
 | Command | Purpose |
 |---|---|
-| `component add --sku SKU --name NAME --category CATEGORY [--stock N] [--weekly-rate AMOUNT] [--replacement-cost AMOUNT] [--weight-grams N] [--description D]` | Add a stocked component. Categories: tube, coupler, board, fitting, ladder, access, protection, other |
+| `component add --sku SKU --name NAME --category CATEGORY [--stock N] [--weekly-rate AMOUNT] [--replacement-cost AMOUNT] [--weight-grams N] [--reorder-point N] [--description D]` | Add a stocked component. Categories: tube, coupler, board, fitting, ladder, access, protection, other. A reorder point of 0 means not configured |
 | `component list [--category CATEGORY]` | List components with committed and available quantities |
 | `component show SKU` | Show one component |
 | `component adjust SKU --delta N --reason TEXT` | Receive stock (positive) or write it off (negative); a write-off cannot go below committed, damaged or lost units |
-| `component repair SKU --quantity N` | Return damaged units to the available pool |
+| `component repair SKU --quantity N` | Return damaged units to the available pool; units claimed by an open repair order cannot be repaired directly |
+| `component reorder-point SKU --quantity N` | Set the availability level that triggers reorder suggestions (0 = not configured) |
 | `stock list` | All components with availability |
 | `stock low [--threshold N]` | Components at or below an availability threshold |
 
@@ -253,6 +254,63 @@ part-priced quote is created. Add erection, dismantle and transport
 as manual lines afterwards, priced from the take-off's crew-hour and
 weight estimates.
 
+## Suppliers and purchasing
+
+| Command | Purpose |
+|---|---|
+| `supplier add --name NAME [--contact-name N] [--email E] [--phone P] [--address A] [--payment-terms-days N] [--notes TEXT]` | Add a supplier |
+| `supplier list [--status active\|inactive]` | List suppliers with priced-component counts |
+| `supplier show ID` | Show a supplier with its active price list |
+| `supplier update ID [--name N] [--contact-name N] [--email E] [--phone P] [--address A] [--payment-terms-days N] [--notes TEXT]` | Update the fields given; an empty string clears an optional field |
+| `supplier status ID active\|inactive` | Deactivation is refused with open purchase orders |
+| `supplier price ID --sku SKU --unit-price AMOUNT [--lead-days N] [--minimum-order-quantity N] [--supplier-sku S]` | Set or replace a price-list row |
+| `supplier prices [--supplier-id ID] [--sku SKU] [--include-inactive]` | Price list, cheapest first per component |
+| `supplier unprice ID --sku SKU` | Withdraw a price without deleting its history |
+| `purchase-order create --supplier-id ID [--tax-rate-bp N] [--notes TEXT]` | Draft an order (`PO-000001`, …); tax in basis points, half up on the subtotal |
+| `purchase-order add-line ID --sku SKU --quantity N [--unit-price AMOUNT]` | Add a line, snapshotting the supplier price; minimum order quantities enforced |
+| `purchase-order remove-line ID --sku SKU` | Remove a line from a draft order |
+| `purchase-order show ID` / `purchase-order list [--status STATUS] [--supplier-id ID]` | Show or list orders with ordered/received/outstanding quantities |
+| `purchase-order send ID [--date DATE] [--expected DATE]` | Send a draft; expected defaults to sent plus the longest lead time |
+| `purchase-order cancel ID --reason TEXT [--date DATE]` | Cancel an order, or only the outstanding remainder of a part-received one |
+| `purchase-order receive ID --line SKU:QTY... [--date DATE] [--location-id ID] [--notes TEXT]` | Record goods arriving (`GRN-000001`, …); partial receipts allowed, over-receipt refused, optional atomic put-away |
+| `purchase-order receipts ID` | Goods receipts against an order |
+| `goods-receipt show ID` / `goods-receipt list [--purchase-order-id ID]` | Show or list goods receipts |
+
+See [purchasing.md](purchasing.md) for price snapshotting, receipt
+conservation and the reorder arithmetic.
+
+## Workshop
+
+| Command | Purpose |
+|---|---|
+| `repair-order raise --sku SKU --quantity N --fault TEXT [--source hire\|inspection\|stock] [--hire-id ID] [--inspection-id ID] [--priority low\|normal\|high\|urgent] [--labour-rate AMOUNT] [--from-location-id ID] [--date DATE] [--notes TEXT]` | Raise an order (`RO-000001`, …) claiming damaged-pool units; `--from-location-id` must be quarantine |
+| `repair-order list [--status STATUS] [--sku SKU]` / `repair-order show ID` | List or show orders (show includes parts) |
+| `repair-order start ID [--date DATE]` / `await-parts ID` / `resume ID` | Lifecycle transitions |
+| `repair-order reprioritise ID PRIORITY` | Change an open order's priority |
+| `repair-order cancel ID --reason TEXT` | Cancel, releasing the pool claim and returning units to quarantine when possible |
+| `repair-order add-part ID --sku SKU --quantity N [--unit-cost AMOUNT]` | Consume serviceable stock as a part (default cost: replacement cost) |
+| `repair-order remove-part ID --sku SKU` | Return an unused part to stock |
+| `repair-order labour ID --minutes N [--labour-rate AMOUNT]` | Log labour; a new rate reprices all minutes |
+| `repair-order complete ID [--date DATE] [--labour-minutes N] [--to-location-id ID]` | Complete as repaired, atomically returning units to serviceable stock |
+| `repair-order scrap ID --reason TEXT [--date DATE] [--labour-minutes N]` | Scrap the units, writing off owned and damaged stock |
+
+## Maintenance
+
+| Command | Purpose |
+|---|---|
+| `maintenance add --service KIND (--vehicle-id ID \| --equipment NAME) [--yard-id ID] [--safety-critical] [--interval-days N] [--interval-km N] [--last-done DATE] [--last-done-km N] [--next-due DATE] [--next-due-km N] [--notes TEXT]` | Add a service schedule; one active schedule per asset and kind |
+| `maintenance list [--status active\|inactive] [--vehicle-id ID] [--safety-critical]` | List schedules |
+| `maintenance show ID` | Show a schedule with its service records |
+| `maintenance status ID active\|inactive` | Activate or deactivate a schedule |
+| `maintenance service ID --date DATE --performed-by NAME [--odometer-km N] [--cost AMOUNT] [--notes TEXT]` | Record a completed service and reset next due from the actual date/reading |
+| `maintenance records ID` | Service history for a schedule |
+| `maintenance due [--as-of DATE] [--within-days N] [--within-km N] [--all]` | Overdue and soon-due services, overdue first |
+
+A vehicle past a safety-critical service due date cannot be planned
+for a job or delivery (`vehicle_maintenance_overdue`) — see
+[workshop.md](workshop.md) for the exact boundaries.
+
+
 ## Metrics
 
 | Command | Purpose |
@@ -278,4 +336,10 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `report ageing [--as-of DATE] [--customer-id ID]` | Open balances in current / 1-30 / 31-60 / 61-90 / 90+ day buckets past due date |
 | `report overdue-invoices [--as-of DATE] [--customer-id ID]` | Unpaid invoices past their due date, most overdue first |
 | `report exposure [--as-of DATE]` | Per-customer credit exposure: live hire value plus unpaid invoices, against the credit limit |
+| `report reorder` | Components below their reorder point, with suggested quantities and cheapest supplier |
+| `report suppliers` | Supplier spend, outstanding value and lead-time performance |
+| `report purchase-order-ageing [--as-of DATE]` | Open purchase orders by age and overdue bucket, most overdue first |
+| `report repair-queue [--as-of DATE]` | Open repair orders by priority and age |
+| `report repair-turnaround [--from DATE] [--to DATE]` | Raised-to-completed days for finished repairs, by outcome and component |
+| `report repair-vs-replacement [--only-exceeds] [--finished-only]` | Repair cost against replacement cost, worst ratio first |
 | `audit list [--entity-type TYPE] [--entity-id ID] [--limit N]` | Most recent audit entries, newest first |
