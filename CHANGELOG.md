@@ -6,6 +6,54 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2023-12-24
+
+### Added
+
+- Workshop repair orders: damaged units are claimed from the damaged
+  pool (optionally taken off a quarantine shelf) with checked source
+  provenance (hire, inspection or stock), priority, and a lifecycle
+  queued → in progress → completed/scrapped, with awaiting-parts and
+  cancellation. Open orders allocate against the pool, so the same
+  board cannot be promised twice and direct repair cannot bypass a
+  claim. Parts consume serviceable stock only (shelved units come
+  off their locations), labour is minutes at an hourly rate rounded
+  half up, and stored costs reconcile in integer cents. Completing
+  returns units to serviceable stock atomically, shelving them at a
+  destination location with capacity and reconciliation checked;
+  scrapping writes owned and damaged stock off together with a
+  reason. Reports: repair queue by priority and age, turnaround by
+  outcome and component, and repair cost versus replacement cost
+  with economic/marginal/exceeds verdicts.
+- Purchasing: suppliers with contact details, payment terms and
+  per-component price lists (unit price, lead days, minimum order
+  quantity); deactivation is refused with open orders. Purchase
+  orders snapshot supplier prices, enforce minimum order quantities,
+  charge tax half up on the subtotal in basis points, send with an
+  expected date from the longest lead time, and cancel outright or
+  by outstanding remainder. Goods receipts fulfil orders in part or
+  in full, refuse over-receipt exactly, increase owned stock in the
+  same transaction, and can put received units away serviceable
+  atomically. Per-component reorder points drive reorder
+  suggestions (available plus on-order against the point, cheapest
+  supplier, minimum-order rounding), with supplier spend/lead-time
+  and purchase-order ageing reports.
+- Maintenance: service schedules for vehicles and named equipment by
+  days and/or kilometres, service records that reset next due from
+  the actual date and odometer reading (readings never go
+  backwards), and a due/overdue report. A vehicle past a
+  safety-critical service due date, or at its kilometre limit,
+  cannot be planned for a job or delivery; the check runs inside
+  the planning transaction. Vehicles record an odometer reading.
+- Migration 7 adds suppliers, supplier price lists, purchase orders
+  and lines, goods receipts and lines, repair orders and parts,
+  maintenance schedules and service records, plus component reorder
+  points and vehicle odometers, preserving existing data.
+
+### Changed
+
+- Coverage floor raised from 95 to 96.
+
 ## [0.5.0] - 2023-12-24
 
 ### Added
