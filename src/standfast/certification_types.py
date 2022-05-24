@@ -36,6 +36,26 @@ from standfast.workforce import CREW_ROLES
 
 CERTIFICATION_TYPE_STATUSES = ("active", "inactive")
 
+# The usual matrix: (type code, job kinds, roles). Erecting,
+# dismantling and repair put scaffolders at height; inspecting needs
+# an inspector; driving needs a licence. Labourers are supervised
+# rather than carded, so no standard requirement names them -- a yard
+# that cards everyone adds its own.
+STANDARD_REQUIREMENTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        "SCAFFOLDER",
+        ("erect", "dismantle", "repair"),
+        ("supervisor", "advanced", "scaffolder"),
+    ),
+    (
+        "WORKING_AT_HEIGHT",
+        ("erect", "dismantle", "repair"),
+        ("supervisor", "advanced", "scaffolder"),
+    ),
+    ("SCAFFOLD_INSPECTOR", ("inspect",), ("supervisor", "advanced")),
+    ("DRIVING_LICENCE", ("deliver", "collect"), ("driver",)),
+)
+
 
 def certification_type_row(conn: sqlite3.Connection, type_id: int) -> Row:
     row = fetch_one(conn, "SELECT * FROM certification_types WHERE id = ?", (type_id,))
@@ -248,3 +268,45 @@ def list_certification_requirements(
             " ORDER BY t.code, r.job_kind, r.role",
             (job_kind, job_kind, role, role),
         )
+
+
+def install_standard_requirements(db: Database, *, actor: str) -> Row:
+    """Install the standard matrix, skipping rows already present.
+
+    Idempotent and additive: a yard's own extra requirements are left
+    alone, and re-running after a partial manual setup completes the
+    matrix rather than failing on the first duplicate.
+    """
+    actor = require_actor(actor)
+    installed = 0
+    skipped = 0
+    with db.transaction() as conn:
+        for code, kinds, roles in STANDARD_REQUIREMENTS:
+            type_row = certification_type_by_code(conn, code)
+            for kind in kinds:
+                for role in roles:
+                    existing = fetch_one(
+                        conn,
+                        "SELECT id FROM certification_requirements"
+                        " WHERE certification_type_id = ? AND job_kind = ? AND role = ?",
+                        (type_row["id"], kind, role),
+                    )
+                    if existing is not None:
+                        skipped += 1
+                        continue
+                    conn.execute(
+                        "INSERT INTO certification_requirements"
+                        " (certification_type_id, job_kind, role, created_by, created_at)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        (type_row["id"], kind, role, actor, db.now_iso()),
+                    )
+                    installed += 1
+        db.audit(
+            conn,
+            actor=actor,
+            action="certification_requirement.install_standard",
+            entity_type="certification_requirement",
+            entity_id=None,
+            detail={"installed": installed, "skipped": skipped},
+        )
+    return {"installed": installed, "skipped": skipped, "total": installed + skipped}

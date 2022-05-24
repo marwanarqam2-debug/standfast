@@ -5,8 +5,12 @@ from __future__ import annotations
 import pytest
 
 from standfast.certification_types import (
+    add_certification_requirement,
     create_certification_type,
+    install_standard_requirements,
+    list_certification_requirements,
     list_certification_types,
+    remove_certification_requirement,
     set_certification_type_status,
 )
 from standfast.errors import ConflictError, NotFoundError, ValidationError
@@ -71,12 +75,6 @@ def test_unknown_type_and_bad_status_refused(db: Database, actor: str) -> None:
 
 
 def test_requirements_add_list_remove(db: Database, actor: str) -> None:
-    from standfast.certification_types import (
-        add_certification_requirement,
-        list_certification_requirements,
-        remove_certification_requirement,
-    )
-
     row = add_certification_requirement(
         db, actor=actor, code="SCAFFOLDER", job_kind="erect", role="scaffolder"
     )
@@ -95,8 +93,6 @@ def test_requirements_add_list_remove(db: Database, actor: str) -> None:
 
 
 def test_requirement_needs_scope_and_refuses_duplicates(db: Database, actor: str) -> None:
-    from standfast.certification_types import add_certification_requirement
-
     with pytest.raises(ValidationError) as excinfo:
         add_certification_requirement(db, actor=actor, code="SCAFFOLDER")
     assert excinfo.value.code == "certification_requirement_scope_missing"
@@ -113,8 +109,35 @@ def test_requirement_needs_scope_and_refuses_duplicates(db: Database, actor: str
 
 
 def test_remove_unknown_requirement_refused(db: Database, actor: str) -> None:
-    from standfast.certification_types import remove_certification_requirement
-
     with pytest.raises(NotFoundError) as excinfo:
         remove_certification_requirement(db, actor=actor, requirement_id=999)
     assert excinfo.value.code == "certification_requirement_not_found"
+
+
+def test_install_standard_requirements_is_idempotent(db: Database, actor: str) -> None:
+    result = install_standard_requirements(db, actor=actor)
+    # SCAFFOLDER 3x3 + WORKING_AT_HEIGHT 3x3 + INSPECTOR 1x2 + LICENCE 2x1.
+    assert result == {"installed": 22, "skipped": 0, "total": 22}
+    again = install_standard_requirements(db, actor=actor)
+    assert again == {"installed": 0, "skipped": 22, "total": 22}
+    erect = list_certification_requirements(db, job_kind="erect", role="scaffolder")
+    assert {r["type_code"] for r in erect} == {"SCAFFOLDER", "WORKING_AT_HEIGHT"}
+    inspect = list_certification_requirements(db, job_kind="inspect", role="supervisor")
+    assert {r["type_code"] for r in inspect} == {"SCAFFOLD_INSPECTOR"}
+    deliver = list_certification_requirements(db, job_kind="deliver", role="driver")
+    assert {r["type_code"] for r in deliver} == {"DRIVING_LICENCE"}
+    # Labourers carry no standard requirement.
+    assert list_certification_requirements(db, job_kind="erect", role="labourer") == []
+
+
+def test_install_standard_completes_partial_matrix(db: Database, actor: str) -> None:
+    add_certification_requirement(
+        db, actor=actor, code="SCAFFOLDER", job_kind="erect", role="scaffolder"
+    )
+    add_certification_requirement(db, actor=actor, code="FIRST_AID", role="supervisor")
+    result = install_standard_requirements(db, actor=actor)
+    assert result["installed"] == 21
+    assert result["skipped"] == 1
+    # The yard's own extra requirement survives.
+    codes = {r["type_code"] for r in list_certification_requirements(db)}
+    assert "FIRST_AID" in codes
