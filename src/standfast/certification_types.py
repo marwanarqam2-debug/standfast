@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.jobs import JOB_KINDS
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -31,6 +32,7 @@ from standfast.validate import (
     require_sku,
     require_text,
 )
+from standfast.workforce import CREW_ROLES
 
 CERTIFICATION_TYPE_STATUSES = ("active", "inactive")
 
@@ -136,4 +138,113 @@ def list_certification_types(db: Database, *, status: str | None = None) -> list
             " AND c.revoked_on IS NULL"
             " WHERE (? IS NULL OR t.status = ?) GROUP BY t.id ORDER BY t.code",
             (status, status),
+        )
+
+
+def _requirement_row(conn: sqlite3.Connection, requirement_id: int) -> Row:
+    row = fetch_one(
+        conn,
+        "SELECT r.*, t.code AS type_code, t.name AS type_name"
+        " FROM certification_requirements r"
+        " JOIN certification_types t ON t.id = r.certification_type_id"
+        " WHERE r.id = ?",
+        (requirement_id,),
+    )
+    if row is None:
+        raise NotFoundError(
+            f"certification requirement {requirement_id} does not exist",
+            code="certification_requirement_not_found",
+        )
+    return row
+
+
+def add_certification_requirement(
+    db: Database,
+    *,
+    actor: str,
+    code: str,
+    job_kind: str | None = None,
+    role: str | None = None,
+) -> Row:
+    """Require ``code`` for a job kind and/or role (``None`` means any)."""
+    actor = require_actor(actor)
+    if job_kind is None and role is None:
+        raise ValidationError(
+            "a requirement needs a job kind, a role, or both",
+            code="certification_requirement_scope_missing",
+        )
+    clean_kind = (
+        require_choice(job_kind, JOB_KINDS, field="job kind") if job_kind is not None else None
+    )
+    clean_role = require_choice(role, CREW_ROLES, field="role") if role is not None else None
+    with db.transaction() as conn:
+        type_row = certification_type_by_code(conn, code)
+        duplicate = fetch_one(
+            conn,
+            "SELECT id FROM certification_requirements"
+            " WHERE certification_type_id = ?"
+            " AND COALESCE(job_kind, '') = COALESCE(?, '')"
+            " AND COALESCE(role, '') = COALESCE(?, '')",
+            (type_row["id"], clean_kind, clean_role),
+        )
+        if duplicate is not None:
+            raise ConflictError(
+                f"{type_row['code']} is already required for "
+                f"{clean_kind or 'any job'} / {clean_role or 'any role'}",
+                code="certification_requirement_exists",
+            )
+        cursor = conn.execute(
+            "INSERT INTO certification_requirements (certification_type_id, job_kind,"
+            " role, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (type_row["id"], clean_kind, clean_role, actor, db.now_iso()),
+        )
+        requirement_id = int(cursor.lastrowid or 0)
+        db.audit(
+            conn,
+            actor=actor,
+            action="certification_requirement.add",
+            entity_type="certification_requirement",
+            entity_id=requirement_id,
+            detail={"code": type_row["code"], "job_kind": clean_kind, "role": clean_role},
+        )
+        return _requirement_row(conn, requirement_id)
+
+
+def remove_certification_requirement(db: Database, *, actor: str, requirement_id: int) -> Row:
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        row = _requirement_row(conn, requirement_id)
+        conn.execute("DELETE FROM certification_requirements WHERE id = ?", (requirement_id,))
+        db.audit(
+            conn,
+            actor=actor,
+            action="certification_requirement.remove",
+            entity_type="certification_requirement",
+            entity_id=requirement_id,
+            detail={
+                "code": row["type_code"],
+                "job_kind": row["job_kind"],
+                "role": row["role"],
+            },
+        )
+        return row
+
+
+def list_certification_requirements(
+    db: Database, *, job_kind: str | None = None, role: str | None = None
+) -> list[Row]:
+    if job_kind is not None:
+        job_kind = require_choice(job_kind, JOB_KINDS, field="job kind")
+    if role is not None:
+        role = require_choice(role, CREW_ROLES, field="role")
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT r.*, t.code AS type_code, t.name AS type_name"
+            " FROM certification_requirements r"
+            " JOIN certification_types t ON t.id = r.certification_type_id"
+            " WHERE (? IS NULL OR r.job_kind = ? OR r.job_kind IS NULL)"
+            " AND (? IS NULL OR r.role = ? OR r.role IS NULL)"
+            " ORDER BY t.code, r.job_kind, r.role",
+            (job_kind, job_kind, role, role),
         )

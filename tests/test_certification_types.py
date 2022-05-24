@@ -68,3 +68,53 @@ def test_unknown_type_and_bad_status_refused(db: Database, actor: str) -> None:
     assert excinfo.value.code == "certification_type_not_found"
     with pytest.raises(ValidationError):
         list_certification_types(db, status="retired")
+
+
+def test_requirements_add_list_remove(db: Database, actor: str) -> None:
+    from standfast.certification_types import (
+        add_certification_requirement,
+        list_certification_requirements,
+        remove_certification_requirement,
+    )
+
+    row = add_certification_requirement(
+        db, actor=actor, code="SCAFFOLDER", job_kind="erect", role="scaffolder"
+    )
+    assert row["type_code"] == "SCAFFOLDER"
+    add_certification_requirement(db, actor=actor, code="FIRST_AID", role="supervisor")
+    add_certification_requirement(db, actor=actor, code="MANUAL_HANDLING", job_kind="collect")
+    # A role-only requirement applies on every kind; a kind-only one to
+    # every role on that kind.
+    erect = list_certification_requirements(db, job_kind="erect")
+    assert {r["type_code"] for r in erect} == {"SCAFFOLDER", "FIRST_AID"}
+    collect = list_certification_requirements(db, job_kind="collect", role="labourer")
+    assert {r["type_code"] for r in collect} == {"MANUAL_HANDLING"}
+    removed = remove_certification_requirement(db, actor=actor, requirement_id=int(row["id"]))
+    assert removed["type_code"] == "SCAFFOLDER"
+    assert len(list_certification_requirements(db)) == 2
+
+
+def test_requirement_needs_scope_and_refuses_duplicates(db: Database, actor: str) -> None:
+    from standfast.certification_types import add_certification_requirement
+
+    with pytest.raises(ValidationError) as excinfo:
+        add_certification_requirement(db, actor=actor, code="SCAFFOLDER")
+    assert excinfo.value.code == "certification_requirement_scope_missing"
+    add_certification_requirement(db, actor=actor, code="SCAFFOLDER", role="scaffolder")
+    with pytest.raises(ConflictError) as excinfo:
+        add_certification_requirement(db, actor=actor, code="scaffolder", role="scaffolder")
+    assert excinfo.value.code == "certification_requirement_exists"
+    with pytest.raises(ValidationError):
+        add_certification_requirement(db, actor=actor, code="SCAFFOLDER", job_kind="fly")
+    with pytest.raises(ValidationError):
+        add_certification_requirement(db, actor=actor, code="SCAFFOLDER", role="wizard")
+    with pytest.raises(NotFoundError):
+        add_certification_requirement(db, actor=actor, code="NOPE", role="scaffolder")
+
+
+def test_remove_unknown_requirement_refused(db: Database, actor: str) -> None:
+    from standfast.certification_types import remove_certification_requirement
+
+    with pytest.raises(NotFoundError) as excinfo:
+        remove_certification_requirement(db, actor=actor, requirement_id=999)
+    assert excinfo.value.code == "certification_requirement_not_found"
