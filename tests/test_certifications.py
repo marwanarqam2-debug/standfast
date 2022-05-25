@@ -7,7 +7,16 @@ from datetime import date
 import pytest
 
 from standfast.certification_types import set_certification_type_status
-from standfast.certifications import add_months, derived_status, expiry_for, grant_certification
+from standfast.certifications import (
+    add_months,
+    derived_status,
+    expiry_for,
+    get_certification,
+    grant_certification,
+    list_certifications,
+    renew_certification,
+    revoke_certification,
+)
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.store import Database
 from standfast.workforce import create_crew
@@ -144,3 +153,80 @@ def test_derived_status_boundaries() -> None:
     assert derived_status(never, as_of=date(2099, 1, 1)) == "valid"
     revoked = {**row, "revoked_on": "2026-06-01"}
     assert derived_status(revoked, as_of=date(2026, 6, 2)) == "revoked"
+
+
+def test_renew_links_new_card_and_keeps_old(db: Database, actor: str) -> None:
+    member_id = _member(db, actor)
+    old = grant_certification(
+        db,
+        actor=actor,
+        member_id=member_id,
+        code="WORKING_AT_HEIGHT",
+        issued_on=date(2023, 1, 15),
+        issuer="HeightSafe",
+    )
+    new = renew_certification(
+        db, actor=actor, certification_id=int(old["id"]), issued_on=date(2026, 1, 10)
+    )
+    assert new["renewed_from_id"] == old["id"]
+    assert new["issuer"] == "HeightSafe"  # carried over unless overridden
+    assert new["expires_on"] == "2029-01-09"
+    # The old card still answers for its own period.
+    assert get_certification(db, int(old["id"]), as_of=date(2025, 6, 1))["status"] == "valid"
+    assert get_certification(db, int(old["id"]), as_of=date(2026, 6, 1))["status"] == "expired"
+
+
+def test_revoke_and_its_refusals(db: Database, actor: str) -> None:
+    member_id = _member(db, actor)
+    card = grant_certification(
+        db, actor=actor, member_id=member_id, code="SCAFFOLDER", issued_on=date(2026, 1, 15)
+    )
+    with pytest.raises(ValidationError):
+        revoke_certification(
+            db,
+            actor=actor,
+            certification_id=int(card["id"]),
+            revoked_on=date(2026, 1, 1),
+            reason="forged",
+        )
+    revoked = revoke_certification(
+        db,
+        actor=actor,
+        certification_id=int(card["id"]),
+        revoked_on=date(2026, 3, 1),
+        reason="card withdrawn by issuer",
+    )
+    assert revoked["status"] == "revoked"
+    with pytest.raises(StateError):
+        revoke_certification(
+            db,
+            actor=actor,
+            certification_id=int(card["id"]),
+            revoked_on=date(2026, 3, 2),
+            reason="again",
+        )
+    with pytest.raises(StateError) as excinfo:
+        renew_certification(
+            db, actor=actor, certification_id=int(card["id"]), issued_on=date(2026, 4, 1)
+        )
+    assert excinfo.value.code == "certification_revoked"
+
+
+def test_list_certifications_filters(db: Database, actor: str) -> None:
+    member_id = _member(db, actor)
+    grant_certification(
+        db, actor=actor, member_id=member_id, code="SCAFFOLDER", issued_on=date(2021, 1, 15)
+    )
+    grant_certification(
+        db, actor=actor, member_id=member_id, code="FIRST_AID", issued_on=date(2026, 1, 15)
+    )
+    as_of = date(2026, 6, 1)
+    assert len(list_certifications(db, member_id=member_id, as_of=as_of)) == 2
+    expired = list_certifications(db, status="expired", as_of=as_of)
+    assert [row["type_code"] for row in expired] == ["SCAFFOLDER"]
+    valid = list_certifications(db, code="first_aid", as_of=as_of)
+    assert [row["type_code"] for row in valid] == ["FIRST_AID"]
+    with pytest.raises(ValidationError):
+        list_certifications(db, status="shiny")
+    with pytest.raises(NotFoundError):
+        list_certifications(db, member_id=999)
