@@ -332,7 +332,7 @@ def reschedule_job(
         )
         new_crew = crew_id if crew_id is not None else job["crew_id"]
         new_vehicle = vehicle_id if vehicle_id is not None else job["vehicle_id"]
-        check_crew_vehicle(conn, new_crew, new_vehicle, scheduled_date)
+        check_crew_vehicle(conn, new_crew, new_vehicle, scheduled_date, str(job["kind"]))
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
