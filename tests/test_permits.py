@@ -1,0 +1,139 @@
+"""Permits: creation, context coherence, derived expiry."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from standfast.catalogue import create_customer, create_site
+from standfast.errors import NotFoundError, ValidationError
+from standfast.hires import create_hire
+from standfast.jobs import schedule_job
+from standfast.permits import create_permit, get_permit, list_permits
+from standfast.store import Database
+
+
+def _setup(db: Database, actor: str) -> dict[str, int]:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    site = create_site(db, actor=actor, customer_id=int(customer["id"]), name="Depot")
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        site_id=int(site["id"]),
+        start_date=date(2026, 2, 1),
+        expected_end_date=date(2026, 3, 1),
+    )
+    return {
+        "customer_id": int(customer["id"]),
+        "site_id": int(site["id"]),
+        "hire_id": int(hire["id"]),
+    }
+
+
+def test_create_permit_for_hire(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    row = create_permit(
+        db,
+        actor=actor,
+        kind="working_at_height",
+        issued_on=date(2026, 1, 20),
+        expires_on=date(2026, 2, 20),
+        hire_id=ids["hire_id"],
+        external_reference="CLIENT-PTW-7",
+        issued_by="Site manager",
+    )
+    assert row["reference"] == "PERMIT-000001"
+    assert row["status"] == "pending"
+    assert row["derived_status"] == "pending"
+    assert row["hire_reference"] is not None
+    assert get_permit(db, int(row["id"]))["external_reference"] == "CLIENT-PTW-7"
+
+
+def test_permit_needs_context(db: Database, actor: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        create_permit(db, actor=actor, kind="hot_work", issued_on=date(2026, 1, 20))
+    assert excinfo.value.code == "permit_context_required"
+
+
+def test_permit_context_must_exist_and_agree(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    other = create_customer(db, actor=actor, name="Other Builders")
+    other_site = create_site(db, actor=actor, customer_id=int(other["id"]), name="Elsewhere")
+    with pytest.raises(NotFoundError):
+        create_permit(db, actor=actor, kind="hot_work", issued_on=date(2026, 1, 20), hire_id=999)
+    with pytest.raises(ValidationError) as excinfo:
+        create_permit(
+            db,
+            actor=actor,
+            kind="hot_work",
+            issued_on=date(2026, 1, 20),
+            hire_id=ids["hire_id"],
+            site_id=int(other_site["id"]),
+        )
+    assert excinfo.value.code == "safety_context_mismatch"
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 2, 2),
+        start_time="08:00",
+        end_time="10:00",
+        customer_id=ids["customer_id"],
+        site_id=ids["site_id"],
+    )
+    with pytest.raises(ValidationError):
+        create_permit(
+            db,
+            actor=actor,
+            kind="lifting",
+            issued_on=date(2026, 1, 20),
+            hire_id=ids["hire_id"],
+            job_id=int(job["id"]),
+        )
+
+
+def test_permit_expiry_and_kind_validation(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    with pytest.raises(ValidationError):
+        create_permit(
+            db,
+            actor=actor,
+            kind="hot_work",
+            issued_on=date(2026, 2, 1),
+            expires_on=date(2026, 1, 1),
+            site_id=ids["site_id"],
+        )
+    with pytest.raises(ValidationError):
+        create_permit(
+            db,
+            actor=actor,
+            kind="teleportation",
+            issued_on=date(2026, 2, 1),
+            site_id=ids["site_id"],
+        )
+
+
+def test_list_permits_filters(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    create_permit(
+        db,
+        actor=actor,
+        kind="hot_work",
+        issued_on=date(2026, 1, 20),
+        site_id=ids["site_id"],
+    )
+    create_permit(
+        db,
+        actor=actor,
+        kind="lifting",
+        issued_on=date(2026, 1, 21),
+        hire_id=ids["hire_id"],
+    )
+    assert len(list_permits(db)) == 2
+    assert [p["kind"] for p in list_permits(db, site_id=ids["site_id"])] == ["hot_work"]
+    assert [p["kind"] for p in list_permits(db, kind="lifting")] == ["lifting"]
+    assert list_permits(db, status="approved") == []
+    with pytest.raises(ValidationError):
+        list_permits(db, status="shiny")
