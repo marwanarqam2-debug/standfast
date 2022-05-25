@@ -13,6 +13,11 @@ rules that keep the diary honest:
   hire, or book anything against a cancelled or closed hire.
 * Jobs move ``scheduled -> in_progress -> completed``, and may be
   cancelled from either live state. Completed and cancelled are terminal.
+* When certification requirements are configured, scheduling or
+  rescheduling refuses a crew whose members lack a card the job kind
+  requires on that date, naming every gap. Jobs already in the diary
+  are grandfathered: they are never re-checked retrospectively, only
+  new or moved work must comply (see :mod:`standfast.eligibility`).
 
 Completing an ``inspect`` job may record the inspection in the same
 transaction (see :mod:`standfast.inspections`), so the diary and the
@@ -104,12 +109,15 @@ def check_crew_vehicle(
     crew_id: int | None,
     vehicle_id: int | None,
     scheduled_date: date | None = None,
+    job_kind: str | None = None,
 ) -> None:
     """Crew and vehicle exist, are in service, and may legally go out.
 
     With ``scheduled_date`` given, a vehicle past a safety-critical
     maintenance due date is refused for that date (see
-    :func:`standfast.maintenance.check_vehicle_maintenance`).
+    :func:`standfast.maintenance.check_vehicle_maintenance`). With
+    ``job_kind`` and a date, the crew must also be certification-
+    eligible for that kind on that date.
     """
     if crew_id is not None:
         crew = fetch_one(conn, "SELECT * FROM crews WHERE id = ?", (crew_id,))
@@ -120,6 +128,10 @@ def check_crew_vehicle(
                 f"crew {crew['name']!r} is inactive and cannot take jobs",
                 code="crew_inactive",
             )
+        if job_kind is not None and scheduled_date is not None:
+            from standfast.eligibility import check_crew_eligibility
+
+            check_crew_eligibility(conn, crew_id, job_kind, scheduled_date)
     if vehicle_id is not None:
         vehicle = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
         if vehicle is None:
@@ -242,7 +254,7 @@ def schedule_job(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
-        check_crew_vehicle(conn, crew_id, vehicle_id, scheduled_date)
+        check_crew_vehicle(conn, crew_id, vehicle_id, scheduled_date, clean_kind)
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
