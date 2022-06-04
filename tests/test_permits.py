@@ -7,10 +7,18 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_customer, create_site
-from standfast.errors import NotFoundError, ValidationError
+from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.hires import create_hire
 from standfast.jobs import schedule_job
-from standfast.permits import create_permit, get_permit, list_permits
+from standfast.permits import (
+    approve_permit,
+    cancel_permit,
+    create_permit,
+    get_permit,
+    list_permits,
+    permit_expiry_report,
+    revoke_permit,
+)
 from standfast.store import Database
 
 
@@ -137,3 +145,70 @@ def test_list_permits_filters(db: Database, actor: str) -> None:
     assert list_permits(db, status="approved") == []
     with pytest.raises(ValidationError):
         list_permits(db, status="shiny")
+
+
+def _permit(db: Database, actor: str, ids: dict[str, int], **kwargs: object) -> dict:
+    return create_permit(
+        db,
+        actor=actor,
+        kind="hot_work",
+        issued_on=date(2026, 1, 20),
+        expires_on=date(2026, 2, 20),
+        hire_id=ids["hire_id"],
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_approve_permit_lifecycle(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    permit = _permit(db, actor, ids)
+    with pytest.raises(ValidationError):
+        approve_permit(db, actor=actor, permit_id=int(permit["id"]), approved_on=date(2026, 1, 1))
+    with pytest.raises(StateError) as excinfo:
+        approve_permit(db, actor=actor, permit_id=int(permit["id"]), approved_on=date(2026, 3, 1))
+    assert excinfo.value.code == "permit_expired"
+    approved = approve_permit(
+        db, actor=actor, permit_id=int(permit["id"]), approved_on=date(2026, 1, 21)
+    )
+    assert approved["status"] == "approved"
+    assert approved["approved_by"] == actor
+    with pytest.raises(StateError):
+        approve_permit(db, actor=actor, permit_id=int(permit["id"]))
+    # Approved permits are revoked, not cancelled.
+    with pytest.raises(StateError):
+        cancel_permit(db, actor=actor, permit_id=int(permit["id"]), reason="changed")
+    revoked = revoke_permit(
+        db, actor=actor, permit_id=int(permit["id"]), reason="conditions changed"
+    )
+    assert revoked["status"] == "revoked"
+    assert revoked["cancel_reason"] == "conditions changed"
+    with pytest.raises(StateError):
+        revoke_permit(db, actor=actor, permit_id=int(permit["id"]), reason="again")
+
+
+def test_cancel_pending_permit(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    permit = _permit(db, actor, ids)
+    cancelled = cancel_permit(db, actor=actor, permit_id=int(permit["id"]), reason="work postponed")
+    assert cancelled["derived_status"] == "cancelled"
+
+
+def test_derived_expired_status_and_report(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    permit = _permit(db, actor, ids)
+    approve_permit(db, actor=actor, permit_id=int(permit["id"]), approved_on=date(2026, 1, 21))
+    assert get_permit(db, int(permit["id"]), as_of=date(2026, 2, 20))["derived_status"] == (
+        "approved"
+    )
+    assert get_permit(db, int(permit["id"]), as_of=date(2026, 2, 21))["derived_status"] == (
+        "expired"
+    )
+    rows = permit_expiry_report(db, as_of=date(2026, 2, 1), within_days=30)
+    assert [(r["reference"], r["derived_status"], r["days_remaining"]) for r in rows] == [
+        ("PERMIT-000001", "expiring", 19)
+    ]
+    rows = permit_expiry_report(db, as_of=date(2026, 3, 1), within_days=30)
+    assert rows[0]["derived_status"] == "expired"
+    assert rows[0]["days_remaining"] == -9
+    with pytest.raises(ValidationError):
+        permit_expiry_report(db, within_days=-1)

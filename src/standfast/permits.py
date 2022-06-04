@@ -19,11 +19,11 @@ job booked before migration 8 -- start exactly as before.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
-from standfast.errors import NotFoundError, ValidationError
+from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import optional_text, require_actor, require_choice
+from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 PERMIT_KINDS = (
     "working_at_height",
@@ -209,3 +209,143 @@ def list_permits(
     if status is not None:
         rows = [row for row in rows if row["derived_status"] == status]
     return rows
+
+
+def approve_permit(
+    db: Database, *, actor: str, permit_id: int, approved_on: date | None = None
+) -> Row:
+    actor = require_actor(actor)
+    when = approved_on or date.today()
+    with db.transaction() as conn:
+        row = permit_row(conn, permit_id)
+        if row["status"] != "pending":
+            raise StateError(
+                f"permit {row['reference']} is {row['status']}; only pending "
+                "permits can be approved",
+                code="permit_transition_invalid",
+            )
+        if when < date.fromisoformat(str(row["issued_on"])):
+            raise ValidationError(
+                f"approval {when.isoformat()} is before issue {row['issued_on']}",
+                code="permit_approval_before_issue",
+            )
+        if row["expires_on"] is not None and when > date.fromisoformat(str(row["expires_on"])):
+            raise StateError(
+                f"permit {row['reference']} expired on {row['expires_on']}; "
+                "approving it now would authorise nothing",
+                code="permit_expired",
+            )
+        conn.execute(
+            "UPDATE permits SET status = 'approved', approved_by = ?, approved_on = ? WHERE id = ?",
+            (actor, when.isoformat(), permit_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="permit.approve",
+            entity_type="permit",
+            entity_id=permit_id,
+            detail={"reference": row["reference"], "approved_on": when.isoformat()},
+        )
+        return _with_status(permit_row(conn, permit_id), date.today())
+
+
+def _close_permit(db: Database, *, actor: str, permit_id: int, status: str, reason: str) -> Row:
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="reason")
+    with db.transaction() as conn:
+        row = permit_row(conn, permit_id)
+        allowed = ("pending",) if status == "cancelled" else ("pending", "approved")
+        if row["status"] not in allowed:
+            raise StateError(
+                f"permit {row['reference']} is {row['status']} and cannot become {status}",
+                code="permit_transition_invalid",
+            )
+        conn.execute(
+            "UPDATE permits SET status = ?, cancel_reason = ? WHERE id = ?",
+            (status, clean_reason, permit_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action=f"permit.{status}",
+            entity_type="permit",
+            entity_id=permit_id,
+            detail={"reference": row["reference"], "reason": clean_reason},
+        )
+        return _with_status(permit_row(conn, permit_id), date.today())
+
+
+def cancel_permit(db: Database, *, actor: str, permit_id: int, reason: str) -> Row:
+    """Cancel a permit that was never approved."""
+    return _close_permit(db, actor=actor, permit_id=permit_id, status="cancelled", reason=reason)
+
+
+def revoke_permit(db: Database, *, actor: str, permit_id: int, reason: str) -> Row:
+    """Revoke a pending or approved permit, e.g. conditions changed."""
+    return _close_permit(db, actor=actor, permit_id=permit_id, status="revoked", reason=reason)
+
+
+def permit_expiry_report(
+    db: Database, *, as_of: date | None = None, within_days: int = 30
+) -> list[Row]:
+    """Approved permits expired or expiring within the window."""
+    if within_days < 0:
+        raise ValidationError("within days must not be negative", code="int_negative")
+    when = as_of or date.today()
+    horizon = when + timedelta(days=within_days)
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            PERMIT_SELECT + " WHERE p.status = 'approved' AND p.expires_on IS NOT NULL"
+            " AND p.expires_on <= ? ORDER BY p.expires_on, p.id",
+            (horizon.isoformat(),),
+        )
+    for row in rows:
+        expires = date.fromisoformat(str(row["expires_on"]))
+        row["days_remaining"] = (expires - when).days
+        row["derived_status"] = "expired" if expires < when else "expiring"
+    return rows
+
+
+def check_job_permit(conn: sqlite3.Connection, job: Row) -> None:
+    """Refuse starting a permit-required job without cover on its date.
+
+    Cover is an approved permit referencing the job or its hire,
+    issued on or before the scheduled date and expiring on or after
+    it (or open-ended). The refusal names what was found instead, so
+    the fix -- approve it, renew it, attach it -- is obvious.
+    """
+    if not job["permit_required"]:
+        return
+    on_date = str(job["scheduled_date"])
+    candidates = fetch_all(
+        conn,
+        "SELECT * FROM permits WHERE job_id = ? OR (? IS NOT NULL AND hire_id = ?) ORDER BY id",
+        (job["id"], job["hire_id"], job["hire_id"]),
+    )
+    for permit in candidates:
+        if (
+            permit["status"] == "approved"
+            and str(permit["issued_on"]) <= on_date
+            and (permit["expires_on"] is None or str(permit["expires_on"]) >= on_date)
+        ):
+            return
+    if not candidates:
+        detail = "no permit references the job or its hire"
+    else:
+        detail = "; ".join(
+            f"{permit['reference']} is "
+            + (
+                "expired"
+                if permit["status"] == "approved"
+                and permit["expires_on"] is not None
+                and str(permit["expires_on"]) < on_date
+                else str(permit["status"])
+            )
+            for permit in candidates
+        )
+    raise StateError(
+        f"job {job['reference']} requires an approved permit covering {on_date}: {detail}",
+        code="job_permit_required",
+    )
