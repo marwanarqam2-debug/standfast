@@ -18,6 +18,9 @@ rules that keep the diary honest:
   requires on that date, naming every gap. Jobs already in the diary
   are grandfathered: they are never re-checked retrospectively, only
   new or moved work must comply (see :mod:`standfast.eligibility`).
+* A job flagged ``permit_required`` cannot start without an approved
+  permit covering its date (see :mod:`standfast.permits`); unflagged
+  jobs, including all pre-migration bookings, start as before.
 
 Completing an ``inspect`` job may record the inspection in the same
 transaction (see :mod:`standfast.inspections`), so the diary and the
@@ -134,6 +137,7 @@ def schedule_job(
     site_id: int | None = None,
     crew_id: int | None = None,
     vehicle_id: int | None = None,
+    permit_required: bool = False,
     notes: str | None = None,
 ) -> Row:
     actor = require_actor(actor)
@@ -184,8 +188,9 @@ def schedule_job(
         )
         cursor = conn.execute(
             "INSERT INTO jobs (reference, kind, hire_id, customer_id, site_id, crew_id,"
-            " vehicle_id, scheduled_date, start_time, end_time, notes, created_by,"
-            " created_at) VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " vehicle_id, scheduled_date, start_time, end_time, permit_required,"
+            " notes, created_by, created_at)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 clean_kind,
                 hire_id,
@@ -196,6 +201,7 @@ def schedule_job(
                 scheduled_date.isoformat(),
                 clean_start,
                 clean_end,
+                1 if permit_required else 0,
                 optional_text(notes, field="notes"),
                 actor,
                 db.now_iso(),
@@ -217,6 +223,7 @@ def schedule_job(
                 "hire_id": hire_id,
                 "crew_id": crew_id,
                 "vehicle_id": vehicle_id,
+                "permit_required": permit_required,
             },
         )
         return _job_row(conn, job_id)
@@ -294,6 +301,9 @@ def start_job(db: Database, *, actor: str, job_id: int) -> Row:
     with db.transaction() as conn:
         job = _job_row(conn, job_id)
         _check_job_transition(job, "in_progress")
+        from standfast.permits import check_job_permit
+
+        check_job_permit(conn, job)
         conn.execute(
             "UPDATE jobs SET status = 'in_progress', started_at = ? WHERE id = ?",
             (db.now_iso(), job_id),

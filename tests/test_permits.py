@@ -212,3 +212,99 @@ def test_derived_expired_status_and_report(db: Database, actor: str) -> None:
     assert rows[0]["days_remaining"] == -9
     with pytest.raises(ValidationError):
         permit_expiry_report(db, within_days=-1)
+
+
+def test_permit_required_job_cannot_start_without_cover(db: Database, actor: str) -> None:
+    from standfast.jobs import schedule_job, start_job
+
+    ids = _setup(db, actor)
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="repair",
+        scheduled_date=date(2026, 2, 2),
+        start_time="08:00",
+        end_time="12:00",
+        customer_id=ids["customer_id"],
+        site_id=ids["site_id"],
+        hire_id=None,
+        permit_required=True,
+    )
+    assert job["permit_required"] == 1
+    with pytest.raises(StateError) as excinfo:
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    assert excinfo.value.code == "job_permit_required"
+    assert "no permit references" in excinfo.value.message
+    # A site-only permit does not authorise the job.
+    site_permit = create_permit(
+        db,
+        actor=actor,
+        kind="working_at_height",
+        issued_on=date(2026, 1, 20),
+        expires_on=date(2026, 2, 20),
+        site_id=ids["site_id"],
+    )
+    approve_permit(db, actor=actor, permit_id=int(site_permit["id"]), approved_on=date(2026, 1, 21))
+    with pytest.raises(StateError):
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    # A pending job permit names itself in the refusal; approving clears it.
+    job_permit = create_permit(
+        db,
+        actor=actor,
+        kind="working_at_height",
+        issued_on=date(2026, 1, 20),
+        expires_on=date(2026, 2, 20),
+        job_id=int(job["id"]),
+    )
+    with pytest.raises(StateError) as excinfo:
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    assert "PERMIT-000002 is pending" in excinfo.value.message
+    approve_permit(db, actor=actor, permit_id=int(job_permit["id"]), approved_on=date(2026, 1, 21))
+    assert start_job(db, actor=actor, job_id=int(job["id"]))["status"] == "in_progress"
+
+
+def test_expired_permit_does_not_cover_start(db: Database, actor: str) -> None:
+    from standfast.jobs import schedule_job, start_job
+
+    ids = _setup(db, actor)
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="repair",
+        scheduled_date=date(2026, 3, 2),
+        start_time="08:00",
+        end_time="12:00",
+        customer_id=ids["customer_id"],
+        site_id=ids["site_id"],
+        permit_required=True,
+    )
+    permit = create_permit(
+        db,
+        actor=actor,
+        kind="hot_work",
+        issued_on=date(2026, 1, 20),
+        expires_on=date(2026, 2, 20),
+        job_id=int(job["id"]),
+    )
+    approve_permit(db, actor=actor, permit_id=int(permit["id"]), approved_on=date(2026, 1, 21))
+    with pytest.raises(StateError) as excinfo:
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    assert "is expired" in excinfo.value.message
+
+
+def test_unflagged_job_starts_without_permit(db: Database, actor: str) -> None:
+    from standfast.jobs import schedule_job, start_job
+
+    ids = _setup(db, actor)
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="repair",
+        scheduled_date=date(2026, 2, 2),
+        start_time="08:00",
+        end_time="12:00",
+        customer_id=ids["customer_id"],
+        site_id=ids["site_id"],
+    )
+    assert job["permit_required"] == 0
+    assert start_job(db, actor=actor, job_id=int(job["id"]))["status"] == "in_progress"
