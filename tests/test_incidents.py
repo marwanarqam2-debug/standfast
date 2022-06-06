@@ -7,8 +7,18 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_customer, create_site
-from standfast.errors import NotFoundError, ValidationError
-from standfast.incidents import get_incident, list_incidents, record_incident
+from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.incidents import (
+    add_corrective_action,
+    cancel_corrective_action,
+    complete_corrective_action,
+    get_incident,
+    list_corrective_actions,
+    list_incidents,
+    overdue_corrective_actions,
+    record_incident,
+    set_incident_status,
+)
 from standfast.store import Database
 from standfast.workforce import create_crew
 
@@ -109,3 +119,129 @@ def test_list_incidents_filters(db: Database, actor: str) -> None:
     assert list_incidents(db, status="closed") == []
     with pytest.raises(ValidationError):
         list_incidents(db, date_from=date(2026, 3, 1), date_to=date(2026, 2, 1))
+
+
+def _incident(db: Database, actor: str, site_id: int) -> dict:
+    return record_incident(
+        db,
+        actor=actor,
+        occurred_on=date(2026, 2, 2),
+        severity="minor",
+        description="Cut hand on coupler",
+        reported_by="Jo Mercer",
+        reported_on=date(2026, 2, 2),
+        site_id=site_id,
+    )
+
+
+def test_incident_lifecycle_and_close_rules(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    incident = _incident(db, actor, ids["site_id"])
+    investigating = set_incident_status(
+        db, actor=actor, incident_id=int(incident["id"]), status="investigating"
+    )
+    assert investigating["status"] == "investigating"
+    with pytest.raises(ValidationError) as excinfo:
+        set_incident_status(db, actor=actor, incident_id=int(incident["id"]), status="closed")
+    assert excinfo.value.code == "incident_root_cause_required"
+    action = add_corrective_action(
+        db,
+        actor=actor,
+        incident_id=int(incident["id"]),
+        description="Gloves briefing for all crews",
+        owner="Jo Mercer",
+        due_on=date(2026, 2, 9),
+    )
+    with pytest.raises(StateError) as excinfo:
+        set_incident_status(
+            db,
+            actor=actor,
+            incident_id=int(incident["id"]),
+            status="closed",
+            root_cause="Worn gloves",
+        )
+    assert excinfo.value.code == "incident_open_actions"
+    complete_corrective_action(
+        db, actor=actor, action_id=int(action["id"]), completed_on=date(2026, 2, 6)
+    )
+    closed = set_incident_status(
+        db,
+        actor=actor,
+        incident_id=int(incident["id"]),
+        status="closed",
+        root_cause="Worn gloves; replaced and briefed",
+        closed_on=date(2026, 2, 7),
+    )
+    assert closed["status"] == "closed"
+    assert closed["root_cause"] is not None
+    with pytest.raises(StateError):
+        set_incident_status(
+            db, actor=actor, incident_id=int(incident["id"]), status="investigating"
+        )
+    with pytest.raises(StateError):
+        add_corrective_action(
+            db,
+            actor=actor,
+            incident_id=int(incident["id"]),
+            description="Late action",
+            owner="Jo Mercer",
+            due_on=date(2026, 2, 20),
+        )
+
+
+def test_corrective_action_overdue_report(db: Database, actor: str) -> None:
+    ids = _setup(db, actor)
+    incident = _incident(db, actor, ids["site_id"])
+    add_corrective_action(
+        db,
+        actor=actor,
+        incident_id=int(incident["id"]),
+        description="Replace glove stock",
+        owner="Jo Mercer",
+        due_on=date(2026, 2, 5),
+    )
+    add_corrective_action(
+        db,
+        actor=actor,
+        incident_id=int(incident["id"]),
+        description="Audit glove issue",
+        owner="Pat Doyle",
+        due_on=date(2026, 2, 20),
+    )
+    done = add_corrective_action(
+        db,
+        actor=actor,
+        incident_id=int(incident["id"]),
+        description="Toolbox talk",
+        owner="Jo Mercer",
+        due_on=date(2026, 2, 3),
+    )
+    complete_corrective_action(
+        db, actor=actor, action_id=int(done["id"]), completed_on=date(2026, 2, 3)
+    )
+    cancelled = add_corrective_action(
+        db,
+        actor=actor,
+        incident_id=int(incident["id"]),
+        description="Duplicate action",
+        owner="Jo Mercer",
+        due_on=date(2026, 2, 4),
+    )
+    cancel_corrective_action(
+        db, actor=actor, action_id=int(cancelled["id"]), reason="covered by glove stock"
+    )
+    overdue = overdue_corrective_actions(db, as_of=date(2026, 2, 10))
+    assert [(a["description"], a["days_overdue"]) for a in overdue] == [("Replace glove stock", 5)]
+    mine = list_corrective_actions(db, owner="Jo Mercer", as_of=date(2026, 2, 10))
+    assert len(mine) == 3
+    with pytest.raises(StateError):
+        complete_corrective_action(db, actor=actor, action_id=int(done["id"]))
+    with pytest.raises(ValidationError):
+        add_corrective_action(
+            db,
+            actor=actor,
+            incident_id=int(incident["id"]),
+            description="Backdated",
+            owner="Jo Mercer",
+            due_on=date(2026, 2, 1),
+        )

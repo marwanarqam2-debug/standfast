@@ -22,7 +22,7 @@ import sqlite3
 from datetime import date
 
 from standfast.certifications import member_row
-from standfast.errors import NotFoundError, ValidationError
+from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.permits import check_safety_context
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -210,3 +210,239 @@ def list_incidents(
             ),
         )
         return [incident_row(conn, int(row["id"])) for row in rows]
+
+
+def set_incident_status(
+    db: Database,
+    *,
+    actor: str,
+    incident_id: int,
+    status: str,
+    root_cause: str | None = None,
+    closed_on: date | None = None,
+) -> Row:
+    """Move an incident along open -> investigating -> closed.
+
+    Closing requires a root cause and no corrective action still
+    open. Closed is terminal: a recurrence is a new incident linked
+    by its description, not a reopened file.
+    """
+    actor = require_actor(actor)
+    clean_status = require_choice(status, INCIDENT_STATUSES, field="incident status")
+    with db.transaction() as conn:
+        row = incident_row(conn, incident_id)
+        if clean_status not in INCIDENT_TRANSITIONS[str(row["status"])]:
+            raise StateError(
+                f"incident {row['reference']} is {row['status']} and cannot become {clean_status}",
+                code="incident_transition_invalid",
+            )
+        if clean_status == "closed":
+            cause = optional_text(root_cause, field="root cause", max_length=1000)
+            if cause is None:
+                raise ValidationError(
+                    "closing an incident requires its root cause (--root-cause)",
+                    code="incident_root_cause_required",
+                )
+            open_actions = [a for a in row["actions"] if a["status"] == "open"]
+            if open_actions:
+                raise StateError(
+                    f"incident {row['reference']} still has "
+                    f"{len(open_actions)} open corrective action(s); complete "
+                    "or cancel them before closing",
+                    code="incident_open_actions",
+                )
+            when = closed_on or date.today()
+            if when < date.fromisoformat(str(row["occurred_on"])):
+                raise ValidationError(
+                    f"closure {when.isoformat()} is before the incident {row['occurred_on']}",
+                    code="incident_closed_before_occurred",
+                )
+            conn.execute(
+                "UPDATE incidents SET status = 'closed', root_cause = ?,"
+                " closed_on = ? WHERE id = ?",
+                (cause, when.isoformat(), incident_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE incidents SET status = ? WHERE id = ?",
+                (clean_status, incident_id),
+            )
+        db.audit(
+            conn,
+            actor=actor,
+            action="incident.status",
+            entity_type="incident",
+            entity_id=incident_id,
+            detail={
+                "reference": row["reference"],
+                "from": row["status"],
+                "to": clean_status,
+            },
+        )
+        return incident_row(conn, incident_id)
+
+
+def _action_row(conn: sqlite3.Connection, action_id: int) -> Row:
+    row = fetch_one(
+        conn,
+        "SELECT a.*, i.reference AS incident_reference FROM corrective_actions a"
+        " JOIN incidents i ON i.id = a.incident_id WHERE a.id = ?",
+        (action_id,),
+    )
+    if row is None:
+        raise NotFoundError(
+            f"corrective action {action_id} does not exist",
+            code="corrective_action_not_found",
+        )
+    return row
+
+
+def add_corrective_action(
+    db: Database,
+    *,
+    actor: str,
+    incident_id: int,
+    description: str,
+    owner: str,
+    due_on: date,
+) -> Row:
+    actor = require_actor(actor)
+    clean_description = require_text(description, field="action description")
+    clean_owner = require_text(owner, field="action owner", max_length=100)
+    with db.transaction() as conn:
+        incident = incident_row(conn, incident_id)
+        if incident["status"] == "closed":
+            raise StateError(
+                f"incident {incident['reference']} is closed; corrective "
+                "actions belong on an open incident",
+                code="incident_closed",
+            )
+        if due_on < date.fromisoformat(str(incident["occurred_on"])):
+            raise ValidationError(
+                f"action due {due_on.isoformat()} is before the incident {incident['occurred_on']}",
+                code="corrective_action_due_before_incident",
+            )
+        cursor = conn.execute(
+            "INSERT INTO corrective_actions (incident_id, description, owner,"
+            " due_on, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (incident_id, clean_description, clean_owner, due_on.isoformat(), actor, db.now_iso()),
+        )
+        action_id = int(cursor.lastrowid or 0)
+        db.audit(
+            conn,
+            actor=actor,
+            action="corrective_action.add",
+            entity_type="incident",
+            entity_id=incident_id,
+            detail={
+                "reference": incident["reference"],
+                "action_id": action_id,
+                "owner": clean_owner,
+                "due_on": due_on.isoformat(),
+            },
+        )
+        return _action_row(conn, action_id)
+
+
+def complete_corrective_action(
+    db: Database,
+    *,
+    actor: str,
+    action_id: int,
+    completed_on: date | None = None,
+    completion_note: str | None = None,
+) -> Row:
+    actor = require_actor(actor)
+    when = completed_on or date.today()
+    with db.transaction() as conn:
+        row = _action_row(conn, action_id)
+        if row["status"] != "open":
+            raise StateError(
+                f"corrective action {action_id} is {row['status']}",
+                code="corrective_action_transition_invalid",
+            )
+        conn.execute(
+            "UPDATE corrective_actions SET status = 'done', completed_on = ?,"
+            " completed_by = ?, completion_note = ? WHERE id = ?",
+            (
+                when.isoformat(),
+                actor,
+                optional_text(completion_note, field="completion note"),
+                action_id,
+            ),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="corrective_action.complete",
+            entity_type="incident",
+            entity_id=int(row["incident_id"]),
+            detail={"action_id": action_id, "completed_on": when.isoformat()},
+        )
+        return _action_row(conn, action_id)
+
+
+def cancel_corrective_action(db: Database, *, actor: str, action_id: int, reason: str) -> Row:
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="cancel reason")
+    with db.transaction() as conn:
+        row = _action_row(conn, action_id)
+        if row["status"] != "open":
+            raise StateError(
+                f"corrective action {action_id} is {row['status']}",
+                code="corrective_action_transition_invalid",
+            )
+        conn.execute(
+            "UPDATE corrective_actions SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
+            (clean_reason, action_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="corrective_action.cancel",
+            entity_type="incident",
+            entity_id=int(row["incident_id"]),
+            detail={"action_id": action_id, "reason": clean_reason},
+        )
+        return _action_row(conn, action_id)
+
+
+def list_corrective_actions(
+    db: Database,
+    *,
+    incident_id: int | None = None,
+    owner: str | None = None,
+    status: str | None = None,
+    as_of: date | None = None,
+) -> list[Row]:
+    """Actions with derived overdue flag, soonest due first."""
+    if status is not None:
+        status = require_choice(status, ACTION_STATUSES, field="action status")
+    when = as_of or date.today()
+    with db.read() as conn:
+        if incident_id is not None:
+            incident_row(conn, incident_id)
+        rows = fetch_all(
+            conn,
+            "SELECT a.*, i.reference AS incident_reference,"
+            " i.severity AS incident_severity FROM corrective_actions a"
+            " JOIN incidents i ON i.id = a.incident_id"
+            " WHERE (? IS NULL OR a.incident_id = ?)"
+            " AND (? IS NULL OR a.owner = ?)"
+            " AND (? IS NULL OR a.status = ?)"
+            " ORDER BY a.due_on, a.id",
+            (incident_id, incident_id, owner, owner, status, status),
+        )
+    for row in rows:
+        due = date.fromisoformat(str(row["due_on"]))
+        row["overdue"] = row["status"] == "open" and due < when
+        row["days_overdue"] = (when - due).days if row["overdue"] else 0
+    return rows
+
+
+def overdue_corrective_actions(db: Database, *, as_of: date | None = None) -> list[Row]:
+    """Open actions past their due date, most overdue first."""
+    rows = [
+        row for row in list_corrective_actions(db, status="open", as_of=as_of) if row["overdue"]
+    ]
+    return sorted(rows, key=lambda row: -int(row["days_overdue"]))
