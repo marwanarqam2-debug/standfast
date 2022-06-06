@@ -7,13 +7,15 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_customer, create_site
-from standfast.errors import NotFoundError, ValidationError
+from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.risk_assessments import (
     Hazard,
     add_hazard,
+    approve_risk_assessment,
     create_risk_assessment,
     get_risk_assessment,
     list_risk_assessments,
+    record_rams_review,
     remove_hazard,
     risk_band,
 )
@@ -191,3 +193,111 @@ def test_list_assessments(db: Database, actor: str) -> None:
     assert len(list_risk_assessments(db, status="draft")) == 2
     with pytest.raises(ValidationError):
         list_risk_assessments(db, status="shiny")
+
+
+def _draft(db: Database, actor: str, site_id: int, hazards=(FALL,)) -> dict:
+    return create_risk_assessment(
+        db,
+        actor=actor,
+        title="Erect",
+        assessor="Jo Mercer",
+        assessed_on=date(2026, 1, 20),
+        site_id=site_id,
+        hazards=hazards,
+    )
+
+
+def test_approve_segregation_and_lifecycle(db: Database, actor: str) -> None:
+    site_id = _site(db, actor)
+    row = _draft(db, actor, site_id)
+    with pytest.raises(StateError) as excinfo:
+        approve_risk_assessment(db, actor="Jo Mercer", assessment_id=int(row["id"]))
+    assert excinfo.value.code == "rams_approver_is_assessor"
+    approved = approve_risk_assessment(
+        db, actor="Pat Doyle", assessment_id=int(row["id"]), approved_on=date(2026, 1, 21)
+    )
+    assert approved["status"] == "approved"
+    assert approved["approved_by"] == "Pat Doyle"
+    with pytest.raises(StateError):
+        approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(row["id"]))
+    # Hazards freeze once approved.
+    with pytest.raises(StateError) as excinfo:
+        add_hazard(db, actor=actor, assessment_id=int(row["id"]), hazard=DROPPED)
+    assert excinfo.value.code == "rams_not_draft"
+
+
+def test_approve_refuses_empty_and_extreme(db: Database, actor: str) -> None:
+    site_id = _site(db, actor)
+    empty = _draft(db, actor, site_id, hazards=())
+    with pytest.raises(StateError) as excinfo:
+        approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(empty["id"]))
+    assert excinfo.value.code == "rams_no_hazards"
+    extreme = Hazard(
+        hazard="Collapse",
+        likelihood=4,
+        severity=5,
+        controls="Design check",
+        residual_likelihood=4,
+        residual_severity=4,
+    )
+    row = _draft(db, actor, site_id, hazards=(extreme,))
+    assert row["residual_risk_score"] == 16
+    with pytest.raises(StateError) as excinfo:
+        approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(row["id"]))
+    assert excinfo.value.code == "rams_residual_extreme"
+
+
+def test_supersede_on_successor_approval(db: Database, actor: str) -> None:
+    site_id = _site(db, actor)
+    first = _draft(db, actor, site_id)
+    approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(first["id"]))
+    second = create_risk_assessment(
+        db,
+        actor=actor,
+        title="Erect v2",
+        assessor="Jo Mercer",
+        assessed_on=date(2026, 2, 1),
+        site_id=site_id,
+        hazards=(FALL, DROPPED),
+        supersedes_id=int(first["id"]),
+    )
+    # Predecessor stays approved until the successor is approved.
+    assert get_risk_assessment(db, int(first["id"]))["status"] == "approved"
+    approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(second["id"]))
+    old = get_risk_assessment(db, int(first["id"]))
+    assert old["status"] == "superseded"
+    assert old["superseded_by_id"] == second["id"]
+    # A superseded assessment cannot be superseded again.
+    with pytest.raises(StateError):
+        create_risk_assessment(
+            db,
+            actor=actor,
+            title="v3",
+            assessor="Jo Mercer",
+            assessed_on=date(2026, 3, 1),
+            site_id=site_id,
+            supersedes_id=int(first["id"]),
+        )
+
+
+def test_record_review(db: Database, actor: str) -> None:
+    site_id = _site(db, actor)
+    row = _draft(db, actor, site_id)
+    with pytest.raises(StateError):
+        record_rams_review(
+            db, actor=actor, assessment_id=int(row["id"]), reviewed_on=date(2026, 2, 1)
+        )
+    approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(row["id"]))
+    reviewed = record_rams_review(
+        db,
+        actor=actor,
+        assessment_id=int(row["id"]),
+        reviewed_on=date(2026, 2, 1),
+        review_due_on=date(2026, 8, 1),
+    )
+    assert reviewed["reviewed_on"] == "2026-02-01"
+    assert reviewed["review_due_on"] == "2026-08-01"
+    with pytest.raises(ValidationError):
+        record_rams_review(
+            db, actor=actor, assessment_id=int(row["id"]), reviewed_on=date(2026, 1, 1)
+        )

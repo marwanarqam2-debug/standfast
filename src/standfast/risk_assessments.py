@@ -319,3 +319,165 @@ def list_risk_assessments(
             (hire_id, hire_id, site_id, site_id, job_id, job_id, status, status),
         )
         return [assessment_row(conn, int(row["id"])) for row in rows]
+
+
+def approve_risk_assessment(
+    db: Database, *, actor: str, assessment_id: int, approved_on: date | None = None
+) -> Row:
+    """Approve a draft: segregated from the assessor, never extreme.
+
+    Approving a successor supersedes its predecessor atomically.
+    """
+    actor = require_actor(actor)
+    when = approved_on or date.today()
+    with db.transaction() as conn:
+        row = assessment_row(conn, assessment_id)
+        if row["status"] != "draft":
+            raise StateError(
+                f"risk assessment {row['reference']} is {row['status']}; only "
+                "drafts can be approved",
+                code="rams_transition_invalid",
+            )
+        if actor == row["assessor"]:
+            raise StateError(
+                f"{actor} assessed {row['reference']} and cannot approve their own assessment",
+                code="rams_approver_is_assessor",
+            )
+        if row["hazard_count"] == 0:
+            raise StateError(
+                f"risk assessment {row['reference']} has no hazards; an "
+                "assessment of nothing approves nothing",
+                code="rams_no_hazards",
+            )
+        if int(row["residual_risk_score"]) >= EXTREME_SCORE:
+            raise StateError(
+                f"risk assessment {row['reference']} still has extreme "
+                f"residual risk ({row['residual_risk_score']}); re-plan the "
+                "work instead of signing it off",
+                code="rams_residual_extreme",
+            )
+        if when < date.fromisoformat(str(row["assessed_on"])):
+            raise ValidationError(
+                f"approval {when.isoformat()} is before assessment {row['assessed_on']}",
+                code="rams_approval_before_assessment",
+            )
+        conn.execute(
+            "UPDATE risk_assessments SET status = 'approved', approved_by = ?,"
+            " approved_on = ? WHERE id = ?",
+            (actor, when.isoformat(), assessment_id),
+        )
+        if row["supersedes_id"] is not None:
+            conn.execute(
+                "UPDATE risk_assessments SET status = 'superseded',"
+                " superseded_by_id = ? WHERE id = ? AND status = 'approved'",
+                (assessment_id, row["supersedes_id"]),
+            )
+        db.audit(
+            conn,
+            actor=actor,
+            action="risk_assessment.approve",
+            entity_type="risk_assessment",
+            entity_id=assessment_id,
+            detail={
+                "reference": row["reference"],
+                "assessor": row["assessor"],
+                "residual_risk_score": row["residual_risk_score"],
+                "supersedes_id": row["supersedes_id"],
+            },
+        )
+        return assessment_row(conn, assessment_id)
+
+
+def record_rams_review(
+    db: Database,
+    *,
+    actor: str,
+    assessment_id: int,
+    reviewed_on: date,
+    review_due_on: date | None = None,
+) -> Row:
+    """Record a review of an approved assessment, resetting its due date."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        row = assessment_row(conn, assessment_id)
+        if row["status"] != "approved":
+            raise StateError(
+                f"risk assessment {row['reference']} is {row['status']}; only "
+                "approved assessments are reviewed",
+                code="rams_transition_invalid",
+            )
+        if reviewed_on < date.fromisoformat(str(row["assessed_on"])):
+            raise ValidationError(
+                f"review {reviewed_on.isoformat()} is before assessment {row['assessed_on']}",
+                code="rams_review_before_assessment",
+            )
+        if review_due_on is not None and review_due_on < reviewed_on:
+            raise ValidationError(
+                f"next review due {review_due_on.isoformat()} is before this "
+                f"review {reviewed_on.isoformat()}",
+                code="rams_review_before_assessment",
+            )
+        conn.execute(
+            "UPDATE risk_assessments SET reviewed_on = ?, review_due_on = ? WHERE id = ?",
+            (
+                reviewed_on.isoformat(),
+                review_due_on.isoformat() if review_due_on else row["review_due_on"],
+                assessment_id,
+            ),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="risk_assessment.review",
+            entity_type="risk_assessment",
+            entity_id=assessment_id,
+            detail={
+                "reference": row["reference"],
+                "reviewed_on": reviewed_on.isoformat(),
+                "review_due_on": review_due_on.isoformat() if review_due_on else None,
+            },
+        )
+        return assessment_row(conn, assessment_id)
+
+
+def check_job_rams(conn: sqlite3.Connection, job: Row) -> None:
+    """Refuse starting a RAMS-required job without approved cover.
+
+    Cover is an approved assessment referencing the job or its hire,
+    assessed on or before the scheduled date and not past its review
+    due date. The refusal names what was found instead.
+    """
+    if not job["rams_required"]:
+        return
+    on_date = str(job["scheduled_date"])
+    candidates = fetch_all(
+        conn,
+        "SELECT * FROM risk_assessments WHERE job_id = ?"
+        " OR (? IS NOT NULL AND hire_id = ?) ORDER BY id",
+        (job["id"], job["hire_id"], job["hire_id"]),
+    )
+    for assessment in candidates:
+        if (
+            assessment["status"] == "approved"
+            and str(assessment["assessed_on"]) <= on_date
+            and (assessment["review_due_on"] is None or str(assessment["review_due_on"]) >= on_date)
+        ):
+            return
+    if not candidates:
+        detail = "no risk assessment references the job or its hire"
+    else:
+        detail = "; ".join(
+            f"{assessment['reference']} is "
+            + (
+                "past its review due date"
+                if assessment["status"] == "approved"
+                and assessment["review_due_on"] is not None
+                and str(assessment["review_due_on"]) < on_date
+                else str(assessment["status"])
+            )
+            for assessment in candidates
+        )
+    raise StateError(
+        f"job {job['reference']} requires an approved risk assessment covering {on_date}: {detail}",
+        code="job_rams_required",
+    )
