@@ -301,3 +301,94 @@ def test_record_review(db: Database, actor: str) -> None:
         record_rams_review(
             db, actor=actor, assessment_id=int(row["id"]), reviewed_on=date(2026, 1, 1)
         )
+
+
+def test_rams_required_job_cannot_start_without_approved_assessment(
+    db: Database, actor: str
+) -> None:
+    from standfast.jobs import schedule_job, start_job
+
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    site = create_site(db, actor=actor, customer_id=int(customer["id"]), name="Depot")
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="repair",
+        scheduled_date=date(2026, 2, 2),
+        start_time="08:00",
+        end_time="12:00",
+        customer_id=int(customer["id"]),
+        site_id=int(site["id"]),
+        rams_required=True,
+    )
+    assert job["rams_required"] == 1
+    with pytest.raises(StateError) as excinfo:
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    assert excinfo.value.code == "job_rams_required"
+    draft = create_risk_assessment(
+        db,
+        actor=actor,
+        title="Repair",
+        assessor="Jo Mercer",
+        assessed_on=date(2026, 1, 20),
+        job_id=int(job["id"]),
+        hazards=(FALL,),
+    )
+    with pytest.raises(StateError) as excinfo:
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    assert "RAMS-000001 is draft" in excinfo.value.message
+    approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(draft["id"]))
+    assert start_job(db, actor=actor, job_id=int(job["id"]))["status"] == "in_progress"
+
+
+def test_rams_past_review_due_does_not_cover_start(db: Database, actor: str) -> None:
+    from standfast.catalogue import create_component
+    from standfast.hires import add_line, create_hire, reserve_hire
+    from standfast.jobs import schedule_job, start_job
+
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    site = create_site(db, actor=actor, customer_id=int(customer["id"]), name="Depot")
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        site_id=int(site["id"]),
+        start_date=date(2026, 2, 1),
+        expected_end_date=date(2026, 3, 1),
+    )
+    create_component(db, actor=actor, sku="TUBE-1", name="Tube", category="tube", stock_total=10)
+    add_line(db, actor=actor, hire_id=int(hire["id"]), sku="TUBE-1", quantity=5)
+    reserve_hire(db, actor=actor, hire_id=int(hire["id"]))
+    job = schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=date(2026, 2, 2),
+        start_time="08:00",
+        end_time="12:00",
+        hire_id=int(hire["id"]),
+        rams_required=True,
+    )
+    # An approved hire-level assessment covers the job -- until review due.
+    assessment = create_risk_assessment(
+        db,
+        actor=actor,
+        title="Hire RAMS",
+        assessor="Jo Mercer",
+        assessed_on=date(2026, 1, 20),
+        hire_id=int(hire["id"]),
+        review_due_on=date(2026, 2, 1),
+        hazards=(FALL,),
+    )
+    approve_risk_assessment(db, actor="Pat Doyle", assessment_id=int(assessment["id"]))
+    with pytest.raises(StateError) as excinfo:
+        start_job(db, actor=actor, job_id=int(job["id"]))
+    assert "past its review due date" in excinfo.value.message
+    record_rams_review(
+        db,
+        actor=actor,
+        assessment_id=int(assessment["id"]),
+        reviewed_on=date(2026, 2, 1),
+        review_due_on=date(2026, 8, 1),
+    )
+    assert start_job(db, actor=actor, job_id=int(job["id"]))["status"] == "in_progress"
