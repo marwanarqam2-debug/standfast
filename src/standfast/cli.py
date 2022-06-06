@@ -260,9 +260,19 @@ def run(args: argparse.Namespace) -> Any:
     if command == "health":
         return health_check(db)
 
-    handled = cli_ops.dispatch(db, args, _actor)
-    if handled is not cli_ops.NOT_HANDLED:
-        return handled
+    for module in (
+        cli_ops,
+        cli_invoicing,
+        cli_quotes,
+        cli_yards,
+        cli_deliveries,
+        cli_purchasing,
+        cli_workshop,
+        cli_maintenance,
+    ):
+        handled = module.dispatch(db, args, _actor)
+        if handled is not module.NOT_HANDLED:
+            return handled
     handled = cli_invoicing.dispatch(db, args, _actor)
     if handled is not cli_invoicing.NOT_HANDLED:
         return handled
