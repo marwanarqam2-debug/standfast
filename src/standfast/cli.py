@@ -66,6 +66,19 @@ from standfast.validate import parse_date
 
 DEFAULT_DB = "standfast.db"
 
+# Command groups living in their own modules; each registers its
+# subcommands and answers its own invocations (NOT_HANDLED otherwise).
+_CLI_MODULES = (
+    cli_ops,
+    cli_invoicing,
+    cli_quotes,
+    cli_yards,
+    cli_deliveries,
+    cli_purchasing,
+    cli_workshop,
+    cli_maintenance,
+)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -208,14 +221,8 @@ def build_parser() -> argparse.ArgumentParser:
     ret.add_argument("--lost", type=int, default=0)
     ret.add_argument("--date", help="return date, ISO YYYY-MM-DD (default: today)")
 
-    cli_ops.register(sub)
-    cli_invoicing.register(sub)
-    cli_quotes.register(sub)
-    cli_yards.register(sub)
-    cli_deliveries.register(sub)
-    cli_purchasing.register(sub)
-    cli_workshop.register(sub)
-    cli_maintenance.register(sub)
+    for module in _CLI_MODULES:
+        module.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
@@ -260,16 +267,7 @@ def run(args: argparse.Namespace) -> Any:
     if command == "health":
         return health_check(db)
 
-    for module in (
-        cli_ops,
-        cli_invoicing,
-        cli_quotes,
-        cli_yards,
-        cli_deliveries,
-        cli_purchasing,
-        cli_workshop,
-        cli_maintenance,
-    ):
+    for module in _CLI_MODULES:
         handled = module.dispatch(db, args, _actor)
         if handled is not module.NOT_HANDLED:
             return handled
