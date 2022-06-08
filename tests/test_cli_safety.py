@@ -201,3 +201,107 @@ def test_training_cli_flow(cli) -> None:
     # Text output works too.
     code, out, _ = cli("training", "list")
     assert code == 0 and "Height refresher" in out
+
+
+def test_permit_cli_flow_and_job_start(cli) -> None:
+    seed(cli)
+    code, out, err = cli(
+        "job",
+        "schedule",
+        "--kind",
+        "repair",
+        "--date",
+        "2026-02-02",
+        "--start",
+        "08:00",
+        "--end",
+        "12:00",
+        "--customer-id",
+        "1",
+        "--site-id",
+        "1",
+        "--permit-required",
+        as_json=True,
+    )
+    assert code == 0, err
+    code, out, err = cli(
+        "permit",
+        "create",
+        "--kind",
+        "working_at_height",
+        "--issued-on",
+        "2026-01-20",
+        "--expires-on",
+        "2026-02-20",
+        "--job-id",
+        "1",
+        as_json=True,
+    )
+    assert code == 0, err
+    assert json.loads(out)["reference"] == "PERMIT-000001"
+    code, _, err = cli("job", "start", "1")
+    assert code == 1 and "pending" in err
+    code, out, _ = cli("permit", "approve", "1", "--date", "2026-01-21", as_json=True)
+    assert json.loads(out)["status"] == "approved"
+    code, out, _ = cli("job", "start", "1", as_json=True)
+    assert code == 0
+    assert json.loads(out)["status"] == "in_progress"
+    code, out, _ = cli("report", "permit-expiry", "--as-of", "2026-02-01", as_json=True)
+    assert json.loads(out)[0]["derived_status"] == "expiring"
+    code, out, _ = cli(
+        "permit", "list", "--status", "approved", "--as-of", "2026-02-01", as_json=True
+    )
+    assert len(json.loads(out)) == 1
+
+
+def test_rams_cli_flow_and_segregation(cli) -> None:
+    seed(cli)
+    code, out, err = cli(
+        "risk-assessment",
+        "create",
+        "--title",
+        "Erect facade",
+        "--assessor",
+        "Jo Mercer",
+        "--assessed-on",
+        "2026-01-20",
+        "--site-id",
+        "1",
+        "--hazard",
+        "Fall from height:3:5:1:5:Harness clipped to ledger",
+        "--hazard",
+        "Dropped fitting:3:4:2:3:Exclusion zone",
+        as_json=True,
+    )
+    assert code == 0, err
+    assessment = json.loads(out)
+    assert assessment["residual_risk_score"] == 6
+    assert assessment["hazard_count"] == 2
+    # The assessor cannot approve their own assessment.
+    code, _, err = cli("risk-assessment", "approve", "1", actor="Jo Mercer")
+    assert code == 1 and "rams_approver_is_assessor" in err
+    code, out, _ = cli(
+        "risk-assessment",
+        "approve",
+        "1",
+        "--date",
+        "2026-01-21",
+        actor="Pat Doyle",
+        as_json=True,
+    )
+    assert json.loads(out)["status"] == "approved"
+    code, out, _ = cli("risk-assessment", "show", "1")
+    assert code == 0 and "Fall from height" in out
+    code, _, err = cli(
+        "risk-assessment",
+        "create",
+        "--title",
+        "Bad",
+        "--assessor",
+        "Jo",
+        "--assessed-on",
+        "2026-01-20",
+        "--hazard",
+        "nonsense",
+    )
+    assert code == 2 and "hazard_format_invalid" in err

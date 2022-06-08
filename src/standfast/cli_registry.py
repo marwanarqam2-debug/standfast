@@ -14,6 +14,7 @@ from standfast import (
     cli_invoicing,
     cli_maintenance,
     cli_ops,
+    cli_permits,
     cli_purchasing,
     cli_quotes,
     cli_workshop,
@@ -30,4 +31,5 @@ CLI_MODULES = (
     cli_workshop,
     cli_maintenance,
     cli_certifications,
+    cli_permits,
 )
