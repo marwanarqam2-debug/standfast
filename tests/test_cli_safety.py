@@ -305,3 +305,81 @@ def test_rams_cli_flow_and_segregation(cli) -> None:
         "nonsense",
     )
     assert code == 2 and "hazard_format_invalid" in err
+
+
+def test_incident_cli_flow(cli) -> None:
+    seed(cli)
+    code, out, err = cli(
+        "incident",
+        "record",
+        "--occurred-on",
+        "2026-02-02",
+        "--severity",
+        "moderate",
+        "--description",
+        "Sprained ankle",
+        "--reported-by",
+        "Jo Mercer",
+        "--reported-on",
+        "2026-02-02",
+        "--site-id",
+        "1",
+        "--injured-member-id",
+        "2",
+        "--lost-time",
+        "--lost-days",
+        "3",
+        as_json=True,
+    )
+    assert code == 0, err
+    incident = json.loads(out)
+    assert incident["reference"] == "INC-000001"
+    assert incident["injured_member_name"] == "Pat Doyle"
+    code, out, err = cli(
+        "corrective-action",
+        "add",
+        "--incident-id",
+        "1",
+        "--description",
+        "Ladder briefing",
+        "--owner",
+        "Jo Mercer",
+        "--due-on",
+        "2026-02-09",
+        as_json=True,
+    )
+    assert code == 0, err
+    code, _, err = cli("incident", "status", "1", "closed", "--root-cause", "Wet rungs")
+    assert code == 1 and "incident_open_actions" in err
+    code, out, _ = cli("report", "overdue-actions", "--as-of", "2026-02-15", as_json=True)
+    assert json.loads(out)[0]["days_overdue"] == 6
+    code, _, _ = cli("corrective-action", "complete", "1", "--date", "2026-02-08")
+    assert code == 0
+    code, out, _ = cli(
+        "incident",
+        "status",
+        "1",
+        "closed",
+        "--root-cause",
+        "Wet rungs",
+        "--date",
+        "2026-02-10",
+        as_json=True,
+    )
+    assert json.loads(out)["status"] == "closed"
+    code, out, _ = cli(
+        "report",
+        "incident-rate",
+        "--from",
+        "2026-02-01",
+        "--to",
+        "2026-02-28",
+        as_json=True,
+    )
+    report = json.loads(out)
+    assert report["total_incidents"] == 1
+    assert report["lost_time_incidents"] == 1
+    # No completed jobs, so no fabricated rate.
+    assert report["all_incidents_per_100k_crew_hours"] is None
+    code, out, _ = cli("incident", "list", "--severity", "moderate")
+    assert code == 0 and "INC-000001" in out

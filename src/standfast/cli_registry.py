@@ -11,6 +11,7 @@ from __future__ import annotations
 from standfast import (
     cli_certifications,
     cli_deliveries,
+    cli_incidents,
     cli_invoicing,
     cli_maintenance,
     cli_ops,
@@ -32,4 +33,5 @@ CLI_MODULES = (
     cli_maintenance,
     cli_certifications,
     cli_permits,
+    cli_incidents,
 )
