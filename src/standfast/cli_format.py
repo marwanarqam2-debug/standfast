@@ -44,6 +44,9 @@ _NESTED_LABELS = {
     "allocations": "allocation",
     "trips": "trip",
     "returns": "return",
+    "hazards": "hazard",
+    "actions": "action",
+    "gaps": "gap",
 }
 
 
