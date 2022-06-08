@@ -16,17 +16,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from standfast import (
-    __version__,
-    cli_deliveries,
-    cli_invoicing,
-    cli_maintenance,
-    cli_ops,
-    cli_purchasing,
-    cli_quotes,
-    cli_workshop,
-    cli_yards,
-)
+from standfast import __version__
 from standfast.billing import quote_hire
 from standfast.catalogue import (
     adjust_stock,
@@ -43,6 +33,7 @@ from standfast.catalogue import (
     set_reorder_point,
 )
 from standfast.cli_format import emit
+from standfast.cli_registry import CLI_MODULES
 from standfast.errors import StandfastError, ValidationError
 from standfast.health import health_check
 from standfast.hires import (
@@ -65,19 +56,6 @@ from standfast.store import Database
 from standfast.validate import parse_date
 
 DEFAULT_DB = "standfast.db"
-
-# Command groups living in their own modules; each registers its
-# subcommands and answers its own invocations (NOT_HANDLED otherwise).
-_CLI_MODULES = (
-    cli_ops,
-    cli_invoicing,
-    cli_quotes,
-    cli_yards,
-    cli_deliveries,
-    cli_purchasing,
-    cli_workshop,
-    cli_maintenance,
-)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -221,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     ret.add_argument("--lost", type=int, default=0)
     ret.add_argument("--date", help="return date, ISO YYYY-MM-DD (default: today)")
 
-    for module in _CLI_MODULES:
+    for module in CLI_MODULES:
         module.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
@@ -232,10 +210,10 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_parser("summary", help="hire counts by status and units out")
     jobs_overdue = report.add_parser("jobs-overdue", help="live jobs past their scheduled date")
     jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
-    cli_invoicing.register_reports(report)
-    cli_yards.register_reports(report)
-    cli_purchasing.register_reports(report)
-    cli_workshop.register_reports(report)
+    for module in CLI_MODULES:
+        register_reports = getattr(module, "register_reports", None)
+        if register_reports is not None:
+            register_reports(report)
 
     audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
         dest="subcommand", required=True
@@ -267,31 +245,10 @@ def run(args: argparse.Namespace) -> Any:
     if command == "health":
         return health_check(db)
 
-    for module in _CLI_MODULES:
+    for module in CLI_MODULES:
         handled = module.dispatch(db, args, _actor)
         if handled is not module.NOT_HANDLED:
             return handled
-    handled = cli_invoicing.dispatch(db, args, _actor)
-    if handled is not cli_invoicing.NOT_HANDLED:
-        return handled
-    handled = cli_quotes.dispatch(db, args, _actor)
-    if handled is not cli_quotes.NOT_HANDLED:
-        return handled
-    handled = cli_yards.dispatch(db, args, _actor)
-    if handled is not cli_yards.NOT_HANDLED:
-        return handled
-    handled = cli_deliveries.dispatch(db, args, _actor)
-    if handled is not cli_deliveries.NOT_HANDLED:
-        return handled
-    handled = cli_purchasing.dispatch(db, args, _actor)
-    if handled is not cli_purchasing.NOT_HANDLED:
-        return handled
-    handled = cli_workshop.dispatch(db, args, _actor)
-    if handled is not cli_workshop.NOT_HANDLED:
-        return handled
-    handled = cli_maintenance.dispatch(db, args, _actor)
-    if handled is not cli_maintenance.NOT_HANDLED:
-        return handled
 
     if command == "customer":
         if subcommand == "add":

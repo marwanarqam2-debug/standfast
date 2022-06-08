@@ -1,0 +1,31 @@
+"""The CLI command groups, in registration order.
+
+Each module registers its subcommands on the main parser and answers
+its own invocations in ``dispatch``, returning its ``NOT_HANDLED``
+sentinel for anything else. Keeping the table here means adding a
+command group touches this file and the new module, not the parser.
+"""
+
+from __future__ import annotations
+
+from standfast import (
+    cli_deliveries,
+    cli_invoicing,
+    cli_maintenance,
+    cli_ops,
+    cli_purchasing,
+    cli_quotes,
+    cli_workshop,
+    cli_yards,
+)
+
+CLI_MODULES = (
+    cli_ops,
+    cli_invoicing,
+    cli_quotes,
+    cli_yards,
+    cli_deliveries,
+    cli_purchasing,
+    cli_workshop,
+    cli_maintenance,
+)
