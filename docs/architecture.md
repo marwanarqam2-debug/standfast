@@ -15,6 +15,10 @@ cli_deliveries.py delivery planning and lifecycle commands
 cli_purchasing.py supplier, purchase order and receipt commands
 cli_workshop.py repair order and workshop report commands
 cli_maintenance.py maintenance schedule and service commands
+cli_certifications.py certification types, requirements, cards, training
+cli_permits.py  permit and risk-assessment commands
+cli_incidents.py incident, corrective-action and safety report commands
+cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers, sites, components, stock pools
 hires.py        hire lifecycle, stock commitment, returns
@@ -50,7 +54,17 @@ workshop_completion.py complete-as-repaired and scrap write-off
 workshop_reports.py queue, turnaround, repair vs replacement
 maintenance.py  service schedules, records, safety-critical block
 maintenance_reports.py due and overdue service reporting
+certification_types.py card types and job-kind/role requirements
+certifications.py crew cards: grant, renew, revoke, derived status
+eligibility.py  crew eligibility for a job kind on a date, named gaps
+training.py     training records and refresher expiry
+permits.py      permits to work and the permit start guard
+risk_assessments.py RAMS hazard scoring, segregated approval, start guard
+incidents.py    incidents and corrective actions
+safety_reports.py expiring cards and incident rates per crew-hours
+job_checks.py   diary availability/overlap checks shared with deliveries
 schema_v7.py    migration 7 (workshop, purchasing, maintenance)
+schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
 reports.py      read-only reporting, including credit exposure
 store.py        SQLite: transactions, audit trail
 migrations.py   append-only schema migration history
@@ -112,6 +126,18 @@ is also covered end-to-end through the real entry point.
 - A vehicle past a safety-critical maintenance due date (or at its
   kilometre limit) cannot be planned for a job or delivery; the
   check runs inside the planning transaction.
+- Certification requirements are configured data: with none defined
+  every crew is eligible, and installing the standard matrix turns
+  enforcement on for new and rescheduled jobs only. Existing
+  bookings are grandfathered, card status is derived from dates
+  (calendar-month expiry, day before the anniversary), and refusals
+  name every gap (see safety.md).
+- Permit- and RAMS-required jobs cannot start without approved
+  cover referencing the job or its hire on the scheduled date.
+  RAMS approval is segregated from the assessor in the service and
+  the schema, and extreme residual risk cannot be approved.
+  Incident rates state their crew-hours denominator and are null
+  without one.
 - A vehicle or driver cannot be promised to overlapping deliveries
   or diary jobs; loading refuses overload to the gram and vehicles
   with no recorded payload. Transport charges are integer cents
