@@ -18,8 +18,11 @@ guarded with a leading apostrophe; see docs/data.md.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import sqlite3
+from typing import Any
 
 from standfast.errors import ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -316,3 +319,60 @@ def export_json(db: Database, *, actor: str) -> Row:
 def render_json(envelope: Row) -> str:
     """The export envelope as deterministic JSON text."""
     return json.dumps(envelope, indent=2, sort_keys=True) + "\n"
+
+
+_FORMULA_LEADERS = ("=", "+", "-", "@")
+
+
+def guard_formula_cell(value: Any) -> Any:
+    """Neutralise a text cell a spreadsheet would execute as a formula.
+
+    A leading apostrophe forces text interpretation in Excel and
+    Sheets. Leading whitespace is checked too, because some
+    spreadsheets trim before deciding. Numbers pass through untouched:
+    a negative amount is data, not a formula. Standfast's own importer
+    removes exactly this guard, so an exported file re-imports to the
+    original value.
+    """
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip(" \t\r\n")
+    if stripped[:1] in _FORMULA_LEADERS:
+        return "'" + value
+    return value
+
+
+def render_csv(entity: str, rows: list[Row]) -> str:
+    """One entity as CSV text: stable header, deterministic rows.
+
+    Standard CSV quoting handles commas, quotes and newlines; ``None``
+    becomes an empty cell. Formula-looking text is guarded by
+    :func:`guard_formula_cell`.
+    """
+    columns = export_columns(entity)
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(columns)
+    for row in rows:
+        writer.writerow(
+            ["" if row[column] is None else guard_formula_cell(row[column]) for column in columns]
+        )
+    return buffer.getvalue()
+
+
+def export_csv(db: Database, *, actor: str, entity: str) -> Row:
+    """One entity as CSV text, with its row count, audited."""
+    actor = require_actor(actor)
+    export_columns(entity)  # refuse an unknown entity before opening the database
+    with db.transaction() as conn:
+        rows = _entity_rows(conn, entity)
+        content = render_csv(entity, rows)
+        db.audit(
+            conn,
+            actor=actor,
+            action="data.export_csv",
+            entity_type="export",
+            entity_id=None,
+            detail={"entity": entity, "row_count": len(rows)},
+        )
+        return {"entity": entity, "row_count": len(rows), "content": content}

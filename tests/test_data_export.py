@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import date
 
@@ -10,7 +12,10 @@ from standfast.data_export import (
     EXPORT_ENTITIES,
     TOP_LEVEL_ENTITIES,
     export_columns,
+    export_csv,
     export_json,
+    guard_formula_cell,
+    render_csv,
     render_json,
 )
 from standfast.errors import ValidationError
@@ -97,3 +102,54 @@ def test_export_columns_unknown_entity_refused() -> None:
         export_columns("audit_log")
     assert raised.value.code == "export_entity_unknown"
     assert raised.value.exit_code == 2
+
+
+def test_export_csv_stable_columns_quoting_and_none(db, actor) -> None:
+    create_customer(db, actor=actor, name='Acme, "Builders"\nLtd', address="1 High St, Town")
+    create_customer(db, actor=actor, name="Beta")
+    result = export_csv(db, actor=actor, entity="customers")
+    assert result["row_count"] == 2
+    lines = result["content"].splitlines()
+    assert lines[0] == ",".join(export_columns("customers"))
+    rows = list(csv.DictReader(io.StringIO(result["content"])))
+    assert rows[0]["name"] == 'Acme, "Builders"\nLtd'
+    assert rows[0]["email"] == ""
+    assert rows[1]["name"] == "Beta"
+    entries = audit_trail(db, entity_type="export")
+    assert entries[0]["action"] == "data.export_csv"
+
+
+def test_csv_formula_injection_guard() -> None:
+    for payload in ("=2+5", "+2+5", "-2+5", "@SUM(A1:A9)", "  =cmd", "\t@cmd"):
+        assert guard_formula_cell(payload) == "'" + payload
+    assert guard_formula_cell("Acme") == "Acme"
+    assert guard_formula_cell(-500) == -500
+    assert guard_formula_cell(None) is None
+    rendered = render_csv(
+        "customers",
+        [
+            {
+                "id": 1,
+                "name": "=HYPERLINK(evil)",
+                "contact_name": None,
+                "email": None,
+                "phone": None,
+                "address": "@home",
+                "credit_limit_cents": -1,
+                "status": "active",
+                "payment_terms_days": 30,
+                "created_at": "2026-01-01T00:00:00+00:00",
+            }
+        ],
+    )
+    assert "'=HYPERLINK(evil)" in rendered
+    assert "'@home" in rendered
+    assert ",-1," in rendered
+
+
+def test_export_csv_unknown_entity_and_actor(db, actor) -> None:
+    with pytest.raises(ValidationError) as raised:
+        export_csv(db, actor=actor, entity="secrets")
+    assert raised.value.code == "export_entity_unknown"
+    with pytest.raises(ValidationError):
+        export_csv(db, actor="", entity="customers")
