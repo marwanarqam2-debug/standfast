@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+
+from standfast.catalogue import create_component, create_customer, create_site
+from standfast.data_export import (
+    EXPORT_ENTITIES,
+    TOP_LEVEL_ENTITIES,
+    export_columns,
+    export_json,
+    render_json,
+)
+from standfast.errors import ValidationError
+from standfast.hires import add_line, create_hire
+from standfast.reports import audit_trail
+from standfast.store import Database
+from standfast.suppliers import create_supplier
+from standfast.workforce import create_crew, create_vehicle
+
+
+def _seed(db: Database, actor: str) -> None:
+    customer = create_customer(
+        db, actor=actor, name="Acme Builders", email="ops@acme.example", credit_limit_cents=500_00
+    )
+    site = create_site(db, actor=actor, customer_id=customer["id"], name="Depot")
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-48",
+        name="Steel tube",
+        category="tube",
+        stock_total=100,
+        weekly_hire_rate_cents=85,
+        replacement_cost_cents=1800,
+    )
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=customer["id"],
+        site_id=site["id"],
+        start_date=date(2026, 1, 5),
+        expected_end_date=date(2026, 1, 12),
+    )
+    add_line(db, actor=actor, hire_id=hire["id"], sku="TUBE-48", quantity=40)
+    create_crew(db, actor=actor, name="Alpha", members=[("Jo Mercer", "supervisor")])
+    create_vehicle(db, actor=actor, registration="AB12 CDE", capacity_kg=3500)
+    create_supplier(db, actor=actor, name="TubeCo", email="sales@tubeco.example")
+
+
+def test_export_json_envelope_counts_and_nesting(db, actor) -> None:
+    _seed(db, actor)
+    envelope = export_json(db, actor=actor)
+    assert envelope["format"] == "standfast-export"
+    assert envelope["format_version"] == 1
+    assert envelope["schema_version"] >= 8
+    assert envelope["exported_at"]
+    assert set(envelope["counts"]) == set(EXPORT_ENTITIES)
+    assert envelope["counts"]["customers"] == 1
+    assert envelope["counts"]["hire_lines"] == 1
+    assert envelope["counts"]["invoices"] == 0
+    assert set(envelope["entities"]) == set(TOP_LEVEL_ENTITIES)
+    hire = envelope["entities"]["hires"][0]
+    assert hire["lines"][0]["sku"] == "TUBE-48"
+    assert hire["lines"][0]["quantity"] == 40
+    crew = envelope["entities"]["crews"][0]
+    assert crew["members"][0]["name"] == "Jo Mercer"
+    assert envelope["entities"]["customers"][0]["credit_limit_cents"] == 500_00
+
+
+def test_export_json_is_deterministic_and_exhaustive(db, actor) -> None:
+    for index in range(30):
+        create_customer(db, actor=actor, name=f"Customer {index:02d}")
+    first = export_json(db, actor=actor)
+    second = export_json(db, actor=actor)
+    assert first["counts"]["customers"] == 30
+    assert [row["id"] for row in first["entities"]["customers"]] == list(range(1, 31))
+    assert first["entities"] == second["entities"]
+    assert json.loads(render_json(first))["counts"] == first["counts"]
+
+
+def test_export_requires_actor_and_is_audited(db, actor) -> None:
+    create_customer(db, actor=actor, name="Acme")
+    with pytest.raises(ValidationError) as raised:
+        export_json(db, actor=" ")
+    assert raised.value.code == "actor_required"
+    export_json(db, actor=actor)
+    entries = audit_trail(db, entity_type="export")
+    assert entries[0]["action"] == "data.export_json"
+    assert entries[0]["actor"] == actor
+
+
+def test_export_columns_unknown_entity_refused() -> None:
+    with pytest.raises(ValidationError) as raised:
+        export_columns("audit_log")
+    assert raised.value.code == "export_entity_unknown"
+    assert raised.value.exit_code == 2
