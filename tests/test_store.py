@@ -255,8 +255,8 @@ def test_migration_5_upgrades_existing_database_and_keeps_data(tmp_path) -> None
     conn.close()
 
     database = Database(path)
-    assert database.initialise() == 7
-    assert database.initialise() == 7
+    assert database.initialise() == 8
+    assert database.initialise() == 8
     with database.read() as read_conn:
         tables = {
             row["name"]

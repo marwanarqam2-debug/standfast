@@ -13,6 +13,16 @@ rules that keep the diary honest:
   hire, or book anything against a cancelled or closed hire.
 * Jobs move ``scheduled -> in_progress -> completed``, and may be
   cancelled from either live state. Completed and cancelled are terminal.
+* When certification requirements are configured, scheduling or
+  rescheduling refuses a crew whose members lack a card the job kind
+  requires on that date, naming every gap. Jobs already in the diary
+  are grandfathered: they are never re-checked retrospectively, only
+  new or moved work must comply (see :mod:`standfast.eligibility`).
+* A job flagged ``permit_required`` cannot start without an approved
+  permit covering its date (see :mod:`standfast.permits`), and one
+  flagged ``rams_required`` needs an approved risk assessment (see
+  :mod:`standfast.risk_assessments`); unflagged jobs, including all
+  pre-migration bookings, start as before.
 
 Completing an ``inspect`` job may record the inspection in the same
 transaction (see :mod:`standfast.inspections`), so the diary and the
@@ -25,8 +35,9 @@ import sqlite3
 from collections.abc import Sequence
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.job_checks import check_crew_vehicle, check_diary_conflicts
+from standfast.store import Database, Row, fetch_one
 from standfast.validate import (
     optional_text,
     parse_time,
@@ -56,6 +67,22 @@ JOB_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "completed": (),
     "cancelled": (),
 }
+
+__all__ = [
+    "HIRE_REQUIRED_KINDS",
+    "HIRE_STATES_FOR_KIND",
+    "JOB_KINDS",
+    "JOB_SELECT",
+    "JOB_STATUSES",
+    "JOB_TRANSITIONS",
+    "cancel_job",
+    "check_crew_vehicle",
+    "check_diary_conflicts",
+    "complete_job",
+    "reschedule_job",
+    "schedule_job",
+    "start_job",
+]
 
 JOB_SELECT = (
     "SELECT j.*, h.reference AS hire_reference, c.name AS customer_name,"
@@ -99,97 +126,6 @@ def _check_hire_for_kind(conn: sqlite3.Connection, kind: str, hire_id: int | Non
     return hire
 
 
-def check_crew_vehicle(
-    conn: sqlite3.Connection,
-    crew_id: int | None,
-    vehicle_id: int | None,
-    scheduled_date: date | None = None,
-) -> None:
-    """Crew and vehicle exist, are in service, and may legally go out.
-
-    With ``scheduled_date`` given, a vehicle past a safety-critical
-    maintenance due date is refused for that date (see
-    :func:`standfast.maintenance.check_vehicle_maintenance`).
-    """
-    if crew_id is not None:
-        crew = fetch_one(conn, "SELECT * FROM crews WHERE id = ?", (crew_id,))
-        if crew is None:
-            raise NotFoundError(f"crew {crew_id} does not exist", code="crew_not_found")
-        if crew["status"] != "active":
-            raise ConflictError(
-                f"crew {crew['name']!r} is inactive and cannot take jobs",
-                code="crew_inactive",
-            )
-    if vehicle_id is not None:
-        vehicle = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
-        if vehicle is None:
-            raise NotFoundError(f"vehicle {vehicle_id} does not exist", code="vehicle_not_found")
-        if vehicle["status"] != "active":
-            raise ConflictError(
-                f"vehicle {vehicle['registration']} is {vehicle['status']} and cannot take jobs",
-                code="vehicle_not_active",
-            )
-        if scheduled_date is not None:
-            from standfast.maintenance import check_vehicle_maintenance
-
-            check_vehicle_maintenance(conn, vehicle_id, scheduled_date)
-
-
-def check_diary_conflicts(
-    conn: sqlite3.Connection,
-    *,
-    scheduled_date: date,
-    start_time: str,
-    end_time: str,
-    crew_id: int | None,
-    vehicle_id: int | None,
-    exclude_job_id: int | None = None,
-) -> None:
-    """Refuse diary overlaps for the same crew or vehicle on the same date.
-
-    Two jobs overlap when each starts before the other ends; a job ending
-    at 12:00 and another starting at 12:00 do not overlap. Cancelled and
-    completed jobs free their slot. Delivery planning reuses this check
-    so a vehicle or a driver's crew cannot be promised to a delivery and
-    a job at the same time.
-    """
-    if crew_id is None and vehicle_id is None:
-        return
-    clashes = fetch_all(
-        conn,
-        "SELECT id, reference, start_time, end_time, crew_id, vehicle_id FROM jobs"
-        " WHERE scheduled_date = ?"
-        " AND status IN ('scheduled', 'in_progress')"
-        " AND start_time < ? AND ? < end_time"
-        " AND ((? IS NOT NULL AND crew_id = ?) OR (? IS NOT NULL AND vehicle_id = ?))"
-        " AND (? IS NULL OR id != ?) ORDER BY start_time, id",
-        (
-            scheduled_date.isoformat(),
-            end_time,
-            start_time,
-            crew_id,
-            crew_id,
-            vehicle_id,
-            vehicle_id,
-            exclude_job_id,
-            exclude_job_id,
-        ),
-    )
-    for clash in clashes:
-        if crew_id is not None and clash["crew_id"] == crew_id:
-            label, code = "crew", "crew_conflict"
-            value: int | None = crew_id
-        else:
-            label, code = "vehicle", "vehicle_conflict"
-            value = vehicle_id
-        raise ConflictError(
-            f"{label} {value} is already booked on {clash['reference']} "
-            f"({clash['start_time']}-{clash['end_time']}) on "
-            f"{scheduled_date.isoformat()}",
-            code=code,
-        )
-
-
 def schedule_job(
     db: Database,
     *,
@@ -203,6 +139,8 @@ def schedule_job(
     site_id: int | None = None,
     crew_id: int | None = None,
     vehicle_id: int | None = None,
+    permit_required: bool = False,
+    rams_required: bool = False,
     notes: str | None = None,
 ) -> Row:
     actor = require_actor(actor)
@@ -242,7 +180,7 @@ def schedule_job(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
-        check_crew_vehicle(conn, crew_id, vehicle_id, scheduled_date)
+        check_crew_vehicle(conn, crew_id, vehicle_id, scheduled_date, clean_kind)
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
@@ -253,8 +191,9 @@ def schedule_job(
         )
         cursor = conn.execute(
             "INSERT INTO jobs (reference, kind, hire_id, customer_id, site_id, crew_id,"
-            " vehicle_id, scheduled_date, start_time, end_time, notes, created_by,"
-            " created_at) VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " vehicle_id, scheduled_date, start_time, end_time, permit_required,"
+            " rams_required, notes, created_by, created_at)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 clean_kind,
                 hire_id,
@@ -265,6 +204,8 @@ def schedule_job(
                 scheduled_date.isoformat(),
                 clean_start,
                 clean_end,
+                1 if permit_required else 0,
+                1 if rams_required else 0,
                 optional_text(notes, field="notes"),
                 actor,
                 db.now_iso(),
@@ -286,6 +227,8 @@ def schedule_job(
                 "hire_id": hire_id,
                 "crew_id": crew_id,
                 "vehicle_id": vehicle_id,
+                "permit_required": permit_required,
+                "rams_required": rams_required,
             },
         )
         return _job_row(conn, job_id)
@@ -320,7 +263,7 @@ def reschedule_job(
         )
         new_crew = crew_id if crew_id is not None else job["crew_id"]
         new_vehicle = vehicle_id if vehicle_id is not None else job["vehicle_id"]
-        check_crew_vehicle(conn, new_crew, new_vehicle, scheduled_date)
+        check_crew_vehicle(conn, new_crew, new_vehicle, scheduled_date, str(job["kind"]))
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
@@ -363,6 +306,11 @@ def start_job(db: Database, *, actor: str, job_id: int) -> Row:
     with db.transaction() as conn:
         job = _job_row(conn, job_id)
         _check_job_transition(job, "in_progress")
+        from standfast.permits import check_job_permit
+        from standfast.risk_assessments import check_job_rams
+
+        check_job_permit(conn, job)
+        check_job_rams(conn, job)
         conn.execute(
             "UPDATE jobs SET status = 'in_progress', started_at = ? WHERE id = ?",
             (db.now_iso(), job_id),

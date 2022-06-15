@@ -2,7 +2,8 @@
 
 Standfast is a command-line system for running a scaffolding hire and
 erection business: design take-offs and quotes, component stock, hire contracts,
-erection and dismantle jobs, statutory inspections, yards and
+erection and dismantle jobs, statutory inspections, crew
+certification, permits, risk assessments and incidents, yards and
 locations, deliveries and collections, workshop repairs, purchasing
 from suppliers, vehicle and equipment maintenance, invoicing, payments
 and credit control, all in one local SQLite database.
@@ -145,6 +146,28 @@ due date cannot be planned for a job or delivery. See
 [docs/workshop.md](docs/workshop.md) and
 [docs/purchasing.md](docs/purchasing.md).
 
+Crew safety is recorded and, where the yard configures it, enforced:
+
+```bash
+python -m standfast --db yard.db --actor sam certification-requirement install-standard
+python -m standfast --db yard.db --actor sam certification grant \
+    --member-id 1 --code WORKING_AT_HEIGHT --issued-on 2026-01-15
+python -m standfast --db yard.db certification eligibility \
+    --crew-id 1 --job-kind erect --date 2026-02-02
+python -m standfast --db yard.db report expiring-certifications
+python -m standfast --db yard.db report incident-rate
+```
+
+Requirements are data: with none configured every crew is eligible,
+and installing the standard matrix turns enforcement on for new and
+rescheduled jobs only — existing bookings are grandfathered, and
+refusals name every missing or expired card. Permit- and
+RAMS-required jobs cannot start without approved cover; RAMS
+approval is segregated from the assessor and extreme residual risk
+cannot be signed off. Incident rates state their crew-hours
+denominator and are null without one. See
+[docs/safety.md](docs/safety.md).
+
 Add `--json` before the subcommand for machine-readable output on any
 command.
 
@@ -179,6 +202,7 @@ unhealthy).
 - [Yards and transport](docs/transport.md)
 - [Workshop and maintenance](docs/workshop.md)
 - [Purchasing and suppliers](docs/purchasing.md)
+- [Crew safety](docs/safety.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

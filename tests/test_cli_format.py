@@ -35,3 +35,16 @@ def test_emit_text_and_json(capsys) -> None:
     assert json.loads(capsys.readouterr().out) == {"status": "ok"}
     emit("plain", as_json=False)
     assert capsys.readouterr().out.strip() == "plain"
+
+
+def test_format_row_safety_nested_records() -> None:
+    row = {
+        "reference": "RAMS-000001",
+        "hazards": [{"hazard": "Fall from height", "residual_score": 5}],
+        "actions": [{"description": "Brief crew", "status": "open"}],
+        "gaps": [{"member_name": "Pat Doyle", "type_code": "SCAFFOLDER"}],
+    }
+    text = format_row(row)
+    assert "hazard hazard=Fall from height" in text
+    assert "action description=Brief crew" in text
+    assert "gap member_name=Pat Doyle" in text

@@ -6,6 +6,53 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2023-12-24
+
+### Added
+
+- Crew certification: card types with calendar-month validity (seeded
+  standard catalogue plus yard-defined types) and requirements by job
+  kind and role. Requirements are configured data — with none defined
+  every crew is eligible, and `certification-requirement
+  install-standard` installs the usual 22-row matrix (scaffolder and
+  working-at-height for erect/dismantle/repair, inspector for
+  inspect, driving licence for deliver/collect) idempotently. Cards
+  are granted, renewed as linked successors and revoked with reasons;
+  status is derived (valid, expiring within 30 days, expired,
+  not-yet-valid, revoked) and expiry is the day before the validity
+  anniversary with month-end clamping. Scheduling and rescheduling
+  refuse an ineligible crew naming every gap; existing bookings are
+  grandfathered. Training records carry refresher expiry and never
+  grant a card by themselves.
+- Permits to work against a hire, site and/or job, pending →
+  approved with cancel/revoke reasons and derived expiry. A job
+  flagged `--permit-required` cannot start without an approved
+  permit covering its date referencing the job or its hire.
+- Risk assessments (RAMS): hazard rows scored likelihood × severity
+  on a 5×5 matrix before and after controls (low/medium/high/extreme
+  bands, residual never above initial), draft editing, segregated
+  approval (approver ≠ assessor, enforced in schema too), extreme
+  residual risk unapprovable, supersession on successor approval,
+  and reviews. A `--rams-required` job cannot start without an
+  approved assessment in date.
+- Incidents from near miss to fatal with coherent severity rules
+  (a near miss injures nobody), lost-time tracking, corrective
+  actions with owners and derived overdue, and closure requiring a
+  root cause and no open actions. The incident-rate report counts
+  by severity and month and rates per 100,000 crew-hours with the
+  denominator stated — null when no completed jobs provide one.
+- Migration 8 adds certification types/requirements, crew
+  certifications, training records, permits, risk assessments and
+  hazards, incidents and corrective actions, plus job
+  permit/RAMS-required flags defaulting off, preserving existing
+  data. See docs/safety.md.
+
+### Changed
+
+- Diary availability/overlap checks extracted to `job_checks`, and
+  the CLI command-group table to `cli_registry`, keeping modules
+  readable as command groups grow.
+
 ## [0.6.0] - 2023-12-24
 
 ### Added

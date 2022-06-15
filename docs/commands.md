@@ -136,7 +136,7 @@ integer cents, with rates snapshotted at planning — see
 
 | Command | Purpose |
 |---|---|
-| `job schedule --kind KIND --date DATE --start HH:MM --end HH:MM [--hire-id ID] [--customer-id ID] [--site-id ID] [--crew-id ID] [--vehicle-id ID] [--notes TEXT]` | Book a job (reference `JOB-000001`, …). Kinds: erect, dismantle, inspect, deliver, collect, repair |
+| `job schedule --kind KIND --date DATE --start HH:MM --end HH:MM [--hire-id ID] [--customer-id ID] [--site-id ID] [--crew-id ID] [--vehicle-id ID] [--permit-required] [--rams-required] [--notes TEXT]` | Book a job (reference `JOB-000001`, …). Kinds: erect, dismantle, inspect, deliver, collect, repair |
 | `job list [--from DATE] [--to DATE] [--crew-id ID] [--vehicle-id ID] [--status STATUS] [--kind KIND] [--hire-id ID]` | The diary, in date and start-time order |
 | `job show ID` | Show one job |
 | `job reschedule ID --date DATE --start HH:MM --end HH:MM [--crew-id ID] [--vehicle-id ID]` | Move a scheduled job; conflicts are re-checked |
@@ -150,7 +150,13 @@ date for the same crew or vehicle are refused (`crew_conflict` /
 checked against the hire state — erect needs a reserved or on-hire hire,
 dismantle an on-hire or off-hired one, inspect an on-hire one — and
 nothing can be booked against a cancelled or closed hire. When a hire is
-given, its customer and site are filled in from the hire.
+given, its customer and site are filled in from the hire. When
+certification requirements are configured, scheduling and rescheduling
+refuse a crew lacking a required card on that date, naming every gap
+(`crew_not_eligible`); existing bookings are grandfathered. A
+`--permit-required` job cannot start without an approved permit
+covering its date, nor a `--rams-required` job without an approved
+risk assessment — see [safety.md](safety.md).
 
 ## Inspections
 
@@ -311,6 +317,43 @@ for a job or delivery (`vehicle_maintenance_overdue`) — see
 [workshop.md](workshop.md) for the exact boundaries.
 
 
+## Crew safety: certification, permits, RAMS, incidents
+
+| Command | Purpose |
+|---|---|
+| `certification-type add --code CODE --name NAME [--validity-months N] [--category TEXT] [--notes TEXT]` | Add a card type; omit validity for a card that never expires |
+| `certification-type list [--status active\|inactive]` / `certification-type status CODE active\|inactive` | List types with cards held; deactivation refuses new grants |
+| `certification-requirement add --code CODE [--job-kind KIND] [--role ROLE]` | Require a card for a job kind and/or role (omit either for "any") |
+| `certification-requirement list [--job-kind KIND] [--role ROLE]` / `remove ID` | List or remove requirements |
+| `certification-requirement install-standard` | Install the standard matrix (22 rows, idempotent) |
+| `certification grant --member-id ID --code CODE --issued-on DATE [--expires-on DATE] [--issuer TEXT] [--reference TEXT] [--category TEXT]` | Grant a card; expiry computed from type validity unless printed date given |
+| `certification renew ID --issued-on DATE [--expires-on DATE] [--issuer TEXT] [--reference TEXT] [--category TEXT]` | Renew as a new linked card; the old card keeps its dates |
+| `certification revoke ID --reason TEXT [--date DATE]` | Revoke a card |
+| `certification list [--member-id ID] [--crew-id ID] [--code CODE] [--status STATUS] [--as-of DATE]` / `show ID` | Cards with derived status: valid, expiring, expired, not_yet_valid, revoked |
+| `certification eligibility --crew-id ID --job-kind KIND [--date DATE]` | May this crew do this job kind then? Gaps named per member, card and reason |
+| `training record --member-id ID --title TEXT --completed-on DATE [--provider TEXT] [--expires-on DATE] [--result pass\|fail\|attended] [--code CODE]` | Record training; never grants a card by itself |
+| `training list [--member-id ID] [--crew-id ID] [--result RESULT]` / `training expiring [--as-of DATE] [--within-days N]` | Training records and refresher expiry |
+| `permit create --kind KIND --issued-on DATE [--expires-on DATE] (--hire-id ID \| --site-id ID \| --job-id ID) [--external-reference TEXT] [--issued-by TEXT]` | Create a pending permit (`PERMIT-000001`, …). Kinds: working_at_height, hot_work, lifting, electrical, confined_space, excavation, other |
+| `permit list [--hire-id ID] [--site-id ID] [--job-id ID] [--kind KIND] [--status STATUS] [--as-of DATE]` / `show ID` | Permits with derived status (expired is derived) |
+| `permit approve ID [--date DATE]` / `cancel ID --reason TEXT` / `revoke ID --reason TEXT` | Permit lifecycle; approving an expired permit is refused |
+| `permit expiry [--as-of DATE] [--within-days N]` | Approved permits expired or expiring soon |
+| `risk-assessment create --title TEXT --assessor NAME --assessed-on DATE [--hire-id ID] [--site-id ID] [--job-id ID] [--review-due-on DATE] [--supersedes-id ID] [--hazard NAME:L:S:RL:RS:CONTROLS]...` | Draft RAMS (`RAMS-000001`, …) with scored hazard rows |
+| `risk-assessment list [--hire-id ID] [--site-id ID] [--job-id ID] [--status STATUS]` / `show ID` | Assessments with hazards, scores and bands |
+| `risk-assessment hazard-add ID --hazard NAME:L:S:RL:RS:CONTROLS` / `hazard-remove ID HAZARD_ID` | Edit hazards while draft |
+| `risk-assessment approve ID [--date DATE]` | Approve; approver must not be the assessor, extreme residual refused |
+| `risk-assessment review ID --date DATE [--review-due-on DATE]` | Record a review of an approved assessment |
+| `incident record --occurred-on DATE --severity SEVERITY --description TEXT --reported-by NAME [--reported-on DATE] [--hire-id ID] [--site-id ID] [--job-id ID] [--injured-member-id ID] [--injured-name TEXT] [--lost-time] [--lost-days N]` | Record an incident (`INC-000001`, …). Severities: near_miss, minor, moderate, major, fatal |
+| `incident list [--severity S] [--status S] [--hire-id ID] [--site-id ID] [--job-id ID] [--from DATE] [--to DATE]` / `show ID` | Incidents with corrective actions |
+| `incident status ID investigating\|closed [--root-cause TEXT] [--date DATE]` | Closing needs a root cause and no open actions |
+| `corrective-action add --incident-id ID --description TEXT --owner NAME --due-on DATE` | Add an action |
+| `corrective-action list [--incident-id ID] [--owner NAME] [--status S] [--as-of DATE]` / `overdue [--as-of DATE]` | Actions with derived overdue flags |
+| `corrective-action complete ID [--date DATE] [--note TEXT]` / `cancel ID --reason TEXT` | Close an action |
+
+Expiry is calendar months: a card is valid through the day before its
+validity anniversary, with month-end clamping. Eligibility enforcement
+starts when requirements exist; see [safety.md](safety.md) for the
+standard matrix, scoring bands, start guards and grandfathering.
+
 ## Metrics
 
 | Command | Purpose |
@@ -342,4 +385,8 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `report repair-queue [--as-of DATE]` | Open repair orders by priority and age |
 | `report repair-turnaround [--from DATE] [--to DATE]` | Raised-to-completed days for finished repairs, by outcome and component |
 | `report repair-vs-replacement [--only-exceeds] [--finished-only]` | Repair cost against replacement cost, worst ratio first |
+| `report expiring-certifications [--as-of DATE] [--within-days N]` | Cards expired or expiring soon, soonest first |
+| `report permit-expiry [--as-of DATE] [--within-days N]` | Approved permits expired or expiring soon |
+| `report incident-rate [--from DATE] [--to DATE]` | Incident counts by severity/month and rates per 100k crew-hours (denominator stated; null without one) |
+| `report overdue-actions [--as-of DATE]` | Corrective actions past their due date, most overdue first |
 | `audit list [--entity-type TYPE] [--entity-id ID] [--limit N]` | Most recent audit entries, newest first |

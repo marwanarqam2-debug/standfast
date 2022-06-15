@@ -105,6 +105,16 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     schedule.add_argument("--site-id", type=int)
     schedule.add_argument("--crew-id", type=int)
     schedule.add_argument("--vehicle-id", type=int)
+    schedule.add_argument(
+        "--permit-required",
+        action="store_true",
+        help="job cannot start without an approved permit covering its date",
+    )
+    schedule.add_argument(
+        "--rams-required",
+        action="store_true",
+        help="job cannot start without an approved risk assessment",
+    )
     schedule.add_argument("--notes")
     listing = job.add_parser("list", help="list jobs in the diary")
     listing.add_argument("--from", dest="date_from", help="ISO date YYYY-MM-DD")
@@ -220,6 +230,8 @@ def dispatch(
                 site_id=args.site_id,
                 crew_id=args.crew_id,
                 vehicle_id=args.vehicle_id,
+                permit_required=args.permit_required,
+                rams_required=args.rams_required,
                 notes=args.notes,
             )
         if subcommand == "list":
