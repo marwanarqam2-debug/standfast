@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import stat
 from datetime import date
 
 import pytest
@@ -17,8 +18,9 @@ from standfast.data_export import (
     guard_formula_cell,
     render_csv,
     render_json,
+    write_export_file,
 )
-from standfast.errors import ValidationError
+from standfast.errors import ConflictError, ValidationError
 from standfast.hires import add_line, create_hire
 from standfast.reports import audit_trail
 from standfast.store import Database
@@ -153,3 +155,21 @@ def test_export_csv_unknown_entity_and_actor(db, actor) -> None:
     assert raised.value.code == "export_entity_unknown"
     with pytest.raises(ValidationError):
         export_csv(db, actor="", entity="customers")
+
+
+def test_write_export_file_atomic_0600_and_no_overwrite(tmp_path) -> None:
+    target = tmp_path / "exports" / "customers.csv"
+    result = write_export_file(target, "id,name\n1,Acme\n")
+    assert target.read_text() == "id,name\n1,Acme\n"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert result["bytes"] == len(b"id,name\n1,Acme\n")
+    assert len(result["sha256"]) == 64
+    with pytest.raises(ConflictError) as raised:
+        write_export_file(target, "other")
+    assert raised.value.code == "export_file_exists"
+    assert raised.value.exit_code == 1
+    assert target.read_text() == "id,name\n1,Acme\n"
+    write_export_file(target, "id,name\n2,Beta\n", overwrite=True)
+    assert "Beta" in target.read_text()
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert not list(target.parent.glob(".standfast-export-*"))

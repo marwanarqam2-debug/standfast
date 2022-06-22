@@ -19,12 +19,16 @@ guarded with a leading apostrophe; see docs/data.md.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
+import os
 import sqlite3
+import tempfile
+from pathlib import Path
 from typing import Any
 
-from standfast.errors import ValidationError
+from standfast.errors import ConflictError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor
 
@@ -376,3 +380,46 @@ def export_csv(db: Database, *, actor: str, entity: str) -> Row:
             detail={"entity": entity, "row_count": len(rows)},
         )
         return {"entity": entity, "row_count": len(rows), "content": content}
+
+
+def write_export_file(path: str | Path, content: str, *, overwrite: bool = False) -> Row:
+    """Write export text to ``path`` atomically with ``0600`` permissions.
+
+    The file is written to a temporary sibling and renamed into place,
+    so a crash never leaves a half-written export that looks complete.
+    An existing file is refused unless ``overwrite`` is explicit --
+    yesterday's export is often the only copy of yesterday's data.
+    Parent directories are created. Returns the path, byte size and
+    SHA-256 of what was written.
+    """
+    target = Path(path)
+    if target.exists() and not overwrite:
+        raise ConflictError(
+            f"{target} already exists; pass overwrite to replace it",
+            code="export_file_exists",
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = content.encode("utf-8")
+    fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=".standfast-export-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if target.exists() and not overwrite:
+            raise ConflictError(
+                f"{target} already exists; pass overwrite to replace it",
+                code="export_file_exists",
+            )
+        os.replace(temporary, target)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
+    os.chmod(target, 0o600)
+    return {
+        "path": str(target),
+        "bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
