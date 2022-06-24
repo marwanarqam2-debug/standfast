@@ -38,6 +38,13 @@ def _component_by_sku(conn: sqlite3.Connection, sku: str) -> Row | None:
     return fetch_one(conn, "SELECT * FROM component_availability WHERE sku = ?", (sku,))
 
 
+def _clean_email(email: str | None) -> str | None:
+    cleaned = optional_text(email, field="email", max_length=254)
+    if cleaned is not None and not _EMAIL_PATTERN.match(cleaned):
+        raise ValidationError(f"email is not valid: {email!r}", code="email_invalid")
+    return cleaned
+
+
 # -- customers ---------------------------------------------------------------
 
 
@@ -55,9 +62,7 @@ def create_customer(
 ) -> Row:
     actor = require_actor(actor)
     clean_name = require_text(name, field="customer name")
-    clean_email = optional_text(email, field="email", max_length=254)
-    if clean_email is not None and not _EMAIL_PATTERN.match(clean_email):
-        raise ValidationError(f"email is not valid: {email!r}", code="email_invalid")
+    clean_email = _clean_email(email)
     require_non_negative_cents(credit_limit_cents, field="credit limit")
     require_payment_terms_days(payment_terms_days)
     with db.transaction() as conn:
@@ -109,6 +114,68 @@ def list_customers(db: Database, *, status: str | None = None) -> list[Row]:
             "SELECT * FROM customers WHERE (? IS NULL OR status = ?) ORDER BY name, id",
             (status, status),
         )
+
+
+def update_customer(
+    db: Database,
+    *,
+    actor: str,
+    customer_id: int,
+    name: str | None = None,
+    contact_name: str | None = None,
+    email: str | None = None,
+    phone: str | None = None,
+    address: str | None = None,
+    credit_limit_cents: int | None = None,
+    payment_terms_days: int | None = None,
+) -> Row:
+    """Update the fields given; omitted fields keep their values.
+
+    Passing an empty string clears an optional field. An update with
+    no fields at all is refused -- a no-op in the audit trail would be
+    noise. Status changes go through :func:`set_customer_status`,
+    which owns the closing guards.
+    """
+    actor = require_actor(actor)
+    updates: dict[str, object] = {}
+    if name is not None:
+        updates["name"] = require_text(name, field="customer name")
+    if contact_name is not None:
+        updates["contact_name"] = optional_text(contact_name, field="contact name")
+    if email is not None:
+        updates["email"] = _clean_email(email)
+    if phone is not None:
+        updates["phone"] = optional_text(phone, field="phone", max_length=50)
+    if address is not None:
+        updates["address"] = optional_text(address, field="address")
+    if credit_limit_cents is not None:
+        updates["credit_limit_cents"] = require_non_negative_cents(
+            credit_limit_cents, field="credit limit"
+        )
+    if payment_terms_days is not None:
+        updates["payment_terms_days"] = require_payment_terms_days(payment_terms_days)
+    if not updates:
+        raise ValidationError("nothing to update", code="customer_update_empty")
+    with db.transaction() as conn:
+        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
+        if row is None:
+            raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        conn.execute(
+            f"UPDATE customers SET {assignments} WHERE id = ?",  # noqa: S608 - fixed columns
+            (*updates.values(), customer_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="customer.update",
+            entity_type="customer",
+            entity_id=customer_id,
+            detail={"fields": sorted(updates)},
+        )
+        updated = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
+    assert updated is not None
+    return updated
 
 
 def set_customer_status(db: Database, *, actor: str, customer_id: int, status: str) -> Row:
