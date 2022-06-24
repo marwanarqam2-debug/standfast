@@ -11,7 +11,9 @@ from standfast.catalogue import (
     list_components,
     list_customers,
     repair_stock,
+    set_component_status,
     set_customer_status,
+    update_component,
     update_customer,
 )
 from standfast.errors import ConflictError, NotFoundError, ValidationError
@@ -125,3 +127,30 @@ def test_update_customer_refusals(db, actor) -> None:
     assert raised.value.code == "email_invalid"
     with pytest.raises(NotFoundError):
         update_customer(db, actor=actor, customer_id=999, name="Ghost")
+
+
+def test_update_component_and_status(db, actor) -> None:
+    create_component(db, actor=actor, sku="TUBE-48", name="Tube", category="tube", stock_total=10)
+    updated = update_component(
+        db,
+        actor=actor,
+        sku="tube-48",
+        name="Steel tube 3m",
+        weekly_hire_rate_cents=95,
+        description="",
+    )
+    assert updated["name"] == "Steel tube 3m"
+    assert updated["weekly_hire_rate_cents"] == 95
+    assert updated["stock_total"] == 10
+    retired = set_component_status(db, actor=actor, sku="TUBE-48", status="retired")
+    assert retired["status"] == "retired"
+    assert (
+        set_component_status(db, actor=actor, sku="TUBE-48", status="active")["status"] == "active"
+    )
+    with pytest.raises(ValidationError) as raised:
+        update_component(db, actor=actor, sku="TUBE-48")
+    assert raised.value.code == "component_update_empty"
+    with pytest.raises(ValidationError):
+        update_component(db, actor=actor, sku="TUBE-48", category="scaffold")
+    with pytest.raises(NotFoundError):
+        set_component_status(db, actor=actor, sku="NOPE-1", status="retired")

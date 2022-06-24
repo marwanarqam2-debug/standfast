@@ -483,3 +483,114 @@ def set_reorder_point(db: Database, *, actor: str, sku: str, reorder_point: int)
         updated = _component_by_id(conn, int(row["id"]))
     assert updated is not None
     return updated
+
+
+COMPONENT_STATUSES = ("active", "retired")
+
+
+def update_component(
+    db: Database,
+    *,
+    actor: str,
+    sku: str,
+    name: str | None = None,
+    category: str | None = None,
+    description: str | None = None,
+    weekly_hire_rate_cents: int | None = None,
+    replacement_cost_cents: int | None = None,
+    weight_grams: int | None = None,
+    reorder_point: int | None = None,
+) -> Row:
+    """Update catalogue fields; omitted fields keep their values.
+
+    Stock quantities are deliberately not updatable here: owned stock
+    moves through :func:`adjust_stock` with a reason, and the damaged
+    pool through repair, so every quantity change explains itself.
+    Passing an empty description clears it.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    updates: dict[str, object] = {}
+    if name is not None:
+        updates["name"] = require_text(name, field="component name")
+    if category is not None:
+        clean_category = category.strip().lower()
+        if clean_category not in CATEGORIES:
+            raise ValidationError(
+                f"category must be one of {', '.join(CATEGORIES)}", code="category_invalid"
+            )
+        updates["category"] = clean_category
+    if description is not None:
+        updates["description"] = optional_text(description, field="description")
+    if weekly_hire_rate_cents is not None:
+        updates["weekly_hire_rate_cents"] = require_non_negative_cents(
+            weekly_hire_rate_cents, field="weekly hire rate"
+        )
+    if replacement_cost_cents is not None:
+        updates["replacement_cost_cents"] = require_non_negative_cents(
+            replacement_cost_cents, field="replacement cost"
+        )
+    if weight_grams is not None:
+        updates["weight_grams"] = require_non_negative_int(weight_grams, field="weight")
+    if reorder_point is not None:
+        updates["reorder_point"] = require_non_negative_int(reorder_point, field="reorder point")
+    if not updates:
+        raise ValidationError("nothing to update", code="component_update_empty")
+    with db.transaction() as conn:
+        row = _component_by_sku(conn, clean_sku)
+        if row is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        conn.execute(
+            f"UPDATE components SET {assignments} WHERE id = ?",  # noqa: S608 - fixed columns
+            (*updates.values(), row["id"]),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="component.update",
+            entity_type="component",
+            entity_id=int(row["id"]),
+            detail={"sku": clean_sku, "fields": sorted(updates)},
+        )
+        updated = _component_by_id(conn, int(row["id"]))
+    assert updated is not None
+    return updated
+
+
+def set_component_status(db: Database, *, actor: str, sku: str, status: str) -> Row:
+    """Retire or reactivate a component.
+
+    Retiring is refused while units are committed to live hires: the
+    hire still has to be returned, invoiced and closed against a
+    catalogue line that means something. Retired components cannot be
+    hired, quoted, ordered or moved (checked in those services).
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    if status not in COMPONENT_STATUSES:
+        raise ValidationError(
+            f"status must be one of {', '.join(COMPONENT_STATUSES)}", code="status_invalid"
+        )
+    with db.transaction() as conn:
+        row = _component_by_sku(conn, clean_sku)
+        if row is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        if status == "retired" and row["status"] != "retired" and int(row["committed"]) > 0:
+            raise ConflictError(
+                f"component {clean_sku} still has {row['committed']} unit(s) committed "
+                "to live hires",
+                code="component_has_commitments",
+            )
+        conn.execute("UPDATE components SET status = ? WHERE id = ?", (status, row["id"]))
+        db.audit(
+            conn,
+            actor=actor,
+            action="component.status",
+            entity_type="component",
+            entity_id=int(row["id"]),
+            detail={"sku": clean_sku, "from": row["status"], "to": status},
+        )
+        updated = _component_by_id(conn, int(row["id"]))
+    assert updated is not None
+    return updated
