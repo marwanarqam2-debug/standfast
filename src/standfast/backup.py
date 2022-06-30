@@ -319,3 +319,19 @@ def verify_backup(path: str | Path, *, manifest_path: str | Path | None = None) 
         report["status"] = "error"
         report["exit_code"] = 1
     return report
+
+
+def restore_confirmation_token(backup_sha256: str, target: str | Path) -> str:
+    """The confirmation token for overwriting ``target`` from a backup.
+
+    The token binds one backup (by hash) to one target path: it
+    cannot be reused for a different backup or a different database.
+    It is a deliberate-confirmation device, not authentication --
+    anyone who can read the backup can compute it, exactly as anyone
+    who can read the database file already owns the data. Its job is
+    to make overwriting a live database a two-step, copy-the-token
+    act that no script does by accident. Obtain it with
+    ``standfast backup restore-token BACKUP --to TARGET``.
+    """
+    material = f"{backup_sha256}:{Path(target).resolve()}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
