@@ -42,8 +42,8 @@ def test_migration_8_upgrades_v7_database_and_preserves_data(tmp_path) -> None:
     conn.close()
 
     database = Database(path)
-    assert database.initialise() == 8
-    assert database.initialise() == 8
+    assert database.initialise() == 9
+    assert database.initialise() == 9
     with database.read() as read_conn:
         tables = {
             row["name"]
@@ -84,8 +84,8 @@ def test_migration_8_upgrades_v7_database_and_preserves_data(tmp_path) -> None:
     assert requirements is not None and requirements["n"] == 0
 
 
-def test_fresh_database_reaches_schema_8(db: Database) -> None:
-    assert db.initialise() == 8
+def test_fresh_database_reaches_latest_schema(db: Database) -> None:
+    assert db.initialise() == 9
     with db.read() as conn:
         row = fetch_one(conn, "SELECT COUNT(*) AS n FROM certification_types")
     assert row is not None and row["n"] == 8
