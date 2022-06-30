@@ -112,3 +112,54 @@ def test_import_cli_dry_run_partial_and_duplicate_modes(cli, tmp_path) -> None:
     code, _, err = cli("import", "customers", str(tmp_path / "missing.csv"))
     assert code == 1
     assert "import_file_not_found" in err
+
+
+def test_backup_cli_create_verify_restore(cli, tmp_path) -> None:
+    seed(cli)
+    backups = tmp_path / "backups"
+    code, out, _ = cli("backup", "create", "--output-dir", str(backups), as_json=True)
+    assert code == 0
+    created = json.loads(out)
+    code, out, _ = cli("backup", "verify", created["path"], as_json=True)
+    assert code == 0
+    assert json.loads(out)["status"] == "ok"
+    target = tmp_path / "restored.db"
+    code, out, _ = cli("backup", "restore", created["path"], "--to", str(target), as_json=True)
+    assert code == 0
+    assert json.loads(out)["verified_after"] is True
+    # Overwriting the restored database needs the token flow.
+    code, _, err = cli("backup", "restore", created["path"], "--to", str(target))
+    assert code == 1
+    assert "restore_target_exists" in err
+    code, _, err = cli("backup", "restore", created["path"], "--to", str(target), "--overwrite")
+    assert code == 2
+    assert "restore_confirmation_required" in err
+    code, out, _ = cli(
+        "backup", "restore-token", created["path"], "--to", str(target), as_json=True
+    )
+    assert code == 0
+    token = json.loads(out)["confirmation_token"]
+    code, out, _ = cli(
+        "backup",
+        "restore",
+        created["path"],
+        "--to",
+        str(target),
+        "--overwrite",
+        "--confirm-token",
+        token,
+        as_json=True,
+    )
+    assert code == 0
+    assert json.loads(out)["safety_copy"]
+    # Corruption is a report with exit 1, in text and JSON.
+    backup_file = backups / created["path"].split("/")[-1]
+    data = bytearray(backup_file.read_bytes())
+    data[100:200] = b"\xff" * 100
+    backup_file.write_bytes(bytes(data))
+    code, out, _ = cli("backup", "verify", str(backup_file), as_json=True)
+    assert code == 1
+    assert json.loads(out)["status"] == "error"
+    code, out, _ = cli("backup", "verify", str(backup_file))
+    assert code == 1
+    assert "status=error" in out

@@ -9,6 +9,7 @@ command group touches this file and the new module, not the parser.
 from __future__ import annotations
 
 from standfast import (
+    cli_backup,
     cli_certifications,
     cli_data,
     cli_deliveries,
@@ -36,4 +37,5 @@ CLI_MODULES = (
     cli_permits,
     cli_incidents,
     cli_data,
+    cli_backup,
 )
