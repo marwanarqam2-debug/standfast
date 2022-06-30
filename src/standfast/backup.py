@@ -28,6 +28,7 @@ from pathlib import Path
 
 from standfast import __version__
 from standfast.data_export import write_export_file
+from standfast.errors import NotFoundError, ValidationError
 from standfast.migrations import MIGRATIONS
 from standfast.store import Database, Row
 from standfast.validate import require_actor
@@ -172,3 +173,149 @@ def create_backup(db: Database, *, actor: str, output_dir: str | Path | None = N
         "bytes": manifest["bytes"],
         "sha256": manifest["sha256"],
     }
+
+
+def _load_manifest(manifest_path: Path) -> Row:
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValidationError(
+            f"backup manifest {manifest_path} is unreadable: {exc}",
+            code="backup_manifest_invalid",
+        ) from exc
+    if not isinstance(payload, dict) or payload.get("format") != BACKUP_FORMAT:
+        raise ValidationError(
+            f"{manifest_path} is not a Standfast backup manifest",
+            code="backup_manifest_invalid",
+        )
+    return payload
+
+
+def verify_backup(path: str | Path, *, manifest_path: str | Path | None = None) -> Row:
+    """Verify a backup file, returning a report rather than raising.
+
+    A missing backup file raises :class:`NotFoundError`; everything
+    wrong with a file that exists -- corruption, foreign-key
+    violations, a schema from a newer Standfast, a manifest whose
+    hash or row counts no longer match -- is a ``problems`` entry in
+    the report with ``status: "error"`` and ``exit_code`` 1, so a
+    scheduled verification job can alert on the report itself. An
+    older schema is a warning, not a problem: restore it, then run
+    ``init`` to migrate.
+    """
+    backup = Path(path)
+    if not backup.exists():
+        raise NotFoundError(f"backup {backup} does not exist", code="backup_not_found")
+    manifest_file: Path | None
+    if manifest_path is not None:
+        manifest_file = Path(manifest_path)
+        if not manifest_file.exists():
+            raise NotFoundError(
+                f"backup manifest {manifest_file} does not exist",
+                code="backup_manifest_not_found",
+            )
+    else:
+        sidecar = Path(str(backup) + ".manifest.json")
+        manifest_file = sidecar if sidecar.exists() else None
+
+    problems: list[Row] = []
+    warnings: list[Row] = []
+    report: Row = {
+        "path": str(backup),
+        "status": "ok",
+        "exit_code": 0,
+        "bytes": backup.stat().st_size,
+        "sha256": _sha256_file(backup),
+        "schema_version": None,
+        "supported_schema_version": SUPPORTED_SCHEMA_VERSION,
+        "integrity": None,
+        "foreign_key_violations": None,
+        "row_counts": None,
+        "manifest": {
+            "present": manifest_file is not None,
+            "path": str(manifest_file) if manifest_file else None,
+        },
+        "problems": problems,
+        "warnings": warnings,
+    }
+    manifest: Row | None = None
+    if manifest_file is not None:
+        try:
+            manifest = _load_manifest(manifest_file)
+        except ValidationError as exc:
+            problems.append({"code": exc.code, "message": exc.message})
+    try:
+        conn = _connect_readonly(backup)
+        try:
+            integrity = conn.execute("PRAGMA integrity_check").fetchone()
+            report["integrity"] = str(integrity[0]) if integrity else None
+            if report["integrity"] != "ok":
+                problems.append(
+                    {
+                        "code": "backup_integrity_failed",
+                        "message": f"integrity check failed: {report['integrity']}",
+                    }
+                )
+            violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            report["foreign_key_violations"] = len(violations)
+            if violations:
+                problems.append(
+                    {
+                        "code": "backup_fk_violations",
+                        "message": f"{len(violations)} foreign-key violation(s) found",
+                    }
+                )
+            report["schema_version"] = _schema_version(conn)
+            report["row_counts"] = _row_counts(conn)
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        problems.append(
+            {"code": "backup_unreadable", "message": f"cannot read backup as SQLite: {exc}"}
+        )
+    if report["schema_version"] is None and not problems:
+        problems.append(
+            {
+                "code": "backup_not_standfast",
+                "message": "no schema_migrations table; not a Standfast database",
+            }
+        )
+    elif isinstance(report["schema_version"], int):
+        if report["schema_version"] > SUPPORTED_SCHEMA_VERSION:
+            problems.append(
+                {
+                    "code": "backup_schema_too_new",
+                    "message": f"schema version {report['schema_version']} is newer than "
+                    f"this Standfast supports ({SUPPORTED_SCHEMA_VERSION})",
+                }
+            )
+        elif report["schema_version"] < SUPPORTED_SCHEMA_VERSION:
+            warnings.append(
+                {
+                    "code": "backup_schema_older",
+                    "message": f"schema version {report['schema_version']} predates "
+                    f"{SUPPORTED_SCHEMA_VERSION}; run 'standfast init' after restoring",
+                }
+            )
+    if manifest is not None:
+        checks = {
+            "sha256_match": manifest.get("sha256") == report["sha256"],
+            "bytes_match": manifest.get("bytes") == report["bytes"],
+            "schema_version_match": manifest.get("schema_version") == report["schema_version"],
+            "row_counts_match": manifest.get("row_counts") == report["row_counts"],
+        }
+        report["manifest"].update(checks)
+        for name, matched in checks.items():
+            if not matched:
+                problems.append(
+                    {
+                        "code": f"backup_manifest_{name.removesuffix('_match')}_mismatch",
+                        "message": (
+                            f"manifest {name.removesuffix('_match')} does not match the backup file"
+                        ),
+                    }
+                )
+    if problems:
+        report["status"] = "error"
+        report["exit_code"] = 1
+    return report
