@@ -453,6 +453,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         },
     )
     emit(payload, as_json=args.json)
+    # Reports that are themselves a negative or partial answer (an
+    # import with failed rows, a failed backup verification) carry
+    # their exit code in the payload; see docs/data.md.
+    if isinstance(payload, dict) and isinstance(payload.get("exit_code"), int):
+        return int(payload["exit_code"])
     if args.command == "health" and isinstance(payload, dict) and payload["status"] != "ok":
         return 2
     return 0

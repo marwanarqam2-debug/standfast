@@ -83,3 +83,32 @@ def test_export_csv_stdout_file_and_actor(cli, tmp_path) -> None:
     code, _, err = cli("export", "csv", "customers", actor=None)
     assert code == 2
     assert "actor_required" in err
+
+
+def test_import_cli_dry_run_partial_and_duplicate_modes(cli, tmp_path) -> None:
+    seed(cli)
+    source = tmp_path / "customers.csv"
+    source.write_text("name,email\nBeta,beta@example.com\nGamma,not-an-email\n")
+    code, out, _ = cli("import", "customers", str(source), "--dry-run", as_json=True)
+    assert code == 1
+    report = json.loads(out)
+    assert report["dry_run"] is True
+    assert (report["created"], report["failed"]) == (1, 1)
+    assert report["errors"][0]["row"] == 3
+    code, out, _ = cli("customer", "list", as_json=True)
+    assert [row["name"] for row in json.loads(out)] == ["=Acme Builders"]
+    code, out, _ = cli("import", "customers", str(source), as_json=True)
+    assert code == 1  # partial: Beta applied, Gamma refused
+    code, out, _ = cli("customer", "list", as_json=True)
+    assert sorted(row["name"] for row in json.loads(out)) == ["=Acme Builders", "Beta"]
+    code, out, _ = cli("import", "customers", str(source), "--on-duplicate", "skip", as_json=True)
+    assert code == 1  # Gamma still fails; Beta is skipped, not an error
+    assert json.loads(out)["skipped"] == 1
+    clean = tmp_path / "suppliers.json"
+    clean.write_text('[{"name": "TubeCo"}]')
+    code, out, _ = cli("import", "suppliers", str(clean))
+    assert code == 0
+    assert "created=1" in out
+    code, _, err = cli("import", "customers", str(tmp_path / "missing.csv"))
+    assert code == 1
+    assert "import_file_not_found" in err

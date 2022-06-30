@@ -20,6 +20,8 @@ from standfast.data_export import (
     render_json,
     write_export_file,
 )
+from standfast.data_import import import_file
+from standfast.import_fields import DUPLICATE_MODES, IMPORT_ENTITIES
 from standfast.store import Database
 
 NOT_HANDLED = object()
@@ -41,8 +43,38 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         "--overwrite", action="store_true", help="replace an existing output file"
     )
 
+    import_cmd = sub.add_parser(
+        "import", help="import customers, components or suppliers from CSV or JSON"
+    )
+    import_cmd.add_argument("entity", choices=list(IMPORT_ENTITIES))
+    import_cmd.add_argument("file", help="CSV or JSON file to import")
+    import_cmd.add_argument(
+        "--format", choices=["csv", "json"], help="file format (default: from the suffix)"
+    )
+    import_cmd.add_argument(
+        "--on-duplicate",
+        choices=list(DUPLICATE_MODES),
+        default="refuse",
+        help="what a row whose identity already exists does (default: refuse)",
+    )
+    import_cmd.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="validate and report exactly what would happen, writing nothing",
+    )
+
 
 def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]) -> Any:
+    if args.command == "import":
+        return import_file(
+            db,
+            actor=actor(args),
+            entity=args.entity,
+            path=args.file,
+            format=args.format,
+            on_duplicate=args.on_duplicate,
+            dry_run=args.dry_run,
+        )
     if args.command != "export":
         return NOT_HANDLED
     if args.subcommand == "json":
