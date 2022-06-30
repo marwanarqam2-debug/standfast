@@ -117,3 +117,88 @@ def test_import_actor_and_mode_validated(db, actor) -> None:
     report = import_rows(db, actor=actor, entity="customers", rows=[], dry_run=True)
     assert report["total_rows"] == 0
     assert report["exit_code"] == 0
+
+
+def test_import_duplicate_refuse_skip_update(db, actor) -> None:
+    create_customer(db, actor=actor, name="Acme", email="old@acme.example")
+    rows = _rows("customers", "name,email\nacme,new@acme.example\n")
+    refused = import_rows(db, actor=actor, entity="customers", rows=rows)
+    assert refused["failed"] == 1
+    assert refused["errors"][0]["code"] == "import_duplicate"
+    assert list_customers(db)[0]["email"] == "old@acme.example"
+    skipped = import_rows(db, actor=actor, entity="customers", rows=rows, on_duplicate="skip")
+    assert skipped["skipped"] == 1
+    assert skipped["exit_code"] == 0
+    assert list_customers(db)[0]["email"] == "old@acme.example"
+    updated = import_rows(db, actor=actor, entity="customers", rows=rows, on_duplicate="update")
+    assert updated["updated"] == 1
+    assert list_customers(db)[0]["email"] == "new@acme.example"
+    assert list_customers(db)[0]["name"] == "Acme"  # identity itself is not renamed
+
+
+def test_import_duplicate_within_file_and_component_update(db, actor) -> None:
+    rows = _rows(
+        "components",
+        "sku,name,category,stock_total,weekly_hire_rate_cents\n"
+        "TUBE-48,Tube,tube,100,85\n"
+        "tube-48,Tube,tube,120,90\n",
+    )
+    report = import_rows(db, actor=actor, entity="components", rows=rows, on_duplicate="update")
+    assert (report["created"], report["updated"]) == (1, 1)
+    component = get_component(db, "TUBE-48")
+    assert component["stock_total"] == 120
+    assert component["weekly_hire_rate_cents"] == 90
+    refused = import_rows(db, actor=actor, entity="components", rows=rows)
+    assert refused["failed"] == 2
+
+
+def test_import_supplier_update_and_status(db, actor) -> None:
+    import_rows(db, actor=actor, entity="suppliers", rows=_rows("suppliers", "name\nTubeCo\n"))
+    report = import_rows(
+        db,
+        actor=actor,
+        entity="suppliers",
+        rows=_rows("suppliers", "name,payment_terms_days,status\nTubeCo,45,inactive\n"),
+        on_duplicate="update",
+    )
+    assert report["updated"] == 1
+    supplier = list_suppliers(db)[0]
+    assert supplier["payment_terms_days"] == 45
+    assert supplier["status"] == "inactive"
+
+
+def test_import_ambiguous_customer_identity(db, actor) -> None:
+    create_customer(db, actor=actor, name="Acme")
+    create_customer(db, actor=actor, name="Acme")
+    report = import_rows(
+        db,
+        actor=actor,
+        entity="customers",
+        rows=_rows("customers", "name\nAcme\n"),
+        on_duplicate="skip",
+    )
+    assert report["failed"] == 1
+    assert report["errors"][0]["code"] == "import_identity_ambiguous"
+
+
+def test_import_unexpected_error_rolls_back_whole_file(db, actor, monkeypatch) -> None:
+    import standfast.data_import as data_import
+
+    real_create = data_import.create_customer
+    calls = {"n": 0}
+
+    def exploding(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("simulated crash")
+        return real_create(*args, **kwargs)
+
+    monkeypatch.setattr(data_import, "create_customer", exploding)
+    with pytest.raises(RuntimeError):
+        import_rows(
+            db,
+            actor=actor,
+            entity="customers",
+            rows=_rows("customers", "name\nAcme\nBeta\n"),
+        )
+    assert list_customers(db) == []
