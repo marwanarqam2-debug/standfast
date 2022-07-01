@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from standfast.components import create_component
+from standfast.components import create_component, get_component
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.reports import audit_trail
 from standfast.stocktake import (
     count_sheet,
     create_stocktake,
@@ -11,13 +12,15 @@ from standfast.stocktake import (
     list_stocktakes,
     record_count,
 )
+from standfast.stocktake_approval import approve_stocktake, variance_report
 from standfast.stocktake_lifecycle import (
     cancel_stocktake,
     pending_recounts,
     record_recount,
     submit_stocktake,
 )
-from standfast.yard_stock import put_away
+from standfast.store import fetch_all
+from standfast.yard_stock import pick, put_away
 from standfast.yards import create_location, create_yard
 
 
@@ -284,3 +287,114 @@ def test_cancel_stocktake(db, actor) -> None:
     # The scope is free again after cancellation.
     replacement = create_stocktake(db, actor=actor, location_id=a1["id"])
     assert replacement["status"] == "open"
+
+
+def _reviewed(db, actor, yard, a1, a2, **counts):
+    stocktake = create_stocktake(db, actor=actor, yard_id=yard["id"])
+    _count_all(db, stocktake, a1, a2, **counts)
+    submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    return stocktake
+
+
+def test_variance_report_valued_at_replacement_cost(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = _reviewed(db, actor, yard, a1, a2, tube_a1=58, board=52)
+    report = variance_report(db, stocktake["id"])
+    assert report["status"] == "review"
+    totals = report["totals"]
+    assert totals["net_variance_units"] == 0
+    assert totals["shrinkage_units"] == 2
+    assert totals["surplus_units"] == 2
+    assert totals["shrinkage_value_cents"] == -2 * 1800
+    assert totals["surplus_value_cents"] == 2 * 900
+    assert totals["net_variance_value_cents"] == -1800
+    assert totals["absolute_variance_value_cents"] == 5400
+    tube = next(
+        line
+        for line in report["lines"]
+        if line["sku"] == "TUBE-48" and line["location_code"] == "A1"
+    )
+    assert tube["variance_value_cents"] == -3600
+
+
+def test_approve_applies_adjustments_atomically(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = _reviewed(db, actor, yard, a1, a2, tube_a1=58, tube_a2=41, board=50)
+    approved = approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+    assert approved["status"] == "approved"
+    assert approved["approved_by"] == "manager"
+    tube = get_component(db, "TUBE-48")
+    assert tube["stock_total"] == 99  # -2 at A1, +1 at A2
+    detail = get_stocktake(db, stocktake["id"])
+    assert detail["status"] == "approved"
+    with db.read() as conn:
+        located = {
+            (row["location_id"], row["component_id"]): row["quantity"]
+            for row in fetch_all(conn, "SELECT * FROM component_locations")
+        }
+    assert located[(a1["id"], tube["id"])] == 58
+    assert located[(a2["id"], tube["id"])] == 41
+    actions = [entry["action"] for entry in audit_trail(db, entity_type="stocktake")]
+    assert "stocktake.approve" in actions
+    assert "stocktake.adjust" in [e["action"] for e in audit_trail(db, entity_type="component")]
+    with pytest.raises(StateError):
+        approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+
+
+def test_approve_segregation_counter_and_submitter(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = _reviewed(db, actor, yard, a1, a2, tube_a1=59)
+    with pytest.raises(ConflictError) as raised:
+        approve_stocktake(db, actor="jo", stocktake_id=stocktake["id"])  # jo counted
+    assert raised.value.code == "stocktake_approver_counted"
+    with pytest.raises(ConflictError) as raised:
+        approve_stocktake(db, actor=actor, stocktake_id=stocktake["id"])  # sam submitted
+    assert raised.value.code == "stocktake_approver_submitted"
+    assert get_stocktake(db, stocktake["id"])["status"] == "review"
+
+
+def test_approve_stale_snapshot_refused_and_nothing_moves(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = _reviewed(db, actor, yard, a1, a2, tube_a1=58, board=49)
+    # Stock moves after the snapshot: boards picked from A1.
+    pick(db, actor=actor, sku="BOARD-225", location_id=a1["id"], quantity=5)
+    with pytest.raises(ConflictError) as raised:
+        approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+    assert raised.value.code == "stocktake_stale"
+    # Atomic: the tube adjustment did not apply either.
+    assert get_component(db, "TUBE-48")["stock_total"] == 100
+    assert get_stocktake(db, stocktake["id"])["status"] == "review"
+
+
+def test_approve_damaged_pool_and_found_stock(db, actor) -> None:
+    yard = create_yard(db, actor=actor, name="Quarantine Yard")
+    quarantine = create_location(db, actor=actor, yard_id=yard["id"], code="Q1", kind="quarantine")
+    create_component(
+        db,
+        actor=actor,
+        sku="BOARD-225",
+        name="Board",
+        category="board",
+        stock_total=20,
+        replacement_cost_cents=900,
+    )
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET stock_damaged = 6 WHERE sku = 'BOARD-225'")
+    put_away(
+        db, actor=actor, sku="BOARD-225", location_id=quarantine["id"], quantity=6, pool="damaged"
+    )
+    stocktake = create_stocktake(db, actor=actor, location_id=quarantine["id"])
+    record_count(
+        db,
+        actor="jo",
+        stocktake_id=stocktake["id"],
+        sku="BOARD-225",
+        location_id=quarantine["id"],
+        quantity=4,
+        pool="damaged",
+    )
+    submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+    board = get_component(db, "BOARD-225")
+    assert board["stock_damaged"] == 4
+    assert board["stock_total"] == 18
