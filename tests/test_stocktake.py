@@ -11,6 +11,12 @@ from standfast.stocktake import (
     list_stocktakes,
     record_count,
 )
+from standfast.stocktake_lifecycle import (
+    cancel_stocktake,
+    pending_recounts,
+    record_recount,
+    submit_stocktake,
+)
 from standfast.yard_stock import put_away
 from standfast.yards import create_location, create_yard
 
@@ -166,3 +172,115 @@ def test_get_stocktake_not_found(db) -> None:
         get_stocktake(db, 999)
     with pytest.raises(StateError):
         raise StateError("x")
+
+
+def _count_all(db, stocktake, a1, a2, tube_a1=60, tube_a2=40, board=50, counter="jo"):
+    record_count(
+        db,
+        actor=counter,
+        stocktake_id=stocktake["id"],
+        sku="TUBE-48",
+        location_id=a1["id"],
+        quantity=tube_a1,
+    )
+    record_count(
+        db,
+        actor=counter,
+        stocktake_id=stocktake["id"],
+        sku="TUBE-48",
+        location_id=a2["id"],
+        quantity=tube_a2,
+    )
+    record_count(
+        db,
+        actor=counter,
+        stocktake_id=stocktake["id"],
+        sku="BOARD-225",
+        location_id=a1["id"],
+        quantity=board,
+    )
+
+
+def test_submit_requires_all_counted_then_review(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = create_stocktake(db, actor=actor, yard_id=yard["id"])
+    record_count(
+        db,
+        actor="jo",
+        stocktake_id=stocktake["id"],
+        sku="TUBE-48",
+        location_id=a1["id"],
+        quantity=60,
+    )
+    with pytest.raises(StateError) as raised:
+        submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    assert raised.value.code == "stocktake_uncounted_lines"
+    _count_all(db, stocktake, a1, a2, tube_a1=59)
+    submitted = submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    assert submitted["status"] == "review"
+    assert submitted["submitted_by"] == actor
+    assert submitted["pending_recounts"] == 0
+    with pytest.raises(StateError):
+        record_count(
+            db,
+            actor="jo",
+            stocktake_id=stocktake["id"],
+            sku="TUBE-48",
+            location_id=a1["id"],
+            quantity=60,
+        )
+
+
+def test_large_variance_recount_workflow(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = create_stocktake(db, actor=actor, yard_id=yard["id"], recount_threshold_units=5)
+    _count_all(db, stocktake, a1, a2, tube_a1=50)  # -10 tubes: large
+    submitted = submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    assert submitted["status"] == "counting"
+    assert submitted["pending_recounts"] == 1
+    pending = pending_recounts(db, stocktake["id"])
+    assert pending[0]["sku"] == "TUBE-48"
+    line_id = pending[0]["line_id"]
+    with pytest.raises(ConflictError) as raised:
+        record_recount(db, actor="jo", stocktake_id=stocktake["id"], line_id=line_id, quantity=51)
+    assert raised.value.code == "stocktake_recount_same_counter"
+    recounted = record_recount(
+        db, actor="pat", stocktake_id=stocktake["id"], line_id=line_id, quantity=51
+    )
+    assert recounted["final_quantity"] == 51
+    assert recounted["counted_quantity"] == 50
+    # Still a large variance, but two counters have spoken: review.
+    submitted = submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    assert submitted["status"] == "review"
+    with pytest.raises(StateError):
+        record_recount(db, actor="pat", stocktake_id=stocktake["id"], line_id=line_id, quantity=51)
+
+
+def test_recount_value_threshold(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = create_stocktake(
+        db,
+        actor=actor,
+        yard_id=yard["id"],
+        recount_threshold_units=100,
+        recount_threshold_value_cents=1000,
+    )
+    _count_all(db, stocktake, a1, a2, board=48)  # -2 boards x 900 = 1800 >= 1000
+    submitted = submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    assert submitted["pending_recounts"] == 1
+    assert pending_recounts(db, stocktake["id"])[0]["sku"] == "BOARD-225"
+
+
+def test_cancel_stocktake(db, actor) -> None:
+    _yard, a1, _a2 = seed_yard(db, actor)
+    stocktake = create_stocktake(db, actor=actor, location_id=a1["id"])
+    cancelled = cancel_stocktake(
+        db, actor=actor, stocktake_id=stocktake["id"], reason="yard flooded"
+    )
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["cancel_reason"] == "yard flooded"
+    with pytest.raises(StateError):
+        cancel_stocktake(db, actor=actor, stocktake_id=stocktake["id"], reason="again")
+    # The scope is free again after cancellation.
+    replacement = create_stocktake(db, actor=actor, location_id=a1["id"])
+    assert replacement["status"] == "open"

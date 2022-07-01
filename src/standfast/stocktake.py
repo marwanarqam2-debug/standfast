@@ -35,7 +35,7 @@ STOCKTAKE_STATUSES = ("open", "counting", "review", "approved", "cancelled")
 LIVE_STATUSES = ("open", "counting", "review")
 
 
-def _stocktake_row(conn: sqlite3.Connection, stocktake_id: int) -> Row:
+def stocktake_row(conn: sqlite3.Connection, stocktake_id: int) -> Row:
     row = fetch_one(
         conn,
         "SELECT s.*, y.name AS yard_name, l.code AS location_code,"
@@ -56,10 +56,14 @@ def _stocktake_row(conn: sqlite3.Connection, stocktake_id: int) -> Row:
     return row
 
 
-def _line_rows(conn: sqlite3.Connection, stocktake_id: int) -> list[Row]:
+def stocktake_line_rows(conn: sqlite3.Connection, stocktake_id: int) -> list[Row]:
     return fetch_all(
         conn,
         "SELECT sl.*, c.sku, c.name AS component_name, l.code AS location_code,"
+        " COALESCE(sl.recount_quantity, sl.counted_quantity) AS final_quantity,"
+        " CASE WHEN sl.counted_quantity IS NULL THEN NULL"
+        "      ELSE COALESCE(sl.recount_quantity, sl.counted_quantity)"
+        "           - sl.expected_quantity END AS final_variance,"
         " l.yard_id, y.name AS yard_name"
         " FROM stocktake_lines sl"
         " JOIN components c ON c.id = sl.component_id"
@@ -198,7 +202,7 @@ def create_stocktake(
             f" WHERE cl.location_id IN ({placeholders})",
             (stocktake_id, db.now_iso(), db.now_iso(), *location_ids),
         )
-        row = _stocktake_row(conn, stocktake_id)
+        row = stocktake_row(conn, stocktake_id)
         db.audit(
             conn,
             actor=actor,
@@ -219,8 +223,8 @@ def create_stocktake(
 def get_stocktake(db: Database, stocktake_id: int) -> Row:
     """One stocktake with its lines and variances."""
     with db.read() as conn:
-        row = _stocktake_row(conn, stocktake_id)
-        row["lines"] = _line_rows(conn, stocktake_id)
+        row = stocktake_row(conn, stocktake_id)
+        row["lines"] = stocktake_line_rows(conn, stocktake_id)
         return row
 
 
@@ -255,8 +259,8 @@ def count_sheet(db: Database, stocktake_id: int) -> Row:
     revealed, because review is exactly where variances are judged.
     """
     with db.read() as conn:
-        row = _stocktake_row(conn, stocktake_id)
-        lines = _line_rows(conn, stocktake_id)
+        row = stocktake_row(conn, stocktake_id)
+        lines = stocktake_line_rows(conn, stocktake_id)
     blind = bool(row["blind_count"]) and row["status"] in LIVE_STATUSES[:2]
     sheet_lines: list[Row] = []
     for line in lines:
@@ -311,7 +315,7 @@ def record_count(
     clean_pool = require_choice(pool, CONDITION_POOLS, field="condition pool")
     require_non_negative_int(quantity, field="counted quantity")
     with db.transaction() as conn:
-        stocktake = _stocktake_row(conn, stocktake_id)
+        stocktake = stocktake_row(conn, stocktake_id)
         if stocktake["status"] not in ("open", "counting"):
             raise StateError(
                 f"stocktake {stocktake['reference']} is {stocktake['status']} and takes no counts",
