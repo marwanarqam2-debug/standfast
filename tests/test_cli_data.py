@@ -163,3 +163,30 @@ def test_backup_cli_create_verify_restore(cli, tmp_path) -> None:
     code, out, _ = cli("backup", "verify", str(backup_file))
     assert code == 1
     assert "status=error" in out
+
+
+def test_customer_and_component_update_cli(cli) -> None:
+    seed(cli)
+    code, out, _ = cli(
+        "customer",
+        "update",
+        "1",
+        "--name",
+        "Acme Ltd",
+        "--credit-limit",
+        "1000.00",
+        as_json=True,
+    )
+    assert code == 0
+    assert json.loads(out)["credit_limit_cents"] == 1000_00
+    code, _, err = cli("customer", "update", "1")
+    assert code == 2
+    assert "customer_update_empty" in err
+    code, out, _ = cli("component", "update", "TUBE-48", "--weekly-rate", "0.95", as_json=True)
+    assert code == 0
+    assert json.loads(out)["weekly_hire_rate_cents"] == 95
+    code, out, _ = cli("component", "status", "TUBE-48", "retired", as_json=True)
+    assert code == 0
+    assert json.loads(out)["status"] == "retired"
+    code, _, _ = cli("component", "status", "TUBE-48", "active")
+    assert code == 0

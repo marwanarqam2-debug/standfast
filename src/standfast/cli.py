@@ -29,8 +29,11 @@ from standfast.catalogue import (
     list_customers,
     list_sites,
     repair_stock,
+    set_component_status,
     set_customer_status,
     set_reorder_point,
+    update_component,
+    update_customer,
 )
 from standfast.cli_format import emit
 from standfast.cli_registry import CLI_MODULES
@@ -99,6 +102,15 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--status")
     show = customer.add_parser("show", help="show one customer")
     show.add_argument("customer_id", type=int)
+    update = customer.add_parser("update", help="update customer fields (empty clears)")
+    update.add_argument("customer_id", type=int)
+    update.add_argument("--name")
+    update.add_argument("--contact-name")
+    update.add_argument("--email")
+    update.add_argument("--phone")
+    update.add_argument("--address")
+    update.add_argument("--credit-limit", help="decimal amount")
+    update.add_argument("--payment-terms-days", type=int)
     status = customer.add_parser("status", help="set a customer's status")
     status.add_argument("customer_id", type=int)
     status.add_argument("status", choices=["active", "on_hold", "closed"])
@@ -146,6 +158,18 @@ def build_parser() -> argparse.ArgumentParser:
     repair = component.add_parser("repair", help="return damaged units to stock")
     repair.add_argument("sku")
     repair.add_argument("--quantity", type=int, required=True)
+    update = component.add_parser("update", help="update catalogue fields (not stock)")
+    update.add_argument("sku")
+    update.add_argument("--name")
+    update.add_argument("--category")
+    update.add_argument("--description")
+    update.add_argument("--weekly-rate", help="decimal amount")
+    update.add_argument("--replacement-cost", help="decimal amount")
+    update.add_argument("--weight-grams", type=int)
+    update.add_argument("--reorder-point", type=int)
+    comp_status = component.add_parser("status", help="retire or reactivate a component")
+    comp_status.add_argument("sku")
+    comp_status.add_argument("status", choices=["active", "retired"])
     reorder = component.add_parser(
         "reorder-point", help="set the reorder point (0 = not configured)"
     )
@@ -267,6 +291,23 @@ def run(args: argparse.Namespace) -> Any:
             return list_customers(db, status=args.status)
         if subcommand == "show":
             return get_customer(db, args.customer_id)
+        if subcommand == "update":
+            return update_customer(
+                db,
+                actor=_actor(args),
+                customer_id=args.customer_id,
+                name=args.name,
+                contact_name=args.contact_name,
+                email=args.email,
+                phone=args.phone,
+                address=args.address,
+                credit_limit_cents=(
+                    parse_money(args.credit_limit, field="credit limit")
+                    if args.credit_limit is not None
+                    else None
+                ),
+                payment_terms_days=args.payment_terms_days,
+            )
         if subcommand == "status":
             return set_customer_status(
                 db, actor=_actor(args), customer_id=args.customer_id, status=args.status
@@ -310,6 +351,29 @@ def run(args: argparse.Namespace) -> Any:
             )
         if subcommand == "repair":
             return repair_stock(db, actor=_actor(args), sku=args.sku, quantity=args.quantity)
+        if subcommand == "update":
+            return update_component(
+                db,
+                actor=_actor(args),
+                sku=args.sku,
+                name=args.name,
+                category=args.category,
+                description=args.description,
+                weekly_hire_rate_cents=(
+                    parse_money(args.weekly_rate, field="weekly rate")
+                    if args.weekly_rate is not None
+                    else None
+                ),
+                replacement_cost_cents=(
+                    parse_money(args.replacement_cost, field="replacement cost")
+                    if args.replacement_cost is not None
+                    else None
+                ),
+                weight_grams=args.weight_grams,
+                reorder_point=args.reorder_point,
+            )
+        if subcommand == "status":
+            return set_component_status(db, actor=_actor(args), sku=args.sku, status=args.status)
         if subcommand == "reorder-point":
             return set_reorder_point(
                 db, actor=_actor(args), sku=args.sku, reorder_point=args.quantity
