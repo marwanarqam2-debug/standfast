@@ -23,6 +23,27 @@ said they did something, not proof.
 - Invalid input fails with a typed error and exit code 2. Nothing is
   silently clamped, corrected or skipped.
 
+## Exports, backups and imports
+
+Exports and backups contain customer details, pricing and trading
+history: they are as sensitive as the database file. Export and
+backup creation require an actor, are audited, and write `0600`
+files that are never silently replaced. CSV exports guard
+spreadsheet formula injection (leading `=`, `+`, `-`, `@`) so a
+customer name cannot become a formula when opened in a spreadsheet;
+the importer removes exactly that guard. Import refuses unknown
+fields, bounds file size and row count, and runs through the domain
+services, so imported data gets the same validation and audit as
+typed data.
+
+Restoring over an existing database requires an explicit overwrite
+flag plus a confirmation token bound to the backup's hash and the
+target path, and preserves the overwritten file as a safety copy.
+The token is a deliberate-confirmation device, not authentication:
+anyone who can read the backup can compute it. Protect backup and
+export files with operating-system permissions and encrypted storage
+where they leave the machine.
+
 ## Reporting a problem
 
 Open an issue on the project repository, or contact the maintainer named

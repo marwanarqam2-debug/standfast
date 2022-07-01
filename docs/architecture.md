@@ -7,6 +7,7 @@ database file. There is no server and no network surface.
 
 ```
 cli.py          parse arguments -> call a service -> format text or JSON
+cli_core.py     customer, site, component, stock and hire commands
 cli_ops.py      crew, vehicle, job and inspection commands
 cli_invoicing.py invoice, payment, ageing, exposure, statement commands
 cli_quotes.py   design take-off, quote and metrics commands
@@ -18,9 +19,13 @@ cli_maintenance.py maintenance schedule and service commands
 cli_certifications.py certification types, requirements, cards, training
 cli_permits.py  permit and risk-assessment commands
 cli_incidents.py incident, corrective-action and safety report commands
+cli_data.py     export and import commands
+cli_backup.py   backup, verify, restore and restore-token commands
+cli_stocktake.py stocktake count, recount, variance and approval commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
-catalogue.py    customers, sites, components, stock pools
+catalogue.py    customers and sites (re-exports components)
+components.py   component catalogue and stock pools
 hires.py        hire lifecycle, stock commitment, returns
 invoicing.py    invoice lifecycle: draft, issue, void, derived status
 hire_invoicing.py translating a hire into invoice lines
@@ -65,6 +70,15 @@ safety_reports.py expiring cards and incident rates per crew-hours
 job_checks.py   diary availability/overlap checks shared with deliveries
 schema_v7.py    migration 7 (workshop, purchasing, maintenance)
 schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
+schema_v9.py    migration 9 (stocktakes and count lines)
+data_export.py  JSON/CSV export registry, formula guard, 0600 file writer
+import_fields.py import field specs, CSV/JSON parsing and coercion
+data_import.py  import engine: one transaction, savepoint per row
+backup.py       online backup with manifest, verification, restore token
+restore.py      verified restore, overwrite guard and safety copy
+stocktake.py    stocktake creation, snapshot, count sheet, recording
+stocktake_lifecycle.py submit, recount thresholds, cancellation
+stocktake_approval.py variance valuation and segregated atomic approval
 reports.py      read-only reporting, including credit exposure
 store.py        SQLite: transactions, audit trail
 migrations.py   append-only schema migration history
@@ -138,6 +152,23 @@ is also covered end-to-end through the real entry point.
   the schema, and extreme residual risk cannot be approved.
   Incident rates state their crew-hours denominator and are null
   without one.
+- Exports are complete and deterministic (fixed entity/column
+  registry, id order, counts in the envelope), audited, and written
+  `0600`; CSV text a spreadsheet would execute is formula-guarded.
+  Import is narrow (customers, components, suppliers), refuses
+  unknown fields, and runs one transaction with a savepoint per row:
+  row failures are reported partial with exit 1, a crash rolls back
+  the whole file, and a dry run is the same code rolled back.
+- Backups are online-API copies with a manifest (schema version, row
+  counts, SHA-256); verification checks integrity, foreign keys and
+  the manifest. Restore verifies before and after, lands on a new
+  path by default, and overwriting needs a token bound to the backup
+  hash and target plus a pre-restore safety copy.
+- A stocktake snapshots expected located quantities; blind counts
+  hide them until review, large variances need a recount by a second
+  counter, and approval -- never by a counter or the submitter --
+  applies location and pool adjustments atomically, refusing a stale
+  snapshot rather than erasing movements (see data.md).
 - A vehicle or driver cannot be promised to overlapping deliveries
   or diary jobs; loading refuses overload to the gram and vehicles
   with no recorded payload. Transport charges are integer cents

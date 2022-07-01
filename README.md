@@ -6,7 +6,8 @@ erection and dismantle jobs, statutory inspections, crew
 certification, permits, risk assessments and incidents, yards and
 locations, deliveries and collections, workshop repairs, purchasing
 from suppliers, vehicle and equipment maintenance, invoicing, payments
-and credit control, all in one local SQLite database.
+and credit control, stocktakes, and export/import/backup/restore, all
+in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
 actually available next Monday, which hires are overdue, what a return with
@@ -168,6 +169,28 @@ cannot be signed off. Incident rates state their crew-hours
 denominator and are null without one. See
 [docs/safety.md](docs/safety.md).
 
+Data moves in and out without leaving the yard's control:
+
+```bash
+python -m standfast --db yard.db --actor sam export json --output export.json
+python -m standfast --db yard.db --actor sam import customers customers.csv --dry-run
+python -m standfast --db yard.db --actor sam backup create --output-dir /backups
+python -m standfast backup verify /backups/standfast-backup-20261224T090000Z.db
+python -m standfast --db yard.db --actor sam stocktake create --yard-id 1 --blind
+python -m standfast stocktake variance 1
+```
+
+Exports are complete, audited and written `0600`, with spreadsheet
+formula guarding on CSV; import covers customers, components and
+suppliers with a dry-run report, explicit duplicate handling and
+partial-success reporting by row; backups carry a manifest with row
+counts and SHA-256 and restore only after verification, to a new
+path unless an overwrite is confirmed with a token bound to that
+backup and target. Stocktakes snapshot expected quantities, hide
+them on blind counts, require a second counter for large variances,
+and apply adjustments atomically under segregated approval. See
+[docs/data.md](docs/data.md).
+
 Add `--json` before the subcommand for machine-readable output on any
 command.
 
@@ -203,6 +226,7 @@ unhealthy).
 - [Workshop and maintenance](docs/workshop.md)
 - [Purchasing and suppliers](docs/purchasing.md)
 - [Crew safety](docs/safety.md)
+- [Data: export, import, backup, restore, stocktake](docs/data.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
