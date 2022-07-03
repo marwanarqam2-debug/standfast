@@ -402,6 +402,7 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `export csv ENTITY [--output FILE] [--overwrite]` | One entity as CSV in stable column order, formula-looking text guarded. Entities: customers, sites, components, hire_lines, hires, invoice_lines, invoices, quote_lines, quotes, crew_members, crews, vehicles, suppliers |
 | `import ENTITY FILE [--format csv\|json] [--on-duplicate refuse\|skip\|update] [--dry-run]` | Import customers, components or suppliers. Dry run reports exactly what would happen and writes nothing; a real run applies good rows and reports bad ones by row number, exit 1 on any failure. Identity is name (customers/suppliers) or SKU (components); money fields are integer cents |
 | `backup create [--output-dir DIR]` | Timestamped online backup plus manifest (schema version, row counts, SHA-256), both `0600`, audited |
+| `backup list [--dir DIR]` | Backups in a directory with manifest and hash status |
 | `backup verify PATH [--manifest FILE]` | Integrity, foreign keys, schema and manifest match as a report; exit 1 when verification fails |
 | `backup restore PATH --to TARGET [--manifest FILE]` | Restore a verified backup to a new path, verified before and after |
 | `backup restore PATH --to TARGET --overwrite --confirm-token TOKEN` | Overwrite an existing database; the old file is preserved as a pre-restore safety copy |

@@ -7,7 +7,7 @@ import stat
 
 import pytest
 
-from standfast.backup import create_backup, restore_confirmation_token, verify_backup
+from standfast.backup import create_backup, list_backups, restore_confirmation_token, verify_backup
 from standfast.catalogue import create_customer, list_customers
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.reports import audit_trail
@@ -185,3 +185,16 @@ def test_restore_refuses_corrupt_backup_and_self_target(db, actor, tmp_path) -> 
         restore_backup(backup, target, actor=actor)
     assert raised.value.code == "backup_verify_failed"
     assert not target.exists()
+
+
+def test_list_backups(db, actor, tmp_path) -> None:
+    create_backup(db, actor=actor, output_dir=tmp_path / "b")
+    create_backup(db, actor=actor, output_dir=tmp_path / "b")
+    (tmp_path / "b" / "live.db").write_bytes(b"not a backup")
+    entries = list_backups(tmp_path / "b")
+    assert len(entries) == 2
+    assert all(entry["manifest_present"] for entry in entries)
+    assert all(entry["sha256_match"] is True for entry in entries)
+    assert entries[0]["schema_version"] == 9
+    with pytest.raises(NotFoundError):
+        list_backups(tmp_path / "missing")

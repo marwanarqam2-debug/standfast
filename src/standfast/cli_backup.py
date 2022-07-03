@@ -12,7 +12,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.backup import create_backup, restore_confirmation_token, verify_backup
+from standfast.backup import create_backup, list_backups, restore_confirmation_token, verify_backup
 from standfast.errors import ConflictError
 from standfast.restore import restore_backup
 from standfast.store import Database
@@ -28,6 +28,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument(
         "--output-dir", help="directory for the backup (default: beside the database)"
     )
+    listing = backup.add_parser("list", help="backups in a directory with manifest status")
+    listing.add_argument("--dir", help="directory to list (default: beside the database)")
     verify = backup.add_parser("verify", help="integrity, foreign keys, schema, manifest")
     verify.add_argument("path", help="backup file to verify")
     verify.add_argument("--manifest", help="manifest path (default: beside the backup)")
@@ -55,6 +57,8 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
         return NOT_HANDLED
     if args.subcommand == "create":
         return create_backup(db, actor=actor(args), output_dir=args.output_dir)
+    if args.subcommand == "list":
+        return list_backups(args.dir if args.dir else db.path.parent)
     if args.subcommand == "verify":
         return verify_backup(args.path, manifest_path=args.manifest)
     if args.subcommand == "restore":

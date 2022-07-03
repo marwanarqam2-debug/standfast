@@ -335,3 +335,44 @@ def restore_confirmation_token(backup_sha256: str, target: str | Path) -> str:
     """
     material = f"{backup_sha256}:{Path(target).resolve()}"
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
+
+
+def list_backups(directory: str | Path) -> list[Row]:
+    """Backups in a directory, oldest first, with manifest status.
+
+    Only files with a manifest or the backup naming pattern are
+    listed, so a live database sharing the directory is not mistaken
+    for a backup. ``sha256_match`` is computed, not trusted from the
+    manifest, so a tampered backup shows up in the listing; full
+    verification remains ``backup verify``.
+    """
+    folder = Path(directory)
+    if not folder.exists():
+        raise NotFoundError(
+            f"backup directory {folder} does not exist", code="backup_dir_not_found"
+        )
+    results: list[Row] = []
+    for candidate in sorted(folder.glob("*.db")):
+        manifest_file = Path(str(candidate) + ".manifest.json")
+        if not manifest_file.exists() and not candidate.name.startswith("standfast-backup-"):
+            continue
+        entry: Row = {
+            "path": str(candidate),
+            "name": candidate.name,
+            "bytes": candidate.stat().st_size,
+            "manifest_present": manifest_file.exists(),
+            "created_at": None,
+            "schema_version": None,
+            "sha256_match": None,
+        }
+        if manifest_file.exists():
+            try:
+                manifest = _load_manifest(manifest_file)
+            except ValidationError:
+                entry["manifest_invalid"] = True
+            else:
+                entry["created_at"] = manifest.get("created_at")
+                entry["schema_version"] = manifest.get("schema_version")
+                entry["sha256_match"] = manifest.get("sha256") == _sha256_file(candidate)
+        results.append(entry)
+    return results
