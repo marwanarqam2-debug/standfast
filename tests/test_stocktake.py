@@ -398,3 +398,43 @@ def test_approve_damaged_pool_and_found_stock(db, actor) -> None:
     board = get_component(db, "BOARD-225")
     assert board["stock_damaged"] == 4
     assert board["stock_total"] == 18
+
+
+def test_approve_capacity_and_committed_floor_guards(db, actor) -> None:
+    yard = create_yard(db, actor=actor, name="Small Yard")
+    bay = create_location(db, actor=actor, yard_id=yard["id"], code="B1", capacity_units=10)
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-48",
+        name="Tube",
+        category="tube",
+        stock_total=10,
+        replacement_cost_cents=1800,
+    )
+    put_away(db, actor=actor, sku="TUBE-48", location_id=bay["id"], quantity=10)
+    stocktake = create_stocktake(db, actor=actor, location_id=bay["id"])
+    record_count(
+        db,
+        actor="jo",
+        stocktake_id=stocktake["id"],
+        sku="TUBE-48",
+        location_id=bay["id"],
+        quantity=12,
+    )
+    submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    with pytest.raises(ConflictError) as raised:
+        approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+    assert raised.value.code == "location_capacity_exceeded"
+    assert get_component(db, "TUBE-48")["stock_total"] == 10
+
+
+def test_blind_sheet_reveals_expected_in_review(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = create_stocktake(db, actor=actor, yard_id=yard["id"], blind_count=True)
+    _count_all(db, stocktake, a1, a2, tube_a1=59)
+    assert count_sheet(db, stocktake["id"])["expected_hidden"] is True
+    submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    sheet = count_sheet(db, stocktake["id"])
+    assert sheet["expected_hidden"] is False
+    assert sheet["lines"][0]["expected_quantity"] is not None
