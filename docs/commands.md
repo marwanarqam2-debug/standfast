@@ -398,6 +398,7 @@ Money fields are integer cents in JSON and decimal amounts in text.
 
 | Command | Purpose |
 |---|---|
+| `export list` | Exportable entities, their columns, and which are importable |
 | `export json [--output FILE] [--overwrite]` | All core entities in one envelope (format/schema versions, exported-at, per-entity counts, lines nested). Actor required, audited; output files are `0600` and never silently replaced |
 | `export csv ENTITY [--output FILE] [--overwrite]` | One entity as CSV in stable column order, formula-looking text guarded. Entities: customers, sites, components, hire_lines, hires, invoice_lines, invoices, quote_lines, quotes, crew_members, crews, vehicles, suppliers |
 | `import ENTITY FILE [--format csv\|json] [--on-duplicate refuse\|skip\|update] [--dry-run]` | Import customers, components or suppliers. Dry run reports exactly what would happen and writes nothing; a real run applies good rows and reports bad ones by row number, exit 1 on any failure. Identity is name (customers/suppliers) or SKU (components); money fields are integer cents |

@@ -16,6 +16,7 @@ from typing import Any
 from standfast.data_export import (
     EXPORT_ENTITIES,
     export_csv,
+    export_entity_catalogue,
     export_json,
     render_json,
     write_export_file,
@@ -42,6 +43,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     export_csv_cmd.add_argument(
         "--overwrite", action="store_true", help="replace an existing output file"
     )
+    export.add_parser("list", help="exportable entities and their columns")
 
     import_cmd = sub.add_parser(
         "import", help="import customers, components or suppliers from CSV or JSON"
@@ -77,6 +79,8 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
         )
     if args.command != "export":
         return NOT_HANDLED
+    if args.subcommand == "list":
+        return export_entity_catalogue()
     if args.subcommand == "json":
         envelope = export_json(db, actor=actor(args))
         if args.output:

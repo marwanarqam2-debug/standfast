@@ -14,6 +14,7 @@ from standfast.data_export import (
     TOP_LEVEL_ENTITIES,
     export_columns,
     export_csv,
+    export_entity_catalogue,
     export_json,
     guard_formula_cell,
     render_csv,
@@ -173,3 +174,12 @@ def test_write_export_file_atomic_0600_and_no_overwrite(tmp_path) -> None:
     assert "Beta" in target.read_text()
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     assert not list(target.parent.glob(".standfast-export-*"))
+
+
+def test_export_entity_catalogue() -> None:
+    catalogue = export_entity_catalogue()
+    by_entity = {entry["entity"]: entry for entry in catalogue}
+    assert by_entity["customers"]["importable"] is True
+    assert by_entity["hires"]["importable"] is False
+    assert by_entity["hire_lines"]["top_level"] is False
+    assert by_entity["customers"]["columns"][0] == "id"

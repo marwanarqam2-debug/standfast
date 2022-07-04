@@ -423,3 +423,23 @@ def write_export_file(path: str | Path, content: str, *, overwrite: bool = False
         "bytes": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
+
+
+def export_entity_catalogue() -> list[Row]:
+    """The exportable entities and their columns, for discovery.
+
+    Metadata only -- no data, no actor, no audit. Child entities
+    (lines, members) nest under their parents in JSON and export as
+    their own CSV; the three importable entities are marked.
+    """
+    from standfast.import_fields import IMPORT_ENTITIES
+
+    return [
+        {
+            "entity": entity,
+            "columns": list(export_columns(entity)),
+            "top_level": entity in TOP_LEVEL_ENTITIES,
+            "importable": entity in IMPORT_ENTITIES,
+        }
+        for entity in EXPORT_ENTITIES
+    ]
