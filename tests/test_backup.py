@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -198,3 +199,38 @@ def test_list_backups(db, actor, tmp_path) -> None:
     assert entries[0]["schema_version"] == 9
     with pytest.raises(NotFoundError):
         list_backups(tmp_path / "missing")
+
+
+def test_verify_older_schema_warns_and_newer_fails(db, actor, tmp_path) -> None:
+    result = create_backup(db, actor=actor, output_dir=tmp_path / "b")
+    backup = tmp_path / "b" / result["path"].split("/")[-1]
+    (tmp_path / "b" / (backup.name + ".manifest.json")).unlink()
+    conn = sqlite3.connect(backup)
+    conn.execute("DELETE FROM schema_migrations WHERE version = 9")
+    conn.commit()
+    conn.close()
+    report = verify_backup(backup)
+    assert report["status"] == "ok"
+    assert report["warnings"][0]["code"] == "backup_schema_older"
+    conn = sqlite3.connect(backup)
+    conn.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (99, '2026-01-01')")
+    conn.commit()
+    conn.close()
+    report = verify_backup(backup)
+    assert report["status"] == "error"
+    assert report["problems"][0]["code"] == "backup_schema_too_new"
+
+
+def test_restore_refuses_live_wal_and_orphan_manifest(db, actor, tmp_path) -> None:
+    result = create_backup(db, actor=actor, output_dir=tmp_path / "b")
+    target = tmp_path / "live.db"
+    target.write_bytes(b"old")
+    Path(str(target) + "-wal").write_bytes(b"live wal")
+    with pytest.raises(ConflictError) as raised:
+        restore_backup(result["path"], target, actor=actor, overwrite=True, confirmation_token="x")
+    assert raised.value.code == "restore_target_in_use"
+    orphan = tmp_path / "orphan.db"
+    Path(str(orphan) + ".manifest.json").write_text("{}")
+    with pytest.raises(ConflictError) as raised:
+        restore_backup(result["path"], orphan, actor=actor)
+    assert raised.value.code == "restore_target_manifest_exists"
