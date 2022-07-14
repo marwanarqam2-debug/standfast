@@ -21,7 +21,7 @@ from standfast.stocktake_lifecycle import (
 )
 from standfast.store import fetch_all
 from standfast.yard_stock import pick, put_away
-from standfast.yards import create_location, create_yard
+from standfast.yards import create_location, create_yard, set_location_status
 
 
 def seed_yard(db, actor):
@@ -438,3 +438,86 @@ def test_blind_sheet_reveals_expected_in_review(db, actor) -> None:
     sheet = count_sheet(db, stocktake["id"])
     assert sheet["expected_hidden"] is False
     assert sheet["lines"][0]["expected_quantity"] is not None
+
+
+def test_stocktake_closed_scope_and_list_validation(db, actor) -> None:
+    _yard, a1, _a2 = seed_yard(db, actor)
+    with pytest.raises(ValidationError):
+        list_stocktakes(db, status="bogus")
+    # Empty the yard locations, then close location and yard.
+    pick(db, actor=actor, sku="TUBE-48", location_id=a1["id"], quantity=60)
+    pick(db, actor=actor, sku="BOARD-225", location_id=a1["id"], quantity=50)
+    set_location_status(db, actor=actor, location_id=a1["id"], status="closed")
+    with pytest.raises(ConflictError) as raised:
+        create_stocktake(db, actor=actor, location_id=a1["id"])
+    assert raised.value.code == "location_closed"
+    with pytest.raises(NotFoundError):
+        create_stocktake(db, actor=actor, location_id=999)
+
+
+def test_record_count_location_guards(db, actor) -> None:
+    yard, _a1, _a2 = seed_yard(db, actor)
+    other_yard = create_yard(db, actor=actor, name="South Yard")
+    other_loc = create_location(db, actor=actor, yard_id=other_yard["id"], code="S1")
+    stocktake = create_stocktake(db, actor=actor, yard_id=yard["id"])
+    with pytest.raises(NotFoundError):
+        record_count(
+            db, actor="jo", stocktake_id=stocktake["id"], sku="TUBE-48", location_id=999, quantity=1
+        )
+    with pytest.raises(ValidationError) as raised:
+        record_count(
+            db,
+            actor="jo",
+            stocktake_id=stocktake["id"],
+            sku="TUBE-48",
+            location_id=other_loc["id"],
+            quantity=1,
+        )
+    assert raised.value.code == "stocktake_location_out_of_scope"
+
+
+def test_submit_and_recount_state_guards(db, actor) -> None:
+    yard, a1, a2 = seed_yard(db, actor)
+    stocktake = _reviewed(db, actor, yard, a1, a2)
+    with pytest.raises(StateError):
+        submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+    second = create_stocktake(db, actor=actor, yard_id=yard["id"])
+    record_count(
+        db, actor="jo", stocktake_id=second["id"], sku="TUBE-48", location_id=a1["id"], quantity=60
+    )
+    with pytest.raises(NotFoundError):
+        record_recount(db, actor="pat", stocktake_id=second["id"], line_id=999, quantity=1)
+    line_id = get_stocktake(db, second["id"])["lines"][0]["id"]
+    with pytest.raises(StateError) as raised:
+        record_recount(db, actor="pat", stocktake_id=second["id"], line_id=line_id, quantity=1)
+    assert raised.value.code == "stocktake_recount_not_required"
+
+
+def test_approve_zero_count_deletes_location_row(db, actor) -> None:
+    yard = create_yard(db, actor=actor, name="Zero Yard")
+    bay = create_location(db, actor=actor, yard_id=yard["id"], code="Z1")
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-48",
+        name="Tube",
+        category="tube",
+        stock_total=5,
+        replacement_cost_cents=100,
+    )
+    put_away(db, actor=actor, sku="TUBE-48", location_id=bay["id"], quantity=5)
+    stocktake = create_stocktake(db, actor=actor, location_id=bay["id"])
+    record_count(
+        db,
+        actor="jo",
+        stocktake_id=stocktake["id"],
+        sku="TUBE-48",
+        location_id=bay["id"],
+        quantity=0,
+    )
+    submit_stocktake(db, actor=actor, stocktake_id=stocktake["id"])
+    approve_stocktake(db, actor="manager", stocktake_id=stocktake["id"])
+    assert get_component(db, "TUBE-48")["stock_total"] == 0
+    with db.read() as conn:
+        assert fetch_all(conn, "SELECT * FROM component_locations") == []
