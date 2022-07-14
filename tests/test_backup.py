@@ -234,3 +234,34 @@ def test_restore_refuses_live_wal_and_orphan_manifest(db, actor, tmp_path) -> No
     with pytest.raises(ConflictError) as raised:
         restore_backup(result["path"], orphan, actor=actor)
     assert raised.value.code == "restore_target_manifest_exists"
+
+
+def test_restore_overwrite_non_database_target_preserves_bytes_and_manifest(
+    db, actor, tmp_path
+) -> None:
+    result = create_backup(db, actor=actor, output_dir=tmp_path / "b")
+    target = tmp_path / "live.db"
+    target.write_bytes(b"not a database at all")
+    Path(str(target) + ".manifest.json").write_text('{"old": true}')
+    token = restore_confirmation_token(result["sha256"], target)
+    report = restore_backup(
+        result["path"], target, actor=actor, overwrite=True, confirmation_token=token
+    )
+    safety = Path(report["safety_copy"])
+    assert safety.read_bytes() == b"not a database at all"
+    assert Path(str(safety) + ".manifest.json").read_text() == '{"old": true}'
+    assert not Path(str(target) + ".manifest.json").exists()
+    assert verify_backup(target)["status"] == "ok"
+
+
+def test_list_backups_invalid_manifest_and_no_manifest(db, actor, tmp_path) -> None:
+    folder = tmp_path / "b"
+    folder.mkdir()
+    (folder / "standfast-backup-20260101T000000Z.db").write_bytes(b"x")
+    broken = folder / "standfast-backup-20260102T000000Z.db"
+    broken.write_bytes(b"y")
+    Path(str(broken) + ".manifest.json").write_text("not json")
+    entries = list_backups(folder)
+    assert entries[0]["manifest_present"] is False
+    assert entries[0]["sha256_match"] is None
+    assert entries[1]["manifest_invalid"] is True
