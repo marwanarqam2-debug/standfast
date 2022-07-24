@@ -14,6 +14,7 @@ from datetime import date
 from standfast.errors import ValidationError
 
 _SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,63}$")
+_EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def require_text(value: str, *, field: str, max_length: int = 200) -> str:
@@ -150,3 +151,15 @@ def require_payment_terms_days(value: int) -> int:
             code="payment_terms_invalid",
         )
     return value
+
+
+def clean_email(email: str | None) -> str | None:
+    """Validate an optional email address; the one home for the rule.
+
+    Customers and suppliers both store contact emails and must agree
+    on what counts as one, so neither keeps its own copy.
+    """
+    cleaned = optional_text(email, field="email", max_length=254)
+    if cleaned is not None and not _EMAIL_PATTERN.match(cleaned):
+        raise ValidationError(f"email is not valid: {email!r}", code="email_invalid")
+    return cleaned
