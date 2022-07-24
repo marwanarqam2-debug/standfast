@@ -47,6 +47,11 @@ _NESTED_LABELS = {
     "hazards": "hazard",
     "actions": "action",
     "gaps": "gap",
+    "rows": "row",
+    "errors": "error",
+    "adjustments": "adjustment",
+    "problems": "problem",
+    "warnings": "warning",
 }
 
 

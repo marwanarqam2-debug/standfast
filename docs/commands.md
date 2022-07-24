@@ -35,6 +35,7 @@ conflict, illegal state), `2` unusable input or environment.
 | `customer add --name NAME [--contact-name N] [--email E] [--phone P] [--address A] [--credit-limit AMOUNT] [--payment-terms-days N]` | Add a customer. A credit limit of `0` means no limit is set; payment terms default to 30 days |
 | `customer list [--status active\|on_hold\|closed]` | List customers |
 | `customer show ID` | Show one customer |
+| `customer update ID [--name N] [--contact-name N] [--email E] [--phone P] [--address A] [--credit-limit AMOUNT] [--payment-terms-days N]` | Update fields; omitted fields keep their values, an empty value clears an optional field |
 | `customer status ID active\|on_hold\|closed` | Change status; closing is refused while hires are live or invoices unpaid |
 | `customer statement ID [--as-of DATE]` | Issued invoices, payments and credit notes in date order with a running balance; `--as-of` shows the account as it stood then |
 | `site add --customer-id ID --name NAME [--address A] [--access-notes N]` | Add a delivery site |
@@ -49,6 +50,8 @@ conflict, illegal state), `2` unusable input or environment.
 | `component show SKU` | Show one component |
 | `component adjust SKU --delta N --reason TEXT` | Receive stock (positive) or write it off (negative); a write-off cannot go below committed, damaged or lost units |
 | `component repair SKU --quantity N` | Return damaged units to the available pool; units claimed by an open repair order cannot be repaired directly |
+| `component update SKU [--name N] [--category C] [--description D] [--weekly-rate AMOUNT] [--replacement-cost AMOUNT] [--weight-grams N] [--reorder-point N]` | Update catalogue fields (stock quantities move through adjust/repair, not here) |
+| `component status SKU active\|retired` | Retire or reactivate; retiring is refused while units are committed to live hires |
 | `component reorder-point SKU --quantity N` | Set the availability level that triggers reorder suggestions (0 = not configured) |
 | `stock list` | All components with availability |
 | `stock low [--threshold N]` | Components at or below an availability threshold |
@@ -390,3 +393,36 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `report incident-rate [--from DATE] [--to DATE]` | Incident counts by severity/month and rates per 100k crew-hours (denominator stated; null without one) |
 | `report overdue-actions [--as-of DATE]` | Corrective actions past their due date, most overdue first |
 | `audit list [--entity-type TYPE] [--entity-id ID] [--limit N]` | Most recent audit entries, newest first |
+
+## Data: export, import, backup, restore
+
+| Command | Purpose |
+|---|---|
+| `export list` | Exportable entities, their columns, and which are importable |
+| `export json [--output FILE] [--overwrite]` | All core entities in one envelope (format/schema versions, exported-at, per-entity counts, lines nested). Actor required, audited; output files are `0600` and never silently replaced |
+| `export csv ENTITY [--output FILE] [--overwrite]` | One entity as CSV in stable column order, formula-looking text guarded. Entities: customers, sites, components, hire_lines, hires, invoice_lines, invoices, quote_lines, quotes, crew_members, crews, vehicles, suppliers |
+| `import ENTITY FILE [--format csv\|json] [--on-duplicate refuse\|skip\|update] [--dry-run]` | Import customers, components or suppliers. Dry run reports exactly what would happen and writes nothing; a real run applies good rows and reports bad ones by row number, exit 1 on any failure. Identity is name (customers/suppliers) or SKU (components); money fields are integer cents |
+| `backup create [--output-dir DIR]` | Timestamped online backup plus manifest (schema version, row counts, SHA-256), both `0600`, audited |
+| `backup list [--dir DIR]` | Backups in a directory with manifest and hash status |
+| `backup verify PATH [--manifest FILE]` | Integrity, foreign keys, schema and manifest match as a report; exit 1 when verification fails |
+| `backup restore PATH --to TARGET [--manifest FILE]` | Restore a verified backup to a new path, verified before and after |
+| `backup restore PATH --to TARGET --overwrite --confirm-token TOKEN` | Overwrite an existing database; the old file is preserved as a pre-restore safety copy |
+| `backup restore-token PATH --to TARGET` | Print the confirmation token binding that backup to that target |
+
+See [data.md](data.md) for export shape, import semantics, the
+restore confirmation design and sensitivity handling.
+
+## Stocktake
+
+| Command | Purpose |
+|---|---|
+| `stocktake create [--yard-id ID \| --location-id ID] [--blind] [--recount-threshold-units N] [--recount-threshold-value AMOUNT] [--notes TEXT]` | Open a stocktake over one location, one yard or every yard, snapshotting expected quantities. Overlapping live stocktakes are refused |
+| `stocktake list [--status STATUS]` / `show ID` | Stocktakes, and one with lines and variances |
+| `stocktake sheet ID` | The count sheet; blind counts hide expected quantities until review |
+| `stocktake count ID --sku SKU --location-id ID --quantity N [--pool serviceable\|damaged]` | Record a count (actor is the counter); found stock becomes an expected-zero line |
+| `stocktake submit ID` | Submit for review; every line must be counted, large variances flag for recount and the stocktake stays in counting |
+| `stocktake recounts ID` | Lines awaiting a recount |
+| `stocktake recount ID LINE_ID --quantity N` | Recount a flagged line; the recounter is never the original counter |
+| `stocktake variance ID` | Variance per line valued at snapshotted replacement cost, with shrinkage/surplus/net totals |
+| `stocktake approve ID` | Apply adjustments atomically; the approver must not have counted or submitted, and a stale snapshot is refused |
+| `stocktake cancel ID --reason TEXT` | Cancel a live stocktake, changing nothing |

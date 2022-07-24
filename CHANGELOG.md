@@ -6,6 +6,60 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2023-12-24
+
+### Added
+
+- Export: JSON envelope of the core entities (customers, sites,
+  components, hires/invoices/quotes with lines, crews with members,
+  vehicles, suppliers) with format/schema versions, exported-at and
+  per-entity counts, plus CSV per entity in stable column order.
+  Deterministic and exhaustive; spreadsheet formula injection is
+  guarded on text cells; output files are atomic `0600` and never
+  silently replaced; exports require an actor and are audited.
+  `export list` shows the entities, columns and importable subset.
+- Import of customers, components and suppliers from CSV or JSON
+  (including an export envelope): unknown fields refused, money in
+  integer cents, dry-run validation by executing the import in a
+  rolled-back transaction, one transaction with a savepoint per row
+  so row failures are reported partial by row number with exit 1
+  while a crash rolls back the whole file, and explicit duplicate
+  handling (`refuse`/`skip`/`update` by name or SKU). Rows go
+  through the domain services; export→import into a fresh database
+  round-trips identically except `created_at`.
+- Backup and restore: timestamped online backups with a manifest
+  (schema version, row counts, size, SHA-256), both `0600`;
+  verification of integrity, foreign keys, schema version and
+  manifest as a report with exit 1 on failure; `backup list` with
+  hash status. Restore verifies before and after and lands on a new
+  path by default; overwriting an existing database requires a
+  confirmation token bound to the backup hash and target path and
+  preserves a pre-restore safety copy. A live WAL target is refused.
+- Stocktake: migration 9 adds stocktakes and count lines with
+  expected-quantity snapshots per location/component/pool and
+  snapshotted replacement costs. Scope is one location, one yard or
+  every yard, with overlapping live stocktakes refused; blind counts
+  hide expectations until review; found stock becomes an
+  expected-zero line; large variances (units and/or value
+  thresholds) require a recount by a second counter; the variance
+  report values shrinkage and surplus at replacement cost; approval
+  is segregated from counters and submitter, refuses a stale
+  snapshot, and applies location and stock-pool adjustments
+  atomically with per-component audit.
+- Customer and component update commands, and component
+  retire/reactivate with a live-commitment guard (retirement was
+  previously unreachable).
+- See docs/data.md for the full data guide; SECURITY.md now covers
+  export/backup sensitivity and the restore token design.
+
+### Changed
+
+- Components split from `catalogue` into `components` (catalogue
+  re-exports), and core CLI commands split from `cli` into
+  `cli_core`, keeping every module under 500 lines. Reports that are
+  a negative or partial answer (import, backup verify) carry their
+  exit code in the payload.
+
 ## [0.7.0] - 2023-12-24
 
 ### Added

@@ -496,7 +496,7 @@ def test_metrics_cli_json_and_text(capsys, db_path: str) -> None:
     )
     assert code == 0
     assert metrics["as_of"] == "2026-01-20"  # type: ignore[index]
-    assert metrics["schema_version"] == 8  # type: ignore[index]
+    assert metrics["schema_version"] == 9  # type: ignore[index]
     assert metrics["quotes"]["by_status"]["draft"] == 1  # type: ignore[index]
     assert metrics["stock"]["component_lines"] == 1  # type: ignore[index]
     assert metrics["audit"]["total_events"] > 0  # type: ignore[index]

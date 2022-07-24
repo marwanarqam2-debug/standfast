@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from standfast.schema_v7 import MIGRATION_7
 from standfast.schema_v8 import MIGRATION_8
+from standfast.schema_v9 import MIGRATION_9
 
 # Append-only. Never edit a shipped migration; add the next number.
-# Migrations 7 and 8 live in standfast.schema_v7 / schema_v8 to keep
+# Migrations 7-9 live in standfast.schema_v7 / schema_v8 / schema_v9 to keep
 # this file readable.
 MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -492,4 +493,5 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     ),
     (7, MIGRATION_7),
     (8, MIGRATION_8),
+    (9, MIGRATION_9),
 )
