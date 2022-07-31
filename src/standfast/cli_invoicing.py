@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.hire_invoicing import create_invoice_from_hire
 from standfast.invoicing import (
     INVOICE_STATUSES,
@@ -37,7 +38,6 @@ from standfast.receivables import (
 )
 from standfast.reports import customer_exposure
 from standfast.store import Database
-from standfast.validate import parse_date
 
 NOT_HANDLED = object()
 
@@ -123,14 +123,6 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     overdue.add_argument("--customer-id", type=int)
 
 
-def _as_of(args: argparse.Namespace) -> date | None:
-    return parse_date(args.as_of, field="as-of date") if args.as_of else None
-
-
-def _on(args: argparse.Namespace, field: str) -> date | None:
-    return parse_date(args.date, field=field) if args.date else None
-
-
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
@@ -173,14 +165,20 @@ def dispatch(
                 db, actor=actor(args), invoice_id=args.invoice_id, line_id=args.line_id
             )
         if subcommand == "show":
-            return get_invoice(db, args.invoice_id, as_of=_as_of(args))
+            return get_invoice(db, args.invoice_id, as_of=optional_date(args.as_of, "as-of date"))
         if subcommand == "list":
             return list_invoices(
-                db, customer_id=args.customer_id, status=args.status, as_of=_as_of(args)
+                db,
+                customer_id=args.customer_id,
+                status=args.status,
+                as_of=optional_date(args.as_of, "as-of date"),
             )
         if subcommand == "issue":
             return issue_invoice(
-                db, actor=actor(args), invoice_id=args.invoice_id, issued_on=_on(args, "issue date")
+                db,
+                actor=actor(args),
+                invoice_id=args.invoice_id,
+                issued_on=optional_date(args.date, "issue date"),
             )
         if subcommand == "void":
             return void_invoice(
@@ -188,7 +186,7 @@ def dispatch(
                 actor=actor(args),
                 invoice_id=args.invoice_id,
                 reason=args.reason,
-                voided_on=_on(args, "void date"),
+                voided_on=optional_date(args.date, "void date"),
             )
         if subcommand == "pay":
             return record_payment(
@@ -196,7 +194,7 @@ def dispatch(
                 actor=actor(args),
                 invoice_id=args.invoice_id,
                 amount_cents=parse_money(args.amount, field="payment amount"),
-                paid_on=_on(args, "payment date"),
+                paid_on=optional_date(args.date, "payment date"),
                 method=args.method,
                 reference=args.reference,
             )
@@ -207,22 +205,28 @@ def dispatch(
                 invoice_id=args.invoice_id,
                 amount_cents=parse_money(args.amount, field="credit note amount"),
                 reason=args.reason,
-                issued_on=_on(args, "credit note date"),
+                issued_on=optional_date(args.date, "credit note date"),
             )
 
     if command == "report":
         if subcommand == "ageing":
             return ageing_report(
-                db, as_of=_as_of(args) or date.today(), customer_id=args.customer_id
+                db,
+                as_of=optional_date(args.as_of, "as-of date") or date.today(),
+                customer_id=args.customer_id,
             )
         if subcommand == "exposure":
-            return customer_exposure(db, as_of=_as_of(args))
+            return customer_exposure(db, as_of=optional_date(args.as_of, "as-of date"))
         if subcommand == "overdue-invoices":
             return overdue_invoices(
-                db, as_of=_as_of(args) or date.today(), customer_id=args.customer_id
+                db,
+                as_of=optional_date(args.as_of, "as-of date") or date.today(),
+                customer_id=args.customer_id,
             )
 
     if command == "customer" and subcommand == "statement":
-        return customer_statement(db, args.customer_id, as_of=_as_of(args))
+        return customer_statement(
+            db, args.customer_id, as_of=optional_date(args.as_of, "as-of date")
+        )
 
     return NOT_HANDLED

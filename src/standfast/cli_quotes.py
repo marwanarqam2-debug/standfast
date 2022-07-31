@@ -14,6 +14,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.metrics import collect_metrics
@@ -203,7 +204,7 @@ def dispatch(
             return list_quotes(db, status=args.status, customer_id=args.customer_id)
 
         if subcommand in ("send", "accept", "reject", "expire", "convert"):
-            on = parse_date(args.date, field="date") if args.date else None
+            on = optional_date(args.date, "date")
             if subcommand == "send":
                 return send_quote(db, actor=actor(args), quote_id=args.quote_id, sent_on=on)
             if subcommand == "accept":
@@ -214,7 +215,7 @@ def dispatch(
                 return expire_quote(db, actor=actor(args), quote_id=args.quote_id, as_of=on)
             return convert_quote(db, actor=actor(args), quote_id=args.quote_id, converted_on=on)
         if subcommand == "expire-sweep":
-            on = parse_date(args.date, field="date") if args.date else None
+            on = optional_date(args.date, "date")
             return expire_quotes(db, actor=actor(args), as_of=on)
 
         if subcommand == "from-design":
@@ -245,6 +246,6 @@ def dispatch(
             return conversion_report(db)
 
     if command == "metrics":
-        as_of = parse_date(args.as_of, field="as-of date") if args.as_of else None
+        as_of = optional_date(args.as_of, "as-of date")
         return collect_metrics(db, as_of=as_of)
     return NOT_HANDLED

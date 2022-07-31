@@ -6,6 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.maintenance import (
     create_maintenance_schedule,
     get_maintenance_schedule,
@@ -85,13 +86,9 @@ def dispatch(
             safety_critical=args.safety_critical,
             interval_days=args.interval_days,
             interval_km=args.interval_km,
-            last_done_on=(
-                parse_date(args.last_done, field="last done date") if args.last_done else None
-            ),
+            last_done_on=(optional_date(args.last_done, "last done date")),
             last_done_km=args.last_done_km,
-            next_due_on=(
-                parse_date(args.next_due, field="next due date") if args.next_due else None
-            ),
+            next_due_on=(optional_date(args.next_due, "next due date")),
             next_due_km=args.next_due_km,
             notes=args.notes,
         )
@@ -124,7 +121,7 @@ def dispatch(
     if subcommand == "due":
         return maintenance_due(
             db,
-            as_of=parse_date(args.as_of, field="as-of date") if args.as_of else None,
+            as_of=optional_date(args.as_of, "as-of date"),
             within_days=args.within_days,
             within_km=args.within_km,
             include_all=args.all,

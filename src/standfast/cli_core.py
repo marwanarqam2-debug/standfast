@@ -31,6 +31,7 @@ from standfast.catalogue import (
     update_component,
     update_customer,
 )
+from standfast.cli_args import optional_date
 from standfast.hires import (
     add_line,
     cancel_hire,
@@ -353,7 +354,7 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                 returned=args.returned,
                 damaged=args.damaged,
                 lost=args.lost,
-                return_date=parse_date(args.date, field="return date") if args.date else None,
+                return_date=optional_date(args.date, "return date"),
             )
         if subcommand == "quote":
             hire = get_hire(db, args.hire_id)

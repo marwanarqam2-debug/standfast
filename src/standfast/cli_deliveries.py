@@ -14,6 +14,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.deliveries import get_delivery, list_deliveries, plan_delivery
 from standfast.delivery_amendments import cancel_delivery, fail_delivery, reschedule_delivery
 from standfast.delivery_lifecycle import (
@@ -193,7 +194,7 @@ def dispatch(
             db,
             actor=actor(args),
             kind=args.kind,
-            scheduled_date=parse_date(args.date, field="delivery date") if args.date else None,
+            scheduled_date=optional_date(args.date, "delivery date"),
             window_start=args.window_start,
             window_end=args.window_end,
             hire_id=args.hire_id,
@@ -222,8 +223,8 @@ def dispatch(
             hire_id=args.hire_id,
             vehicle_id=args.vehicle_id,
             driver_member_id=args.driver_member_id,
-            date_from=parse_date(args.date_from, field="from date") if args.date_from else None,
-            date_to=parse_date(args.date_to, field="to date") if args.date_to else None,
+            date_from=optional_date(args.date_from, "from date"),
+            date_to=optional_date(args.date_to, "to date"),
         )
     if subcommand == "show":
         return get_delivery(db, args.delivery_id)

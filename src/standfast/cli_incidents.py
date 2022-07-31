@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
     add_corrective_action,
@@ -92,10 +93,6 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     overdue.add_argument("--as-of", help="ISO date (default: today)")
 
 
-def _date(value: str | None, field: str) -> date | None:
-    return parse_date(value, field=field) if value else None
-
-
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
@@ -110,7 +107,7 @@ def dispatch(
                 severity=args.severity,
                 description=args.description,
                 reported_by=args.reported_by,
-                reported_on=_date(args.reported_on, "reported date"),
+                reported_on=optional_date(args.reported_on, "reported date"),
                 hire_id=args.hire_id,
                 site_id=args.site_id,
                 job_id=args.job_id,
@@ -128,8 +125,8 @@ def dispatch(
                 hire_id=args.hire_id,
                 site_id=args.site_id,
                 job_id=args.job_id,
-                date_from=_date(args.date_from, "from date"),
-                date_to=_date(args.date_to, "to date"),
+                date_from=optional_date(args.date_from, "from date"),
+                date_to=optional_date(args.date_to, "to date"),
             )
         if subcommand == "show":
             return get_incident(db, args.incident_id)
@@ -140,7 +137,7 @@ def dispatch(
                 incident_id=args.incident_id,
                 status=args.status,
                 root_cause=args.root_cause,
-                closed_on=_date(args.date, "closure date"),
+                closed_on=optional_date(args.date, "closure date"),
             )
 
     if command == "corrective-action":
@@ -159,14 +156,14 @@ def dispatch(
                 incident_id=args.incident_id,
                 owner=args.owner,
                 status=args.status,
-                as_of=_date(args.as_of, "as-of date"),
+                as_of=optional_date(args.as_of, "as-of date"),
             )
         if subcommand == "complete":
             return complete_corrective_action(
                 db,
                 actor=actor(args),
                 action_id=args.action_id,
-                completed_on=_date(args.date, "completion date"),
+                completed_on=optional_date(args.date, "completion date"),
                 completion_note=args.note,
             )
         if subcommand == "cancel":
@@ -174,16 +171,16 @@ def dispatch(
                 db, actor=actor(args), action_id=args.action_id, reason=args.reason
             )
         if subcommand == "overdue":
-            return overdue_corrective_actions(db, as_of=_date(args.as_of, "as-of date"))
+            return overdue_corrective_actions(db, as_of=optional_date(args.as_of, "as-of date"))
 
     if command == "report" and subcommand == "incident-rate":
         today = date.today()
         return incident_rate_report(
             db,
-            date_from=_date(args.date_from, "from date") or date(today.year, 1, 1),
-            date_to=_date(args.date_to, "to date") or today,
+            date_from=optional_date(args.date_from, "from date") or date(today.year, 1, 1),
+            date_to=optional_date(args.date_to, "to date") or today,
         )
     if command == "report" and subcommand == "overdue-actions":
-        return overdue_corrective_actions(db, as_of=_date(args.as_of, "as-of date"))
+        return overdue_corrective_actions(db, as_of=optional_date(args.as_of, "as-of date"))
 
     return NOT_HANDLED

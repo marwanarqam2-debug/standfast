@@ -11,6 +11,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.errors import ValidationError
 from standfast.goods_receipts import (
     get_goods_receipt,
@@ -43,7 +44,6 @@ from standfast.suppliers import (
     set_supplier_status,
     update_supplier,
 )
-from standfast.validate import parse_date
 
 NOT_HANDLED = object()
 
@@ -271,10 +271,8 @@ def dispatch(
                 db,
                 actor=actor(args),
                 purchase_order_id=args.purchase_order_id,
-                sent_on=parse_date(args.date, field="sent date") if args.date else None,
-                expected_on=(
-                    parse_date(args.expected, field="expected date") if args.expected else None
-                ),
+                sent_on=optional_date(args.date, "sent date"),
+                expected_on=(optional_date(args.expected, "expected date")),
             )
         if subcommand == "cancel":
             return cancel_purchase_order(
@@ -282,7 +280,7 @@ def dispatch(
                 actor=actor(args),
                 purchase_order_id=args.purchase_order_id,
                 reason=args.reason,
-                cancelled_on=(parse_date(args.date, field="cancelled date") if args.date else None),
+                cancelled_on=optional_date(args.date, "cancelled date"),
             )
         if subcommand == "receive":
             return receive_purchase_order(
@@ -290,7 +288,7 @@ def dispatch(
                 actor=actor(args),
                 purchase_order_id=args.purchase_order_id,
                 lines=_parse_receipt_lines(args.line),
-                received_on=(parse_date(args.date, field="received date") if args.date else None),
+                received_on=optional_date(args.date, "received date"),
                 location_id=args.location_id,
                 notes=args.notes,
             )
@@ -305,7 +303,7 @@ def dispatch(
         if subcommand == "purchase-order-ageing":
             return purchase_order_ageing(
                 db,
-                as_of=parse_date(args.as_of, field="as-of date") if args.as_of else None,
+                as_of=optional_date(args.as_of, "as-of date"),
             )
 
     if command == "goods-receipt":
