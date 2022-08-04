@@ -25,19 +25,13 @@ from __future__ import annotations
 
 import sqlite3
 
+from standfast.components import component_row, stored_quantity
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
 from standfast.yards import check_location_capacity, require_usable_location
 
 CONDITION_POOLS = ("serviceable", "damaged")
-
-
-def _component(conn: sqlite3.Connection, sku: str) -> Row:
-    row = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (sku,))
-    if row is None:
-        raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
-    return row
 
 
 def on_hire_outstanding(conn: sqlite3.Connection, component_id: int) -> int:
@@ -134,7 +128,7 @@ def put_away(
     clean_pool = require_choice(pool, CONDITION_POOLS, field="condition pool")
     require_positive_int(quantity, field="quantity")
     with db.transaction() as conn:
-        component = _component(conn, clean_sku)
+        component = component_row(conn, clean_sku)
         location = require_usable_location(conn, location_id)
         check_location_capacity(location, quantity)
         expected = expected_in_yards(conn, component, clean_pool)
@@ -189,16 +183,6 @@ def _source_location(conn: sqlite3.Connection, location_id: int) -> Row:
     return row
 
 
-def _stored_at(conn: sqlite3.Connection, component_id: int, location_id: int, pool: str) -> int:
-    row = fetch_one(
-        conn,
-        "SELECT quantity FROM component_locations"
-        " WHERE component_id = ? AND location_id = ? AND condition_pool = ?",
-        (component_id, location_id, pool),
-    )
-    return int(row["quantity"]) if row is not None else 0
-
-
 def _decrement(
     conn: sqlite3.Connection,
     db: Database,
@@ -210,7 +194,7 @@ def _decrement(
     sku: str,
     location_code: str,
 ) -> None:
-    stored = _stored_at(conn, component_id, location_id, pool)
+    stored = stored_quantity(conn, component_id=component_id, location_id=location_id, pool=pool)
     if quantity > stored:
         raise ConflictError(
             f"location {location_code} holds {stored} {pool} unit(s) of {sku}; "
@@ -253,7 +237,7 @@ def pick(
     clean_pool = require_choice(pool, CONDITION_POOLS, field="condition pool")
     require_positive_int(quantity, field="quantity")
     with db.transaction() as conn:
-        component = _component(conn, clean_sku)
+        component = component_row(conn, clean_sku)
         location = _source_location(conn, location_id)
         _decrement(
             conn,
@@ -308,7 +292,7 @@ def move(
             code="location_move_same",
         )
     with db.transaction() as conn:
-        component = _component(conn, clean_sku)
+        component = component_row(conn, clean_sku)
         source = _source_location(conn, from_location_id)
         destination = require_usable_location(conn, to_location_id)
         check_location_capacity(destination, quantity)

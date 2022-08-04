@@ -25,6 +25,7 @@ from __future__ import annotations
 import sqlite3
 from collections import defaultdict
 
+from standfast.components import stored_quantity
 from standfast.errors import ConflictError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
 from standfast.store import Database, Row, fetch_one
@@ -100,18 +101,6 @@ def variance_report(db: Database, stocktake_id: int) -> Row:
     }
 
 
-def _current_located(
-    conn: sqlite3.Connection, *, component_id: int, location_id: int, pool: str
-) -> int:
-    row = fetch_one(
-        conn,
-        "SELECT quantity FROM component_locations"
-        " WHERE component_id = ? AND location_id = ? AND condition_pool = ?",
-        (component_id, location_id, pool),
-    )
-    return int(row["quantity"]) if row is not None else 0
-
-
 def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
     """Approve a reviewed stocktake, applying adjustments atomically."""
     actor = require_actor(actor)
@@ -153,7 +142,7 @@ def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
                     f"line {line['id']} ({line['sku']}) still awaits a recount",
                     code="stocktake_recount_pending",
                 )
-            current = _current_located(
+            current = stored_quantity(
                 conn,
                 component_id=int(line["component_id"]),
                 location_id=int(line["location_id"]),

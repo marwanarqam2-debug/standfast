@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import sqlite3
 
+from standfast.components import component_row
 from standfast.errors import NotFoundError, StateError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_sku
-from standfast.yard_stock import CONDITION_POOLS, _component, _source_location
+from standfast.yard_stock import CONDITION_POOLS, _source_location
 from standfast.yards import list_locations
 
 
@@ -33,7 +34,7 @@ def reconciliation_report(
     clean_sku = require_sku(sku) if sku is not None else None
     with db.read() as conn:
         if clean_sku is not None:
-            _component(conn, clean_sku)
+            component_row(conn, clean_sku)
         components = fetch_all_components(conn, clean_sku)
     rows: list[Row] = []
     for component in components:
@@ -100,7 +101,7 @@ def list_component_locations(
     clean_sku = require_sku(sku) if sku is not None else None
     with db.read() as conn:
         if clean_sku is not None:
-            _component(conn, clean_sku)
+            component_row(conn, clean_sku)
         if location_id is not None:
             _source_location(conn, location_id)
         return fetch_all(
