@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.analytics.core import customer_exposure
 from standfast.cli_args import optional_date
 from standfast.hire_invoicing import create_invoice_from_hire
 from standfast.invoicing import (
@@ -36,7 +37,6 @@ from standfast.receivables import (
     list_invoices,
     overdue_invoices,
 )
-from standfast.reports import customer_exposure
 from standfast.store import Database
 
 NOT_HANDLED = object()

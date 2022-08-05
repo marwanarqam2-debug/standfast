@@ -8,6 +8,7 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.core import audit_trail
 from standfast.catalogue import create_component, create_customer, create_site
 from standfast.data_export import (
     EXPORT_ENTITIES,
@@ -23,7 +24,6 @@ from standfast.data_export import (
 )
 from standfast.errors import ConflictError, ValidationError
 from standfast.hires import add_line, create_hire
-from standfast.reports import audit_trail
 from standfast.store import Database
 from standfast.suppliers import create_supplier
 from standfast.workforce import create_crew, create_vehicle

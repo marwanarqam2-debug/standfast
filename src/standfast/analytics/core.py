@@ -1,9 +1,10 @@
-"""Read-only reporting over the operational data.
+"""Core operational reports: stock, hire summary, exposure, audit.
 
-Reports derive everything from the same tables the write paths maintain --
-there are no cached counters to drift. Aggregation happens in SQL where
-SQL can express it; the one exception is live hire value, which needs
-the weekly-billing arithmetic in :mod:`standfast.billing`.
+Moved from the old ``standfast.reports`` module when reporting
+consolidated into the :mod:`standfast.analytics` package. Aggregation
+happens in SQL where SQL can express it; the one exception is live
+hire value, which needs the weekly-billing arithmetic in
+:mod:`standfast.billing`.
 """
 
 from __future__ import annotations

@@ -428,8 +428,8 @@ def test_double_convert_refused(db: Database, actor: str, customer: int, compone
 def test_convert_rolls_back_when_component_retired_after_acceptance(
     db: Database, actor: str, customer: int, component: None
 ) -> None:
+    from standfast.analytics.core import audit_trail
     from standfast.hires import list_hires
-    from standfast.reports import audit_trail
 
     quote_id = accepted_quote(db, actor, customer)
     with db.transaction() as conn:

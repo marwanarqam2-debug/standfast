@@ -17,13 +17,13 @@ from datetime import date
 from typing import Any
 
 from standfast import __version__
+from standfast.analytics.core import audit_trail, hire_summary
 from standfast.cli_format import emit
 from standfast.cli_registry import CLI_MODULES
 from standfast.errors import StandfastError, ValidationError
 from standfast.health import health_check
 from standfast.hires import overdue_hires
 from standfast.logsetup import configure_logging, get_logger
-from standfast.reports import audit_trail, hire_summary
 from standfast.store import Database
 from standfast.validate import parse_date
 

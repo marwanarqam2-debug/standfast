@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from standfast.analytics.core import audit_trail
 from standfast.backup import create_backup, list_backups, restore_confirmation_token, verify_backup
 from standfast.catalogue import create_customer, list_customers
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.reports import audit_trail
 from standfast.restore import restore_backup
 from standfast.store import Database
 

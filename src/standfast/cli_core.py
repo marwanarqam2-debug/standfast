@@ -13,6 +13,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.analytics.core import low_stock, stock_report
 from standfast.billing import quote_hire
 from standfast.catalogue import (
     adjust_stock,
@@ -45,7 +46,6 @@ from standfast.hires import (
     return_items,
 )
 from standfast.money import parse_money
-from standfast.reports import low_stock, stock_report
 from standfast.store import Database
 from standfast.validate import parse_date
 

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+from standfast.analytics.core import audit_trail
 from standfast.catalogue import create_customer, list_customers
 from standfast.components import get_component
 from standfast.data_import import import_file, import_rows
 from standfast.errors import NotFoundError, ValidationError
 from standfast.import_fields import parse_import_text
-from standfast.reports import audit_trail
 from standfast.suppliers import list_suppliers
 
 
