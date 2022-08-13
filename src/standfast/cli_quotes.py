@@ -14,10 +14,10 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.metrics import collect_metrics
 from standfast.cli_args import optional_date
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
-from standfast.metrics import collect_metrics
 from standfast.money import parse_money
 from standfast.quote_conversion import conversion_report, convert_quote
 from standfast.quote_design import create_quote_from_design
