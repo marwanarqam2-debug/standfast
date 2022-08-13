@@ -11,6 +11,11 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.purchasing import (
+    purchase_order_ageing,
+    reorder_suggestions,
+    supplier_report,
+)
 from standfast.cli_args import optional_date
 from standfast.errors import ValidationError
 from standfast.goods_receipts import (
@@ -27,11 +32,6 @@ from standfast.purchasing import (
     list_purchase_orders,
     remove_purchase_order_line,
     send_purchase_order,
-)
-from standfast.purchasing_reports import (
-    purchase_order_ageing,
-    reorder_suggestions,
-    supplier_report,
 )
 from standfast.store import Database
 from standfast.suppliers import (
