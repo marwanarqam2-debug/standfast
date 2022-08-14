@@ -11,6 +11,11 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.workshop import (
+    repair_queue,
+    repair_vs_replacement,
+    turnaround_report,
+)
 from standfast.cli_args import optional_date
 from standfast.money import parse_money
 from standfast.store import Database
@@ -26,11 +31,6 @@ from standfast.workshop import (
 )
 from standfast.workshop_completion import complete_repair_order, scrap_repair_order
 from standfast.workshop_costing import add_repair_part, log_labour, remove_repair_part
-from standfast.workshop_reports import (
-    repair_queue,
-    repair_vs_replacement,
-    turnaround_report,
-)
 
 NOT_HANDLED = object()
 
