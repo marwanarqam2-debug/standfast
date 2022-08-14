@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.analytics.safety import expiring_certifications
 from standfast.certification_types import (
     add_certification_requirement,
     create_certification_type,
@@ -25,7 +26,6 @@ from standfast.certifications import (
 )
 from standfast.cli_args import optional_date
 from standfast.eligibility import crew_eligibility
-from standfast.safety_reports import expiring_certifications
 from standfast.store import Database
 from standfast.training import expiring_training, list_training, record_training
 from standfast.validate import parse_date

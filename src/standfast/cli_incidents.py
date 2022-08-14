@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.analytics.safety import incident_rate_report
 from standfast.cli_args import optional_date
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
@@ -20,7 +21,6 @@ from standfast.incidents import (
     record_incident,
     set_incident_status,
 )
-from standfast.safety_reports import incident_rate_report
 from standfast.store import Database
 from standfast.validate import parse_date
 
