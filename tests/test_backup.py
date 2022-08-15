@@ -206,7 +206,7 @@ def test_verify_older_schema_warns_and_newer_fails(db, actor, tmp_path) -> None:
     backup = tmp_path / "b" / result["path"].split("/")[-1]
     (tmp_path / "b" / (backup.name + ".manifest.json")).unlink()
     conn = sqlite3.connect(backup)
-    conn.execute("DELETE FROM schema_migrations WHERE version = 9")
+    conn.execute("DELETE FROM schema_migrations WHERE version = 10")
     conn.commit()
     conn.close()
     report = verify_backup(backup)
