@@ -1,10 +1,11 @@
-"""Core operational reports: stock, hire summary, exposure, audit.
+"""Core operational analytics: stock, hire summary, exposure, audit.
 
-Moved from the old ``standfast.reports`` module when reporting
-consolidated into the :mod:`standfast.analytics` package. Aggregation
-happens in SQL where SQL can express it; the one exception is live
-hire value, which needs the weekly-billing arithmetic in
-:mod:`standfast.billing`.
+Rewritten set-based when reporting consolidated into
+:mod:`standfast.analytics`: customer exposure is one aggregate query
+(the previous implementation loaded every live hire, line and invoice
+into Python). Chargeable weeks in SQL mirror
+:func:`standfast.billing.chargeable_weeks` -- ceil(days/7), minimum
+one -- using integer division.
 """
 
 from __future__ import annotations
@@ -12,9 +13,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from standfast.billing import chargeable_weeks
 from standfast.errors import ValidationError
-from standfast.receivables import list_invoices
 from standfast.store import Database, Row, fetch_all, fetch_one
 
 
@@ -56,89 +55,87 @@ def hire_summary(db: Database) -> Row:
 def customer_exposure(db: Database, *, as_of: date | None = None) -> list[Row]:
     """Credit exposure per customer: live hires plus unpaid invoices.
 
-    ``total_exposure_cents`` is what the yard stands to lose if the
-    customer never pays again: the expected value of reserved and
+    ``total_exposure_cents`` is the expected value of reserved and
     on-hire contracts plus positive balances on issued invoices.
     Deposits held are reported but not netted off -- a deposit is
     security against damage, and netting it would flatter the number.
-    ``credit_headroom_cents`` is the limit minus exposure, or ``None``
-    when no limit is set (a limit of zero means unset, as everywhere).
-    Every customer appears, including those with no exposure, so the
+    ``credit_headroom_cents`` is ``None`` when no limit is set (zero
+    means unset, as everywhere). Every customer appears, so the
     report doubles as the credit-control review list.
     """
-    effective = as_of or date.today()
+    effective = (as_of or date.today()).isoformat()
     with db.read() as conn:
-        customers = fetch_all(conn, "SELECT * FROM customers ORDER BY name, id")
-        live_hires = fetch_all(
+        rows = fetch_all(
             conn,
-            "SELECT * FROM hires WHERE status IN ('reserved', 'on_hire') ORDER BY id",
+            "WITH live AS ("
+            " SELECT h.customer_id, COUNT(DISTINCT h.id) AS live_hires,"
+            "  COALESCE(SUM(hl.quantity * hl.weekly_rate_cents"
+            "    * MAX(1, (CAST(julianday(h.expected_end_date)"
+            "        - julianday(h.start_date) AS INTEGER) + 6) / 7)), 0)"
+            "    AS live_hire_value_cents"
+            " FROM hires h LEFT JOIN hire_lines hl ON hl.hire_id = h.id"
+            " WHERE h.status IN ('reserved', 'on_hire') GROUP BY h.customer_id),"
+            " deposits AS ("
+            " SELECT customer_id, SUM(deposit_cents) AS deposits_held_cents"
+            " FROM hires WHERE status IN ('reserved', 'on_hire') GROUP BY customer_id),"
+            " balances AS ("
+            " SELECT i.customer_id, i.status,"
+            "  i.total_cents"
+            "   - (SELECT COALESCE(SUM(amount_cents), 0) FROM payments p"
+            "      WHERE p.invoice_id = i.id)"
+            "   - (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_notes cn"
+            "      WHERE cn.invoice_id = i.id) AS balance_cents,"
+            "  i.total_cents, i.due_on FROM invoices i),"
+            " invoice_totals AS ("
+            " SELECT customer_id,"
+            "  SUM(CASE WHEN status = 'issued' AND balance_cents > 0 THEN 1 ELSE 0 END)"
+            "    AS unpaid_invoice_count,"
+            "  SUM(CASE WHEN status = 'issued' AND balance_cents > 0"
+            "    THEN balance_cents ELSE 0 END) AS unpaid_balance_cents,"
+            "  SUM(CASE WHEN status = 'issued' AND balance_cents > 0 AND due_on < ?"
+            "    THEN balance_cents ELSE 0 END) AS overdue_balance_cents,"
+            "  SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft_invoice_count,"
+            "  SUM(CASE WHEN status = 'draft' THEN total_cents ELSE 0 END)"
+            "    AS draft_invoice_total_cents"
+            " FROM balances GROUP BY customer_id)"
+            " SELECT c.id AS customer_id, c.name AS customer_name,"
+            "  c.status AS customer_status, c.credit_limit_cents, c.payment_terms_days,"
+            "  COALESCE(l.live_hires, 0) AS live_hires,"
+            "  COALESCE(l.live_hire_value_cents, 0) AS live_hire_value_cents,"
+            "  COALESCE(d.deposits_held_cents, 0) AS deposits_held_cents,"
+            "  COALESCE(i.unpaid_invoice_count, 0) AS unpaid_invoice_count,"
+            "  COALESCE(i.unpaid_balance_cents, 0) AS unpaid_balance_cents,"
+            "  COALESCE(i.overdue_balance_cents, 0) AS overdue_balance_cents,"
+            "  COALESCE(i.draft_invoice_count, 0) AS draft_invoice_count,"
+            "  COALESCE(i.draft_invoice_total_cents, 0) AS draft_invoice_total_cents"
+            " FROM customers c"
+            " LEFT JOIN live l ON l.customer_id = c.id"
+            " LEFT JOIN deposits d ON d.customer_id = c.id"
+            " LEFT JOIN invoice_totals i ON i.customer_id = c.id"
+            " ORDER BY c.name, c.id",
+            (effective,),
         )
-        live_lines = fetch_all(
-            conn,
-            "SELECT hl.hire_id, hl.quantity, hl.weekly_rate_cents FROM hire_lines hl"
-            " JOIN hires h ON h.id = hl.hire_id"
-            " WHERE h.status IN ('reserved', 'on_hire')",
-        )
-    lines_by_hire: dict[int, list[Row]] = {}
-    for line in live_lines:
-        lines_by_hire.setdefault(int(line["hire_id"]), []).append(line)
-    hire_value: dict[int, int] = {}
-    deposits: dict[int, int] = {}
-    live_counts: dict[int, int] = {}
-    for hire in live_hires:
-        customer_id = int(hire["customer_id"])
-        live_counts[customer_id] = live_counts.get(customer_id, 0) + 1
-        deposits[customer_id] = deposits.get(customer_id, 0) + int(hire["deposit_cents"])
-        weeks = chargeable_weeks(
-            date.fromisoformat(str(hire["start_date"])),
-            date.fromisoformat(str(hire["expected_end_date"])),
-        )
-        hire_value[customer_id] = hire_value.get(customer_id, 0) + sum(
-            int(line["quantity"]) * int(line["weekly_rate_cents"]) * weeks
-            for line in lines_by_hire.get(int(hire["id"]), [])
-        )
-    invoices_by_customer: dict[int, list[Row]] = {}
-    for invoice in list_invoices(db, as_of=effective):
-        invoices_by_customer.setdefault(int(invoice["customer_id"]), []).append(invoice)
-    exposure = []
-    for customer in customers:
-        customer_id = int(customer["id"])
-        invoices = invoices_by_customer.get(customer_id, [])
-        unpaid = [
-            invoice
-            for invoice in invoices
-            if invoice["lifecycle_status"] == "issued" and int(invoice["balance_cents"]) > 0
-        ]
-        drafts = [invoice for invoice in invoices if invoice["lifecycle_status"] == "draft"]
-        unpaid_balance = sum(int(invoice["balance_cents"]) for invoice in unpaid)
-        live_value = hire_value.get(customer_id, 0)
-        total_exposure = unpaid_balance + live_value
-        credit_limit = int(customer["credit_limit_cents"])
-        exposure.append(
-            {
-                "customer_id": customer_id,
-                "customer_name": customer["name"],
-                "customer_status": customer["status"],
-                "credit_limit_cents": credit_limit,
-                "payment_terms_days": int(customer["payment_terms_days"]),
-                "live_hires": live_counts.get(customer_id, 0),
-                "live_hire_value_cents": live_value,
-                "deposits_held_cents": deposits.get(customer_id, 0),
-                "unpaid_invoice_count": len(unpaid),
-                "unpaid_balance_cents": unpaid_balance,
-                "overdue_balance_cents": sum(
-                    int(invoice["balance_cents"]) for invoice in unpaid if invoice["is_overdue"]
-                ),
-                "draft_invoice_count": len(drafts),
-                "draft_invoice_total_cents": sum(int(invoice["total_cents"]) for invoice in drafts),
-                "total_exposure_cents": total_exposure,
-                "credit_headroom_cents": (
-                    credit_limit - total_exposure if credit_limit > 0 else None
-                ),
-                "over_credit_limit": credit_limit > 0 and total_exposure > credit_limit,
-            }
-        )
-    return exposure
+    for row in rows:
+        for key in (
+            "customer_id",
+            "credit_limit_cents",
+            "payment_terms_days",
+            "live_hires",
+            "live_hire_value_cents",
+            "deposits_held_cents",
+            "unpaid_invoice_count",
+            "unpaid_balance_cents",
+            "overdue_balance_cents",
+            "draft_invoice_count",
+            "draft_invoice_total_cents",
+        ):
+            row[key] = int(row[key])
+        total = row["unpaid_balance_cents"] + row["live_hire_value_cents"]
+        limit = row["credit_limit_cents"]
+        row["total_exposure_cents"] = total
+        row["credit_headroom_cents"] = limit - total if limit > 0 else None
+        row["over_credit_limit"] = limit > 0 and total > limit
+    return rows
 
 
 def audit_trail(
