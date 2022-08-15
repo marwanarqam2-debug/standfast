@@ -1,0 +1,49 @@
+"""Settings through the CLI, text and JSON, exit codes."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from standfast.cli import main
+
+
+@pytest.fixture
+def cli(tmp_path, capsys):
+    db_path = str(tmp_path / "yard.db")
+
+    def run(*argv: str, as_json: bool = False, actor: str | None = "sam"):
+        args = ["--db", db_path]
+        if actor:
+            args += ["--actor", actor]
+        if as_json:
+            args.append("--json")
+        code = main([*args, *argv])
+        captured = capsys.readouterr()
+        return code, captured.out, captured.err
+
+    assert run("init")[0] == 0
+    return run
+
+
+def test_settings_list_get_set(cli) -> None:
+    code, out, _ = cli("settings", "list", as_json=True)
+    assert code == 0
+    rows = json.loads(out)
+    assert {row["key"] for row in rows} >= {"company.name", "defaults.tax_rate_basis_points"}
+    code, out, _ = cli("settings", "set", "company.name", "Acme Scaffold Ltd")
+    assert code == 0 and "Acme Scaffold Ltd" in out
+    code, out, _ = cli("settings", "get", "company.name", as_json=True)
+    assert json.loads(out)["source"] == "stored"
+    code, out, _ = cli("settings", "set", "defaults.transport_base_cents", "62.50", as_json=True)
+    assert json.loads(out)["value"] == 6250
+
+
+def test_settings_errors(cli) -> None:
+    code, _, err = cli("settings", "get", "nope.key")
+    assert code == 1 and "setting_unknown" in err
+    code, _, err = cli("settings", "set", "defaults.tax_rate_basis_points", "99999")
+    assert code == 2
+    code, _, _ = cli("settings", "set", "company.name", "Acme", actor=None)
+    assert code == 2
