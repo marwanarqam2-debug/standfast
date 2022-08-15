@@ -13,19 +13,14 @@ import json
 import os
 import sys
 from collections.abc import Sequence
-from datetime import date
 from typing import Any
 
 from standfast import __version__
-from standfast.analytics.core import audit_trail, hire_summary
 from standfast.cli_format import emit
 from standfast.cli_registry import CLI_MODULES
 from standfast.errors import StandfastError, ValidationError
-from standfast.health import health_check
-from standfast.hires import overdue_hires
 from standfast.logsetup import configure_logging, get_logger
 from standfast.store import Database
-from standfast.validate import parse_date
 
 DEFAULT_DB = "standfast.db"
 
@@ -49,34 +44,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"standfast {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("init", help="create the database and apply migrations")
-    sub.add_parser(
-        "health", help="report database, schema and version status (exit 2 if unhealthy)"
-    )
-
     for module in CLI_MODULES:
         module.register(sub)
 
     report = sub.add_parser("report", help="operational reports").add_subparsers(
         dest="subcommand", required=True
     )
-    overdue = report.add_parser("overdue", help="on-hire hires past their expected end")
-    overdue.add_argument("--as-of", help="ISO date (default: today)")
-    report.add_parser("summary", help="hire counts by status and units out")
-    jobs_overdue = report.add_parser("jobs-overdue", help="live jobs past their scheduled date")
-    jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
     for module in CLI_MODULES:
         register_reports = getattr(module, "register_reports", None)
         if register_reports is not None:
             register_reports(report)
-
-    audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
-        dest="subcommand", required=True
-    )
-    listing = audit.add_parser("list", help="most recent audit entries")
-    listing.add_argument("--entity-type")
-    listing.add_argument("--entity-id", type=int)
-    listing.add_argument("--limit", type=int, default=50)
 
     return parser
 
@@ -90,36 +67,16 @@ def _actor(args: argparse.Namespace) -> str:
 
 
 def run(args: argparse.Namespace) -> Any:
+    """Dispatch to the first registry module that handles the command."""
     db = Database(args.db)
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-
-    if command == "init":
-        version = db.initialise()
-        return {"database": str(db.path), "schema_version": version}
-
-    if command == "health":
-        return health_check(db)
-
     for module in CLI_MODULES:
         handled = module.dispatch(db, args, _actor)
         if handled is not module.NOT_HANDLED:
             return handled
-
-    if command == "report":
-        if subcommand == "overdue":
-            as_of = parse_date(args.as_of, field="as-of date") if args.as_of else date.today()
-            return overdue_hires(db, as_of=as_of)
-        if subcommand == "summary":
-            return hire_summary(db)
-
-    if command == "audit" and subcommand == "list":
-        if args.limit <= 0:
-            raise ValidationError("limit must be positive", code="int_not_positive")
-        return audit_trail(
-            db, entity_type=args.entity_type, entity_id=args.entity_id, limit=args.limit
-        )
-
-    raise ValidationError(f"unknown command: {command} {subcommand}", code="command_unknown")
+    raise ValidationError(
+        f"unknown command: {args.command} {getattr(args, 'subcommand', None)}",
+        code="command_unknown",
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

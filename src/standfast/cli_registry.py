@@ -22,11 +22,13 @@ from standfast import (
     cli_purchasing,
     cli_quotes,
     cli_stocktake,
+    cli_system,
     cli_workshop,
     cli_yards,
 )
 
 CLI_MODULES = (
+    cli_system,
     cli_core,
     cli_ops,
     cli_invoicing,
