@@ -6,6 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.maintenance import maintenance_due
 from standfast.cli_args import optional_date
 from standfast.maintenance import (
     create_maintenance_schedule,
@@ -15,7 +16,6 @@ from standfast.maintenance import (
     record_service,
     set_maintenance_schedule_status,
 )
-from standfast.maintenance_reports import maintenance_due
 from standfast.money import parse_money
 from standfast.store import Database
 from standfast.validate import parse_date

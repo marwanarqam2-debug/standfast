@@ -247,8 +247,8 @@ def test_record_service_guards(db: Database, actor: str) -> None:
 
 
 def test_maintenance_due_boundaries(db: Database, actor: str) -> None:
+    from standfast.analytics.maintenance import maintenance_due
     from standfast.maintenance import record_service
-    from standfast.maintenance_reports import maintenance_due
 
     vehicle_id = _vehicle(db, actor)
     mot = create_maintenance_schedule(
