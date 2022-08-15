@@ -18,7 +18,7 @@ would locate more units than the rule expects in yards is refused with
 the exact numbers. Picks and moves conserve the located total. When
 other operations move the pools -- a hire dispatched without picking,
 a repair, a write-off -- the located total can drift from expectation;
-:mod:`standfast.yard_reports` surfaces that drift instead of hiding it.
+:mod:`standfast.analytics.yard` surfaces that drift instead of hiding it.
 """
 
 from __future__ import annotations

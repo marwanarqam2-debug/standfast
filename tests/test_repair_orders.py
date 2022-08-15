@@ -155,7 +155,7 @@ def test_raise_from_hire_source(db: Database, actor: str) -> None:
 
 
 def test_raise_from_quarantine_conserves_locations(db: Database, actor: str) -> None:
-    from standfast.yard_reports import reconciliation_report
+    from standfast.analytics.yard import reconciliation_report
 
     _damaged(db, actor, damaged=10)
     yard = create_yard(db, actor=actor, name="North Yard")
@@ -244,9 +244,9 @@ def test_repair_lifecycle_transitions(db: Database, actor: str) -> None:
 
 
 def test_cancel_releases_claim_and_returns_to_quarantine(db: Database, actor: str) -> None:
+    from standfast.analytics.yard import reconciliation_report
     from standfast.errors import StateError
     from standfast.workshop import cancel_repair_order
-    from standfast.yard_reports import reconciliation_report
 
     _damaged(db, actor, damaged=10)
     yard = create_yard(db, actor=actor, name="North Yard")

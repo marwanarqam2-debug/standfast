@@ -69,7 +69,7 @@ def test_parts_consume_serviceable_stock_and_cost(db: Database, actor: str) -> N
     pin = get_component(db, "PIN-01")
     assert pin["stock_total"] == 14
     assert pin["available"] == 14
-    from standfast.yard_reports import reconciliation_report
+    from standfast.analytics.yard import reconciliation_report
 
     rows = {(r["sku"], r["condition_pool"]): r for r in reconciliation_report(db)}
     assert rows[("PIN-01", "serviceable")]["located"] == 14
@@ -167,7 +167,7 @@ def test_parts_taken_across_shelves_and_unknowns(db: Database, actor: str) -> No
     put_away(db, actor=actor, sku="PIN-01", location_id=int(first["id"]), quantity=3)
     put_away(db, actor=actor, sku="PIN-01", location_id=int(second["id"]), quantity=5)
     add_repair_part(db, actor=actor, repair_order_id=order_id, sku="PIN-01", quantity=6)
-    from standfast.yard_reports import list_component_locations
+    from standfast.analytics.yard import list_component_locations
 
     shelves = {
         row["location_code"]: row["quantity"] for row in list_component_locations(db, sku="PIN-01")
