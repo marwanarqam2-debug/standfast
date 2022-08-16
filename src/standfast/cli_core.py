@@ -46,6 +46,7 @@ from standfast.hires import (
     return_items,
 )
 from standfast.money import parse_money
+from standfast.settings import default_payment_terms_days
 from standfast.store import Database
 from standfast.validate import parse_date
 
@@ -63,9 +64,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     add.add_argument("--phone")
     add.add_argument("--address")
     add.add_argument("--credit-limit", default="0", help="decimal amount; 0 means no limit set")
-    add.add_argument(
-        "--payment-terms-days", type=int, default=30, help="days from invoice issue to due"
-    )
+    add.add_argument("--payment-terms-days", type=int, help="days to due (default: settings)")
     listing = customer.add_parser("list", help="list customers")
     listing.add_argument("--status")
     show = customer.add_parser("show", help="show one customer")
@@ -205,7 +204,11 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                 phone=args.phone,
                 address=args.address,
                 credit_limit_cents=parse_money(args.credit_limit, field="credit limit"),
-                payment_terms_days=args.payment_terms_days,
+                payment_terms_days=(
+                    args.payment_terms_days
+                    if args.payment_terms_days is not None
+                    else default_payment_terms_days(db)
+                ),
             )
         if subcommand == "list":
             return list_customers(db, status=args.status)

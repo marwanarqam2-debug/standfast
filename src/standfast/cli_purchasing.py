@@ -33,7 +33,7 @@ from standfast.purchasing import (
     remove_purchase_order_line,
     send_purchase_order,
 )
-from standfast.settings import default_tax_rate_basis_points
+from standfast.settings import default_payment_terms_days, default_tax_rate_basis_points
 from standfast.store import Database
 from standfast.suppliers import (
     create_supplier,
@@ -79,7 +79,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     add.add_argument("--email")
     add.add_argument("--phone")
     add.add_argument("--address")
-    add.add_argument("--payment-terms-days", type=int, default=30)
+    add.add_argument("--payment-terms-days", type=int, help="default: settings")
     add.add_argument("--notes")
     listing = supplier.add_parser("list", help="list suppliers")
     listing.add_argument("--status", choices=["active", "inactive"])
@@ -189,7 +189,11 @@ def dispatch(
                 email=args.email,
                 phone=args.phone,
                 address=args.address,
-                payment_terms_days=args.payment_terms_days,
+                payment_terms_days=(
+                    args.payment_terms_days
+                    if args.payment_terms_days is not None
+                    else default_payment_terms_days(db)
+                ),
                 notes=args.notes,
             )
         if subcommand == "list":

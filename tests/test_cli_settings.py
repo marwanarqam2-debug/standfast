@@ -62,3 +62,15 @@ def test_tax_default_from_settings_snapshotted(cli) -> None:
     assert cli("settings", "set", "defaults.tax_rate_basis_points", "0")[0] == 0
     code, out, _ = cli("invoice", "show", "1", as_json=True)
     assert json.loads(out)["tax_rate_basis_points"] == 2000
+
+
+def test_payment_terms_default_from_settings(cli) -> None:
+    assert cli("settings", "set", "defaults.payment_terms_days", "14")[0] == 0
+    code, out, _ = cli("customer", "add", "--name", "Acme", as_json=True)
+    assert code == 0 and json.loads(out)["payment_terms_days"] == 14
+    code, out, _ = cli(
+        "customer", "add", "--name", "Beta", "--payment-terms-days", "7", as_json=True
+    )
+    assert json.loads(out)["payment_terms_days"] == 7
+    code, out, _ = cli("supplier", "add", "--name", "SteelCo", as_json=True)
+    assert code == 0 and json.loads(out)["payment_terms_days"] == 14
