@@ -33,6 +33,7 @@ from standfast.purchasing import (
     remove_purchase_order_line,
     send_purchase_order,
 )
+from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
 from standfast.suppliers import (
     create_supplier,
@@ -119,8 +120,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument(
         "--tax-rate-bp",
         type=int,
-        default=0,
-        help="tax rate in basis points (2000 = 20%%); tax rounds half up on the subtotal",
+        help="tax rate bp, 2000 = 20%% (default: settings)",
     )
     create.add_argument("--notes")
     line = order.add_parser("add-line", help="add a component line to a draft order")
@@ -242,7 +242,11 @@ def dispatch(
                 db,
                 actor=actor(args),
                 supplier_id=args.supplier_id,
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 notes=args.notes,
             )
         if subcommand == "add-line":

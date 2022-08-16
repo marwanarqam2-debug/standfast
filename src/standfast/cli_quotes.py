@@ -37,6 +37,7 @@ from standfast.quotes import (
     list_quotes,
     remove_quote_line,
 )
+from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
 from standfast.takeoff import takeoff
 from standfast.validate import parse_date
@@ -97,8 +98,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument(
         "--tax-rate-bp",
         type=int,
-        default=0,
-        help="tax rate in basis points (2000 = 20%%), on the subtotal",
+        help="tax rate bp, 2000 = 20%% (default: settings)",
     )
     create.add_argument("--notes")
     line = quote.add_parser("add-line", help="add a component or manual line to a draft")
@@ -138,7 +138,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     from_design.add_argument("--start", required=True, help="hire start, ISO date")
     from_design.add_argument("--end", required=True, help="hire end, ISO date")
     from_design.add_argument("--deposit", default="0")
-    from_design.add_argument("--tax-rate-bp", type=int, default=0)
+    from_design.add_argument("--tax-rate-bp", type=int)
     from_design.add_argument("--notes")
     from_design.add_argument(
         "--sku-map",
@@ -175,7 +175,11 @@ def dispatch(
                 hire_start_date=parse_date(args.start, field="hire start date"),
                 hire_end_date=parse_date(args.end, field="hire end date"),
                 deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 notes=args.notes,
             )
         if subcommand == "add-line":
@@ -238,7 +242,11 @@ def dispatch(
                 hire_start_date=parse_date(args.start, field="hire start date"),
                 hire_end_date=parse_date(args.end, field="hire end date"),
                 deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 notes=args.notes,
                 sku_mapping=mapping,
             )

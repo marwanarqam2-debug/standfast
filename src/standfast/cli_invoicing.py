@@ -37,6 +37,7 @@ from standfast.receivables import (
     list_invoices,
     overdue_invoices,
 )
+from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
 
 NOT_HANDLED = object()
@@ -46,8 +47,7 @@ def _tax_and_terms(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--tax-rate-bp",
         type=int,
-        default=0,
-        help="tax rate in basis points (2000 = 20%%); tax rounds half up on the subtotal",
+        help="tax rate bp, 2000 = 20%% (default: settings)",
     )
     parser.add_argument(
         "--payment-terms-days",
@@ -135,7 +135,11 @@ def dispatch(
                 actor=actor(args),
                 customer_id=args.customer_id,
                 hire_id=args.hire_id,
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 payment_terms_days=args.payment_terms_days,
                 notes=args.notes,
             )
@@ -144,7 +148,11 @@ def dispatch(
                 db,
                 actor=actor(args),
                 hire_id=args.hire_id,
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 payment_terms_days=args.payment_terms_days,
                 apply_deposit=not args.no_deposit,
                 notes=args.notes,

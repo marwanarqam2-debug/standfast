@@ -25,6 +25,7 @@ from standfast.transport_charges import (
     DEFAULT_BASE_CENTS,
     DEFAULT_PER_KM_CENTS,
     DEFAULT_WAITING_BLOCK_CENTS,
+    Tariff,
 )
 from standfast.validate import (
     clean_email,
@@ -275,3 +276,23 @@ def company_profile(db: Database) -> Row:
         "currency_code": values["company.currency_code"],
         "footer": values["documents.footer"],
     }
+
+
+def default_tax_rate_basis_points(db: Database) -> int:
+    """Tax rate applied to new invoices/quotes/orders when unspecified."""
+    return int(setting_value(db, "defaults.tax_rate_basis_points"))
+
+
+def default_payment_terms_days(db: Database) -> int:
+    """Payment terms for new customers/suppliers when unspecified."""
+    return int(setting_value(db, "defaults.payment_terms_days"))
+
+
+def default_transport_tariff(db: Database) -> Tariff:
+    """Transport tariff applied to new deliveries when unspecified."""
+    values = {row["key"]: row["value"] for row in list_settings(db)}
+    return Tariff(
+        base_cents=int(values["defaults.transport_base_cents"]),
+        per_km_cents=int(values["defaults.transport_per_km_cents"]),
+        waiting_block_cents=int(values["defaults.transport_waiting_block_cents"]),
+    ).validated()

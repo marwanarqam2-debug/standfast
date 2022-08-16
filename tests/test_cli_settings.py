@@ -47,3 +47,18 @@ def test_settings_errors(cli) -> None:
     assert code == 2
     code, _, _ = cli("settings", "set", "company.name", "Acme", actor=None)
     assert code == 2
+
+
+def test_tax_default_from_settings_snapshotted(cli) -> None:
+    assert cli("customer", "add", "--name", "Acme")[0] == 0
+    assert cli("settings", "set", "defaults.tax_rate_basis_points", "2000")[0] == 0
+    code, out, _ = cli("invoice", "create", "--customer-id", "1", as_json=True)
+    assert code == 0 and json.loads(out)["tax_rate_basis_points"] == 2000
+    # Explicit flag wins, and changing the setting does not reprice history.
+    code, out, _ = cli(
+        "invoice", "create", "--customer-id", "1", "--tax-rate-bp", "500", as_json=True
+    )
+    assert json.loads(out)["tax_rate_basis_points"] == 500
+    assert cli("settings", "set", "defaults.tax_rate_basis_points", "0")[0] == 0
+    code, out, _ = cli("invoice", "show", "1", as_json=True)
+    assert json.loads(out)["tax_rate_basis_points"] == 2000
