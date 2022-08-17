@@ -27,11 +27,28 @@ from standfast.delivery_load import load_plan
 from standfast.delivery_note import delivery_note, render_delivery_note
 from standfast.errors import ValidationError
 from standfast.money import parse_money
+from standfast.settings import default_transport_tariff
 from standfast.store import Database
 from standfast.transport_charges import Tariff, parse_distance_km
 from standfast.validate import parse_date
 
 NOT_HANDLED = object()
+
+
+def _tariff(db: Database, args: argparse.Namespace) -> Tariff:
+    """Explicit charges win per-field; the rest come from settings."""
+    default = default_transport_tariff(db)
+    return Tariff(
+        base_cents=parse_money(args.base_charge, field="base charge")
+        if args.base_charge is not None
+        else default.base_cents,
+        per_km_cents=parse_money(args.per_km_rate, field="per-kilometre rate")
+        if args.per_km_rate is not None
+        else default.per_km_cents,
+        waiting_block_cents=parse_money(args.waiting_block_charge, field="waiting block charge")
+        if args.waiting_block_charge is not None
+        else default.waiting_block_cents,
+    )
 
 
 def _parse_lines(values: list[str] | None, *, field: str = "line") -> list[tuple[str, int]] | None:
@@ -87,12 +104,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     plan.add_argument("--window-end", help="24-hour time HH:MM")
     plan.add_argument("--distance-km", default="0", help="trip distance in kilometres")
     plan.add_argument("--waiting-minutes", type=int, default=0)
-    plan.add_argument("--base-charge", default="50.00", help="flat charge per trip")
-    plan.add_argument("--per-km-rate", default="1.50", help="charge per kilometre")
+    plan.add_argument("--base-charge", help="flat charge (default: settings tariff)")
+    plan.add_argument("--per-km-rate", help="per-km charge (default: settings tariff)")
     plan.add_argument(
         "--waiting-block-charge",
-        default="12.50",
-        help="charge per started 15 minutes beyond the included 30",
+        help="per started 15 min beyond 30 included (default: settings tariff)",
     )
     plan.add_argument(
         "--line",
@@ -205,13 +221,7 @@ def dispatch(
             to_yard_id=args.to_yard_id,
             distance_metres=parse_distance_km(args.distance_km),
             waiting_minutes=args.waiting_minutes,
-            tariff=Tariff(
-                base_cents=parse_money(args.base_charge, field="base charge"),
-                per_km_cents=parse_money(args.per_km_rate, field="per-kilometre rate"),
-                waiting_block_cents=parse_money(
-                    args.waiting_block_charge, field="waiting block charge"
-                ),
-            ),
+            tariff=_tariff(db, args),
             lines=_parse_lines(args.line),
             notes=args.notes,
         )

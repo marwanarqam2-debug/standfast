@@ -74,3 +74,59 @@ def test_payment_terms_default_from_settings(cli) -> None:
     assert json.loads(out)["payment_terms_days"] == 7
     code, out, _ = cli("supplier", "add", "--name", "SteelCo", as_json=True)
     assert code == 0 and json.loads(out)["payment_terms_days"] == 14
+
+
+def test_transport_tariff_default_from_settings(cli) -> None:
+    assert cli("customer", "add", "--name", "Acme")[0] == 0
+    assert cli("settings", "set", "defaults.transport_base_cents", "62.50")[0] == 0
+    code, out, _ = cli(
+        "hire",
+        "create",
+        "--customer-id",
+        "1",
+        "--start",
+        "2026-02-02",
+        "--expected-end",
+        "2026-02-16",
+        as_json=True,
+    )
+    assert code == 0
+    assert (
+        cli(
+            "component",
+            "add",
+            "--sku",
+            "BOARD-225",
+            "--name",
+            "Board",
+            "--category",
+            "board",
+            "--stock",
+            "100",
+        )[0]
+        == 0
+    )
+    assert cli("hire", "add-line", "1", "--sku", "BOARD-225", "--quantity", "10")[0] == 0
+    assert cli("hire", "reserve", "1")[0] == 0
+    code, out, err = cli(
+        "delivery",
+        "plan",
+        "--kind",
+        "delivery",
+        "--hire-id",
+        "1",
+        "--date",
+        "2026-02-02",
+        "--window-start",
+        "08:00",
+        "--window-end",
+        "10:00",
+        "--distance-km",
+        "10",
+        as_json=True,
+    )
+    assert code == 0, err
+    delivery = json.loads(out)
+    assert delivery["base_rate_cents"] == 6250  # from settings
+    assert delivery["per_km_rate_cents"] == 150  # registry default
+    assert delivery["charge_cents"] == 6250 + 1500
