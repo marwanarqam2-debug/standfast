@@ -403,7 +403,7 @@ def test_delivery_lifecycle_cli_flow(cli) -> None:
     assert completed["charge_cents"] == 5000 + 1500 + 1250
     code, out, _ = cli("delivery", "note", "1")
     assert code == 0
-    assert "DELIVERY NOTE DLV-000001" in out
+    assert "Delivery Note DLV-000001" in out
     assert "Received by: Jo Mercer" in out
     code, out, _ = cli("delivery", "note", "1", as_json=True)
     assert json.loads(out)["proof"]["received_by"] == "Jo Mercer"

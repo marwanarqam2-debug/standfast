@@ -24,7 +24,9 @@ from standfast.delivery_lifecycle import (
     unload_delivery,
 )
 from standfast.delivery_load import load_plan
-from standfast.delivery_note import delivery_note, render_delivery_note
+from standfast.delivery_note import delivery_note
+from standfast.documents.core import render_text
+from standfast.documents.operations import delivery_note_document
 from standfast.errors import ValidationError
 from standfast.money import parse_money
 from standfast.settings import default_transport_tariff
@@ -296,6 +298,6 @@ def dispatch(
         )
     if subcommand == "note":
         note = delivery_note(db, args.delivery_id)
-        return note if args.json else render_delivery_note(note)
+        return note if args.json else render_text(delivery_note_document(db, args.delivery_id))
 
     return NOT_HANDLED
