@@ -221,6 +221,8 @@ unhealthy).
 ## Documentation
 
 - [Command reference](docs/commands.md)
+- [Reporting and analytics](docs/reporting.md)
+- [Documents and settings](docs/documents.md)
 - [Design take-off](docs/design.md)
 - [Yards and transport](docs/transport.md)
 - [Workshop and maintenance](docs/workshop.md)
