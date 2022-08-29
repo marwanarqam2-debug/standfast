@@ -6,6 +6,53 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2023-12-24
+
+### Added
+
+- Analytics package (`standfast.analytics`): revenue by month,
+  customer (top-N with share) and component category, cash
+  collection (invoiced vs collected vs outstanding by month), hire
+  utilisation series (units out per day), fleet utilisation %,
+  crew/vehicle utilisation, component profitability (hire revenue
+  vs repair cost), quote conversion funnel by sent month, overdue
+  trends at month ends, and stock value at replacement cost by
+  pool/location. All set-based SQL with explicit date ranges, exact
+  cent totals, empty months filled, ratios in integer basis points
+  with stated denominators. See docs/reporting.md.
+- Document generation (`standfast.documents`): hire contract
+  summary, quote, invoice, delivery/collection/transfer note,
+  handover certificate (inspection + hire + defects) and statement
+  of account, rendered deterministically as text, self-contained
+  HTML (every value escaped) or structured JSON. Saving allocates
+  a per-kind document number, writes atomically `0600` refusing
+  overwrite, and audits the save with its content hash.
+- Settings (migration 10): typed registry storing overrides only —
+  company profile printed on documents (name/address/tax id/contact/
+  currency/footer) and operator defaults for tax rate, payment
+  terms and transport tariff, applied only when a command omits the
+  value and snapshotted onto the record created. `settings
+  get/set/list` CLI; sets are audited. See docs/documents.md.
+
+### Changed
+
+- Reporting consolidated and rewritten: `reports.py`, `metrics.py`
+  and the five `*_reports.py` modules are deleted, replaced by
+  set-based implementations in `standfast.analytics` (customer
+  exposure and invoice metrics are single aggregate queries;
+  purchasing/workshop/yard/safety/maintenance reports compute
+  ordering, ageing and verdicts in SQL). Public report behaviour
+  and output shapes are unchanged.
+- Duplicated helpers given single homes and their copies deleted:
+  email validation (`validate.clean_email`), CLI optional-date
+  parsing (`cli_args`), the atomic `0600` file writer (`files.py`,
+  exports and documents share it), and component/stored-quantity
+  lookups (`components.py`).
+- CLI dispatch is a pure registry loop: init/health/core reports/
+  audit moved from special cases in `cli.py` into `cli_system`;
+  the delivery note's hand-rolled text renderer is deleted in
+  favour of the shared document renderer.
+
 ## [0.8.0] - 2023-12-24
 
 ### Added
