@@ -43,7 +43,6 @@ class Setting:
     kind: str  # "text" | "int" | "cents" | "email"
     default: Any
     description: str
-    maximum: int | None = None
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -59,14 +58,12 @@ SETTINGS: tuple[Setting, ...] = (
         "int",
         0,
         "default tax rate for new invoices/quotes/orders (2000 = 20%)",
-        maximum=10_000,
     ),
     Setting(
         "defaults.payment_terms_days",
         "int",
         30,
         "default payment terms for new customers/suppliers",
-        maximum=365,
     ),
     Setting(
         "defaults.transport_base_cents",
@@ -129,10 +126,6 @@ def _validate(setting: Setting, value: Any) -> Any:
         return require_payment_terms_days(value)
     if value < 0:
         raise ValidationError(f"{setting.key} must not be negative", code="setting_value_invalid")
-    if setting.maximum is not None and value > setting.maximum:
-        raise ValidationError(
-            f"{setting.key} must be at most {setting.maximum}", code="setting_value_invalid"
-        )
     return value
 
 
