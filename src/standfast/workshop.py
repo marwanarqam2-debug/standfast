@@ -23,6 +23,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from standfast.components import component_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -89,13 +90,6 @@ def open_repair_quantity(
         (component_id, exclude_order_id, exclude_order_id),
     )
     return int(row["claimed"]) if row is not None else 0
-
-
-def _component(conn: sqlite3.Connection, sku: str) -> Row:
-    row = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (sku,))
-    if row is None:
-        raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
-    return row
 
 
 def _take_from_quarantine(
@@ -197,7 +191,7 @@ def raise_repair_order(
         )
     raised = raised_on or date.today()
     with db.transaction() as conn:
-        component = _component(conn, clean_sku)
+        component = component_row(conn, clean_sku)
         if source_hire_id is not None:
             hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (source_hire_id,))
             if hire is None:
@@ -292,7 +286,7 @@ def list_repair_orders(
     with db.read() as conn:
         component_id: int | None = None
         if sku is not None:
-            component_id = int(_component(conn, require_sku(sku))["id"])
+            component_id = int(component_row(conn, require_sku(sku))["id"])
         rows = fetch_all(
             conn,
             "SELECT ro.*, c.sku, c.name AS component_name FROM repair_orders ro"

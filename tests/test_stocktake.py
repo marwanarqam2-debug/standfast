@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from standfast.analytics.core import audit_trail
 from standfast.components import create_component, get_component
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.reports import audit_trail
 from standfast.stocktake import (
     count_sheet,
     create_stocktake,

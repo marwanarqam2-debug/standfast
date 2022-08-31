@@ -4,13 +4,13 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.core import customer_exposure
 from standfast.catalogue import create_component, create_customer, set_customer_status
 from standfast.errors import ConflictError, ValidationError
 from standfast.hire_invoicing import create_invoice_from_hire
 from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire, return_items
 from standfast.invoicing import add_invoice_line, create_invoice, issue_invoice, void_invoice
 from standfast.payments import record_payment
-from standfast.reports import customer_exposure
 from standfast.store import Database
 
 

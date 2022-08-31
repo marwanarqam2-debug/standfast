@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
-from datetime import date
 from typing import Any
 
+from standfast.cli_args import date_or_today, optional_date
 from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
 from standfast.inspections import inspection_due, list_inspections, record_inspection
@@ -237,8 +237,8 @@ def dispatch(
         if subcommand == "list":
             return list_jobs(
                 db,
-                date_from=parse_date(args.date_from, field="from date") if args.date_from else None,
-                date_to=parse_date(args.date_to, field="to date") if args.date_to else None,
+                date_from=optional_date(args.date_from, "from date"),
+                date_to=optional_date(args.date_to, "to date"),
                 crew_id=args.crew_id,
                 vehicle_id=args.vehicle_id,
                 status=args.status,
@@ -299,14 +299,14 @@ def dispatch(
         if subcommand == "due":
             return inspection_due(
                 db,
-                as_of=parse_date(args.as_of, field="as-of date") if args.as_of else date.today(),
+                as_of=date_or_today(args.as_of, "as-of date"),
                 within_days=args.within_days,
             )
 
     if command == "report" and subcommand == "jobs-overdue":
         return overdue_jobs(
             db,
-            as_of=parse_date(args.as_of, field="as-of date") if args.as_of else date.today(),
+            as_of=date_or_today(args.as_of, "as-of date"),
         )
 
     return NOT_HANDLED

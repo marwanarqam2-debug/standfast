@@ -14,6 +14,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.deliveries import get_delivery, list_deliveries, plan_delivery
 from standfast.delivery_amendments import cancel_delivery, fail_delivery, reschedule_delivery
 from standfast.delivery_lifecycle import (
@@ -23,14 +24,33 @@ from standfast.delivery_lifecycle import (
     unload_delivery,
 )
 from standfast.delivery_load import load_plan
-from standfast.delivery_note import delivery_note, render_delivery_note
+from standfast.delivery_note import delivery_note
+from standfast.documents.core import render_text
+from standfast.documents.operations import delivery_note_document
 from standfast.errors import ValidationError
 from standfast.money import parse_money
+from standfast.settings import default_transport_tariff
 from standfast.store import Database
 from standfast.transport_charges import Tariff, parse_distance_km
 from standfast.validate import parse_date
 
 NOT_HANDLED = object()
+
+
+def _tariff(db: Database, args: argparse.Namespace) -> Tariff:
+    """Explicit charges win per-field; the rest come from settings."""
+    default = default_transport_tariff(db)
+    return Tariff(
+        base_cents=parse_money(args.base_charge, field="base charge")
+        if args.base_charge is not None
+        else default.base_cents,
+        per_km_cents=parse_money(args.per_km_rate, field="per-kilometre rate")
+        if args.per_km_rate is not None
+        else default.per_km_cents,
+        waiting_block_cents=parse_money(args.waiting_block_charge, field="waiting block charge")
+        if args.waiting_block_charge is not None
+        else default.waiting_block_cents,
+    )
 
 
 def _parse_lines(values: list[str] | None, *, field: str = "line") -> list[tuple[str, int]] | None:
@@ -86,12 +106,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     plan.add_argument("--window-end", help="24-hour time HH:MM")
     plan.add_argument("--distance-km", default="0", help="trip distance in kilometres")
     plan.add_argument("--waiting-minutes", type=int, default=0)
-    plan.add_argument("--base-charge", default="50.00", help="flat charge per trip")
-    plan.add_argument("--per-km-rate", default="1.50", help="charge per kilometre")
+    plan.add_argument("--base-charge", help="flat charge (default: settings tariff)")
+    plan.add_argument("--per-km-rate", help="per-km charge (default: settings tariff)")
     plan.add_argument(
         "--waiting-block-charge",
-        default="12.50",
-        help="charge per started 15 minutes beyond the included 30",
+        help="per started 15 min beyond 30 included (default: settings tariff)",
     )
     plan.add_argument(
         "--line",
@@ -193,7 +212,7 @@ def dispatch(
             db,
             actor=actor(args),
             kind=args.kind,
-            scheduled_date=parse_date(args.date, field="delivery date") if args.date else None,
+            scheduled_date=optional_date(args.date, "delivery date"),
             window_start=args.window_start,
             window_end=args.window_end,
             hire_id=args.hire_id,
@@ -204,13 +223,7 @@ def dispatch(
             to_yard_id=args.to_yard_id,
             distance_metres=parse_distance_km(args.distance_km),
             waiting_minutes=args.waiting_minutes,
-            tariff=Tariff(
-                base_cents=parse_money(args.base_charge, field="base charge"),
-                per_km_cents=parse_money(args.per_km_rate, field="per-kilometre rate"),
-                waiting_block_cents=parse_money(
-                    args.waiting_block_charge, field="waiting block charge"
-                ),
-            ),
+            tariff=_tariff(db, args),
             lines=_parse_lines(args.line),
             notes=args.notes,
         )
@@ -222,8 +235,8 @@ def dispatch(
             hire_id=args.hire_id,
             vehicle_id=args.vehicle_id,
             driver_member_id=args.driver_member_id,
-            date_from=parse_date(args.date_from, field="from date") if args.date_from else None,
-            date_to=parse_date(args.date_to, field="to date") if args.date_to else None,
+            date_from=optional_date(args.date_from, "from date"),
+            date_to=optional_date(args.date_to, "to date"),
         )
     if subcommand == "show":
         return get_delivery(db, args.delivery_id)
@@ -285,6 +298,6 @@ def dispatch(
         )
     if subcommand == "note":
         note = delivery_note(db, args.delivery_id)
-        return note if args.json else render_delivery_note(note)
+        return note if args.json else render_text(delivery_note_document(db, args.delivery_id))
 
     return NOT_HANDLED

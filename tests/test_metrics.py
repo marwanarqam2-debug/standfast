@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.analytics.metrics import collect_metrics
 from standfast.catalogue import create_component, create_customer
 from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
-from standfast.metrics import collect_metrics
 from standfast.store import Database
 
 AS_OF = date(2026, 1, 20)

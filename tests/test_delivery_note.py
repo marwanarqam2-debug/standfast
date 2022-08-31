@@ -6,7 +6,9 @@ import pytest
 from tests.test_delivery_lifecycle import seed_delivery
 
 from standfast.delivery_lifecycle import complete_delivery, dispatch_delivery, load_delivery
-from standfast.delivery_note import delivery_note, render_delivery_note
+from standfast.delivery_note import delivery_note
+from standfast.documents.core import render_text
+from standfast.documents.operations import delivery_note_document
 from standfast.errors import NotFoundError
 from standfast.store import Database
 
@@ -43,10 +45,11 @@ def test_render_delivery_note_text(db: Database, actor: str) -> None:
         condition_notes=[("BOARD-225", "all sound")],
         waiting_minutes=31,
     )
-    text = render_delivery_note(delivery_note(db, delivery_id))
-    assert "DELIVERY NOTE DLV-000001 (delivered)" in text
+    text = render_text(delivery_note_document(db, delivery_id))
+    assert "Delivery Note DLV-000001" in text
+    assert "Status: delivered" in text
     assert "BOARD-225" in text
-    assert "condition: all sound" in text
+    assert "all sound" in text
     assert "Totals: 70 units, 800.000 kg" in text
     assert "Charge: base 50.00 + distance 0.00 + waiting 12.50 (31 min) = 62.50" in text
     assert "Received by: Jo Mercer" in text

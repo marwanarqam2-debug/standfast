@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from standfast.analytics.safety import expiring_certifications
 from standfast.certification_types import (
     add_certification_requirement,
     create_certification_type,
@@ -23,8 +24,8 @@ from standfast.certifications import (
     renew_certification,
     revoke_certification,
 )
+from standfast.cli_args import optional_date
 from standfast.eligibility import crew_eligibility
-from standfast.safety_reports import expiring_certifications
 from standfast.store import Database
 from standfast.training import expiring_training, list_training, record_training
 from standfast.validate import parse_date
@@ -135,10 +136,6 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     expiring.add_argument("--within-days", type=int, default=90)
 
 
-def _date(value: str | None, field: str) -> date | None:
-    return parse_date(value, field=field) if value else None
-
-
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
@@ -188,7 +185,7 @@ def dispatch(
                 member_id=args.member_id,
                 code=args.code,
                 issued_on=parse_date(args.issued_on, field="issued date"),
-                expires_on=_date(args.expires_on, "expiry date"),
+                expires_on=optional_date(args.expires_on, "expiry date"),
                 issuer=args.issuer,
                 reference=args.reference,
                 category=args.category,
@@ -200,7 +197,7 @@ def dispatch(
                 actor=actor(args),
                 certification_id=args.certification_id,
                 issued_on=parse_date(args.issued_on, field="issued date"),
-                expires_on=_date(args.expires_on, "expiry date"),
+                expires_on=optional_date(args.expires_on, "expiry date"),
                 issuer=args.issuer,
                 reference=args.reference,
                 category=args.category,
@@ -210,7 +207,7 @@ def dispatch(
                 db,
                 actor=actor(args),
                 certification_id=args.certification_id,
-                revoked_on=_date(args.date, "revocation date") or date.today(),
+                revoked_on=optional_date(args.date, "revocation date") or date.today(),
                 reason=args.reason,
             )
         if subcommand == "list":
@@ -220,18 +217,18 @@ def dispatch(
                 crew_id=args.crew_id,
                 code=args.code,
                 status=args.status,
-                as_of=_date(args.as_of, "as-of date"),
+                as_of=optional_date(args.as_of, "as-of date"),
             )
         if subcommand == "show":
             return get_certification(
-                db, args.certification_id, as_of=_date(args.as_of, "as-of date")
+                db, args.certification_id, as_of=optional_date(args.as_of, "as-of date")
             )
         if subcommand == "eligibility":
             return crew_eligibility(
                 db,
                 crew_id=args.crew_id,
                 job_kind=args.job_kind,
-                on_date=_date(args.date, "eligibility date") or date.today(),
+                on_date=optional_date(args.date, "eligibility date") or date.today(),
             )
 
     if command == "training":
@@ -243,7 +240,7 @@ def dispatch(
                 title=args.title,
                 completed_on=parse_date(args.completed_on, field="completed date"),
                 provider=args.provider,
-                expires_on=_date(args.expires_on, "expiry date"),
+                expires_on=optional_date(args.expires_on, "expiry date"),
                 result=args.result,
                 code=args.code,
                 reference=args.reference,
@@ -256,13 +253,13 @@ def dispatch(
         if subcommand == "expiring":
             return expiring_training(
                 db,
-                as_of=_date(args.as_of, "as-of date"),
+                as_of=optional_date(args.as_of, "as-of date"),
                 within_days=args.within_days,
             )
 
     if command == "report" and subcommand == "expiring-certifications":
         return expiring_certifications(
-            db, as_of=_date(args.as_of, "as-of date"), within_days=args.within_days
+            db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
         )
 
     return NOT_HANDLED

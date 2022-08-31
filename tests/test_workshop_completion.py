@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.yard import reconciliation_report
 from standfast.catalogue import create_component, get_component
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database
@@ -16,7 +17,6 @@ from standfast.workshop import (
 )
 from standfast.workshop_completion import complete_repair_order
 from standfast.workshop_costing import log_labour
-from standfast.yard_reports import reconciliation_report
 from standfast.yard_stock import put_away
 from standfast.yards import create_location, create_yard
 

@@ -392,7 +392,40 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `report permit-expiry [--as-of DATE] [--within-days N]` | Approved permits expired or expiring soon |
 | `report incident-rate [--from DATE] [--to DATE]` | Incident counts by severity/month and rates per 100k crew-hours (denominator stated; null without one) |
 | `report overdue-actions [--as-of DATE]` | Corrective actions past their due date, most overdue first |
+| `report revenue-monthly [--from DATE] [--to DATE]` | Issued revenue (ex-tax), tax and totals per month, empty months filled |
+| `report revenue-customers [--from DATE] [--to DATE] [--limit N]` | Revenue per customer, largest first, share in basis points |
+| `report revenue-categories [--from DATE] [--to DATE]` | Line revenue by component category (transport/manual under their kind) |
+| `report cash-collection [--from DATE] [--to DATE]` | Invoiced vs collected vs credited vs outstanding per month |
+| `report utilisation-series [--from DATE] [--to DATE]` | Units out and active hires per day |
+| `report fleet-utilisation [--from DATE] [--to DATE]` | Per-component/category unit-days and utilisation basis points |
+| `report crew-utilisation [--from DATE] [--to DATE] [--minutes-per-day N]` | Booked diary minutes per crew vs weekday capacity |
+| `report vehicle-utilisation [--from DATE] [--to DATE] [--minutes-per-day N]` | Booked minutes per vehicle (jobs + delivery windows) |
+| `report profitability [--from DATE] [--to DATE]` | Component revenue vs repair cost, margin over repair |
+| `report quote-funnel [--from DATE] [--to DATE]` | Quote outcomes by sent month with conversion basis points |
+| `report overdue-trends [--from DATE] [--to DATE]` | Overdue hires/invoices as they stood at each month end |
+| `report stock-value` | Stock at replacement cost by pool and location |
 | `audit list [--entity-type TYPE] [--entity-id ID] [--limit N]` | Most recent audit entries, newest first |
+
+Range reports default to 1 January this year through today. See
+[reporting.md](reporting.md) for definitions and denominators.
+
+## Documents and settings
+
+| Command | Purpose |
+|---|---|
+| `document hire-contract HIRE_ID [--format text\|html] [--output FILE] [--overwrite] [--date DATE]` | Hire contract summary: period, lines, rates, deposit |
+| `document quote QUOTE_ID ...` | Quote document with validity, lines, tax and deposit |
+| `document invoice INVOICE_ID ...` | Invoice document with lines, payments, credits and balance |
+| `document delivery-note DELIVERY_ID ...` | Delivery/collection/transfer note with charge and proof |
+| `document handover [--inspection-id ID \| --hire-id ID] ...` | Handover certificate from an inspection (default: hire's latest) |
+| `document statement CUSTOMER_ID [--date DATE] ...` | Statement of account with running balance |
+| `settings list` / `settings get KEY` | Every setting / one setting, effective value and source |
+| `settings set KEY VALUE` | Store an override (audited); money settings take a decimal amount |
+
+Without `--output` a document prints and burns no number; saving
+allocates a per-kind number, writes atomically `0600`, refuses
+overwrite unless explicit, and is audited. `--json` prints the
+document structure. See [documents.md](documents.md).
 
 ## Data: export, import, backup, restore
 

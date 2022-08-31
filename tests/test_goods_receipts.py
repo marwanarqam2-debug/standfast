@@ -225,7 +225,7 @@ def _yard_location(db: Database, actor: str, capacity: int = 0) -> int:
 
 
 def test_receipt_put_away_locates_serviceable_stock(db: Database, actor: str) -> None:
-    from standfast.yard_reports import reconciliation_report
+    from standfast.analytics.yard import reconciliation_report
 
     order_id = _sent_order(db, actor)
     location_id = _yard_location(db, actor)

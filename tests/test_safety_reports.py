@@ -6,12 +6,12 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.safety import expiring_certifications, incident_rate_report
 from standfast.catalogue import create_customer, create_site
 from standfast.certifications import grant_certification, revoke_certification
 from standfast.errors import ValidationError
 from standfast.incidents import record_incident
 from standfast.jobs import complete_job, schedule_job, start_job
-from standfast.safety_reports import expiring_certifications, incident_rate_report
 from standfast.store import Database
 from standfast.workforce import create_crew
 

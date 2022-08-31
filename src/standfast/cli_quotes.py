@@ -14,9 +14,10 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.metrics import collect_metrics
+from standfast.cli_args import optional_date
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
-from standfast.metrics import collect_metrics
 from standfast.money import parse_money
 from standfast.quote_conversion import conversion_report, convert_quote
 from standfast.quote_design import create_quote_from_design
@@ -36,6 +37,7 @@ from standfast.quotes import (
     list_quotes,
     remove_quote_line,
 )
+from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
 from standfast.takeoff import takeoff
 from standfast.validate import parse_date
@@ -96,8 +98,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument(
         "--tax-rate-bp",
         type=int,
-        default=0,
-        help="tax rate in basis points (2000 = 20%%), on the subtotal",
+        help="tax rate bp, 2000 = 20%% (default: settings)",
     )
     create.add_argument("--notes")
     line = quote.add_parser("add-line", help="add a component or manual line to a draft")
@@ -137,7 +138,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     from_design.add_argument("--start", required=True, help="hire start, ISO date")
     from_design.add_argument("--end", required=True, help="hire end, ISO date")
     from_design.add_argument("--deposit", default="0")
-    from_design.add_argument("--tax-rate-bp", type=int, default=0)
+    from_design.add_argument("--tax-rate-bp", type=int)
     from_design.add_argument("--notes")
     from_design.add_argument(
         "--sku-map",
@@ -174,7 +175,11 @@ def dispatch(
                 hire_start_date=parse_date(args.start, field="hire start date"),
                 hire_end_date=parse_date(args.end, field="hire end date"),
                 deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 notes=args.notes,
             )
         if subcommand == "add-line":
@@ -203,7 +208,7 @@ def dispatch(
             return list_quotes(db, status=args.status, customer_id=args.customer_id)
 
         if subcommand in ("send", "accept", "reject", "expire", "convert"):
-            on = parse_date(args.date, field="date") if args.date else None
+            on = optional_date(args.date, "date")
             if subcommand == "send":
                 return send_quote(db, actor=actor(args), quote_id=args.quote_id, sent_on=on)
             if subcommand == "accept":
@@ -214,7 +219,7 @@ def dispatch(
                 return expire_quote(db, actor=actor(args), quote_id=args.quote_id, as_of=on)
             return convert_quote(db, actor=actor(args), quote_id=args.quote_id, converted_on=on)
         if subcommand == "expire-sweep":
-            on = parse_date(args.date, field="date") if args.date else None
+            on = optional_date(args.date, "date")
             return expire_quotes(db, actor=actor(args), as_of=on)
 
         if subcommand == "from-design":
@@ -237,7 +242,11 @@ def dispatch(
                 hire_start_date=parse_date(args.start, field="hire start date"),
                 hire_end_date=parse_date(args.end, field="hire end date"),
                 deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 notes=args.notes,
                 sku_mapping=mapping,
             )
@@ -245,6 +254,6 @@ def dispatch(
             return conversion_report(db)
 
     if command == "metrics":
-        as_of = parse_date(args.as_of, field="as-of date") if args.as_of else None
+        as_of = optional_date(args.as_of, "as-of date")
         return collect_metrics(db, as_of=as_of)
     return NOT_HANDLED

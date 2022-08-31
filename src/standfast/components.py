@@ -35,6 +35,31 @@ def _component_by_sku(conn: sqlite3.Connection, sku: str) -> Row | None:
     return fetch_one(conn, "SELECT * FROM component_availability WHERE sku = ?", (sku,))
 
 
+def component_row(conn: sqlite3.Connection, sku: str) -> Row:
+    """The component with ``sku`` or a typed not-found; one home.
+
+    Workshop, yard stock and yard reports each carried an identical
+    copy of this lookup; they call this instead.
+    """
+    row = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (sku,))
+    if row is None:
+        raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
+    return row
+
+
+def stored_quantity(
+    conn: sqlite3.Connection, *, component_id: int, location_id: int, pool: str
+) -> int:
+    """Units of a component shelved at a location in one condition pool."""
+    row = fetch_one(
+        conn,
+        "SELECT quantity FROM component_locations"
+        " WHERE component_id = ? AND location_id = ? AND condition_pool = ?",
+        (component_id, location_id, pool),
+    )
+    return int(row["quantity"]) if row is not None else 0
+
+
 def create_component(
     db: Database,
     *,
@@ -214,7 +239,7 @@ def set_reorder_point(db: Database, *, actor: str, sku: str, reorder_point: int)
     Zero means "not configured": the component never appears in
     reorder suggestions. The point is compared against available
     stock plus stock already on order (see
-    :mod:`standfast.purchasing_reports`), so it is the buffer the
+    :mod:`standfast.analytics.purchasing`), so it is the buffer the
     yard wants left after committed hires are covered.
     """
     actor = require_actor(actor)

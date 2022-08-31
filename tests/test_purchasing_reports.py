@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.analytics.purchasing import supplier_report
 from standfast.catalogue import create_component
 from standfast.goods_receipts import receive_purchase_order
 from standfast.purchasing import (
@@ -12,7 +13,6 @@ from standfast.purchasing import (
     create_purchase_order,
     send_purchase_order,
 )
-from standfast.purchasing_reports import supplier_report
 from standfast.store import Database
 from standfast.suppliers import create_supplier, set_supplier_price
 
@@ -97,7 +97,7 @@ def test_supplier_report_cancelled_remainder(db: Database, actor: str) -> None:
 
 
 def test_purchase_order_ageing_buckets_and_boundaries(db: Database, actor: str) -> None:
-    from standfast.purchasing_reports import purchase_order_ageing
+    from standfast.analytics.purchasing import purchase_order_ageing
 
     _, order_id = _supplier_with_order(db, actor)  # sent 5 Jan, expected 10 Jan
     receive_purchase_order(
@@ -122,7 +122,7 @@ def test_purchase_order_ageing_buckets_and_boundaries(db: Database, actor: str) 
 
 
 def test_ageing_excludes_drafts_and_completed(db: Database, actor: str) -> None:
-    from standfast.purchasing_reports import purchase_order_ageing
+    from standfast.analytics.purchasing import purchase_order_ageing
 
     supplier_id, order_id = _supplier_with_order(db, actor)
     draft = create_purchase_order(db, actor=actor, supplier_id=supplier_id)

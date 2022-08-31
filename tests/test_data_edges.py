@@ -6,7 +6,7 @@ import pytest
 from tests.test_stocktake import seed_yard
 
 import standfast.backup as backup_module
-import standfast.data_export as export_module
+import standfast.files as files_module
 import standfast.import_fields as import_fields
 from standfast.backup import create_backup, verify_backup
 from standfast.components import create_component
@@ -48,7 +48,7 @@ def test_write_export_file_failure_cleans_temporary(tmp_path, monkeypatch) -> No
     def explode(source, target):
         raise OSError("rename failed")
 
-    monkeypatch.setattr(export_module.os, "replace", explode)
+    monkeypatch.setattr(files_module.os, "replace", explode)
     with pytest.raises(OSError):
         write_export_file(tmp_path / "out.csv", "id\n1\n")
     assert list(tmp_path.iterdir()) == []

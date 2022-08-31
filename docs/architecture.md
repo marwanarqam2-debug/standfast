@@ -6,7 +6,9 @@ database file. There is no server and no network surface.
 ## Layers
 
 ```
-cli.py          parse arguments -> call a service -> format text or JSON
+cli.py          parse, dispatch via the registry, format text or JSON
+cli_system.py   init, health, core reports, audit commands
+cli_args.py     shared optional-date argument parsing
 cli_core.py     customer, site, component, stock and hire commands
 cli_ops.py      crew, vehicle, job and inspection commands
 cli_invoicing.py invoice, payment, ageing, exposure, statement commands
@@ -22,6 +24,9 @@ cli_incidents.py incident, corrective-action and safety report commands
 cli_data.py     export and import commands
 cli_backup.py   backup, verify, restore and restore-token commands
 cli_stocktake.py stocktake count, recount, variance and approval commands
+cli_settings.py settings get/set/list commands
+cli_analytics.py analytics report commands
+cli_documents.py document render/save commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -38,27 +43,22 @@ quotes.py       quote creation, lines and pricing
 quote_lifecycle.py quote send/accept/reject/expire transitions
 quote_conversion.py conversion to hires and the funnel report
 quote_design.py design take-off items mapped to catalogue SKUs
-metrics.py      operational metrics snapshot derived from records
 yards.py        yards and bay/rack/quarantine locations with capacity
 yard_stock.py   put-away, pick and move under quantity conservation
-yard_reports.py reconciliation, stock by location, pick lists
 deliveries.py   delivery, collection and transfer planning
 delivery_conflicts.py vehicle/driver double-booking across diary and trips
 delivery_load.py payload assessment and multi-trip split suggestions
 delivery_lifecycle.py load, unload, dispatch, proof of delivery
 delivery_amendments.py reschedule, fail, cancel
-delivery_note.py delivery note data and plain-text rendering
+delivery_note.py delivery note structured data (rendering: documents)
 transport_charges.py base + distance + waiting charge arithmetic
 suppliers.py    suppliers and per-component price lists
 purchasing.py   purchase order drafting, sending, cancelling
 goods_receipts.py partial receipts, over-receipt refusal, put-away
-purchasing_reports.py reorder suggestions, supplier report, ageing
 workshop.py     repair orders claiming the damaged pool
 workshop_costing.py parts consumption and labour costing
 workshop_completion.py complete-as-repaired and scrap write-off
-workshop_reports.py queue, turnaround, repair vs replacement
 maintenance.py  service schedules, records, safety-critical block
-maintenance_reports.py due and overdue service reporting
 certification_types.py card types and job-kind/role requirements
 certifications.py crew cards: grant, renew, revoke, derived status
 eligibility.py  crew eligibility for a job kind on a date, named gaps
@@ -66,12 +66,11 @@ training.py     training records and refresher expiry
 permits.py      permits to work and the permit start guard
 risk_assessments.py RAMS hazard scoring, segregated approval, start guard
 incidents.py    incidents and corrective actions
-safety_reports.py expiring cards and incident rates per crew-hours
 job_checks.py   diary availability/overlap checks shared with deliveries
 schema_v7.py    migration 7 (workshop, purchasing, maintenance)
 schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
 schema_v9.py    migration 9 (stocktakes and count lines)
-data_export.py  JSON/CSV export registry, formula guard, 0600 file writer
+data_export.py  JSON/CSV export registry and formula guard
 import_fields.py import field specs, CSV/JSON parsing and coercion
 data_import.py  import engine: one transaction, savepoint per row
 backup.py       online backup with manifest, verification, restore token
@@ -79,7 +78,13 @@ restore.py      verified restore, overwrite guard and safety copy
 stocktake.py    stocktake creation, snapshot, count sheet, recording
 stocktake_lifecycle.py submit, recount thresholds, cancellation
 stocktake_approval.py variance valuation and segregated atomic approval
-reports.py      read-only reporting, including credit exposure
+analytics/      all reporting: core, metrics, purchasing, workshop,
+                yard, safety, maintenance, revenue, utilisation,
+                commercial (profitability/funnel/overdue/stock value)
+documents/      document structure/rendering/numbering + builders
+settings.py     typed settings registry, company profile, defaults
+files.py        atomic 0600 file writing shared by exports/documents
+schema_v10.py   migration 10 (settings, document sequences)
 store.py        SQLite: transactions, audit trail
 migrations.py   append-only schema migration history
 money.py        integer cents; exact Decimal parsing at the edge

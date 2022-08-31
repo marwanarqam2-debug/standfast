@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.analytics.workshop import repair_queue
 from standfast.catalogue import create_component
 from standfast.store import Database
 from standfast.workshop import (
@@ -12,7 +13,6 @@ from standfast.workshop import (
     start_repair_order,
 )
 from standfast.workshop_completion import complete_repair_order
-from standfast.workshop_reports import repair_queue
 
 
 def _setup(db: Database, actor: str) -> None:
@@ -82,8 +82,8 @@ def test_queue_orders_by_priority_then_age(db: Database, actor: str) -> None:
 
 
 def test_turnaround_report(db: Database, actor: str) -> None:
+    from standfast.analytics.workshop import turnaround_report
     from standfast.workshop_completion import scrap_repair_order
-    from standfast.workshop_reports import turnaround_report
 
     _setup(db, actor)
     # Repaired in 2, 4 and 9 days; scrapped in 1.
@@ -123,8 +123,8 @@ def test_turnaround_report(db: Database, actor: str) -> None:
 
 
 def test_repair_vs_replacement(db: Database, actor: str) -> None:
+    from standfast.analytics.workshop import repair_vs_replacement
     from standfast.workshop_costing import add_repair_part, log_labour
-    from standfast.workshop_reports import repair_vs_replacement
 
     _setup(db, actor)
     # Cheap repair: 5 boards, 1h labour (45.00) + 5 pins (7.50) = 52.50
@@ -162,7 +162,7 @@ def test_repair_vs_replacement(db: Database, actor: str) -> None:
 
 
 def test_repair_vs_replacement_unknown_without_replacement_cost(db: Database, actor: str) -> None:
-    from standfast.workshop_reports import repair_vs_replacement
+    from standfast.analytics.workshop import repair_vs_replacement
 
     create_component(
         db, actor=actor, sku="ODD-1", name="Odd fitting", category="other", stock_total=5
@@ -178,8 +178,8 @@ def test_repair_vs_replacement_unknown_without_replacement_cost(db: Database, ac
 def test_turnaround_window_validation(db: Database, actor: str) -> None:
     import pytest as _pytest
 
+    from standfast.analytics.workshop import turnaround_report
     from standfast.errors import ValidationError
-    from standfast.workshop_reports import turnaround_report
 
     with _pytest.raises(ValidationError):
         turnaround_report(db, date_from=date(2026, 2, 1), date_to=date(2026, 1, 1))

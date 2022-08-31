@@ -52,6 +52,15 @@ _NESTED_LABELS = {
     "adjustments": "adjustment",
     "problems": "problem",
     "warnings": "warning",
+    "months": "month",
+    "days": "day",
+    "customers": "customer",
+    "categories": "category",
+    "components": "component",
+    "crews": "crew",
+    "vehicles": "vehicle",
+    "locations": "location",
+    "located": "pool",
 }
 
 

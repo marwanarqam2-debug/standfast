@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
-from datetime import date
 from typing import Any
 
+from standfast.cli_args import optional_date
 from standfast.errors import ValidationError
 from standfast.permits import (
     PERMIT_KINDS,
@@ -157,10 +157,6 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     expiry.add_argument("--within-days", type=int, default=30)
 
 
-def _date(value: str | None, field: str) -> date | None:
-    return parse_date(value, field=field) if value else None
-
-
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
@@ -173,7 +169,7 @@ def dispatch(
                 actor=actor(args),
                 kind=args.kind,
                 issued_on=parse_date(args.issued_on, field="issued date"),
-                expires_on=_date(args.expires_on, "expiry date"),
+                expires_on=optional_date(args.expires_on, "expiry date"),
                 hire_id=args.hire_id,
                 site_id=args.site_id,
                 job_id=args.job_id,
@@ -189,7 +185,7 @@ def dispatch(
                 job_id=args.job_id,
                 kind=args.kind,
                 status=args.status,
-                as_of=_date(args.as_of, "as-of date"),
+                as_of=optional_date(args.as_of, "as-of date"),
             )
         if subcommand == "show":
             return get_permit(db, args.permit_id)
@@ -198,7 +194,7 @@ def dispatch(
                 db,
                 actor=actor(args),
                 permit_id=args.permit_id,
-                approved_on=_date(args.date, "approval date"),
+                approved_on=optional_date(args.date, "approval date"),
             )
         if subcommand == "cancel":
             return cancel_permit(
@@ -210,7 +206,7 @@ def dispatch(
             )
         if subcommand == "expiry":
             return permit_expiry_report(
-                db, as_of=_date(args.as_of, "as-of date"), within_days=args.within_days
+                db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
             )
 
     if command == "risk-assessment":
@@ -224,7 +220,7 @@ def dispatch(
                 hire_id=args.hire_id,
                 site_id=args.site_id,
                 job_id=args.job_id,
-                review_due_on=_date(args.review_due_on, "review due date"),
+                review_due_on=optional_date(args.review_due_on, "review due date"),
                 supersedes_id=args.supersedes_id,
                 hazards=tuple(_parse_hazard(value) for value in args.hazard or []),
                 notes=args.notes,
@@ -258,7 +254,7 @@ def dispatch(
                 db,
                 actor=actor(args),
                 assessment_id=args.assessment_id,
-                approved_on=_date(args.date, "approval date"),
+                approved_on=optional_date(args.date, "approval date"),
             )
         if subcommand == "review":
             return record_rams_review(
@@ -266,12 +262,12 @@ def dispatch(
                 actor=actor(args),
                 assessment_id=args.assessment_id,
                 reviewed_on=parse_date(args.date, field="review date"),
-                review_due_on=_date(args.review_due_on, "review due date"),
+                review_due_on=optional_date(args.review_due_on, "review due date"),
             )
 
     if command == "report" and subcommand == "permit-expiry":
         return permit_expiry_report(
-            db, as_of=_date(args.as_of, "as-of date"), within_days=args.within_days
+            db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
         )
 
     return NOT_HANDLED

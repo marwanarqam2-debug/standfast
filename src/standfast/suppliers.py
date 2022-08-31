@@ -11,13 +11,13 @@ received or cancelled first.
 
 from __future__ import annotations
 
-import re
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
+    clean_email,
     optional_text,
     require_actor,
     require_choice,
@@ -29,14 +29,6 @@ from standfast.validate import (
 )
 
 SUPPLIER_STATUSES = ("active", "inactive")
-_EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-def _clean_email(email: str | None) -> str | None:
-    cleaned = optional_text(email, field="email", max_length=254)
-    if cleaned is not None and not _EMAIL_PATTERN.match(cleaned):
-        raise ValidationError(f"email is not valid: {email!r}", code="email_invalid")
-    return cleaned
 
 
 def supplier_row(conn: sqlite3.Connection, supplier_id: int) -> Row:
@@ -67,7 +59,7 @@ def create_supplier(
 ) -> Row:
     actor = require_actor(actor)
     clean_name = require_text(name, field="supplier name")
-    clean_email = _clean_email(email)
+    email_value = clean_email(email)
     require_payment_terms_days(payment_terms_days)
     with db.transaction() as conn:
         if fetch_one(conn, "SELECT id FROM suppliers WHERE name = ?", (clean_name,)) is not None:
@@ -78,7 +70,7 @@ def create_supplier(
             (
                 clean_name,
                 optional_text(contact_name, field="contact name"),
-                clean_email,
+                email_value,
                 optional_text(phone, field="phone", max_length=50),
                 optional_text(address, field="address"),
                 payment_terms_days,
@@ -167,7 +159,7 @@ def update_supplier(
     if contact_name is not None:
         updates["contact_name"] = optional_text(contact_name, field="contact name")
     if email is not None:
-        updates["email"] = _clean_email(email)
+        updates["email"] = clean_email(email)
     if phone is not None:
         updates["phone"] = optional_text(phone, field="phone", max_length=50)
     if address is not None:

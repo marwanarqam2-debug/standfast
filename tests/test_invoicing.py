@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.core import audit_trail
 from standfast.billing import tax_cents
 from standfast.catalogue import create_component, create_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
@@ -24,7 +25,6 @@ from standfast.invoicing import (
     void_invoice,
 )
 from standfast.receivables import get_invoice, list_invoices
-from standfast.reports import audit_trail
 from standfast.store import Database
 
 

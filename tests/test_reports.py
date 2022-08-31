@@ -4,10 +4,16 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.core import (
+    audit_trail,
+    customer_exposure,
+    hire_summary,
+    low_stock,
+    stock_report,
+)
 from standfast.catalogue import create_component, create_customer, create_site
 from standfast.errors import ConflictError, ValidationError
 from standfast.hires import add_line, create_hire, dispatch_hire, remove_line, reserve_hire
-from standfast.reports import audit_trail, customer_exposure, hire_summary, low_stock, stock_report
 from standfast.store import Database
 
 

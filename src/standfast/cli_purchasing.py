@@ -11,6 +11,12 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.purchasing import (
+    purchase_order_ageing,
+    reorder_suggestions,
+    supplier_report,
+)
+from standfast.cli_args import optional_date
 from standfast.errors import ValidationError
 from standfast.goods_receipts import (
     get_goods_receipt,
@@ -27,11 +33,7 @@ from standfast.purchasing import (
     remove_purchase_order_line,
     send_purchase_order,
 )
-from standfast.purchasing_reports import (
-    purchase_order_ageing,
-    reorder_suggestions,
-    supplier_report,
-)
+from standfast.settings import default_payment_terms_days, default_tax_rate_basis_points
 from standfast.store import Database
 from standfast.suppliers import (
     create_supplier,
@@ -43,7 +45,6 @@ from standfast.suppliers import (
     set_supplier_status,
     update_supplier,
 )
-from standfast.validate import parse_date
 
 NOT_HANDLED = object()
 
@@ -78,7 +79,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     add.add_argument("--email")
     add.add_argument("--phone")
     add.add_argument("--address")
-    add.add_argument("--payment-terms-days", type=int, default=30)
+    add.add_argument("--payment-terms-days", type=int, help="default: settings")
     add.add_argument("--notes")
     listing = supplier.add_parser("list", help="list suppliers")
     listing.add_argument("--status", choices=["active", "inactive"])
@@ -119,8 +120,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument(
         "--tax-rate-bp",
         type=int,
-        default=0,
-        help="tax rate in basis points (2000 = 20%%); tax rounds half up on the subtotal",
+        help="tax rate bp, 2000 = 20%% (default: settings)",
     )
     create.add_argument("--notes")
     line = order.add_parser("add-line", help="add a component line to a draft order")
@@ -189,7 +189,11 @@ def dispatch(
                 email=args.email,
                 phone=args.phone,
                 address=args.address,
-                payment_terms_days=args.payment_terms_days,
+                payment_terms_days=(
+                    args.payment_terms_days
+                    if args.payment_terms_days is not None
+                    else default_payment_terms_days(db)
+                ),
                 notes=args.notes,
             )
         if subcommand == "list":
@@ -242,7 +246,11 @@ def dispatch(
                 db,
                 actor=actor(args),
                 supplier_id=args.supplier_id,
-                tax_rate_basis_points=args.tax_rate_bp,
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
                 notes=args.notes,
             )
         if subcommand == "add-line":
@@ -271,10 +279,8 @@ def dispatch(
                 db,
                 actor=actor(args),
                 purchase_order_id=args.purchase_order_id,
-                sent_on=parse_date(args.date, field="sent date") if args.date else None,
-                expected_on=(
-                    parse_date(args.expected, field="expected date") if args.expected else None
-                ),
+                sent_on=optional_date(args.date, "sent date"),
+                expected_on=(optional_date(args.expected, "expected date")),
             )
         if subcommand == "cancel":
             return cancel_purchase_order(
@@ -282,7 +288,7 @@ def dispatch(
                 actor=actor(args),
                 purchase_order_id=args.purchase_order_id,
                 reason=args.reason,
-                cancelled_on=(parse_date(args.date, field="cancelled date") if args.date else None),
+                cancelled_on=optional_date(args.date, "cancelled date"),
             )
         if subcommand == "receive":
             return receive_purchase_order(
@@ -290,7 +296,7 @@ def dispatch(
                 actor=actor(args),
                 purchase_order_id=args.purchase_order_id,
                 lines=_parse_receipt_lines(args.line),
-                received_on=(parse_date(args.date, field="received date") if args.date else None),
+                received_on=optional_date(args.date, "received date"),
                 location_id=args.location_id,
                 notes=args.notes,
             )
@@ -305,7 +311,7 @@ def dispatch(
         if subcommand == "purchase-order-ageing":
             return purchase_order_ageing(
                 db,
-                as_of=parse_date(args.as_of, field="as-of date") if args.as_of else None,
+                as_of=optional_date(args.as_of, "as-of date"),
             )
 
     if command == "goods-receipt":

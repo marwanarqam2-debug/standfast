@@ -1,0 +1,66 @@
+"""System CLI commands: init, health, core reports, audit trail.
+
+These used to be special cases hard-coded in :mod:`standfast.cli`
+around the registry loop. They are a registry module like every
+other command group now, so ``cli.run`` is a pure dispatch loop and
+adding a command group never touches the parser core.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Callable
+from typing import Any
+
+from standfast.analytics.core import audit_trail, hire_summary
+from standfast.cli_args import date_or_today
+from standfast.errors import ValidationError
+from standfast.health import health_check
+from standfast.hires import overdue_hires
+from standfast.store import Database
+
+NOT_HANDLED = object()
+
+
+def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    sub.add_parser("init", help="create the database and apply migrations")
+    sub.add_parser(
+        "health", help="report database, schema and version status (exit 2 if unhealthy)"
+    )
+    audit = sub.add_parser("audit", help="the audit trail").add_subparsers(
+        dest="subcommand", required=True
+    )
+    listing = audit.add_parser("list", help="most recent audit entries")
+    listing.add_argument("--entity-type")
+    listing.add_argument("--entity-id", type=int)
+    listing.add_argument("--limit", type=int, default=50)
+
+
+def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    overdue = report.add_parser("overdue", help="on-hire hires past their expected end")
+    overdue.add_argument("--as-of", help="ISO date (default: today)")
+    report.add_parser("summary", help="hire counts by status and units out")
+    jobs_overdue = report.add_parser("jobs-overdue", help="live jobs past their scheduled date")
+    jobs_overdue.add_argument("--as-of", help="ISO date (default: today)")
+
+
+def dispatch(
+    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
+) -> Any:
+    del actor  # system commands are reads (init creates the file itself)
+    command, subcommand = args.command, getattr(args, "subcommand", None)
+    if command == "init":
+        return {"database": str(db.path), "schema_version": db.initialise()}
+    if command == "health":
+        return health_check(db)
+    if command == "report" and subcommand == "overdue":
+        return overdue_hires(db, as_of=date_or_today(args.as_of, "as-of date"))
+    if command == "report" and subcommand == "summary":
+        return hire_summary(db)
+    if command == "audit" and subcommand == "list":
+        if args.limit <= 0:
+            raise ValidationError("limit must be positive", code="int_not_positive")
+        return audit_trail(
+            db, entity_type=args.entity_type, entity_id=args.entity_id, limit=args.limit
+        )
+    return NOT_HANDLED

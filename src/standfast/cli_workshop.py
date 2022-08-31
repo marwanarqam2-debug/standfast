@@ -11,9 +11,14 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.analytics.workshop import (
+    repair_queue,
+    repair_vs_replacement,
+    turnaround_report,
+)
+from standfast.cli_args import optional_date
 from standfast.money import parse_money
 from standfast.store import Database
-from standfast.validate import parse_date
 from standfast.workshop import (
     await_parts,
     cancel_repair_order,
@@ -26,11 +31,6 @@ from standfast.workshop import (
 )
 from standfast.workshop_completion import complete_repair_order, scrap_repair_order
 from standfast.workshop_costing import add_repair_part, log_labour, remove_repair_part
-from standfast.workshop_reports import (
-    repair_queue,
-    repair_vs_replacement,
-    turnaround_report,
-)
 
 NOT_HANDLED = object()
 
@@ -145,7 +145,7 @@ def dispatch(
                 priority=args.priority,
                 labour_rate_cents_per_hour=parse_money(args.labour_rate, field="labour rate"),
                 from_location_id=args.from_location_id,
-                raised_on=parse_date(args.date, field="raised date") if args.date else None,
+                raised_on=optional_date(args.date, "raised date"),
                 notes=args.notes,
             )
         if subcommand == "list":
@@ -157,7 +157,7 @@ def dispatch(
                 db,
                 actor=actor(args),
                 repair_order_id=args.repair_order_id,
-                started_on=parse_date(args.date, field="started date") if args.date else None,
+                started_on=optional_date(args.date, "started date"),
             )
         if subcommand == "await-parts":
             return await_parts(db, actor=actor(args), repair_order_id=args.repair_order_id)
@@ -208,7 +208,7 @@ def dispatch(
                 db,
                 actor=actor(args),
                 repair_order_id=args.repair_order_id,
-                completed_on=(parse_date(args.date, field="completed date") if args.date else None),
+                completed_on=optional_date(args.date, "completed date"),
                 labour_minutes=args.labour_minutes,
                 to_location_id=args.to_location_id,
             )
@@ -218,7 +218,7 @@ def dispatch(
                 actor=actor(args),
                 repair_order_id=args.repair_order_id,
                 reason=args.reason,
-                completed_on=(parse_date(args.date, field="scrapped date") if args.date else None),
+                completed_on=optional_date(args.date, "scrapped date"),
                 labour_minutes=args.labour_minutes,
             )
 
@@ -226,15 +226,13 @@ def dispatch(
         if subcommand == "repair-queue":
             return repair_queue(
                 db,
-                as_of=parse_date(args.as_of, field="as-of date") if args.as_of else None,
+                as_of=optional_date(args.as_of, "as-of date"),
             )
         if subcommand == "repair-turnaround":
             return turnaround_report(
                 db,
-                date_from=(
-                    parse_date(args.date_from, field="from date") if args.date_from else None
-                ),
-                date_to=parse_date(args.date_to, field="to date") if args.date_to else None,
+                date_from=(optional_date(args.date_from, "from date")),
+                date_to=optional_date(args.date_to, "to date"),
             )
         if subcommand == "repair-vs-replacement":
             return repair_vs_replacement(

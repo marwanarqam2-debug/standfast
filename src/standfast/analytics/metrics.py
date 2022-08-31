@@ -1,0 +1,241 @@
+"""Operational metrics: the yard's numbers, derived from its records.
+
+One read-only snapshot for operators and monitoring. Rewritten
+set-based when reporting consolidated into :mod:`standfast.analytics`:
+every section is one aggregate query (the previous implementation
+loaded every invoice into Python to count statuses), money stays in
+integer cents, and there are no cached counters to drift.
+
+Definitions that matter:
+
+* ``units_out`` is outstanding units on on-hire hires;
+  ``units_committed`` adds reserved hires (promised but not yet out).
+* ``utilisation_percent`` is committed units over serviceable stock
+  (owned minus damaged minus lost), unit-weighted across component
+  lines; ``None`` when there is no serviceable stock to utilise.
+* Overdue inspections count on-hire hires whose next inspection date
+  is before ``as_of`` (due today is not overdue, matching invoices);
+  never-inspected hires are due from their start date.
+* Revenue invoiced is issued invoices only (drafts/voids excluded);
+  outstanding is the sum of positive balances -- a refund due does
+  not offset money owed elsewhere.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, timedelta
+from typing import Any
+
+from standfast import __version__
+from standfast.hires import HIRE_STATUSES
+from standfast.inspections import inspection_due
+from standfast.invoicing import INVOICE_STATUSES
+from standfast.migrations import MIGRATIONS
+from standfast.quote_conversion import conversion_report
+from standfast.store import Database, Row, fetch_all, fetch_one
+
+# Fixed literal table names chosen by this module, never input.
+_STATUS_TABLES: dict[str, tuple[str, ...]] = {
+    "hires": HIRE_STATUSES,
+    "customers": ("active", "on_hold", "closed"),
+    "crews": ("active", "inactive"),
+    "vehicles": ("active", "maintenance", "retired"),
+    "jobs": ("scheduled", "in_progress", "completed", "cancelled"),
+}
+
+
+def _one(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> Row:
+    row = fetch_one(conn, sql, params)
+    assert row is not None  # aggregate without GROUP BY always returns a row
+    return row
+
+
+def _by_status(conn: sqlite3.Connection, table: str) -> dict[str, int]:
+    counts = {status: 0 for status in _STATUS_TABLES[table]}
+    for row in fetch_all(conn, f"SELECT status, COUNT(*) AS n FROM {table} GROUP BY status"):  # noqa: S608
+        counts[str(row["status"])] = int(row["n"])
+    return counts
+
+
+def _section(counts: dict[str, int], **extra: Any) -> Row:
+    return {"by_status": counts, "total": sum(counts.values()), **extra}
+
+
+def _hires(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT"
+        " COALESCE(SUM(CASE WHEN h.status = 'on_hire'"
+        "   THEN hl.quantity - hl.returned_quantity - hl.damaged_quantity"
+        "        - hl.lost_quantity ELSE 0 END), 0) AS units_out,"
+        " COALESCE(SUM(hl.quantity - hl.returned_quantity - hl.damaged_quantity"
+        "   - hl.lost_quantity), 0) AS units_committed,"
+        " (SELECT COUNT(*) FROM hires WHERE status = 'on_hire' AND expected_end_date < ?)"
+        "   AS overdue"
+        " FROM hire_lines hl JOIN hires h ON h.id = hl.hire_id"
+        " WHERE h.status IN ('reserved', 'on_hire')",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "hires"),
+        units_out=int(row["units_out"]),
+        units_committed=int(row["units_committed"]),
+        overdue=int(row["overdue"]),
+    )
+
+
+def _stock(conn: sqlite3.Connection) -> Row:
+    row = _one(
+        conn,
+        "SELECT COUNT(*) AS component_lines,"
+        " COALESCE(SUM(stock_total), 0) AS stock_total,"
+        " COALESCE(SUM(stock_damaged), 0) AS stock_damaged,"
+        " COALESCE(SUM(stock_lost), 0) AS stock_lost,"
+        " COALESCE(SUM(committed), 0) AS committed,"
+        " COALESCE(SUM(available), 0) AS available,"
+        " COALESCE(SUM(CASE WHEN available <= 0 AND stock_total > 0 THEN 1 ELSE 0 END), 0)"
+        "   AS out_of_stock_lines"
+        " FROM component_availability WHERE status = 'active'",
+    )
+    serviceable = int(row["stock_total"]) - int(row["stock_damaged"]) - int(row["stock_lost"])
+    committed = int(row["committed"])
+    return {
+        "component_lines": int(row["component_lines"]),
+        "stock_total": int(row["stock_total"]),
+        "stock_damaged": int(row["stock_damaged"]),
+        "stock_lost": int(row["stock_lost"]),
+        "serviceable": serviceable,
+        "committed": committed,
+        "available": int(row["available"]),
+        "out_of_stock_lines": int(row["out_of_stock_lines"]),
+        "utilisation_percent": round(100.0 * committed / serviceable, 1) if serviceable else None,
+    }
+
+
+def _jobs(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT"
+        " COALESCE(SUM(CASE WHEN scheduled_date < ? THEN 1 ELSE 0 END), 0) AS overdue,"
+        " COALESCE(SUM(CASE WHEN scheduled_date = ? THEN 1 ELSE 0 END), 0) AS due_today"
+        " FROM jobs WHERE status IN ('scheduled', 'in_progress')",
+        (as_of.isoformat(), as_of.isoformat()),
+    )
+    return _section(
+        _by_status(conn, "jobs"), overdue=int(row["overdue"]), due_today=int(row["due_today"])
+    )
+
+
+def _inspections(db: Database, conn: sqlite3.Connection, as_of: date) -> Row:
+    due = inspection_due(db, as_of=as_of)
+    row = _one(
+        conn,
+        "SELECT COALESCE(SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0) AS open_defects,"
+        " COALESCE(SUM(CASE WHEN status = 'open' AND severity = 'critical'"
+        "   THEN 1 ELSE 0 END), 0) AS open_critical FROM inspection_defects",
+    )
+    return {
+        "overdue": sum(1 for item in due if int(item["days_overdue"]) > 0),
+        "due_today_or_overdue": len(due),
+        "never_inspected_due": sum(1 for item in due if item["never_inspected"]),
+        "open_defects": int(row["open_defects"]),
+        "open_critical_defects": int(row["open_critical"]),
+    }
+
+
+def _invoices(conn: sqlite3.Connection, as_of: date) -> Row:
+    rows = fetch_all(
+        conn,
+        "WITH settled AS ("
+        " SELECT i.*, "
+        "  (SELECT COALESCE(SUM(amount_cents), 0) FROM payments p WHERE p.invoice_id = i.id)"
+        "    AS paid,"
+        "  (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_notes cn"
+        "    WHERE cn.invoice_id = i.id) AS credited"
+        " FROM invoices i),"
+        " derived AS ("
+        "  SELECT *, CASE WHEN status = 'void' THEN 0"
+        "    ELSE total_cents - paid - credited END AS balance FROM settled)"
+        # Derived status mirrors invoicing.enrich_invoice: draft/void
+        # keep their lifecycle, settled is paid, part-settled is
+        # part_paid, and overdue overrides the rest.
+        " SELECT CASE"
+        "   WHEN status IN ('draft', 'void') THEN status"
+        "   WHEN status = 'issued' AND balance > 0 AND due_on < ? THEN 'overdue'"
+        "   WHEN balance <= 0 THEN 'paid'"
+        "   WHEN paid + credited > 0 THEN 'part_paid'"
+        "   ELSE 'issued' END AS derived_status, COUNT(*) AS n,"
+        "  COALESCE(SUM(CASE WHEN status = 'issued' THEN total_cents ELSE 0 END), 0) AS invoiced,"
+        "  COALESCE(SUM(CASE WHEN status = 'issued' THEN paid ELSE 0 END), 0) AS collected,"
+        "  COALESCE(SUM(CASE WHEN status = 'issued' THEN credited ELSE 0 END), 0) AS credited_sum,"
+        "  COALESCE(SUM(CASE WHEN status = 'issued' AND balance > 0 THEN balance ELSE 0 END), 0)"
+        "    AS outstanding,"
+        "  COALESCE(SUM(CASE WHEN status = 'issued' AND balance > 0 AND due_on < ?"
+        "    THEN balance ELSE 0 END), 0) AS overdue_balance"
+        " FROM derived GROUP BY derived_status",
+        (as_of.isoformat(), as_of.isoformat()),
+    )
+    by_status = {status: 0 for status in INVOICE_STATUSES}
+    totals = {
+        "invoiced": 0,
+        "collected": 0,
+        "credited_sum": 0,
+        "outstanding": 0,
+        "overdue_balance": 0,
+    }
+    for row in rows:
+        by_status[str(row["derived_status"])] = int(row["n"])
+        for key in totals:
+            totals[key] += int(row[key])
+    return {
+        "by_status": by_status,
+        "total": sum(by_status.values()),
+        "overdue": by_status["overdue"],
+        "overdue_balance_cents": totals["overdue_balance"],
+        "revenue_invoiced_cents": totals["invoiced"],
+        "collected_cents": totals["collected"],
+        "credited_cents": totals["credited_sum"],
+        "outstanding_cents": totals["outstanding"],
+    }
+
+
+def _audit(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT COUNT(*) AS total,"
+        " COALESCE(SUM(CASE WHEN substr(created_at, 1, 10) > ? THEN 1 ELSE 0 END), 0)"
+        "   AS last_7_days,"
+        " COUNT(DISTINCT actor) AS distinct_actors, MAX(created_at) AS latest"
+        " FROM audit_log",
+        ((as_of - timedelta(days=7)).isoformat(),),
+    )
+    return {
+        "total_events": int(row["total"]),
+        "events_last_7_days": int(row["last_7_days"]),
+        "distinct_actors": int(row["distinct_actors"]),
+        "latest_event_at": row["latest"],
+    }
+
+
+def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
+    """The full operational snapshot as of a date (default today)."""
+    effective = as_of or date.today()
+    with db.read() as conn:
+        schema = _one(conn, "SELECT MAX(version) AS v FROM schema_migrations")
+        return {
+            "as_of": effective.isoformat(),
+            "version": __version__,
+            "schema_version": int(schema["v"]) if schema["v"] else 0,
+            "supported_schema_version": MIGRATIONS[-1][0],
+            "hires": _hires(conn, effective),
+            "stock": _stock(conn),
+            "customers": _section(_by_status(conn, "customers")),
+            "crews": _section(_by_status(conn, "crews")),
+            "vehicles": _section(_by_status(conn, "vehicles")),
+            "jobs": _jobs(conn, effective),
+            "quotes": conversion_report(db),
+            "inspections": _inspections(db, conn, effective),
+            "invoices": _invoices(conn, effective),
+            "audit": _audit(conn, effective),
+        }

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from standfast.analytics.core import audit_trail
 from standfast.backup import create_backup, list_backups, restore_confirmation_token, verify_backup
 from standfast.catalogue import create_customer, list_customers
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.reports import audit_trail
 from standfast.restore import restore_backup
 from standfast.store import Database
 
@@ -196,7 +196,7 @@ def test_list_backups(db, actor, tmp_path) -> None:
     assert len(entries) == 2
     assert all(entry["manifest_present"] for entry in entries)
     assert all(entry["sha256_match"] is True for entry in entries)
-    assert entries[0]["schema_version"] == 9
+    assert entries[0]["schema_version"] == 10
     with pytest.raises(NotFoundError):
         list_backups(tmp_path / "missing")
 
@@ -206,7 +206,7 @@ def test_verify_older_schema_warns_and_newer_fails(db, actor, tmp_path) -> None:
     backup = tmp_path / "b" / result["path"].split("/")[-1]
     (tmp_path / "b" / (backup.name + ".manifest.json")).unlink()
     conn = sqlite3.connect(backup)
-    conn.execute("DELETE FROM schema_migrations WHERE version = 9")
+    conn.execute("DELETE FROM schema_migrations WHERE version = 10")
     conn.commit()
     conn.close()
     report = verify_backup(backup)

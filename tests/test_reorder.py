@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from standfast.analytics.purchasing import reorder_suggestions
 from standfast.catalogue import create_component, create_customer, set_reorder_point
 from standfast.errors import NotFoundError, ValidationError
 from standfast.hires import add_line, create_hire, reserve_hire
@@ -14,7 +15,6 @@ from standfast.purchasing import (
     create_purchase_order,
     send_purchase_order,
 )
-from standfast.purchasing_reports import reorder_suggestions
 from standfast.store import Database
 from standfast.suppliers import create_supplier, set_supplier_price
 
