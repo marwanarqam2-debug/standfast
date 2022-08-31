@@ -27,8 +27,8 @@ def test_migration_10_upgrades_v9_and_preserves_data(tmp_path) -> None:
     conn.close()
 
     database = Database(path)
-    assert database.initialise() == 10
-    assert database.initialise() == 10
+    assert database.initialise() >= 11
+    assert database.initialise() >= 11
     with database.read() as read_conn:
         tables = {
             row["name"]

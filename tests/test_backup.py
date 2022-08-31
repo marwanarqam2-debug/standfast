@@ -196,7 +196,7 @@ def test_list_backups(db, actor, tmp_path) -> None:
     assert len(entries) == 2
     assert all(entry["manifest_present"] for entry in entries)
     assert all(entry["sha256_match"] is True for entry in entries)
-    assert entries[0]["schema_version"] == 10
+    assert entries[0]["schema_version"] >= 11
     with pytest.raises(NotFoundError):
         list_backups(tmp_path / "missing")
 
@@ -206,7 +206,9 @@ def test_verify_older_schema_warns_and_newer_fails(db, actor, tmp_path) -> None:
     backup = tmp_path / "b" / result["path"].split("/")[-1]
     (tmp_path / "b" / (backup.name + ".manifest.json")).unlink()
     conn = sqlite3.connect(backup)
-    conn.execute("DELETE FROM schema_migrations WHERE version = 10")
+    conn.execute(
+        "DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)"
+    )
     conn.commit()
     conn.close()
     report = verify_backup(backup)
