@@ -120,3 +120,6 @@ def test_stock_value_by_pool_and_location(db: Database, actor: str) -> None:
     assert located["serviceable"]["value_cents"] == 90 * 2000
     assert report["locations"][0]["location_code"] == "A1"
     assert report["locations"][0]["value_cents"] == 180000
+    # Couplers: 200 owned, 20 on hire, none located -> 180 unlocated.
+    assert report["unlocated_serviceable_value_cents"] == 180 * 3000
+    assert report["unlocated_damaged_value_cents"] == 0

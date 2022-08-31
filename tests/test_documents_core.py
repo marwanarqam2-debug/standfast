@@ -86,3 +86,12 @@ def test_numbering_and_save(db: Database, actor: str, tmp_path) -> None:
         save_document(
             db, actor=actor, document=sample(db), output=tmp_path / "x.json", format="json"
         )
+
+
+def test_failed_write_burns_no_number(db: Database, actor: str, tmp_path) -> None:
+    directory = tmp_path / "a-directory"
+    directory.mkdir()
+    with pytest.raises(OSError):
+        save_document(db, actor=actor, document=sample(db), output=directory, overwrite=True)
+    result = save_document(db, actor=actor, document=sample(db), output=tmp_path / "ok.txt")
+    assert result["number"] == "INV-000001"

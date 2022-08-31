@@ -264,7 +264,13 @@ def stock_value_report(db: Database) -> Row:
         )
         bucket["quantity"] += int(row["quantity"])
         bucket["value_cents"] += int(row["value_cents"])
+    located_serviceable = located_by_pool.get("serviceable", {"value_cents": 0})["value_cents"]
+    located_damaged = located_by_pool.get("damaged", {"value_cents": 0})["value_cents"]
     return {
+        "unlocated_serviceable_value_cents": int(pool["serviceable_value_cents"] or 0)
+        - int(pool["on_hire_value_cents"] or 0)
+        - located_serviceable,
+        "unlocated_damaged_value_cents": int(pool["damaged_value_cents"] or 0) - located_damaged,
         "owned_value_cents": int(pool["owned_value_cents"] or 0),
         "serviceable_value_cents": int(pool["serviceable_value_cents"] or 0),
         "damaged_value_cents": int(pool["damaged_value_cents"] or 0),
