@@ -85,10 +85,12 @@ def delivery_lines(conn: sqlite3.Connection, delivery_id: int) -> list[Row]:
     """Delivery lines with component weights, in SKU order."""
     rows = fetch_all(
         conn,
-        "SELECT dl.*, c.sku, c.name AS component_name, c.weight_grams,"
+        "SELECT dl.*, c.sku, c.name AS component_name, c.weight_grams, c.volume_litres,"
         " c.weight_grams * dl.quantity AS line_weight_grams,"
         " c.weight_grams * dl.loaded_quantity AS loaded_weight_grams,"
-        " c.weight_grams * dl.delivered_quantity AS delivered_weight_grams"
+        " c.weight_grams * dl.delivered_quantity AS delivered_weight_grams,"
+        " c.volume_litres * dl.quantity AS line_volume_litres,"
+        " c.volume_litres * dl.loaded_quantity AS loaded_volume_litres"
         " FROM delivery_lines dl JOIN components c ON c.id = dl.component_id"
         " WHERE dl.delivery_id = ? ORDER BY c.sku",
         (delivery_id,),
@@ -107,6 +109,8 @@ def delivery_row(conn: sqlite3.Connection, delivery_id: int) -> Row:
     row["total_delivered_quantity"] = sum(int(line["delivered_quantity"]) for line in lines)
     row["total_weight_grams"] = sum(int(line["line_weight_grams"]) for line in lines)
     row["loaded_weight_grams"] = sum(int(line["loaded_weight_grams"]) for line in lines)
+    row["total_volume_litres"] = sum(int(line["line_volume_litres"]) for line in lines)
+    row["loaded_volume_litres"] = sum(int(line["loaded_volume_litres"]) for line in lines)
     row["distance_km"] = format_distance_km(int(row["distance_metres"]))
     return row
 
