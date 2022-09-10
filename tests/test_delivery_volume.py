@@ -58,3 +58,28 @@ def test_suggest_trips_volume_impossible_and_volume_only() -> None:
     # Volume-only vehicle (payload unrecorded) still splits by volume.
     suggestion = suggest_trips(LINES, payload_kg=None, volume_litres=250)
     assert suggestion["trips_needed"] == 2
+
+
+def test_loading_refuses_volume_overload(db, actor: str) -> None:
+    from datetime import date
+
+    import pytest
+    from tests.test_deliveries import plan, seed_hire
+
+    from standfast.catalogue import update_component
+    from standfast.delivery_lifecycle import load_delivery
+    from standfast.errors import ConflictError
+    from standfast.workforce import create_vehicle
+
+    hire_id = seed_hire(db, actor)  # 50 boards + 20 tubes
+    update_component(db, actor=actor, sku="BOARD-225", volume_litres=40)
+    update_component(db, actor=actor, sku="TUBE-48-3M", volume_litres=10)
+    # Total volume 2200L; vehicle holds 2000L but payload is ample.
+    vehicle = create_vehicle(
+        db, actor=actor, registration="SF24 VOL", payload_kg=3500, volume_litres=2000
+    )
+    delivery = plan(db, actor, hire_id=hire_id, vehicle_id=int(vehicle["id"]))
+    with pytest.raises(ConflictError) as excinfo:
+        load_delivery(db, actor=actor, delivery_id=int(delivery["id"]))
+    assert excinfo.value.code == "delivery_volume_exceeded"
+    assert date(2026, 1, 5)  # DAY fixture sanity

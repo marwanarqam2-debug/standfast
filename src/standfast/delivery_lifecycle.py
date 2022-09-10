@@ -156,6 +156,7 @@ def load_delivery(
         assessment = assess_load(
             loaded_view,
             payload_kg=int(vehicle["payload_kg"]),
+            volume_litres=int(vehicle["volume_litres"]),
             quantity_key="loaded_quantity",
         )
         if not assessment["payload_recorded"]:
@@ -164,12 +165,20 @@ def load_delivery(
                 "record one before loading",
                 code="vehicle_payload_unknown",
             )
-        if not assessment["fits"]:
+        if assessment["weight_fits"] is False:
             raise ConflictError(
                 f"loaded weight {assessment['total_weight_grams']} g exceeds "
                 f"vehicle {vehicle['registration']} payload "
                 f"{assessment['payload_grams']} g by {assessment['excess_grams']} g",
                 code="delivery_overloaded",
+            )
+        if assessment["volume_fits"] is False:
+            raise ConflictError(
+                f"loaded volume {assessment['total_volume_litres']} litres exceeds "
+                f"vehicle {vehicle['registration']} volume "
+                f"{assessment['vehicle_volume_litres']} litres by "
+                f"{assessment['excess_litres']} litres",
+                code="delivery_volume_exceeded",
             )
         for line in delivery["lines"]:
             conn.execute(
@@ -194,6 +203,8 @@ def load_delivery(
                 "loaded_quantity": sum(quantities.values()),
                 "loaded_weight_grams": assessment["total_weight_grams"],
                 "unknown_weight_skus": assessment["unknown_weight_skus"],
+                "loaded_volume_litres": assessment["total_volume_litres"],
+                "unknown_volume_skus": assessment["unknown_volume_skus"],
             },
         )
         return delivery_row(conn, delivery_id)
