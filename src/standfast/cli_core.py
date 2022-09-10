@@ -33,6 +33,12 @@ from standfast.catalogue import (
     update_customer,
 )
 from standfast.cli_args import optional_date
+from standfast.hire_variations import (
+    early_offhire_credit,
+    extend_hire,
+    variation_history,
+    vary_line_quantity,
+)
 from standfast.hires import (
     add_line,
     cancel_hire,
@@ -107,6 +113,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     add.add_argument("--weekly-rate", default="0")
     add.add_argument("--replacement-cost", default="0")
     add.add_argument("--weight-grams", type=int, default=0)
+    add.add_argument("--volume-litres", type=int, default=0, help="0 = unrecorded")
     add.add_argument(
         "--reorder-point",
         type=int,
@@ -133,6 +140,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     update.add_argument("--weekly-rate", help="decimal amount")
     update.add_argument("--replacement-cost", help="decimal amount")
     update.add_argument("--weight-grams", type=int)
+    update.add_argument("--volume-litres", type=int)
     update.add_argument("--reorder-point", type=int)
     comp_status = component.add_parser("status", help="retire or reactivate a component")
     comp_status.add_argument("sku")
@@ -189,6 +197,20 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     ret.add_argument("--damaged", type=int, default=0)
     ret.add_argument("--lost", type=int, default=0)
     ret.add_argument("--date", help="return date, ISO YYYY-MM-DD (default: today)")
+    extend = hire.add_parser("extend", help="extend the expected end date (audited)")
+    extend.add_argument("hire_id", type=int)
+    extend.add_argument("--expected-end", required=True, help="new ISO end date")
+    extend.add_argument("--reason", required=True)
+    vary = hire.add_parser("vary-line", help="set a line quantity, 0 removes (draft/reserved)")
+    vary.add_argument("hire_id", type=int)
+    vary.add_argument("--sku", required=True)
+    vary.add_argument("--quantity", type=int, required=True)
+    vary.add_argument("--reason", required=True)
+    credit = hire.add_parser("early-credit", help="credit for finishing before the expected end")
+    credit.add_argument("hire_id", type=int)
+    credit.add_argument("--actual-end", required=True, help="ISO date")
+    variations = hire.add_parser("variations", help="extension/variation audit history")
+    variations.add_argument("hire_id", type=int)
 
 
 def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]) -> Any:
@@ -261,6 +283,7 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                 weekly_hire_rate_cents=parse_money(args.weekly_rate, field="weekly rate"),
                 replacement_cost_cents=parse_money(args.replacement_cost, field="replacement cost"),
                 weight_grams=args.weight_grams,
+                volume_litres=args.volume_litres,
                 reorder_point=args.reorder_point,
                 description=args.description,
             )
@@ -293,6 +316,7 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                     else None
                 ),
                 weight_grams=args.weight_grams,
+                volume_litres=args.volume_litres,
                 reorder_point=args.reorder_point,
             )
         if subcommand == "status":
@@ -359,6 +383,31 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                 lost=args.lost,
                 return_date=optional_date(args.date, "return date"),
             )
+        if subcommand == "extend":
+            return extend_hire(
+                db,
+                actor=actor(args),
+                hire_id=args.hire_id,
+                new_expected_end=parse_date(args.expected_end, field="expected end date"),
+                reason=args.reason,
+            )
+        if subcommand == "vary-line":
+            return vary_line_quantity(
+                db,
+                actor=actor(args),
+                hire_id=args.hire_id,
+                sku=args.sku,
+                quantity=args.quantity,
+                reason=args.reason,
+            )
+        if subcommand == "early-credit":
+            return early_offhire_credit(
+                db,
+                hire_id=args.hire_id,
+                actual_end=parse_date(args.actual_end, field="actual end date"),
+            )
+        if subcommand == "variations":
+            return variation_history(db, hire_id=args.hire_id)
         if subcommand == "quote":
             hire = get_hire(db, args.hire_id)
             quote = quote_hire(
