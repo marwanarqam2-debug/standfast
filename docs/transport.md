@@ -85,19 +85,26 @@ load volume in litres. Component weights are whole grams, so payload
 arithmetic is exact: a load at exactly payload fits, one gram over
 does not.
 
-`delivery load-plan ID` reports the planned weight, the excess over
-payload to the gram, and a multi-trip split suggestion
-(first-fit decreasing by unit weight, splitting line quantities
-across trips). Two unknowns are flagged, never assumed: a vehicle
-with no recorded payload cannot be verified (`fits` is null), and
-components with no recorded weight make any "fits" answer
-provisional. A single unit heavier than the payload is named as
-impossible on that vehicle. Volume is recorded for planning but not
-checked, because components do not yet carry a volume.
+Components record a volume in whole litres per unit (0 =
+unrecorded, `component add/update --volume-litres`), so load
+planning checks both constraints with exact integer arithmetic: a
+load exactly at payload or volume fits; one gram or one litre over
+does not, and both excesses are reported exactly.
 
-Loading is where payload stops being advice: `delivery load` refuses
-an overloaded vehicle (`delivery_overloaded`, with the exact excess)
-and a vehicle with no recorded payload (`vehicle_payload_unknown`).
+`delivery load-plan ID` reports planned weight and volume, excesses,
+and a multi-trip split suggestion (first-fit decreasing by unit
+weight, splitting line quantities across trips, respecting both
+recorded capacities). Unknowns are flagged, never assumed: an
+unrecorded vehicle payload or volume cannot be verified for that
+constraint, and components with unrecorded weight or volume make
+any "fits" answer provisional. A single unit exceeding a recorded
+capacity is named as impossible on that vehicle.
+
+Loading is where limits stop being advice: `delivery load` refuses
+an overloaded vehicle (`delivery_overloaded`, exact excess), a
+volume-overloaded vehicle (`delivery_volume_exceeded`, exact
+excess in litres), and a vehicle with no recorded payload
+(`vehicle_payload_unknown`).
 A part-load is fine — the loaded weight is checked, not the planned
 weight. Vehicle and driver may be assigned or changed at load time,
 with the same conflict checks as planning.
