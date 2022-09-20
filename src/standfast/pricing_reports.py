@@ -156,3 +156,31 @@ def margin_report(db: Database, *, price_list_id: int | None = None) -> Row:
             }
         )
     return {"price_list_id": price_list_id, "components": components}
+
+
+def customer_tier_report(db: Database) -> Row:
+    """Customers grouped by pricing tier, with discount/list coverage."""
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT COALESCE(pricing_tier, 'standard') AS tier, COUNT(*) AS customers,"
+            " COALESCE(SUM(CASE WHEN discount_basis_points > 0 THEN 1 ELSE 0 END), 0)"
+            "   AS discounted,"
+            " COALESCE(SUM(CASE WHEN price_list_id IS NOT NULL THEN 1 ELSE 0 END), 0)"
+            "   AS on_price_list,"
+            " COALESCE(AVG(discount_basis_points), 0) AS avg_discount_bp"
+            " FROM customers WHERE status != 'closed'"
+            " GROUP BY COALESCE(pricing_tier, 'standard') ORDER BY tier",
+        )
+    return {
+        "tiers": [
+            {
+                "tier": row["tier"],
+                "customers": int(row["customers"]),
+                "discounted": int(row["discounted"]),
+                "on_price_list": int(row["on_price_list"]),
+                "average_discount_basis_points": round(float(row["avg_discount_bp"])),
+            }
+            for row in rows
+        ]
+    }

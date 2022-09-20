@@ -101,3 +101,36 @@ def test_margin_report(db: Database, actor: str) -> None:
     assert rows["BOARD-225"]["payback_weeks"] == 0
     standard = margin_report(db)
     assert {c["sku"]: c for c in standard["components"]}["TUBE-48"]["payback_weeks"] == 5
+
+
+def test_customer_tier_report_and_metrics(db: Database, actor: str) -> None:
+    from datetime import date
+
+    from standfast.analytics.metrics import collect_metrics
+    from standfast.catalogue import create_customer
+    from standfast.notifications import install_default_templates
+    from standfast.pricing import set_customer_pricing
+    from standfast.pricing_reports import customer_tier_report
+
+    price_list_id = seed(db, actor)
+    acme = create_customer(db, actor=actor, name="Acme")
+    create_customer(db, actor=actor, name="Beta")
+    set_customer_pricing(
+        db,
+        actor=actor,
+        customer_id=int(acme["id"]),
+        pricing_tier="trade",
+        discount_basis_points=1000,
+        price_list_id=price_list_id,
+    )
+    report = customer_tier_report(db)
+    tiers = {row["tier"]: row for row in report["tiers"]}
+    assert tiers["trade"]["customers"] == 1
+    assert tiers["trade"]["discounted"] == 1
+    assert tiers["standard"]["customers"] == 1
+    install_default_templates(db, actor=actor)
+    metrics = collect_metrics(db, as_of=date(2026, 1, 5))
+    assert metrics["pricing"]["total"] == 1
+    assert metrics["pricing"]["customers_on_list"] == 1
+    assert metrics["notifications"]["active_templates"] == 5
+    assert metrics["notifications"]["by_status"]["queued"] == 0

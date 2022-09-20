@@ -23,7 +23,7 @@ from standfast.pricing import (
     set_price_list_item,
     set_price_list_status,
 )
-from standfast.pricing_reports import bulk_adjust_rates, margin_report
+from standfast.pricing_reports import bulk_adjust_rates, customer_tier_report, margin_report
 from standfast.store import Database
 
 NOT_HANDLED = object()
@@ -94,6 +94,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     resolve.add_argument("--weeks", type=int, default=1)
     resolve.add_argument("--date", help="ISO date, default today")
     resolve.add_argument("--weekly-rate", help="explicit rate override")
+    pricing.add_parser("tiers", help="customers by pricing tier")
     margin = pricing.add_parser("margin", help="rate vs replacement cost payback")
     margin.add_argument("--price-list-id", type=int)
 
@@ -187,6 +188,8 @@ def dispatch(
                 else None
             ),
         )
+    if args.subcommand == "tiers":
+        return customer_tier_report(db)
     if args.subcommand == "margin":
         return margin_report(db, price_list_id=args.price_list_id)
     return NOT_HANDLED

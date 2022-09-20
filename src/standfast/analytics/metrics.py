@@ -42,6 +42,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "crews": ("active", "inactive"),
     "vehicles": ("active", "maintenance", "retired"),
     "jobs": ("scheduled", "in_progress", "completed", "cancelled"),
+    "price_lists": ("draft", "active", "archived"),
+    "notifications": ("queued", "rendered", "sent", "cancelled"),
 }
 
 
@@ -218,6 +220,42 @@ def _audit(conn: sqlite3.Connection, as_of: date) -> Row:
     }
 
 
+def _pricing(conn: sqlite3.Connection) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM price_list_items) AS items,"
+        " (SELECT COUNT(*) FROM duration_discounts) AS duration_discounts,"
+        " (SELECT COUNT(*) FROM customers WHERE price_list_id IS NOT NULL)"
+        "   AS customers_on_list,"
+        " (SELECT COUNT(*) FROM customers WHERE discount_basis_points > 0)"
+        "   AS customers_discounted,"
+        " (SELECT COUNT(*) FROM price_change_history) AS rate_changes",
+    )
+    return _section(
+        _by_status(conn, "price_lists"),
+        items=int(row["items"]),
+        duration_discounts=int(row["duration_discounts"]),
+        customers_on_list=int(row["customers_on_list"]),
+        customers_discounted=int(row["customers_discounted"]),
+        rate_changes=int(row["rate_changes"]),
+    )
+
+
+def _notifications(conn: sqlite3.Connection) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM notification_templates WHERE status = 'active')"
+        "   AS active_templates,"
+        " (SELECT COUNT(*) FROM customers WHERE notifications_opt_out = 1)"
+        "   AS customers_opted_out",
+    )
+    return _section(
+        _by_status(conn, "notifications"),
+        active_templates=int(row["active_templates"]),
+        customers_opted_out=int(row["customers_opted_out"]),
+    )
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -237,5 +275,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "quotes": conversion_report(db),
             "inspections": _inspections(db, conn, effective),
             "invoices": _invoices(conn, effective),
+            "pricing": _pricing(conn),
+            "notifications": _notifications(conn),
             "audit": _audit(conn, effective),
         }
