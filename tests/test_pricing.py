@@ -191,3 +191,32 @@ def test_duration_discount_crud(db: Database, actor: str) -> None:
         remove_duration_discount(db, actor=actor, min_weeks=4)
     with pytest.raises(ValidationError):
         set_duration_discount(db, actor=actor, min_weeks=0, discount_basis_points=1)
+
+
+def test_preview_and_clone(db: Database, actor: str) -> None:
+    from standfast.pricing import clone_price_list, preview_rate
+
+    customer_id, _component = seed(db, actor)
+    preview = preview_rate(
+        db, customer_id=customer_id, sku="TUBE-48", on_date=date(2026, 1, 5), weeks=2
+    )
+    assert preview["weekly_rate_cents"] == 1000
+    assert preview["source"] == "standard"
+    with pytest.raises(NotFoundError):
+        preview_rate(db, customer_id=999, sku="TUBE-48", on_date=date(2026, 1, 5), weeks=1)
+    price_list = create_price_list(db, actor=actor, name="Trade")
+    set_price_list_item(
+        db,
+        actor=actor,
+        price_list_id=int(price_list["id"]),
+        sku="TUBE-48",
+        weekly_rate_cents=800,
+    )
+    set_price_list_status(db, actor=actor, price_list_id=int(price_list["id"]), status="active")
+    clone = clone_price_list(
+        db, actor=actor, price_list_id=int(price_list["id"]), name="Trade 2027"
+    )
+    assert clone["status"] == "draft"
+    assert clone["items"][0]["weekly_rate_cents"] == 800
+    with pytest.raises(ConflictError):
+        clone_price_list(db, actor=actor, price_list_id=int(price_list["id"]), name="Trade")

@@ -512,3 +512,99 @@ def resolve_rate(
         "customer_discount_basis_points": customer_bp,
         "duration_discount_basis_points": duration_bp,
     }
+
+
+def preview_rate(
+    db: Database,
+    *,
+    customer_id: int,
+    sku: str,
+    on_date: date,
+    weeks: int,
+    explicit_rate_cents: int | None = None,
+) -> Row:
+    """Resolve a rate without writing anything (the pricing preview)."""
+    require_positive_int(weeks, field="weeks")
+    clean_sku = require_sku(sku)
+    with db.read() as conn:
+        customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
+        if customer is None:
+            raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
+        component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+        if component is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        result = resolve_rate(
+            conn,
+            customer_id=customer_id,
+            component=component,
+            on_date=on_date,
+            weeks=weeks,
+            explicit_rate_cents=explicit_rate_cents,
+        )
+    return {
+        "customer_id": customer_id,
+        "sku": clean_sku,
+        "on_date": on_date.isoformat(),
+        "weeks": weeks,
+        **result,
+    }
+
+
+def clone_price_list(db: Database, *, actor: str, price_list_id: int, name: str) -> Row:
+    """Copy a price list and its items into a new draft list.
+
+    The clone starts as a draft even if the source is active, so a
+    copied card never prices lines before someone reviews it. Item
+    history is recorded on the clone with the clone as its reason.
+    """
+    actor = require_actor(actor)
+    clean_name = require_text(name, field="price list name")
+    with db.transaction() as conn:
+        source = _price_list_row(conn, price_list_id)
+        if fetch_one(conn, "SELECT id FROM price_lists WHERE name = ?", (clean_name,)):
+            raise ConflictError(
+                f"price list {clean_name!r} already exists", code="price_list_exists"
+            )
+        cursor = conn.execute(
+            "INSERT INTO price_lists (name, valid_from, valid_to, notes, created_by,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                clean_name,
+                source["valid_from"],
+                source["valid_to"],
+                source["notes"],
+                actor,
+                db.now_iso(),
+            ),
+        )
+        clone_id = int(cursor.lastrowid or 0)
+        items = fetch_all(
+            conn,
+            "SELECT * FROM price_list_items WHERE price_list_id = ? ORDER BY component_id",
+            (price_list_id,),
+        )
+        for item in items:
+            conn.execute(
+                "INSERT INTO price_list_items (price_list_id, component_id,"
+                " weekly_rate_cents, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)",
+                (clone_id, item["component_id"], item["weekly_rate_cents"], actor, db.now_iso()),
+            )
+            _record_history(
+                conn,
+                db,
+                actor=actor,
+                price_list_id=clone_id,
+                component_id=int(item["component_id"]),
+                old_rate_cents=None,
+                new_rate_cents=int(item["weekly_rate_cents"]),
+                reason=f"cloned from {source['name']}",
+            )
+        db.audit(
+            conn,
+            actor=actor,
+            action="price_list.clone",
+            entity_type="price_list",
+            entity_id=clone_id,
+            detail={"source_id": price_list_id, "name": clean_name, "items": len(items)},
+        )
+    return get_price_list(db, clone_id)

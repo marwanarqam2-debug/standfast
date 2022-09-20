@@ -6,13 +6,15 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import optional_date
+from standfast.cli_args import date_or_today, optional_date
 from standfast.money import parse_money
 from standfast.pricing import (
+    clone_price_list,
     create_price_list,
     get_price_list,
     list_duration_discounts,
     list_price_lists,
+    preview_rate,
     price_history,
     remove_duration_discount,
     remove_price_list_item,
@@ -83,6 +85,15 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     bulk.add_argument("--price-list-id", type=int, help="omit for standard rates")
     bulk.add_argument("--reason", default="bulk adjustment")
     bulk.add_argument("--dry-run", action="store_true")
+    clone = pricing.add_parser("list-clone", help="copy a list into a new draft")
+    clone.add_argument("price_list_id", type=int)
+    clone.add_argument("--name", required=True)
+    resolve = pricing.add_parser("resolve", help="preview a resolved rate, writing nothing")
+    resolve.add_argument("--customer-id", type=int, required=True)
+    resolve.add_argument("--sku", required=True)
+    resolve.add_argument("--weeks", type=int, default=1)
+    resolve.add_argument("--date", help="ISO date, default today")
+    resolve.add_argument("--weekly-rate", help="explicit rate override")
     margin = pricing.add_parser("margin", help="rate vs replacement cost payback")
     margin.add_argument("--price-list-id", type=int)
 
@@ -158,6 +169,23 @@ def dispatch(
             price_list_id=args.price_list_id,
             reason=args.reason,
             dry_run=args.dry_run,
+        )
+    if args.subcommand == "list-clone":
+        return clone_price_list(
+            db, actor=actor(args), price_list_id=args.price_list_id, name=args.name
+        )
+    if args.subcommand == "resolve":
+        return preview_rate(
+            db,
+            customer_id=args.customer_id,
+            sku=args.sku,
+            on_date=date_or_today(args.date, "date"),
+            weeks=args.weeks,
+            explicit_rate_cents=(
+                parse_money(args.weekly_rate, field="weekly rate")
+                if args.weekly_rate is not None
+                else None
+            ),
         )
     if args.subcommand == "margin":
         return margin_report(db, price_list_id=args.price_list_id)
