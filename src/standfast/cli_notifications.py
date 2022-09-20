@@ -7,10 +7,12 @@ records that a human or external tool delivered it.
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Callable
 from typing import Any
 
 from standfast.cli_args import date_or_today
+from standfast.errors import ValidationError
 from standfast.notification_generators import (
     queue_invoice_issued,
     run_due_reminders,
@@ -24,9 +26,11 @@ from standfast.notifications import (
     list_notifications,
     list_templates,
     mark_sent,
+    queue_manual_notification,
     render_notification,
     retire_template,
     set_contact_preferences,
+    update_template,
 )
 from standfast.store import Database
 
@@ -46,6 +50,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument("--channel", choices=["email", "sms", "letter"], default="email")
     create.add_argument("--subject", default="")
     create.add_argument("--body", required=True, help="text with {variable} placeholders")
+    update = notify.add_parser("template-update", help="edit an active template")
+    update.add_argument("code")
+    update.add_argument("--channel", choices=["email", "sms", "letter"])
+    update.add_argument("--subject")
+    update.add_argument("--body")
     retire = notify.add_parser("template-retire", help="retire a template")
     retire.add_argument("code")
 
@@ -63,6 +72,10 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     cancel.add_argument("notification_id", type=int)
     cancel.add_argument("--reason", required=True)
 
+    queue = notify.add_parser("queue", help="queue one notification by hand")
+    queue.add_argument("--template", required=True)
+    queue.add_argument("--customer-id", type=int, required=True)
+    queue.add_argument("--variables", required=True, help="JSON object of template variables")
     issued = notify.add_parser("invoice-issued", help="queue the issued-invoice message")
     issued.add_argument("invoice_id", type=int)
     dunning = notify.add_parser("dunning", help="queue 7/14/30-day overdue reminders (idempotent)")
@@ -114,6 +127,33 @@ def dispatch(
     if args.subcommand == "cancel":
         return cancel_notification(
             db, actor=actor(args), notification_id=args.notification_id, reason=args.reason
+        )
+    if args.subcommand == "template-update":
+        return update_template(
+            db,
+            actor=actor(args),
+            code=args.code,
+            subject=args.subject,
+            body=args.body,
+            channel=args.channel,
+        )
+    if args.subcommand == "queue":
+        try:
+            variables = json.loads(args.variables)
+        except json.JSONDecodeError as exc:
+            raise ValidationError(
+                f"--variables is not valid JSON: {exc}", code="variables_json_invalid"
+            ) from exc
+        if not isinstance(variables, dict):
+            raise ValidationError(
+                "--variables must be a JSON object", code="variables_json_invalid"
+            )
+        return queue_manual_notification(
+            db,
+            actor=actor(args),
+            template_code=args.template,
+            customer_id=args.customer_id,
+            variables=variables,
         )
     if args.subcommand == "invoice-issued":
         return queue_invoice_issued(db, actor=actor(args), invoice_id=args.invoice_id)

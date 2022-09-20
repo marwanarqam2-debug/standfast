@@ -444,3 +444,106 @@ def recipient_for(customer: Row, channel: str) -> str | None:
         value = customer.get("address")
     text = optional_text(str(value) if value is not None else None, field="recipient")
     return text
+
+
+def update_template(
+    db: Database,
+    *,
+    actor: str,
+    code: str,
+    subject: str | None = None,
+    body: str | None = None,
+    channel: str | None = None,
+) -> Row:
+    """Edit an active template; queued notifications keep their variables.
+
+    A queued notification renders against the template as it stands
+    at render time, so editing a template to need new variables can
+    strand queued rows -- rendering then refuses loudly with the
+    missing variable named, rather than sending a half-filled text.
+    """
+    actor = require_actor(actor)
+    if subject is None and body is None and channel is None:
+        raise ValidationError("nothing to update", code="template_update_empty")
+    if channel is not None:
+        require_choice(channel, CHANNELS, field="channel")
+    with db.transaction() as conn:
+        template = fetch_one(
+            conn,
+            "SELECT * FROM notification_templates WHERE code = ? AND status = 'active'",
+            (code,),
+        )
+        if template is None:
+            raise NotFoundError(
+                f"active template {code!r} does not exist", code="template_not_found"
+            )
+        new_subject = subject if subject is not None else str(template["subject"])
+        new_body = (
+            require_text(body, field="template body", max_length=10000)
+            if body is not None
+            else str(template["body"])
+        )
+        template_variables(new_subject, new_body)
+        conn.execute(
+            "UPDATE notification_templates SET subject = ?, body = ?,"
+            " channel = COALESCE(?, channel), updated_at = ? WHERE id = ?",
+            (new_subject, new_body, channel, db.now_iso(), template["id"]),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="notification_template.update",
+            entity_type="notification_template",
+            entity_id=int(template["id"]),
+            detail={"code": code},
+        )
+        row = fetch_one(
+            conn, "SELECT * FROM notification_templates WHERE id = ?", (template["id"],)
+        )
+        assert row is not None
+        return row
+
+
+def queue_manual_notification(
+    db: Database,
+    *,
+    actor: str,
+    template_code: str,
+    customer_id: int,
+    variables: dict[str, Any],
+) -> Row:
+    """Queue one notification by hand for a customer.
+
+    Contact preferences still apply: an opted-out customer is a
+    conflict, and a missing recipient for the preferred channel is
+    refused rather than queued to nowhere.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
+        if customer is None:
+            raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
+        if int(customer["notifications_opt_out"]):
+            raise ConflictError(
+                f"customer {customer_id} has opted out of notifications",
+                code="customer_opted_out",
+            )
+        channel = str(customer["contact_channel"])
+        recipient = recipient_for(customer, channel)
+        if recipient is None:
+            raise ConflictError(
+                f"customer {customer_id} has no recorded {channel} recipient",
+                code="customer_no_recipient",
+            )
+        queued = queue_notification(
+            conn,
+            db,
+            actor=actor,
+            template_code=template_code,
+            customer_id=customer_id,
+            recipient=recipient,
+            channel=channel,
+            variables=variables,
+        )
+        assert queued is not None  # no dedupe key, so never deduped
+        return queued

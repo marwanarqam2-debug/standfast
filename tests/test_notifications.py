@@ -134,3 +134,46 @@ def test_cancel_and_contact_preferences(db: Database, actor: str) -> None:
     assert updated["notifications_opt_out"] == 1
     with pytest.raises(ValidationError):
         set_contact_preferences(db, actor=actor, customer_id=customer_id, contact_channel="fax")
+
+
+def test_template_update_and_manual_queue(db: Database, actor: str) -> None:
+    from standfast.notifications import queue_manual_notification, update_template
+
+    install_default_templates(db, actor=actor)
+    customer = create_customer(db, actor=actor, name="Acme", email="a@example.com")
+    updated = update_template(
+        db, actor=actor, code="quote_expiring", subject="Quote {quote_reference} soon"
+    )
+    assert updated["subject"] == "Quote {quote_reference} soon"
+    with pytest.raises(ValidationError):
+        update_template(db, actor=actor, code="quote_expiring")
+    queued = queue_manual_notification(
+        db,
+        actor=actor,
+        template_code="quote_expiring",
+        customer_id=int(customer["id"]),
+        variables={
+            "quote_reference": "Q-1",
+            "company_name": "Standfast",
+            "customer_name": "Acme",
+            "valid_until": "2026-02-01",
+        },
+    )
+    assert queued["status"] == "queued"
+    assert queued["recipient"] == "a@example.com"
+    set_contact_preferences(
+        db, actor=actor, customer_id=int(customer["id"]), notifications_opt_out=True
+    )
+    with pytest.raises(ConflictError):
+        queue_manual_notification(
+            db,
+            actor=actor,
+            template_code="quote_expiring",
+            customer_id=int(customer["id"]),
+            variables={
+                "quote_reference": "Q-2",
+                "company_name": "Standfast",
+                "customer_name": "Acme",
+                "valid_until": "2026-02-01",
+            },
+        )
