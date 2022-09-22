@@ -223,10 +223,10 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
     clean_sku = require_sku(sku)
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] != "draft":
+        if hire["status"] not in ("draft", "reserved"):
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; lines can only be "
-                "removed while draft",
+                "removed while draft or reserved",
                 code="hire_lines_locked",
             )
         cursor = conn.execute(

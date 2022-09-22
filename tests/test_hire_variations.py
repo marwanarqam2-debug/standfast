@@ -115,3 +115,14 @@ def test_early_offhire_credit(db: Database, actor: str) -> None:
     assert credit["weeks_saved"] == 0
     with pytest.raises(ValidationError):
         early_offhire_credit(db, hire_id=hire_id, actual_end=date(2026, 1, 1))
+
+
+def test_remove_line_on_reserved_frees_stock(db: Database, actor: str) -> None:
+    from standfast.catalogue import get_component
+    from standfast.hires import remove_line
+
+    hire_id = seed(db, actor)
+    reserve_hire(db, actor=actor, hire_id=hire_id)
+    assert get_component(db, "TUBE-48")["available"] == 40
+    remove_line(db, actor=actor, hire_id=hire_id, sku="TUBE-48")
+    assert get_component(db, "TUBE-48")["available"] == 50

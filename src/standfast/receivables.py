@@ -12,7 +12,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import NotFoundError, ValidationError
+from standfast.customers import get_customer
+from standfast.errors import ValidationError
 from standfast.invoicing import INVOICE_STATUSES, enrich_invoice, invoice_lines, load_invoice
 from standfast.store import Database, Row, fetch_all, fetch_one
 
@@ -111,14 +112,6 @@ def _ageing_bucket(days_overdue: int) -> str:
     return "90+"
 
 
-def _require_customer(db: Database, customer_id: int) -> Row:
-    with db.read() as conn:
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    if row is None:
-        raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
-    return row
-
-
 def _open_invoices(db: Database, *, as_of: date, customer_id: int | None) -> list[Row]:
     """Issued invoices with money still owed, oldest due date first."""
     invoices = [
@@ -144,7 +137,7 @@ def overdue_invoices(
     ``payment_state`` so chasing can acknowledge what has been paid.
     """
     if customer_id is not None:
-        _require_customer(db, customer_id)
+        get_customer(db, customer_id)
     effective = as_of or date.today()
     return [
         invoice
@@ -165,7 +158,7 @@ def ageing_report(
     and appear in no bucket.
     """
     if customer_id is not None:
-        _require_customer(db, customer_id)
+        get_customer(db, customer_id)
     effective = as_of or date.today()
     invoices = _open_invoices(db, as_of=effective, customer_id=customer_id)
     buckets = []
@@ -198,7 +191,7 @@ def customer_statement(db: Database, customer_id: int, *, as_of: date | None = N
     a negative entry, a refund due. With ``as_of``, entries after that
     date are excluded, giving the account as it stood then.
     """
-    customer = _require_customer(db, customer_id)
+    customer = get_customer(db, customer_id)
     cutoff = as_of.isoformat() if as_of is not None else None
     with db.read() as conn:
         invoices = fetch_all(
