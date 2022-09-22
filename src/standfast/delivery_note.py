@@ -33,6 +33,8 @@ def delivery_note(db: Database, delivery_id: int) -> Row:
             "unit_weight_grams": line["weight_grams"],
             "line_weight_grams": line["line_weight_grams"],
             "line_weight_kg": _kg(int(line["line_weight_grams"])),
+            "unit_volume_litres": line["volume_litres"],
+            "line_volume_litres": line["line_volume_litres"],
             "condition_notes": line["condition_notes"],
         }
         for line in delivery["lines"]
@@ -58,6 +60,8 @@ def delivery_note(db: Database, delivery_id: int) -> Row:
         "total_delivered_quantity": delivery["total_delivered_quantity"],
         "total_weight_grams": delivery["total_weight_grams"],
         "total_weight_kg": _kg(int(delivery["total_weight_grams"])),
+        "total_volume_litres": delivery["total_volume_litres"],
+        "loaded_volume_litres": delivery["loaded_volume_litres"],
         "charge": {
             "base_cents": delivery["base_rate_cents"],
             "distance_cents": delivery["distance_charge_cents"],

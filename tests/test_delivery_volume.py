@@ -83,3 +83,18 @@ def test_loading_refuses_volume_overload(db, actor: str) -> None:
         load_delivery(db, actor=actor, delivery_id=int(delivery["id"]))
     assert excinfo.value.code == "delivery_volume_exceeded"
     assert date(2026, 1, 5)  # DAY fixture sanity
+
+
+def test_delivery_note_carries_volume(db, actor: str) -> None:
+    from tests.test_deliveries import plan, seed_hire
+
+    from standfast.catalogue import update_component
+    from standfast.delivery_note import delivery_note
+
+    hire_id = seed_hire(db, actor)
+    update_component(db, actor=actor, sku="BOARD-225", volume_litres=40)
+    delivery = plan(db, actor, hire_id=hire_id)
+    note = delivery_note(db, int(delivery["id"]))
+    assert note["total_volume_litres"] == 50 * 40
+    board = next(line for line in note["lines"] if line["sku"] == "BOARD-225")
+    assert board["line_volume_litres"] == 2000
