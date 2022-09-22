@@ -9,21 +9,23 @@ from typing import Any
 from standfast.cli_args import date_or_today, optional_date
 from standfast.money import parse_money
 from standfast.pricing import (
-    clone_price_list,
     create_price_list,
     get_price_list,
-    list_duration_discounts,
     list_price_lists,
-    preview_rate,
     price_history,
-    remove_duration_discount,
     remove_price_list_item,
     set_customer_pricing,
-    set_duration_discount,
     set_price_list_item,
     set_price_list_status,
 )
 from standfast.pricing_reports import bulk_adjust_rates, customer_tier_report, margin_report
+from standfast.pricing_resolve import (
+    clone_price_list,
+    list_duration_discounts,
+    preview_rate,
+    remove_duration_discount,
+    set_duration_discount,
+)
 from standfast.store import Database
 
 NOT_HANDLED = object()

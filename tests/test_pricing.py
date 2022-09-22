@@ -10,16 +10,18 @@ from standfast.pricing import (
     apply_discount_bp,
     create_price_list,
     get_price_list,
-    list_duration_discounts,
     list_price_lists,
     price_history,
-    remove_duration_discount,
     remove_price_list_item,
-    resolve_rate,
     set_customer_pricing,
-    set_duration_discount,
     set_price_list_item,
     set_price_list_status,
+)
+from standfast.pricing_resolve import (
+    list_duration_discounts,
+    remove_duration_discount,
+    resolve_rate,
+    set_duration_discount,
 )
 from standfast.store import Database
 
@@ -194,7 +196,7 @@ def test_duration_discount_crud(db: Database, actor: str) -> None:
 
 
 def test_preview_and_clone(db: Database, actor: str) -> None:
-    from standfast.pricing import clone_price_list, preview_rate
+    from standfast.pricing_resolve import clone_price_list, preview_rate
 
     customer_id, _component = seed(db, actor)
     preview = preview_rate(

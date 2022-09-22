@@ -40,7 +40,7 @@ from typing import Any
 from standfast.billing import chargeable_weeks, tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.pricing import resolve_rate
+from standfast.pricing_resolve import resolve_rate
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,

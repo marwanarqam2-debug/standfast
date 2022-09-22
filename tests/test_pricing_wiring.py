@@ -7,10 +7,10 @@ from standfast.hires import add_line, create_hire, get_hire
 from standfast.pricing import (
     create_price_list,
     set_customer_pricing,
-    set_duration_discount,
     set_price_list_item,
     set_price_list_status,
 )
+from standfast.pricing_resolve import set_duration_discount
 from standfast.quotes import add_quote_line, create_quote
 from standfast.store import Database
 

@@ -24,7 +24,7 @@ from standfast.billing import chargeable_weeks, damage_charge, loss_charge, quot
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
-from standfast.pricing import resolve_rate
+from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
