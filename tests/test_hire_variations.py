@@ -126,3 +126,19 @@ def test_remove_line_on_reserved_frees_stock(db: Database, actor: str) -> None:
     assert get_component(db, "TUBE-48")["available"] == 40
     remove_line(db, actor=actor, hire_id=hire_id, sku="TUBE-48")
     assert get_component(db, "TUBE-48")["available"] == 50
+
+
+def test_add_line_rate_conflict_refused(db: Database, actor: str) -> None:
+    hire_id = seed(db, actor)
+    with pytest.raises(ConflictError):
+        add_line(
+            db,
+            actor=actor,
+            hire_id=hire_id,
+            sku="TUBE-48",
+            quantity=1,
+            weekly_rate_cents=500,
+        )
+    # Same rate adds fine.
+    line = add_line(db, actor=actor, hire_id=hire_id, sku="TUBE-48", quantity=1)
+    assert line["quantity"] == 11

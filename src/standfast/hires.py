@@ -194,6 +194,19 @@ def add_line(
             explicit_rate_cents=weekly_rate_cents,
         )
         rate = int(pricing["weekly_rate_cents"])
+        existing_line = fetch_one(
+            conn,
+            "SELECT * FROM hire_lines WHERE hire_id = ? AND component_id = ?",
+            (hire_id, component["id"]),
+        )
+        if existing_line is not None and int(existing_line["weekly_rate_cents"]) != rate:
+            raise ConflictError(
+                f"hire {hire['reference']} already has {clean_sku} at "
+                f"{existing_line['weekly_rate_cents']} cents/week; adding at "
+                f"{rate} would silently keep the old rate -- vary the line "
+                "or remove and re-add it",
+                code="hire_line_rate_conflict",
+            )
         conn.execute(
             "INSERT INTO hire_lines (hire_id, component_id, quantity, weekly_rate_cents)"
             " VALUES (?, ?, ?, ?)"
