@@ -75,6 +75,19 @@ def _queue_for_customer(
         result["notification_ids"].append(int(queued["id"]))
 
 
+def _customer_map(conn: sqlite3.Connection, customer_ids: set[int]) -> dict[int, Row]:
+    """Customers by id in one query -- generators never fetch per row."""
+    if not customer_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in customer_ids)
+    rows = fetch_all(
+        conn,
+        f"SELECT * FROM customers WHERE id IN ({placeholders})",  # noqa: S608 - placeholders only
+        tuple(sorted(customer_ids)),
+    )
+    return {int(row["id"]): row for row in rows}
+
+
 def _result() -> Row:
     return {
         "queued": 0,
@@ -151,15 +164,13 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
             " WHERE i.status = 'issued' AND i.due_on < ? ORDER BY i.due_on, i.id",
             (as_of.isoformat(),),
         )
+        customers = _customer_map(conn, {int(invoice["customer_id"]) for invoice in invoices})
         for invoice in invoices:
             balance = int(invoice["balance_cents"])
             if balance <= 0:
                 continue
             days_overdue = (as_of - date.fromisoformat(str(invoice["due_on"]))).days
-            customer = fetch_one(
-                conn, "SELECT * FROM customers WHERE id = ?", (invoice["customer_id"],)
-            )
-            assert customer is not None
+            customer = customers[int(invoice["customer_id"])]
             for stage in DUNNING_STAGES_DAYS:
                 if days_overdue < stage:
                     continue
@@ -208,11 +219,9 @@ def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int
             " ORDER BY next_due_date, h.id",
             (horizon,),
         )
+        customers = _customer_map(conn, {int(row["customer_id"]) for row in inspections})
         for row in inspections:
-            customer = fetch_one(
-                conn, "SELECT * FROM customers WHERE id = ?", (row["customer_id"],)
-            )
-            assert customer is not None
+            customer = customers[int(row["customer_id"])]
             _queue_for_customer(
                 conn,
                 db,
@@ -237,11 +246,9 @@ def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int
             " AND valid_until >= ? AND valid_until <= ? ORDER BY valid_until, id",
             (as_of.isoformat(), horizon),
         )
+        customers = _customer_map(conn, {int(q["customer_id"]) for q in quotes})
         for quote in quotes:
-            customer = fetch_one(
-                conn, "SELECT * FROM customers WHERE id = ?", (quote["customer_id"],)
-            )
-            assert customer is not None
+            customer = customers[int(quote["customer_id"])]
             _queue_for_customer(
                 conn,
                 db,
@@ -268,11 +275,9 @@ def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int
             " AND d.scheduled_date <= ? ORDER BY d.scheduled_date, d.id",
             (as_of.isoformat(), horizon),
         )
+        customers = _customer_map(conn, {int(d["customer_id"]) for d in deliveries})
         for delivery in deliveries:
-            customer = fetch_one(
-                conn, "SELECT * FROM customers WHERE id = ?", (delivery["customer_id"],)
-            )
-            assert customer is not None
+            customer = customers[int(delivery["customer_id"])]
             _queue_for_customer(
                 conn,
                 db,
