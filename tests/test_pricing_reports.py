@@ -108,7 +108,9 @@ def test_customer_tier_report_and_metrics(db: Database, actor: str) -> None:
 
     from standfast.analytics.metrics import collect_metrics
     from standfast.catalogue import create_customer
-    from standfast.notifications import install_default_templates
+    from standfast.notification_templates import (
+        install_default_templates,
+    )
     from standfast.pricing import set_customer_pricing
     from standfast.pricing_reports import customer_tier_report
 

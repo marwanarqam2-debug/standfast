@@ -47,7 +47,9 @@ from standfast.import_fields import (
     require_duplicate_mode,
     require_import_entity,
 )
-from standfast.notifications import set_contact_preferences
+from standfast.notifications import (
+    set_contact_preferences,
+)
 from standfast.pricing import set_customer_pricing
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.suppliers import create_supplier, set_supplier_status, update_supplier

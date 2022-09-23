@@ -13,8 +13,10 @@ from standfast.notification_generators import (
     run_due_reminders,
     run_dunning,
 )
-from standfast.notifications import (
+from standfast.notification_templates import (
     install_default_templates,
+)
+from standfast.notifications import (
     list_notifications,
     set_contact_preferences,
 )

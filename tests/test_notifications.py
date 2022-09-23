@@ -4,18 +4,20 @@ import pytest
 
 from standfast.catalogue import create_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.notification_templates import (
+    create_template,
+    install_default_templates,
+    list_templates,
+    render_template,
+    retire_template,
+)
 from standfast.notifications import (
     cancel_notification,
-    create_template,
     get_notification,
-    install_default_templates,
     list_notifications,
-    list_templates,
     mark_sent,
     queue_notification,
     render_notification,
-    render_template,
-    retire_template,
     set_contact_preferences,
 )
 from standfast.store import Database
@@ -137,7 +139,8 @@ def test_cancel_and_contact_preferences(db: Database, actor: str) -> None:
 
 
 def test_template_update_and_manual_queue(db: Database, actor: str) -> None:
-    from standfast.notifications import queue_manual_notification, update_template
+    from standfast.notification_templates import update_template
+    from standfast.notifications import queue_manual_notification
 
     install_default_templates(db, actor=actor)
     customer = create_customer(db, actor=actor, name="Acme", email="a@example.com")

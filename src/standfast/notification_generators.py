@@ -21,7 +21,10 @@ from typing import Any
 
 from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
-from standfast.notifications import queue_notification, recipient_for
+from standfast.notifications import (
+    queue_notification,
+    recipient_for,
+)
 from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor, require_non_negative_int

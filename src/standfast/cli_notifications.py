@@ -18,19 +18,21 @@ from standfast.notification_generators import (
     run_due_reminders,
     run_dunning,
 )
+from standfast.notification_templates import (
+    create_template,
+    install_default_templates,
+    list_templates,
+    retire_template,
+    update_template,
+)
 from standfast.notifications import (
     cancel_notification,
-    create_template,
     get_notification,
-    install_default_templates,
     list_notifications,
-    list_templates,
     mark_sent,
     queue_manual_notification,
     render_notification,
-    retire_template,
     set_contact_preferences,
-    update_template,
 )
 from standfast.store import Database
 

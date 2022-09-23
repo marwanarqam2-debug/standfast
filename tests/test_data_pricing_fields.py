@@ -5,7 +5,9 @@ import json
 from standfast.catalogue import create_component, create_customer, get_component, get_customer
 from standfast.data_export import export_json
 from standfast.data_import import import_rows
-from standfast.notifications import set_contact_preferences
+from standfast.notifications import (
+    set_contact_preferences,
+)
 from standfast.pricing import set_customer_pricing
 from standfast.store import Database
 
