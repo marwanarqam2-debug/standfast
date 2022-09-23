@@ -72,3 +72,26 @@ def test_export_import_roundtrip_pricing_contact_volume(db: Database, actor: str
     assert report["failed"] == 0, report
     assert get_component(fresh, "BOARD-225")["volume_litres"] == 40
     assert json.dumps(envelope)  # serialisable
+
+
+def test_export_includes_pricing_and_notification_entities(db: Database, actor: str) -> None:
+    from standfast.data_export import export_csv
+    from standfast.notification_templates import install_default_templates
+    from standfast.pricing import create_price_list, set_price_list_item
+
+    create_component(db, actor=actor, sku="TUBE-48", name="Tube", category="tube", stock_total=1)
+    price_list = create_price_list(db, actor=actor, name="Trade")
+    set_price_list_item(
+        db,
+        actor=actor,
+        price_list_id=int(price_list["id"]),
+        sku="TUBE-48",
+        weekly_rate_cents=800,
+    )
+    install_default_templates(db, actor=actor)
+    envelope = export_json(db, actor=actor)
+    assert envelope["entities"]["price_lists"][0]["items"][0]["weekly_rate_cents"] == 800
+    assert envelope["counts"]["notification_templates"] == 5
+    assert envelope["counts"]["notifications"] == 0
+    csv_result = export_csv(db, actor=actor, entity="price_list_items")
+    assert "weekly_rate_cents" in str(csv_result["content"]).splitlines()[0]

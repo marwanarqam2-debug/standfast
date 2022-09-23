@@ -215,6 +215,56 @@ _ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
             "odometer_km",
         ),
     ),
+    "price_lists": (
+        "price_lists",
+        ("id", "name", "status", "valid_from", "valid_to", "notes", "created_by", "created_at"),
+    ),
+    "price_list_items": (
+        "price_list_items",
+        ("id", "price_list_id", "component_id", "weekly_rate_cents", "updated_by", "updated_at"),
+    ),
+    "duration_discounts": (
+        "duration_discounts",
+        ("id", "min_weeks", "discount_basis_points", "label", "created_by", "created_at"),
+    ),
+    "notification_templates": (
+        "notification_templates",
+        (
+            "id",
+            "code",
+            "channel",
+            "subject",
+            "body",
+            "status",
+            "created_by",
+            "created_at",
+            "updated_at",
+        ),
+    ),
+    "notifications": (
+        "notifications",
+        (
+            "id",
+            "template_code",
+            "channel",
+            "customer_id",
+            "recipient",
+            "subject",
+            "body",
+            "variables_json",
+            "status",
+            "dedupe_key",
+            "entity_type",
+            "entity_id",
+            "due_on",
+            "created_by",
+            "created_at",
+            "rendered_at",
+            "sent_at",
+            "sent_by",
+            "cancel_reason",
+        ),
+    ),
     "suppliers": (
         "suppliers",
         (
@@ -240,6 +290,7 @@ _NESTED: dict[str, tuple[str, str, str]] = {
     "invoices": ("invoice_lines", "invoice_id", "lines"),
     "quotes": ("quote_lines", "quote_id", "lines"),
     "crews": ("crew_members", "crew_id", "members"),
+    "price_lists": ("price_list_items", "price_list_id", "items"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
@@ -363,7 +414,10 @@ def render_csv(entity: str, rows: list[Row]) -> str:
     writer.writerow(columns)
     for row in rows:
         writer.writerow(
-            ["" if row[column] is None else guard_formula_cell(row[column]) for column in columns]
+            [
+                "" if row.get(column) is None else guard_formula_cell(row[column])
+                for column in columns
+            ]
         )
     return buffer.getvalue()
 
