@@ -17,6 +17,7 @@ from standfast.pricing import (
     set_customer_pricing,
     set_price_list_item,
     set_price_list_status,
+    update_price_list_validity,
 )
 from standfast.pricing_reports import bulk_adjust_rates, customer_tier_report, margin_report
 from standfast.pricing_resolve import (
@@ -87,6 +88,12 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     bulk.add_argument("--price-list-id", type=int, help="omit for standard rates")
     bulk.add_argument("--reason", default="bulk adjustment")
     bulk.add_argument("--dry-run", action="store_true")
+    validity = pricing.add_parser("list-validity", help="move a list validity window")
+    validity.add_argument("price_list_id", type=int)
+    validity.add_argument("--valid-from", help="ISO date")
+    validity.add_argument("--valid-to", help="ISO date")
+    validity.add_argument("--clear-valid-from", action="store_true")
+    validity.add_argument("--clear-valid-to", action="store_true")
     clone = pricing.add_parser("list-clone", help="copy a list into a new draft")
     clone.add_argument("price_list_id", type=int)
     clone.add_argument("--name", required=True)
@@ -172,6 +179,16 @@ def dispatch(
             price_list_id=args.price_list_id,
             reason=args.reason,
             dry_run=args.dry_run,
+        )
+    if args.subcommand == "list-validity":
+        return update_price_list_validity(
+            db,
+            actor=actor(args),
+            price_list_id=args.price_list_id,
+            valid_from=optional_date(args.valid_from, "valid from"),
+            valid_to=optional_date(args.valid_to, "valid to"),
+            clear_valid_from=args.clear_valid_from,
+            clear_valid_to=args.clear_valid_to,
         )
     if args.subcommand == "list-clone":
         return clone_price_list(

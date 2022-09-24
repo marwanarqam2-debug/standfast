@@ -30,6 +30,7 @@ from standfast.notifications import (
     get_notification,
     list_notifications,
     mark_sent,
+    outbox_summary,
     queue_manual_notification,
     render_notification,
     set_contact_preferences,
@@ -60,6 +61,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     retire = notify.add_parser("template-retire", help="retire a template")
     retire.add_argument("code")
 
+    notify.add_parser("summary", help="outbox counts by status and channel")
     listing = notify.add_parser("list", help="list outbox notifications")
     listing.add_argument("--status", choices=["queued", "rendered", "sent", "cancelled"])
     listing.add_argument("--customer-id", type=int)
@@ -113,6 +115,8 @@ def dispatch(
         )
     if args.subcommand == "template-retire":
         return retire_template(db, actor=actor(args), code=args.code)
+    if args.subcommand == "summary":
+        return outbox_summary(db)
     if args.subcommand == "list":
         return list_notifications(db, status=args.status, customer_id=args.customer_id)
     if args.subcommand == "show":

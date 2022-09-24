@@ -313,3 +313,27 @@ def queue_manual_notification(
         )
         assert queued is not None  # no dedupe key, so never deduped
         return queued
+
+
+def outbox_summary(db: Database) -> Row:
+    """Outbox counts by status and channel, for the morning check."""
+    with db.read() as conn:
+        by_status = {
+            str(row["status"]): int(row["n"])
+            for row in fetch_all(
+                conn, "SELECT status, COUNT(*) AS n FROM notifications GROUP BY status"
+            )
+        }
+        by_channel = {
+            str(row["channel"]): int(row["n"])
+            for row in fetch_all(
+                conn,
+                "SELECT channel, COUNT(*) AS n FROM notifications"
+                " WHERE status IN ('queued', 'rendered') GROUP BY channel",
+            )
+        }
+    return {
+        "by_status": {status: by_status.get(status, 0) for status in NOTIFICATION_STATUSES},
+        "pending_by_channel": by_channel,
+        "pending": sum(by_channel.values()),
+    }

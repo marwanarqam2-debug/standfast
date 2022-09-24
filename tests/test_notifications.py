@@ -180,3 +180,17 @@ def test_template_update_and_manual_queue(db: Database, actor: str) -> None:
                 "valid_until": "2026-02-01",
             },
         )
+
+
+def test_outbox_summary(db: Database, actor: str) -> None:
+    from standfast.notifications import outbox_summary
+
+    notification_id = queue_one(db, actor)
+    summary = outbox_summary(db)
+    assert summary["by_status"]["queued"] == 1
+    assert summary["pending_by_channel"] == {"email": 1}
+    render_notification(db, actor=actor, notification_id=notification_id)
+    mark_sent(db, actor=actor, notification_id=notification_id)
+    summary = outbox_summary(db)
+    assert summary["pending"] == 0
+    assert summary["by_status"]["sent"] == 1

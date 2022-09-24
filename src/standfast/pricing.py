@@ -378,3 +378,56 @@ def set_customer_pricing(
         row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
         assert row is not None
         return row
+
+
+def update_price_list_validity(
+    db: Database,
+    *,
+    actor: str,
+    price_list_id: int,
+    valid_from: date | None = None,
+    valid_to: date | None = None,
+    clear_valid_from: bool = False,
+    clear_valid_to: bool = False,
+) -> Row:
+    """Move a list's validity window; archived lists are frozen."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        row = _price_list_row(conn, price_list_id)
+        if row["status"] == "archived":
+            raise ConflictError(
+                f"price list {row['name']!r} is archived; its window is frozen",
+                code="price_list_archived",
+            )
+        new_from = (
+            None
+            if clear_valid_from
+            else valid_from.isoformat()
+            if valid_from is not None
+            else row["valid_from"]
+        )
+        new_to = (
+            None
+            if clear_valid_to
+            else valid_to.isoformat()
+            if valid_to is not None
+            else row["valid_to"]
+        )
+        if new_from is not None and new_to is not None and new_to < new_from:
+            raise ValidationError(
+                "valid_to must not be before valid_from",
+                code="price_list_validity_invalid",
+            )
+        conn.execute(
+            "UPDATE price_lists SET valid_from = ?, valid_to = ? WHERE id = ?",
+            (new_from, new_to, price_list_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="price_list.validity",
+            entity_type="price_list",
+            entity_id=price_list_id,
+            detail={"valid_from": new_from, "valid_to": new_to},
+        )
+        return _price_list_row(conn, price_list_id)

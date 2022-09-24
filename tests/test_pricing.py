@@ -222,3 +222,29 @@ def test_preview_and_clone(db: Database, actor: str) -> None:
     assert clone["items"][0]["weekly_rate_cents"] == 800
     with pytest.raises(ConflictError):
         clone_price_list(db, actor=actor, price_list_id=int(price_list["id"]), name="Trade")
+
+
+def test_update_price_list_validity(db: Database, actor: str) -> None:
+    from standfast.pricing import update_price_list_validity
+
+    seed(db, actor)
+    price_list = create_price_list(db, actor=actor, name="Trade")
+    updated = update_price_list_validity(
+        db,
+        actor=actor,
+        price_list_id=int(price_list["id"]),
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 12, 31),
+    )
+    assert updated["valid_to"] == "2026-12-31"
+    with pytest.raises(ValidationError):
+        update_price_list_validity(
+            db,
+            actor=actor,
+            price_list_id=int(price_list["id"]),
+            valid_to=date(2025, 1, 1),
+        )
+    cleared = update_price_list_validity(
+        db, actor=actor, price_list_id=int(price_list["id"]), clear_valid_to=True
+    )
+    assert cleared["valid_to"] is None
