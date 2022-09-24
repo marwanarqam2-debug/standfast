@@ -475,6 +475,10 @@ restore confirmation design and sensitivity handling.
 | `pricing duration-discounts` / `duration-discount-remove --min-weeks N` | List / remove duration discounts |
 | `pricing bulk-adjust --change-bp N [--price-list-id ID] [--dry-run] [--reason TEXT]` | Move rates by signed basis points; dry-run previews only |
 | `pricing margin [--price-list-id ID]` | Weekly rate vs replacement cost, payback weeks |
+| `pricing list-clone ID --name NAME` | Copy a list and its items into a new draft |
+| `pricing list-validity ID [--valid-from DATE] [--valid-to DATE] [--clear-valid-from] [--clear-valid-to]` | Move a list validity window |
+| `pricing resolve --customer-id ID --sku SKU [--weeks N] [--date DATE] [--weekly-rate AMOUNT]` | Preview a resolved rate, writing nothing |
+| `pricing tiers` | Customers by pricing tier, discount/list coverage |
 
 Hire and quote lines snapshot the resolved rate (explicit > customer
 list > standard, then customer and duration discounts). See
@@ -497,5 +501,8 @@ list > standard, then customer and duration discounts). See
 | `notify dunning [--as-of DATE]` | Queue 7/14/30-day overdue reminders (idempotent) |
 | `notify due-reminders [--as-of DATE] [--within-days N]` | Queue inspection/quote/delivery reminders |
 | `notify preferences CUSTOMER_ID [--channel CHANNEL] [--opt-out\|--opt-in]` | Customer contact preferences |
+| `notify summary` | Outbox counts by status, pending by channel |
+| `notify queue --template CODE --customer-id ID --variables JSON` | Queue one notification by hand (preferences honoured) |
+| `notify template-update CODE [--channel CHANNEL] [--subject TEXT] [--body TEXT]` | Edit an active template |
 
 Standfast never sends; see [notifications.md](notifications.md).

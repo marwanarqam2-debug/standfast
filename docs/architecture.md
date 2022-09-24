@@ -84,11 +84,15 @@ analytics/      all reporting: core, metrics, purchasing, workshop,
                 yard, safety, maintenance, revenue, utilisation,
                 commercial (profitability/funnel/overdue/stock value)
 documents/      document structure/rendering/numbering + builders
-pricing.py      price lists, discounts, rate resolution order
+pricing.py      price lists, items, customer pricing, history
+pricing_resolve.py duration discounts and the rate resolution order
 pricing_reports.py bulk rate adjustment, margin/payback report
 hire_variations.py hire extension, line variation, early credit
-notifications.py templates, rendering, outbox lifecycle
+notification_templates.py template defaults, rendering, admin
+notifications.py outbox lifecycle, contact preferences
 notification_generators.py dunning and due-reminder generators
+customers.py    customer lookup, one home (breaks catalogue cycle)
+schema_early.py migrations 1-6, verbatim
 schema_v11.py   migration 11 (pricing, component volume)
 schema_v12.py   migration 12 (notification templates, outbox)
 settings.py     typed settings registry, company profile, defaults
