@@ -40,6 +40,7 @@ from typing import Any
 from standfast.billing import chargeable_weeks, tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.pricing_resolve import resolve_rate
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -292,12 +293,16 @@ def add_quote_line(
                     code="component_retired",
                 )
             component_id = int(component["id"])
-            rate = (
-                weekly_rate_cents
-                if weekly_rate_cents is not None
-                else int(component["weekly_hire_rate_cents"])
-            )
             line_weeks = weeks if weeks is not None else int(quote["hire_weeks"])
+            pricing = resolve_rate(
+                conn,
+                customer_id=int(quote["customer_id"]),
+                component=component,
+                on_date=date.fromisoformat(str(quote["hire_start_date"])),
+                weeks=line_weeks,
+                explicit_rate_cents=weekly_rate_cents,
+            )
+            rate = int(pricing["weekly_rate_cents"])
             line_description = clean_description or str(component["name"])
         else:
             if sku is not None:

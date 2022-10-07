@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import pytest
+
+from standfast.catalogue import create_customer
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.notification_templates import (
+    create_template,
+    install_default_templates,
+    list_templates,
+    render_template,
+    retire_template,
+)
+from standfast.notifications import (
+    cancel_notification,
+    get_notification,
+    list_notifications,
+    mark_sent,
+    queue_notification,
+    render_notification,
+    set_contact_preferences,
+)
+from standfast.store import Database
+
+
+def test_render_template_escaping_and_variable_checks() -> None:
+    subject, body = render_template(
+        "Hi {name}",
+        "Dear {name}, total {total}",
+        {"name": "<script>x</script>", "total": "$5"},
+        escape_html=True,
+    )
+    assert "<script>" not in body
+    assert "&lt;script&gt;" in body
+    assert subject.startswith("Hi &lt;")
+    with pytest.raises(ValidationError):
+        render_template("Hi {name}", "x", {})
+    with pytest.raises(ValidationError):
+        render_template("Hi", "x", {"extra": 1})
+    with pytest.raises(ValidationError):
+        render_template("Hi {name.first}", "x", {"name": "a"})
+
+
+def test_templates_install_idempotent(db: Database, actor: str) -> None:
+    first = install_default_templates(db, actor=actor)
+    assert len(first["installed"]) == 5
+    second = install_default_templates(db, actor=actor)
+    assert second["installed"] == []
+    assert len(list_templates(db)) == 5
+    with pytest.raises(ConflictError):
+        create_template(db, actor=actor, code="invoice_issued", body="x")
+    create_template(db, actor=actor, code="custom", channel="sms", body="Hi {name}")
+    retire_template(db, actor=actor, code="custom")
+    with pytest.raises(NotFoundError):
+        retire_template(db, actor=actor, code="custom")
+
+
+def queue_one(db: Database, actor: str) -> int:
+    install_default_templates(db, actor=actor)
+    customer = create_customer(db, actor=actor, name="Acme <b>", email="a@example.com")
+    with db.transaction() as conn:
+        row = queue_notification(
+            conn,
+            db,
+            actor=actor,
+            template_code="invoice_issued",
+            customer_id=int(customer["id"]),
+            recipient="a@example.com",
+            channel="email",
+            variables={
+                "invoice_reference": "INV-1",
+                "company_name": "Standfast",
+                "customer_name": "Acme <b>",
+                "total": "$10.00",
+                "due_on": "2026-02-01",
+            },
+            dedupe_key="invoice:1:issued",
+            entity_type="invoice",
+            entity_id=1,
+        )
+        assert row is not None
+        duplicate = queue_notification(
+            conn,
+            db,
+            actor=actor,
+            template_code="invoice_issued",
+            customer_id=int(customer["id"]),
+            recipient="a@example.com",
+            channel="email",
+            variables={
+                "invoice_reference": "INV-1",
+                "company_name": "Standfast",
+                "customer_name": "Acme <b>",
+                "total": "$10.00",
+                "due_on": "2026-02-01",
+            },
+            dedupe_key="invoice:1:issued",
+        )
+        assert duplicate is None
+        return int(row["id"])
+
+
+def test_outbox_lifecycle(db: Database, actor: str) -> None:
+    notification_id = queue_one(db, actor)
+    assert get_notification(db, notification_id)["status"] == "queued"
+    with pytest.raises(StateError):
+        mark_sent(db, actor=actor, notification_id=notification_id)
+    rendered = render_notification(
+        db, actor=actor, notification_id=notification_id, escape_html=True
+    )
+    assert rendered["status"] == "rendered"
+    assert "<b>" not in rendered["body"]
+    sent = mark_sent(db, actor=actor, notification_id=notification_id)
+    assert sent["status"] == "sent"
+    assert sent["sent_by"] == actor
+    with pytest.raises(StateError):
+        cancel_notification(db, actor=actor, notification_id=notification_id, reason="late")
+    assert len(list_notifications(db, status="sent")) == 1
+
+
+def test_cancel_and_contact_preferences(db: Database, actor: str) -> None:
+    notification_id = queue_one(db, actor)
+    cancelled = cancel_notification(
+        db, actor=actor, notification_id=notification_id, reason="wrong invoice"
+    )
+    assert cancelled["cancel_reason"] == "wrong invoice"
+    customer_id = int(cancelled["customer_id"])
+    updated = set_contact_preferences(
+        db,
+        actor=actor,
+        customer_id=customer_id,
+        contact_channel="sms",
+        notifications_opt_out=True,
+    )
+    assert updated["contact_channel"] == "sms"
+    assert updated["notifications_opt_out"] == 1
+    with pytest.raises(ValidationError):
+        set_contact_preferences(db, actor=actor, customer_id=customer_id, contact_channel="fax")
+
+
+def test_template_update_and_manual_queue(db: Database, actor: str) -> None:
+    from standfast.notification_templates import update_template
+    from standfast.notifications import queue_manual_notification
+
+    install_default_templates(db, actor=actor)
+    customer = create_customer(db, actor=actor, name="Acme", email="a@example.com")
+    updated = update_template(
+        db, actor=actor, code="quote_expiring", subject="Quote {quote_reference} soon"
+    )
+    assert updated["subject"] == "Quote {quote_reference} soon"
+    with pytest.raises(ValidationError):
+        update_template(db, actor=actor, code="quote_expiring")
+    queued = queue_manual_notification(
+        db,
+        actor=actor,
+        template_code="quote_expiring",
+        customer_id=int(customer["id"]),
+        variables={
+            "quote_reference": "Q-1",
+            "company_name": "Standfast",
+            "customer_name": "Acme",
+            "valid_until": "2026-02-01",
+        },
+    )
+    assert queued["status"] == "queued"
+    assert queued["recipient"] == "a@example.com"
+    set_contact_preferences(
+        db, actor=actor, customer_id=int(customer["id"]), notifications_opt_out=True
+    )
+    with pytest.raises(ConflictError):
+        queue_manual_notification(
+            db,
+            actor=actor,
+            template_code="quote_expiring",
+            customer_id=int(customer["id"]),
+            variables={
+                "quote_reference": "Q-2",
+                "company_name": "Standfast",
+                "customer_name": "Acme",
+                "valid_until": "2026-02-01",
+            },
+        )
+
+
+def test_outbox_summary(db: Database, actor: str) -> None:
+    from standfast.notifications import outbox_summary
+
+    notification_id = queue_one(db, actor)
+    summary = outbox_summary(db)
+    assert summary["by_status"]["queued"] == 1
+    assert summary["pending_by_channel"] == {"email": 1}
+    render_notification(db, actor=actor, notification_id=notification_id)
+    mark_sent(db, actor=actor, notification_id=notification_id)
+    summary = outbox_summary(db)
+    assert summary["pending"] == 0
+    assert summary["by_status"]["sent"] == 1

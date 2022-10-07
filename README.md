@@ -6,7 +6,9 @@ erection and dismantle jobs, statutory inspections, crew
 certification, permits, risk assessments and incidents, yards and
 locations, deliveries and collections, workshop repairs, purchasing
 from suppliers, vehicle and equipment maintenance, invoicing, payments
-and credit control, stocktakes, and export/import/backup/restore, all
+and credit control, price lists and discounts, customer notification
+outbox (record only — Standfast never sends), stocktakes, and
+export/import/backup/restore, all
 in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -228,6 +230,8 @@ unhealthy).
 - [Workshop and maintenance](docs/workshop.md)
 - [Purchasing and suppliers](docs/purchasing.md)
 - [Crew safety](docs/safety.md)
+- [Pricing, discounts and hire variations](docs/pricing.md)
+- [Notifications](docs/notifications.md)
 - [Data: export, import, backup, restore, stocktake](docs/data.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)

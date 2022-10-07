@@ -35,7 +35,9 @@ MAX_IMPORT_ROWS = 100_000
 MAX_IMPORT_BYTES = 50_000_000
 
 _INT_PATTERN = re.compile(r"^-?\d+$")
-_METADATA_FIELDS = ("id", "created_at")
+# price_list_id is exported for reference but not imported: price
+# lists themselves are not importable, so an assignment cannot travel.
+_METADATA_FIELDS = ("id", "created_at", "price_list_id")
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,10 @@ FIELD_SPECS: dict[str, tuple[Field, ...]] = {
         Field("credit_limit_cents", "int", default=0),
         Field("status", "choice", default="active", choices=CUSTOMER_STATUSES),
         Field("payment_terms_days", "int", default=30),
+        Field("pricing_tier", "choice", choices=("standard", "trade", "contract", "partner")),
+        Field("discount_basis_points", "int", default=0),
+        Field("contact_channel", "choice", default="email", choices=("email", "sms", "letter")),
+        Field("notifications_opt_out", "int", default=0),
     ),
     "components": (
         Field("sku", "text", required=True),
@@ -69,6 +75,7 @@ FIELD_SPECS: dict[str, tuple[Field, ...]] = {
         Field("weekly_hire_rate_cents", "int", default=0),
         Field("replacement_cost_cents", "int", default=0),
         Field("weight_grams", "int", default=0),
+        Field("volume_litres", "int", default=0),
         Field("status", "choice", default="active", choices=COMPONENT_STATUSES),
         Field("reorder_point", "int", default=0),
     ),

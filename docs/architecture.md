@@ -27,6 +27,8 @@ cli_stocktake.py stocktake count, recount, variance and approval commands
 cli_settings.py settings get/set/list commands
 cli_analytics.py analytics report commands
 cli_documents.py document render/save commands
+cli_pricing.py  price list, discount, bulk-adjust, margin commands
+cli_notifications.py template, outbox, generator commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -47,7 +49,7 @@ yards.py        yards and bay/rack/quarantine locations with capacity
 yard_stock.py   put-away, pick and move under quantity conservation
 deliveries.py   delivery, collection and transfer planning
 delivery_conflicts.py vehicle/driver double-booking across diary and trips
-delivery_load.py payload assessment and multi-trip split suggestions
+delivery_load.py payload+volume assessment and multi-trip splits
 delivery_lifecycle.py load, unload, dispatch, proof of delivery
 delivery_amendments.py reschedule, fail, cancel
 delivery_note.py delivery note structured data (rendering: documents)
@@ -82,6 +84,17 @@ analytics/      all reporting: core, metrics, purchasing, workshop,
                 yard, safety, maintenance, revenue, utilisation,
                 commercial (profitability/funnel/overdue/stock value)
 documents/      document structure/rendering/numbering + builders
+pricing.py      price lists, items, customer pricing, history
+pricing_resolve.py duration discounts and the rate resolution order
+pricing_reports.py bulk rate adjustment, margin/payback report
+hire_variations.py hire extension, line variation, early credit
+notification_templates.py template defaults, rendering, admin
+notifications.py outbox lifecycle, contact preferences
+notification_generators.py dunning and due-reminder generators
+customers.py    customer lookup, one home (breaks catalogue cycle)
+schema_early.py migrations 1-6, verbatim
+schema_v11.py   migration 11 (pricing, component volume)
+schema_v12.py   migration 12 (notification templates, outbox)
 settings.py     typed settings registry, company profile, defaults
 files.py        atomic 0600 file writing shared by exports/documents
 schema_v10.py   migration 10 (settings, document sequences)

@@ -18,6 +18,7 @@ from standfast.components import (
     set_reorder_point,
     update_component,
 )
+from standfast.customers import get_customer
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.receivables import outstanding_balance_cents
@@ -101,14 +102,6 @@ def create_customer(
         )
         row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     assert row is not None
-    return row
-
-
-def get_customer(db: Database, customer_id: int) -> Row:
-    with db.read() as conn:
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    if row is None:
-        raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
     return row
 
 

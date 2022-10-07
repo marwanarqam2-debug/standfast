@@ -44,6 +44,16 @@ anyone who can read the backup can compute it. Protect backup and
 export files with operating-system permissions and encrypted storage
 where they leave the machine.
 
+## Notifications
+
+Standfast never sends messages and holds no mail/SMS provider
+credentials. Notifications are outbox records rendered from
+templates; delivery happens outside the system and is recorded with
+`notify mark-sent`. Rendered bodies contain customer and invoice
+details, so treat outbox exports like any other customer data.
+Template rendering escapes variable values on request
+(`--escape-html`); customer names are data, never markup.
+
 ## Reporting a problem
 
 Open an issue on the project repository, or contact the maintainer named

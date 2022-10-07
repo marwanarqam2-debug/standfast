@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import hashlib
 import html
+import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from standfast.errors import ValidationError
+from standfast.errors import ConflictError, ValidationError
 from standfast.files import write_private_file
 from standfast.money import format_money
 from standfast.settings import company_profile
@@ -221,40 +222,40 @@ def render_document(document: Row, *, format: str = "text") -> Any:
     )
 
 
-def allocate_number(db: Database, *, actor: str, kind: str, reference: str) -> str:
-    """Allocate the next document number for ``kind``, audited.
+def _allocate_number_conn(
+    conn: sqlite3.Connection, *, db: Database, actor: str, kind: str, reference: str
+) -> str:
+    conn.execute(
+        "INSERT INTO document_sequences (kind, next_number) VALUES (?, 1)"
+        " ON CONFLICT(kind) DO NOTHING",
+        (kind,),
+    )
+    row = fetch_one(conn, "SELECT next_number FROM document_sequences WHERE kind = ?", (kind,))
+    assert row is not None
+    number = int(row["next_number"])
+    conn.execute(
+        "UPDATE document_sequences SET next_number = ? WHERE kind = ?",
+        (number + 1, kind),
+    )
+    allocated = f"{_NUMBER_PREFIX[kind]}-{number:06d}"
+    db.audit(
+        conn,
+        actor=actor,
+        action="document.number",
+        entity_type="document",
+        entity_id=None,
+        detail={"kind": kind, "number": allocated, "reference": reference},
+    )
+    return allocated
 
-    Runs in its own transaction; callers that also save the file
-    should save first with the allocated number in the content --
-    see :func:`save_document`, which orders allocation, rendering
-    and writing so a refused overwrite burns no number.
-    """
+
+def allocate_number(db: Database, *, actor: str, kind: str, reference: str) -> str:
+    """Allocate the next document number for ``kind``, audited."""
     actor = require_actor(actor)
     if kind not in DOCUMENT_KINDS:
         raise ValidationError(f"unknown document kind {kind!r}", code="document_kind_invalid")
     with db.transaction() as conn:
-        conn.execute(
-            "INSERT INTO document_sequences (kind, next_number) VALUES (?, 1)"
-            " ON CONFLICT(kind) DO NOTHING",
-            (kind,),
-        )
-        row = fetch_one(conn, "SELECT next_number FROM document_sequences WHERE kind = ?", (kind,))
-        assert row is not None
-        number = int(row["next_number"])
-        conn.execute(
-            "UPDATE document_sequences SET next_number = ? WHERE kind = ?",
-            (number + 1, kind),
-        )
-        allocated = f"{_NUMBER_PREFIX[kind]}-{number:06d}"
-        db.audit(
-            conn,
-            actor=actor,
-            action="document.number",
-            entity_type="document",
-            entity_id=None,
-            detail={"kind": kind, "number": allocated, "reference": reference},
-        )
-    return allocated
+        return _allocate_number_conn(conn, db=db, actor=actor, kind=kind, reference=reference)
 
 
 def save_document(
@@ -280,25 +281,34 @@ def save_document(
         )
     target = Path(output)
     if target.exists() and not overwrite:
-        from standfast.errors import ConflictError
-
         raise ConflictError(
             f"{target} already exists; pass overwrite to replace it",
             code="document_file_exists",
         )
     document = dict(document)
-    document["number"] = allocate_number(
-        db, actor=actor, kind=str(document["kind"]), reference=str(document["reference"])
-    )
-    content = str(render_document(document, format=format))
-    written = write_private_file(
-        target,
-        content,
-        overwrite=overwrite,
-        exists_code="document_file_exists",
-        prefix=".standfast-document-",
-    )
+    if str(document["kind"]) not in DOCUMENT_KINDS:
+        raise ValidationError(
+            f"unknown document kind {document['kind']!r}", code="document_kind_invalid"
+        )
+    # Allocate, write and audit in one transaction: if the write
+    # fails, the allocation rolls back with it, so a failed save
+    # burns no number and leaves no gap.
     with db.transaction() as conn:
+        document["number"] = _allocate_number_conn(
+            conn,
+            db=db,
+            actor=actor,
+            kind=str(document["kind"]),
+            reference=str(document["reference"]),
+        )
+        content = str(render_document(document, format=format))
+        written = write_private_file(
+            target,
+            content,
+            overwrite=overwrite,
+            exists_code="document_file_exists",
+            prefix=".standfast-document-",
+        )
         db.audit(
             conn,
             actor=actor,

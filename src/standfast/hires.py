@@ -20,10 +20,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.billing import damage_charge, loss_charge, quote_hire
+from standfast.billing import chargeable_weeks, damage_charge, loss_charge, quote_hire
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
+from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -181,11 +182,31 @@ def add_line(
                 f"{quantity} requested",
                 code="insufficient_stock",
             )
-        rate = (
-            weekly_rate_cents
-            if weekly_rate_cents is not None
-            else int(component["weekly_hire_rate_cents"])
+        pricing = resolve_rate(
+            conn,
+            customer_id=int(hire["customer_id"]),
+            component=component,
+            on_date=date.fromisoformat(str(hire["start_date"])),
+            weeks=chargeable_weeks(
+                date.fromisoformat(str(hire["start_date"])),
+                date.fromisoformat(str(hire["expected_end_date"])),
+            ),
+            explicit_rate_cents=weekly_rate_cents,
         )
+        rate = int(pricing["weekly_rate_cents"])
+        existing_line = fetch_one(
+            conn,
+            "SELECT * FROM hire_lines WHERE hire_id = ? AND component_id = ?",
+            (hire_id, component["id"]),
+        )
+        if existing_line is not None and int(existing_line["weekly_rate_cents"]) != rate:
+            raise ConflictError(
+                f"hire {hire['reference']} already has {clean_sku} at "
+                f"{existing_line['weekly_rate_cents']} cents/week; adding at "
+                f"{rate} would silently keep the old rate -- vary the line "
+                "or remove and re-add it",
+                code="hire_line_rate_conflict",
+            )
         conn.execute(
             "INSERT INTO hire_lines (hire_id, component_id, quantity, weekly_rate_cents)"
             " VALUES (?, ?, ?, ?)"
@@ -199,7 +220,12 @@ def add_line(
             action="hire.line_add",
             entity_type="hire",
             entity_id=hire_id,
-            detail={"sku": clean_sku, "quantity": quantity},
+            detail={
+                "sku": clean_sku,
+                "quantity": quantity,
+                "weekly_rate_cents": rate,
+                "pricing_source": pricing["source"],
+            },
         )
         lines = _lines(conn, hire_id)
     return next(line for line in lines if line["sku"] == clean_sku)
@@ -210,10 +236,10 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
     clean_sku = require_sku(sku)
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] != "draft":
+        if hire["status"] not in ("draft", "reserved"):
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; lines can only be "
-                "removed while draft",
+                "removed while draft or reserved",
                 code="hire_lines_locked",
             )
         cursor = conn.execute(

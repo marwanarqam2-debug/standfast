@@ -459,3 +459,50 @@ restore confirmation design and sensitivity handling.
 | `stocktake variance ID` | Variance per line valued at snapshotted replacement cost, with shrinkage/surplus/net totals |
 | `stocktake approve ID` | Apply adjustments atomically; the approver must not have counted or submitted, and a stale snapshot is refused |
 | `stocktake cancel ID --reason TEXT` | Cancel a live stocktake, changing nothing |
+
+## Pricing
+
+| Command | Purpose |
+|---|---|
+| `pricing list-create --name NAME [--valid-from DATE] [--valid-to DATE]` | Create a draft price list |
+| `pricing lists [--status STATUS]` / `list-show ID` | Price lists, and one with its items |
+| `pricing list-status ID draft\|active\|archived` | Move a list through its lifecycle; archived is frozen |
+| `pricing item-set ID --sku SKU --weekly-rate AMOUNT [--reason TEXT]` | Set a component rate (history recorded) |
+| `pricing item-remove ID --sku SKU [--reason TEXT]` | Remove a component rate |
+| `pricing history [--sku SKU] [--price-list-id ID]` | Rate change history |
+| `pricing customer ID [--tier TIER] [--discount-bp N] [--price-list-id ID \| --clear-price-list]` | Assign customer tier, discount and list |
+| `pricing duration-discount --min-weeks N --discount-bp N [--label TEXT]` | Set a duration discount threshold |
+| `pricing duration-discounts` / `duration-discount-remove --min-weeks N` | List / remove duration discounts |
+| `pricing bulk-adjust --change-bp N [--price-list-id ID] [--dry-run] [--reason TEXT]` | Move rates by signed basis points; dry-run previews only |
+| `pricing margin [--price-list-id ID]` | Weekly rate vs replacement cost, payback weeks |
+| `pricing list-clone ID --name NAME` | Copy a list and its items into a new draft |
+| `pricing list-validity ID [--valid-from DATE] [--valid-to DATE] [--clear-valid-from] [--clear-valid-to]` | Move a list validity window |
+| `pricing resolve --customer-id ID --sku SKU [--weeks N] [--date DATE] [--weekly-rate AMOUNT]` | Preview a resolved rate, writing nothing |
+| `pricing tiers` | Customers by pricing tier, discount/list coverage |
+
+Hire and quote lines snapshot the resolved rate (explicit > customer
+list > standard, then customer and duration discounts). See
+[pricing.md](pricing.md). Hire variations: `hire extend`,
+`hire vary-line`, `hire early-credit`, `hire variations`.
+
+## Notifications
+
+| Command | Purpose |
+|---|---|
+| `notify install-defaults` | Install standard templates (idempotent) |
+| `notify templates [--status STATUS]` | List templates |
+| `notify template-create --code CODE --body TEXT [--channel CHANNEL] [--subject TEXT]` | Create a template with `{variable}` placeholders |
+| `notify template-retire CODE` | Retire a template |
+| `notify list [--status STATUS] [--customer-id ID]` / `show ID` | The outbox |
+| `notify render ID [--escape-html]` | Fill a queued notification from its template |
+| `notify mark-sent ID` | Record delivery by a human or external tool |
+| `notify cancel ID --reason TEXT` | Cancel a queued/rendered notification |
+| `notify invoice-issued INVOICE_ID` | Queue the issued-invoice message |
+| `notify dunning [--as-of DATE]` | Queue 7/14/30-day overdue reminders (idempotent) |
+| `notify due-reminders [--as-of DATE] [--within-days N]` | Queue inspection/quote/delivery reminders |
+| `notify preferences CUSTOMER_ID [--channel CHANNEL] [--opt-out\|--opt-in]` | Customer contact preferences |
+| `notify summary` | Outbox counts by status, pending by channel |
+| `notify queue --template CODE --customer-id ID --variables JSON` | Queue one notification by hand (preferences honoured) |
+| `notify template-update CODE [--channel CHANNEL] [--subject TEXT] [--body TEXT]` | Edit an active template |
+
+Standfast never sends; see [notifications.md](notifications.md).

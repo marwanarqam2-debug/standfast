@@ -6,6 +6,55 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2023-12-24
+
+### Added
+
+- Pricing rules (migration 11): named price lists (draft/active/
+  archived, validity windows, cloning, per-component items), customer
+  pricing tier/discount/assigned list, duration discounts by
+  whole-week threshold, and a documented rate resolution order —
+  explicit rate, then customer price list, then standard catalogue
+  rate, then customer and duration discounts each rounded half up.
+  Hire and quote lines snapshot the resolved rate; every rate change
+  is recorded in price history. Bulk rate adjustment by signed basis
+  points with dry-run preview, margin/payback report, customer tier
+  report, and a rate preview that writes nothing. See
+  docs/pricing.md.
+- Hire extensions and variations: extend the expected end date with
+  a credit re-check, vary line quantities on draft/reserved hires
+  with stock and credit checks, remove reserved lines, and an early
+  off-hire credit calculation (whole weeks saved at snapshotted
+  rates, one-week minimum). All audited; adding a line at a
+  different rate than the existing line is now refused.
+- Notifications (migration 12): templates with `{variable}`
+  placeholders (missing/unused variables refused, HTML escaping on
+  request), an outbox lifecycle (queued/rendered/sent/cancelled),
+  and idempotent generators — invoice issued, 7/14/30-day dunning,
+  inspection-due, quote-expiring and delivery-scheduled reminders —
+  honouring customer contact channel and opt-out, with skips counted
+  by reason. Standfast never sends; delivery is recorded with
+  `notify mark-sent`. See docs/notifications.md.
+- Component volume (`volume_litres`, 0 = unrecorded): load planning
+  and multi-trip splitting now check payload and volume together
+  with exact excesses, loading refuses volume overload
+  (`delivery_volume_exceeded`), and delivery notes carry volume
+  totals.
+- Export/import carry pricing tier, discount, contact preferences
+  and component volume; export also includes price lists (items
+  nested), duration discounts, templates and the outbox. Metrics
+  gain pricing and notification sections.
+
+### Changed
+
+- Stock value report now returns unlocated serviceable/damaged
+  values explicitly. A document save that fails at write time no
+  longer burns its document number (allocation, write and audit are
+  one transaction).
+- Module splits at real seams: pricing resolution, notification
+  templates, customer lookup (deleting the duplicated copy in
+  receivables), and migrations 1-6 into `schema_early`.
+
 ## [0.9.0] - 2023-12-24
 
 ### Added

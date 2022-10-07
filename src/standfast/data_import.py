@@ -47,6 +47,10 @@ from standfast.import_fields import (
     require_duplicate_mode,
     require_import_entity,
 )
+from standfast.notifications import (
+    set_contact_preferences,
+)
+from standfast.pricing import set_customer_pricing
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.suppliers import create_supplier, set_supplier_status, update_supplier
 from standfast.validate import require_actor, require_sku
@@ -258,6 +262,43 @@ def _with_defaults(entity: str, values: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+_CUSTOMER_PRICING_FIELDS = (
+    "pricing_tier",
+    "discount_basis_points",
+    "contact_channel",
+    "notifications_opt_out",
+)
+
+
+def _apply_customer_pricing(
+    db: Database, *, actor: str, customer_id: int, values: dict[str, Any]
+) -> Row:
+    """Apply imported pricing/contact fields through their services."""
+    row = set_customer_pricing(
+        db,
+        actor=actor,
+        customer_id=customer_id,
+        pricing_tier=values.get("pricing_tier"),
+        discount_basis_points=values.get("discount_basis_points"),
+    )
+    opt_out = values.get("notifications_opt_out")
+    if opt_out is not None and opt_out not in (0, 1):
+        raise ValidationError(
+            f"notifications_opt_out must be 0 or 1: {opt_out}",
+            code="import_field_choice",
+        )
+    return (
+        set_contact_preferences(
+            db,
+            actor=actor,
+            customer_id=customer_id,
+            contact_channel=values.get("contact_channel"),
+            notifications_opt_out=None if opt_out is None else bool(opt_out),
+        )
+        or row
+    )
+
+
 def _create(
     db: Database, conn: sqlite3.Connection, *, actor: str, entity: str, values: dict[str, Any]
 ) -> Row:
@@ -274,6 +315,7 @@ def _create(
             credit_limit_cents=data["credit_limit_cents"],
             payment_terms_days=data["payment_terms_days"],
         )
+        row = _apply_customer_pricing(db, actor=actor, customer_id=int(row["id"]), values=data)
         if data["status"] != "active":
             row = set_customer_status(
                 db, actor=actor, customer_id=int(row["id"]), status=data["status"]
@@ -314,6 +356,7 @@ def _create(
         weekly_hire_rate_cents=data["weekly_hire_rate_cents"],
         replacement_cost_cents=data["replacement_cost_cents"],
         weight_grams=data["weight_grams"],
+        volume_litres=data["volume_litres"],
         reorder_point=data["reorder_point"],
         description=data.get("description"),
     )
@@ -373,8 +416,13 @@ def _update_existing(
     fields = {key: value for key, value in values.items() if key not in (identity_field, "status")}
     row = existing
     if entity == "customers":
+        pricing_fields = {key: fields.pop(key) for key in _CUSTOMER_PRICING_FIELDS if key in fields}
         if fields:
             row = update_customer(db, actor=actor, customer_id=int(existing["id"]), **fields)
+        if pricing_fields:
+            row = _apply_customer_pricing(
+                db, actor=actor, customer_id=int(existing["id"]), values=pricing_fields
+            )
         if "status" in values and values["status"] != row["status"]:
             row = set_customer_status(
                 db, actor=actor, customer_id=int(existing["id"]), status=values["status"]

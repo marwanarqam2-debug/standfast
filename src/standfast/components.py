@@ -71,6 +71,7 @@ def create_component(
     weekly_hire_rate_cents: int = 0,
     replacement_cost_cents: int = 0,
     weight_grams: int = 0,
+    volume_litres: int = 0,
     reorder_point: int = 0,
     description: str | None = None,
 ) -> Row:
@@ -86,6 +87,7 @@ def create_component(
     require_non_negative_cents(weekly_hire_rate_cents, field="weekly hire rate")
     require_non_negative_cents(replacement_cost_cents, field="replacement cost")
     require_non_negative_int(weight_grams, field="weight")
+    require_non_negative_int(volume_litres, field="volume")
     require_non_negative_int(reorder_point, field="reorder point")
     with db.transaction() as conn:
         existing = fetch_one(conn, "SELECT id FROM components WHERE sku = ?", (clean_sku,))
@@ -93,8 +95,8 @@ def create_component(
             raise ConflictError(f"component sku {clean_sku} already exists", code="sku_exists")
         cursor = conn.execute(
             "INSERT INTO components (sku, name, category, description, stock_total,"
-            " weekly_hire_rate_cents, replacement_cost_cents, weight_grams, reorder_point,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " weekly_hire_rate_cents, replacement_cost_cents, weight_grams, volume_litres,"
+            " reorder_point, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 clean_sku,
                 clean_name,
@@ -104,6 +106,7 @@ def create_component(
                 weekly_hire_rate_cents,
                 replacement_cost_cents,
                 weight_grams,
+                volume_litres,
                 reorder_point,
                 db.now_iso(),
             ),
@@ -284,6 +287,7 @@ def update_component(
     weekly_hire_rate_cents: int | None = None,
     replacement_cost_cents: int | None = None,
     weight_grams: int | None = None,
+    volume_litres: int | None = None,
     reorder_point: int | None = None,
 ) -> Row:
     """Update catalogue fields; omitted fields keep their values.
@@ -317,6 +321,8 @@ def update_component(
         )
     if weight_grams is not None:
         updates["weight_grams"] = require_non_negative_int(weight_grams, field="weight")
+    if volume_litres is not None:
+        updates["volume_litres"] = require_non_negative_int(volume_litres, field="volume")
     if reorder_point is not None:
         updates["reorder_point"] = require_non_negative_int(reorder_point, field="reorder point")
     if not updates:
