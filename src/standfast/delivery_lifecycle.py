@@ -23,7 +23,7 @@ from standfast.deliveries import check_driver, delivery_row
 from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.hires import return_items
+from standfast.hire_returns import return_items
 from standfast.jobs import check_crew_vehicle
 from standfast.store import Database, Row, fetch_one
 from standfast.transport_charges import Tariff, calculate_charge

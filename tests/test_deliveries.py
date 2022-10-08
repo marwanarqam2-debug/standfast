@@ -9,7 +9,8 @@ import pytest
 from standfast.catalogue import create_component, create_customer
 from standfast.deliveries import get_delivery, plan_delivery
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire, return_items
+from standfast.hire_returns import return_items
+from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
 from standfast.jobs import schedule_job
 from standfast.store import Database
 from standfast.transport_charges import Tariff

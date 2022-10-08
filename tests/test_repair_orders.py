@@ -8,7 +8,8 @@ import pytest
 
 from standfast.catalogue import create_component, create_customer, get_component
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire, return_items
+from standfast.hire_returns import return_items
+from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
 from standfast.store import Database
 from standfast.workshop import get_repair_order, list_repair_orders, raise_repair_order
 from standfast.yard_stock import put_away

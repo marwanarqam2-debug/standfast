@@ -33,6 +33,7 @@ from standfast.catalogue import (
     update_customer,
 )
 from standfast.cli_args import optional_date
+from standfast.hire_returns import return_items
 from standfast.hire_variations import (
     early_offhire_credit,
     extend_hire,
@@ -49,7 +50,6 @@ from standfast.hires import (
     list_hires,
     remove_line,
     reserve_hire,
-    return_items,
 )
 from standfast.money import parse_money
 from standfast.settings import default_payment_terms_days

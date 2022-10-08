@@ -6,13 +6,13 @@ import pytest
 
 from standfast.catalogue import create_component, create_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.hire_returns import return_items
 from standfast.hires import (
     add_line,
     close_hire,
     create_hire,
     dispatch_hire,
     reserve_hire,
-    return_items,
 )
 from standfast.inspections import (
     inspection_due,

@@ -9,13 +9,13 @@ from standfast.billing import tax_cents
 from standfast.catalogue import create_component, create_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.hire_invoicing import create_invoice_from_hire
+from standfast.hire_returns import return_items
 from standfast.hires import (
     add_line,
     cancel_hire,
     create_hire,
     dispatch_hire,
     reserve_hire,
-    return_items,
 )
 from standfast.invoicing import (
     add_invoice_line,
