@@ -6,6 +6,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `hires.py` split at the returns seam into `hire_returns.py`
+  (post-v0.10.0, keeping every source module at most 500 lines).
+
 ## [0.10.0] - 2023-12-24
 
 ### Added

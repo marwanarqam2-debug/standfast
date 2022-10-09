@@ -33,7 +33,8 @@ cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
 components.py   component catalogue and stock pools
-hires.py        hire lifecycle, stock commitment, returns
+hires.py        hire lifecycle and stock commitment
+hire_returns.py hire returns accounting (returned/damaged/lost)
 invoicing.py    invoice lifecycle: draft, issue, void, derived status
 hire_invoicing.py translating a hire into invoice lines
 payments.py     payments and credit notes against issued invoices
