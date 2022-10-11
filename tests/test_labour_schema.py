@@ -86,3 +86,34 @@ def test_migration_13_transfer_checks(db: Database) -> None:
             " created_by, created_at)"
             " VALUES ('TRF-2', 1, 2, 'cancelled', 'sam', '2026-12-24')"
         )
+
+
+def test_member_rates_set_and_validated(db: Database) -> None:
+    from standfast.errors import ValidationError
+    from standfast.workforce import add_crew_member, get_member, set_member_rate
+
+    crew = create_crew(db, actor="sam", name="Beta")
+    crew = add_crew_member(
+        db,
+        actor="sam",
+        crew_id=int(crew["id"]),
+        name="Jo",
+        hourly_rate_cents=2500,
+        overtime_multiplier_bp=20000,
+    )
+    member_id = int(crew["members"][0]["id"])
+    assert crew["members"][0]["hourly_rate_cents"] == 2500
+    updated = set_member_rate(db, actor="sam", member_id=member_id, hourly_rate_cents=2600)
+    assert updated["hourly_rate_cents"] == 2600
+    assert updated["overtime_multiplier_bp"] == 20000  # unchanged when omitted
+    assert get_member(db, member_id)["crew_name"] == "Beta"
+    with pytest.raises(ValidationError):
+        set_member_rate(db, actor="sam", member_id=member_id, hourly_rate_cents=-1)
+    with pytest.raises(ValidationError):
+        set_member_rate(
+            db,
+            actor="sam",
+            member_id=member_id,
+            hourly_rate_cents=100,
+            overtime_multiplier_bp=9000,
+        )
