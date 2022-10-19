@@ -18,6 +18,11 @@ rules that keep the diary honest:
   requires on that date, naming every gap. Jobs already in the diary
   are grandfathered: they are never re-checked retrospectively, only
   new or moved work must comply (see :mod:`standfast.eligibility`).
+* A crew with a member on approved leave, or under an availability
+  exception overlapping the job window, cannot be scheduled or
+  rescheduled onto that date; the refusal names every member away.
+  Leave approved after booking is grandfathered and reported at
+  approval time instead (see :mod:`standfast.leave`).
 * A job flagged ``permit_required`` cannot start without an approved
   permit covering its date (see :mod:`standfast.permits`), and one
   flagged ``rams_required`` needs an approved risk assessment (see
@@ -180,7 +185,9 @@ def schedule_job(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
-        check_crew_vehicle(conn, crew_id, vehicle_id, scheduled_date, clean_kind)
+        check_crew_vehicle(
+            conn, crew_id, vehicle_id, scheduled_date, clean_kind, clean_start, clean_end
+        )
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,
@@ -263,7 +270,15 @@ def reschedule_job(
         )
         new_crew = crew_id if crew_id is not None else job["crew_id"]
         new_vehicle = vehicle_id if vehicle_id is not None else job["vehicle_id"]
-        check_crew_vehicle(conn, new_crew, new_vehicle, scheduled_date, str(job["kind"]))
+        check_crew_vehicle(
+            conn,
+            new_crew,
+            new_vehicle,
+            scheduled_date,
+            str(job["kind"]),
+            clean_start,
+            clean_end,
+        )
         check_diary_conflicts(
             conn,
             scheduled_date=scheduled_date,

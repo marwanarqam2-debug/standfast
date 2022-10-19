@@ -191,3 +191,108 @@ def test_availability_calendar(db: Database) -> None:
     assert by_date["2026-12-23"]["unavailable"][0]["member_name"] == "Jo"
     with pytest.raises(ValidationError):
         availability_calendar(db, crew_id=crew_id, week_start=date(2026, 12, 22))
+
+
+def test_leave_blocks_job_scheduling_and_reschedule(db: Database) -> None:
+    from standfast.jobs import reschedule_job
+
+    crew_id, member_id = _crew(db)
+    customer = create_customer(db, actor="sam", name="Acme")
+    leave = request_leave(
+        db,
+        actor="sam",
+        member_id=member_id,
+        kind="holiday",
+        starts_on=date(2026, 12, 23),
+        ends_on=date(2026, 12, 24),
+    )
+    decide_leave(db, actor="pat", leave_id=int(leave["id"]), approve=True)
+    with pytest.raises(ConflictError) as caught:
+        schedule_job(
+            db,
+            actor="sam",
+            kind="deliver",
+            scheduled_date=date(2026, 12, 23),
+            start_time="08:00",
+            end_time="10:00",
+            customer_id=int(customer["id"]),
+            crew_id=crew_id,
+        )
+    assert caught.value.code == "crew_member_unavailable"
+    assert "Jo" in str(caught.value)
+    job = schedule_job(
+        db,
+        actor="sam",
+        kind="deliver",
+        scheduled_date=MONDAY,
+        start_time="08:00",
+        end_time="10:00",
+        customer_id=int(customer["id"]),
+        crew_id=crew_id,
+    )
+    with pytest.raises(ConflictError):
+        reschedule_job(
+            db,
+            actor="sam",
+            job_id=int(job["id"]),
+            scheduled_date=date(2026, 12, 24),
+            start_time="08:00",
+            end_time="10:00",
+        )
+    # Pending (unapproved) leave does not block.
+    add_crew_member(db, actor="sam", crew_id=crew_id, name="Kim")
+    kim_leave = request_leave(
+        db,
+        actor="sam",
+        member_id=2,
+        kind="holiday",
+        starts_on=date(2026, 12, 22),
+        ends_on=date(2026, 12, 22),
+    )
+    assert kim_leave["status"] == "pending"
+    schedule_job(
+        db,
+        actor="sam",
+        kind="deliver",
+        scheduled_date=date(2026, 12, 22),
+        start_time="08:00",
+        end_time="10:00",
+        customer_id=int(customer["id"]),
+        crew_id=crew_id,
+    )
+
+
+def test_exception_window_blocks_only_overlap(db: Database) -> None:
+    crew_id, member_id = _crew(db)
+    customer = create_customer(db, actor="sam", name="Acme")
+    add_exception(
+        db,
+        actor="sam",
+        member_id=member_id,
+        exception_date=MONDAY,
+        reason="dentist",
+        start_time="10:00",
+        end_time="11:00",
+    )
+    with pytest.raises(ConflictError):
+        schedule_job(
+            db,
+            actor="sam",
+            kind="deliver",
+            scheduled_date=MONDAY,
+            start_time="10:30",
+            end_time="12:00",
+            customer_id=int(customer["id"]),
+            crew_id=crew_id,
+        )
+    # Back-to-back after the exception is fine.
+    schedule_job(
+        db,
+        actor="sam",
+        kind="deliver",
+        scheduled_date=MONDAY,
+        start_time="11:00",
+        end_time="12:00",
+        customer_id=int(customer["id"]),
+        crew_id=crew_id,
+    )

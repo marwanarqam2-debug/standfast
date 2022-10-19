@@ -13,6 +13,7 @@ from datetime import date
 
 from standfast.errors import ConflictError
 from standfast.jobs import check_diary_conflicts
+from standfast.leave import crew_unavailability
 from standfast.store import fetch_all, fetch_one
 
 
@@ -84,6 +85,20 @@ def check_delivery_conflicts(
             conn, "SELECT crew_id FROM crew_members WHERE id = ?", (driver_member_id,)
         )
         driver_crew_id = int(member["crew_id"]) if member is not None else None
+        if driver_crew_id is not None:
+            away = [
+                row
+                for row in crew_unavailability(
+                    conn, driver_crew_id, scheduled_date, window_start, window_end
+                )
+                if int(row["member_id"]) == driver_member_id
+            ]
+            if away:
+                raise ConflictError(
+                    f"driver {away[0]['member_name']} cannot drive"
+                    f" {scheduled_date.isoformat()}: {away[0]['reason']}",
+                    code="driver_unavailable",
+                )
     check_diary_conflicts(
         conn,
         scheduled_date=scheduled_date,
