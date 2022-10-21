@@ -1,0 +1,123 @@
+"""Day and week boards: everything the yard must not miss, one view.
+
+A board composes existing read models -- diary jobs, deliveries,
+inspections due, permits expiring, maintenance due, crew away -- for
+one date (or a Monday week of dates). It computes nothing new and
+writes nothing; each section is exactly what its own report returns,
+so the board can never disagree with the underlying reports.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from standfast.analytics.maintenance import maintenance_due
+from standfast.deliveries import list_deliveries
+from standfast.diary import list_jobs
+from standfast.errors import ValidationError
+from standfast.inspections import inspection_due
+from standfast.permits import permit_expiry_report
+from standfast.store import Database, Row, fetch_all
+from standfast.timesheets import monday_of
+
+
+def _crew_away(db: Database, on_date: date) -> list[Row]:
+    with db.read() as conn:
+        leave = fetch_all(
+            conn,
+            "SELECT m.name AS member_name, c.name AS crew_name, l.kind,"
+            " l.starts_on, l.ends_on FROM leave_records l"
+            " JOIN crew_members m ON m.id = l.member_id"
+            " JOIN crews c ON c.id = m.crew_id"
+            " WHERE l.status = 'approved' AND l.starts_on <= ? AND ? <= l.ends_on"
+            " ORDER BY c.name, m.name",
+            (on_date.isoformat(), on_date.isoformat()),
+        )
+        exceptions = fetch_all(
+            conn,
+            "SELECT m.name AS member_name, c.name AS crew_name, e.start_time,"
+            " e.end_time, e.reason FROM availability_exceptions e"
+            " JOIN crew_members m ON m.id = e.member_id"
+            " JOIN crews c ON c.id = m.crew_id"
+            " WHERE e.exception_date = ? ORDER BY c.name, m.name, e.id",
+            (on_date.isoformat(),),
+        )
+    rows: list[Row] = [
+        {
+            "member_name": row["member_name"],
+            "crew_name": row["crew_name"],
+            "reason": f"on {row['kind']} leave {row['starts_on']} to {row['ends_on']}",
+        }
+        for row in leave
+    ]
+    rows.extend(
+        {
+            "member_name": row["member_name"],
+            "crew_name": row["crew_name"],
+            "reason": (
+                f"unavailable {row['start_time']}-{row['end_time']}: {row['reason']}"
+                if row["start_time"]
+                else f"unavailable all day: {row['reason']}"
+            ),
+        }
+        for row in exceptions
+    )
+    return rows
+
+
+def day_board(db: Database, *, on_date: date) -> Row:
+    """One date: jobs, deliveries, due inspections, expiring permits,
+    maintenance due, and who is away. Counts mirror the sections."""
+    jobs = [
+        job
+        for job in list_jobs(db, date_from=on_date, date_to=on_date)
+        if job["status"] in ("scheduled", "in_progress", "completed")
+    ]
+    deliveries = [
+        delivery
+        for delivery in list_deliveries(db, date_from=on_date, date_to=on_date)
+        if delivery["status"] in ("planned", "loaded", "in_transit", "completed")
+    ]
+    inspections = inspection_due(db, as_of=on_date)
+    permits = permit_expiry_report(db, as_of=on_date, within_days=7)
+    maintenance = maintenance_due(db, as_of=on_date, within_days=7)
+    away = _crew_away(db, on_date)
+    return {
+        "date": on_date.isoformat(),
+        "weekday": on_date.strftime("%A"),
+        "jobs": jobs,
+        "deliveries": deliveries,
+        "inspections_due": inspections,
+        "permits_expiring": permits,
+        "maintenance_due": maintenance,
+        "crew_away": away,
+        "counts": {
+            "jobs": len(jobs),
+            "deliveries": len(deliveries),
+            "inspections_due": len(inspections),
+            "permits_expiring": len(permits),
+            "maintenance_due": len(maintenance),
+            "crew_away": len(away),
+        },
+    }
+
+
+def week_board(db: Database, *, week_start: date) -> Row:
+    """Seven day boards from a Monday, with week totals."""
+    if week_start != monday_of(week_start):
+        raise ValidationError(
+            f"week start {week_start.isoformat()} is not a Monday;"
+            f" the week containing it starts {monday_of(week_start).isoformat()}",
+            code="timesheet_week_not_monday",
+        )
+    days = [day_board(db, on_date=week_start + timedelta(days=offset)) for offset in range(7)]
+    totals: dict[str, int] = {}
+    for day in days:
+        for key, value in day["counts"].items():
+            totals[key] = totals.get(key, 0) + int(value)
+    return {
+        "week_start": week_start.isoformat(),
+        "week_end": (week_start + timedelta(days=6)).isoformat(),
+        "days": days,
+        "counts": totals,
+    }
