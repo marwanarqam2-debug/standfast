@@ -36,20 +36,35 @@ def reconciliation_report(
             component_row(conn, clean_sku)
         rows = fetch_all(
             conn,
-            "WITH pools AS ("
+            "WITH transit AS ("
+            " SELECT l.component_id, l.condition_pool,"
+            "  SUM(l.quantity - l.received_quantity - l.variance_quantity) AS qty"
+            " FROM transfer_order_lines l"
+            " JOIN transfer_orders o ON o.id = l.transfer_order_id"
+            " WHERE o.status IN ('dispatched', 'part_received')"
+            " GROUP BY l.component_id, l.condition_pool),"
+            " pools AS ("
             " SELECT c.sku, c.name AS component_name, 'serviceable' AS condition_pool,"
             "  c.stock_total - c.stock_damaged - c.stock_lost - COALESCE(("
             "   SELECT SUM(hl.quantity - hl.returned_quantity - hl.damaged_quantity"
             "     - hl.lost_quantity) FROM hire_lines hl"
             "   JOIN hires h ON h.id = hl.hire_id"
             "   WHERE hl.component_id = c.id AND h.status = 'on_hire'), 0)"
+            "  - COALESCE((SELECT qty FROM transit t WHERE t.component_id = c.id"
+            "     AND t.condition_pool = 'serviceable'), 0)"
             "   AS expected_in_yards,"
+            "  COALESCE((SELECT qty FROM transit t WHERE t.component_id = c.id"
+            "     AND t.condition_pool = 'serviceable'), 0) AS in_transit,"
             "  COALESCE((SELECT SUM(quantity) FROM component_locations cl"
             "   WHERE cl.component_id = c.id AND cl.condition_pool = 'serviceable'), 0)"
             "   AS located"
             " FROM components c WHERE (? IS NULL OR c.sku = ?)"
             " UNION ALL"
-            " SELECT c.sku, c.name, 'damaged', c.stock_damaged,"
+            " SELECT c.sku, c.name, 'damaged',"
+            "  c.stock_damaged - COALESCE((SELECT qty FROM transit t"
+            "   WHERE t.component_id = c.id AND t.condition_pool = 'damaged'), 0),"
+            "  COALESCE((SELECT qty FROM transit t WHERE t.component_id = c.id"
+            "   AND t.condition_pool = 'damaged'), 0),"
             "  COALESCE((SELECT SUM(quantity) FROM component_locations cl"
             "   WHERE cl.component_id = c.id AND cl.condition_pool = 'damaged'), 0)"
             " FROM components c WHERE (? IS NULL OR c.sku = ?))"
@@ -62,7 +77,7 @@ def reconciliation_report(
             (clean_sku, clean_sku, clean_sku, clean_sku, int(discrepancies_only)),
         )
     for row in rows:
-        for key in ("expected_in_yards", "located", "unlocated"):
+        for key in ("expected_in_yards", "in_transit", "located", "unlocated"):
             row[key] = int(row[key])
     return rows
 

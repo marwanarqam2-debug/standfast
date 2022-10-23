@@ -6,10 +6,12 @@ remain the system of record for *how many* units exist; locations say
 tied together by one explicit reconciliation rule, per component:
 
 * serviceable units expected in yards =
-  ``stock_total - stock_damaged - stock_lost - on-hire outstanding``.
-  Reserved units are still physically in the yard, so they count;
-  units out on hire do not.
-* damaged units expected in yards = ``stock_damaged``.
+  ``stock_total - stock_damaged - stock_lost - on-hire outstanding
+  - in-transit``. Reserved units are still physically in the yard,
+  so they count; units out on hire or on a truck between yards
+  (dispatched transfer orders, see :mod:`standfast.transfers`) do
+  not.
+* damaged units expected in yards = ``stock_damaged - in-transit``.
 * lost units are never located.
 
 Located quantities may lag the expectation (stock not yet put away is
@@ -47,15 +49,32 @@ def on_hire_outstanding(conn: sqlite3.Connection, component_id: int) -> int:
     return int(row["outstanding"]) if row is not None else 0
 
 
+def in_transit_quantity(conn: sqlite3.Connection, component_id: int, pool: str) -> int:
+    """Units dispatched on transfer orders, not yet received or written off."""
+    row = fetch_one(
+        conn,
+        "SELECT COALESCE(SUM(l.quantity - l.received_quantity"
+        " - l.variance_quantity), 0) AS in_transit"
+        " FROM transfer_order_lines l"
+        " JOIN transfer_orders o ON o.id = l.transfer_order_id"
+        " WHERE l.component_id = ? AND l.condition_pool = ?"
+        " AND o.status IN ('dispatched', 'part_received')",
+        (component_id, pool),
+    )
+    return int(row["in_transit"]) if row is not None else 0
+
+
 def expected_in_yards(conn: sqlite3.Connection, component: Row, pool: str) -> int:
     """Units of one condition pool the reconciliation rule expects in yards."""
+    in_transit = in_transit_quantity(conn, int(component["id"]), pool)
     if pool == "damaged":
-        return int(component["stock_damaged"])
+        return int(component["stock_damaged"]) - in_transit
     return (
         int(component["stock_total"])
         - int(component["stock_damaged"])
         - int(component["stock_lost"])
         - on_hire_outstanding(conn, int(component["id"]))
+        - in_transit
     )
 
 
@@ -103,6 +122,7 @@ def _movement_row(conn: sqlite3.Connection, component: Row, location_id: int, po
     located = located_quantity(conn, int(component["id"]), pool)
     row["expected_in_yards"] = expected
     row["located_total"] = located
+    row["in_transit"] = in_transit_quantity(conn, int(component["id"]), pool)
     row["unlocated"] = expected - located
     return row
 
