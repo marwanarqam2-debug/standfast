@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+import pytest
+
+from standfast.analytics.yard import reconciliation_report
+from standfast.catalogue import create_component
+from standfast.components import get_component
+from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.store import Database
+from standfast.transfers import (
+    cancel_transfer,
+    create_transfer,
+    declare_transfer_variance,
+    dispatch_transfer,
+    list_transfers,
+    receive_transfer,
+)
+from standfast.yard_stock import put_away
+from standfast.yards import create_location, create_yard
+
+
+def _setup(db: Database) -> tuple[int, int, int, int]:
+    """North/South yards with one location each; 50 tubes, 40 shelved north."""
+    north = create_yard(db, actor="sam", name="North")
+    south = create_yard(db, actor="sam", name="South")
+    north_bay = create_location(db, actor="sam", yard_id=int(north["id"]), code="A1")
+    south_bay = create_location(db, actor="sam", yard_id=int(south["id"]), code="B1")
+    create_component(
+        db,
+        actor="sam",
+        sku="TUBE-1",
+        name="Tube",
+        category="tube",
+        stock_total=50,
+        weekly_hire_rate_cents=85,
+        replacement_cost_cents=1800,
+    )
+    put_away(db, actor="sam", sku="TUBE-1", location_id=int(north_bay["id"]), quantity=40)
+    return int(north["id"]), int(south["id"]), int(north_bay["id"]), int(south_bay["id"])
+
+
+def test_transfer_lifecycle_conservation(db: Database) -> None:
+    north, south, north_bay, south_bay = _setup(db)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", north_bay, 30, "serviceable")],
+    )
+    assert order["reference"] == "TRF-000001"
+    assert order["status"] == "draft"
+    order_id = int(order["id"])
+    line_id = int(order["lines"][0]["id"])
+    with pytest.raises(StateError):
+        receive_transfer(
+            db,
+            actor="sam",
+            order_id=order_id,
+            line_id=line_id,
+            location_id=south_bay,
+            quantity=1,
+        )
+    order = dispatch_transfer(db, actor="sam", order_id=order_id)
+    assert order["status"] == "dispatched"
+    assert order["total_in_transit"] == 30
+    # Reconciliation: expected 50-30 in transit = 20, located 10 north.
+    rows = {row["condition_pool"]: row for row in reconciliation_report(db, sku="TUBE-1")}
+    assert rows["serviceable"]["expected_in_yards"] == 20
+    assert rows["serviceable"]["in_transit"] == 30
+    assert rows["serviceable"]["located"] == 10
+    assert rows["serviceable"]["unlocated"] == 10
+    # Part receipt, then over-receipt refused exactly.
+    order = receive_transfer(
+        db,
+        actor="sam",
+        order_id=order_id,
+        line_id=line_id,
+        location_id=south_bay,
+        quantity=25,
+    )
+    assert order["status"] == "part_received"
+    with pytest.raises(ConflictError) as caught:
+        receive_transfer(
+            db,
+            actor="sam",
+            order_id=order_id,
+            line_id=line_id,
+            location_id=south_bay,
+            quantity=6,
+        )
+    assert caught.value.code == "transfer_over_receipt"
+    # Declare the missing 5 as variance: lost pool grows, order closes.
+    order = declare_transfer_variance(
+        db,
+        actor="sam",
+        order_id=order_id,
+        line_id=line_id,
+        quantity=5,
+        reason="fell from truck",
+    )
+    assert order["status"] == "received"
+    assert order["total_received"] == 25
+    assert order["total_variance"] == 5
+    component = get_component(db, "TUBE-1")
+    assert component["stock_lost"] == 5
+    rows = {row["condition_pool"]: row for row in reconciliation_report(db, sku="TUBE-1")}
+    assert rows["serviceable"]["expected_in_yards"] == 45
+    assert rows["serviceable"]["located"] == 35
+    assert rows["serviceable"]["in_transit"] == 0
+
+
+def test_dispatch_short_source_is_all_or_nothing(db: Database) -> None:
+    north, south, north_bay, _south_bay = _setup(db)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", north_bay, 41, "serviceable")],
+    )
+    with pytest.raises(ConflictError) as caught:
+        dispatch_transfer(db, actor="sam", order_id=int(order["id"]))
+    assert caught.value.code == "transfer_source_insufficient"
+    assert list_transfers(db, status="draft")[0]["id"] == order["id"]
+    # Two lines on one shelf are checked combined.
+    order2 = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[
+            ("TUBE-1", north_bay, 25, "serviceable"),
+            ("TUBE-1", north_bay, 16, "serviceable"),
+        ],
+    )
+    with pytest.raises(ConflictError):
+        dispatch_transfer(db, actor="sam", order_id=int(order2["id"]))
+
+
+def test_transfer_validation_and_cancel(db: Database) -> None:
+    north, south, north_bay, south_bay = _setup(db)
+    with pytest.raises(ValidationError):
+        create_transfer(
+            db,
+            actor="sam",
+            from_yard_id=north,
+            to_yard_id=north,
+            lines=[("TUBE-1", north_bay, 1, "serviceable")],
+        )
+    with pytest.raises(ValidationError) as caught:
+        create_transfer(
+            db,
+            actor="sam",
+            from_yard_id=north,
+            to_yard_id=south,
+            lines=[("TUBE-1", south_bay, 1, "serviceable")],
+        )
+    assert caught.value.code == "transfer_source_yard_mismatch"
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", north_bay, 10, "serviceable")],
+    )
+    cancelled = cancel_transfer(
+        db, actor="sam", order_id=int(order["id"]), reason="no longer needed"
+    )
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(StateError):
+        dispatch_transfer(db, actor="sam", order_id=int(order["id"]))
+
+
+def test_receive_wrong_yard_and_capacity(db: Database) -> None:
+    north, south, north_bay, _south_bay = _setup(db)
+    small = create_location(db, actor="sam", yard_id=south, code="B2", capacity_units=5)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", north_bay, 10, "serviceable")],
+    )
+    order_id = int(order["id"])
+    line_id = int(order["lines"][0]["id"])
+    dispatch_transfer(db, actor="sam", order_id=order_id)
+    with pytest.raises(ValidationError) as caught:
+        receive_transfer(
+            db,
+            actor="sam",
+            order_id=order_id,
+            line_id=line_id,
+            location_id=north_bay,
+            quantity=1,
+        )
+    assert caught.value.code == "transfer_destination_yard_mismatch"
+    with pytest.raises(ConflictError) as caught:
+        receive_transfer(
+            db,
+            actor="sam",
+            order_id=order_id,
+            line_id=line_id,
+            location_id=int(small["id"]),
+            quantity=6,
+        )
+    assert caught.value.code == "location_capacity_exceeded"
+    order = receive_transfer(
+        db,
+        actor="sam",
+        order_id=order_id,
+        line_id=line_id,
+        location_id=int(small["id"]),
+        quantity=5,
+    )
+    assert order["status"] == "part_received"
+
+
+def test_damaged_pool_variance(db: Database) -> None:
+    north, south, _north_bay, south_bay = _setup(db)
+    quarantine = create_location(db, actor="sam", yard_id=north, code="Q1", kind="quarantine")
+    with db.transaction() as conn:
+        conn.execute("UPDATE components SET stock_damaged = 8 WHERE sku = 'TUBE-1'")
+    put_away(
+        db,
+        actor="sam",
+        sku="TUBE-1",
+        location_id=int(quarantine["id"]),
+        quantity=8,
+        pool="damaged",
+    )
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", int(quarantine["id"]), 8, "damaged")],
+    )
+    order_id = int(order["id"])
+    line_id = int(order["lines"][0]["id"])
+    dispatch_transfer(db, actor="sam", order_id=order_id)
+    rows = {row["condition_pool"]: row for row in reconciliation_report(db, sku="TUBE-1")}
+    assert rows["damaged"]["expected_in_yards"] == 0
+    assert rows["damaged"]["in_transit"] == 8
+    declare_transfer_variance(
+        db,
+        actor="sam",
+        order_id=order_id,
+        line_id=line_id,
+        quantity=3,
+        reason="scrapped en route",
+    )
+    component = get_component(db, "TUBE-1")
+    assert component["stock_damaged"] == 5
+    assert component["stock_lost"] == 3
+    order = receive_transfer(
+        db,
+        actor="sam",
+        order_id=order_id,
+        line_id=line_id,
+        location_id=south_bay,
+        quantity=5,
+    )
+    assert order["status"] == "received"
