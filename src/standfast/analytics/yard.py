@@ -16,7 +16,7 @@ from standfast.components import component_row
 from standfast.errors import NotFoundError, StateError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_sku
-from standfast.yard_stock import _source_location
+from standfast.yard_stock import _source_location, allocate_serviceable
 from standfast.yards import list_locations
 
 
@@ -133,10 +133,11 @@ def pick_list(db: Database, *, hire_id: int) -> Row:
     """Where to pull a hire's components from, in deterministic order.
 
     Each line (SKU order) allocates greedily from serviceable shelves
-    -- active locations first, then yard name, location code, id --
-    until covered or the shelves run out. Shortfalls are reported
-    per line, never hidden. A pick list reserves nothing; the pick
-    itself takes units off the shelf.
+    across all yards via
+    :func:`standfast.yard_stock.allocate_serviceable` until covered
+    or the shelves run out. Shortfalls are reported per line, never
+    hidden. A pick list reserves nothing; the pick itself takes
+    units off the shelf.
     """
     with db.read() as conn:
         hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
@@ -155,59 +156,36 @@ def pick_list(db: Database, *, hire_id: int) -> Row:
             " WHERE hl.hire_id = ? ORDER BY c.sku",
             (hire_id,),
         )
-        shelves = fetch_all(
-            conn,
-            "SELECT cl.component_id, cl.location_id, cl.quantity,"
-            " l.code AS location_code, l.status AS location_status,"
-            " l.yard_id, y.name AS yard_name"
-            " FROM component_locations cl"
-            " JOIN yard_locations l ON l.id = cl.location_id"
-            " JOIN yards y ON y.id = l.yard_id"
-            " WHERE cl.condition_pool = 'serviceable' AND cl.quantity > 0"
-            " AND y.status = 'active' AND l.status IN ('active', 'blocked')"
-            " AND cl.component_id IN (SELECT component_id FROM hire_lines"
-            "   WHERE hire_id = ?)"
-            " ORDER BY cl.component_id,"
-            " CASE l.status WHEN 'active' THEN 0 ELSE 1 END, y.name, l.code, l.id",
-            (hire_id,),
-        )
-    shelves_by_component: dict[int, list[Row]] = defaultdict(list)
-    for shelf in shelves:
-        shelves_by_component[int(shelf["component_id"])].append(shelf)
-    result_lines: list[Row] = []
-    total_shortfall = 0
-    for line in lines:
-        required = int(line["quantity"])
-        component_shelves = shelves_by_component.get(int(line["component_id"]), [])
-        allocations: list[Row] = []
-        remaining = required
-        for shelf in component_shelves:
-            if remaining == 0:
-                break
-            take = min(remaining, int(shelf["quantity"]))
-            allocations.append(
+        result_lines: list[Row] = []
+        total_shortfall = 0
+        for line in lines:
+            required = int(line["quantity"])
+            allocations, shortfall = allocate_serviceable(conn, int(line["component_id"]), required)
+            located_available = fetch_one(
+                conn,
+                "SELECT COALESCE(SUM(cl.quantity), 0) AS total"
+                " FROM component_locations cl"
+                " JOIN yard_locations l ON l.id = cl.location_id"
+                " JOIN yards y ON y.id = l.yard_id"
+                " WHERE cl.component_id = ? AND cl.condition_pool = 'serviceable'"
+                " AND cl.quantity > 0 AND y.status = 'active'"
+                " AND l.status IN ('active', 'blocked')",
+                (line["component_id"],),
+            )
+            total_shortfall += shortfall
+            result_lines.append(
                 {
-                    "location_id": shelf["location_id"],
-                    "yard_id": shelf["yard_id"],
-                    "yard_name": shelf["yard_name"],
-                    "location_code": shelf["location_code"],
-                    "location_status": shelf["location_status"],
-                    "quantity": take,
+                    "sku": line["sku"],
+                    "component_name": line["component_name"],
+                    "quantity_required": required,
+                    "located_available": int(located_available["total"])
+                    if located_available is not None
+                    else 0,
+                    "allocated": required - shortfall,
+                    "shortfall": shortfall,
+                    "allocations": allocations,
                 }
             )
-            remaining -= take
-        total_shortfall += remaining
-        result_lines.append(
-            {
-                "sku": line["sku"],
-                "component_name": line["component_name"],
-                "quantity_required": required,
-                "located_available": sum(int(s["quantity"]) for s in component_shelves),
-                "allocated": required - remaining,
-                "shortfall": remaining,
-                "allocations": allocations,
-            }
-        )
     return {
         "hire_id": hire_id,
         "reference": hire["reference"],

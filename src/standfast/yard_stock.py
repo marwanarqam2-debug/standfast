@@ -29,7 +29,7 @@ import sqlite3
 
 from standfast.components import component_row, stored_quantity
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
 from standfast.yards import check_location_capacity, require_usable_location
 
@@ -350,3 +350,48 @@ def move(
             },
         )
         return _movement_row(conn, component, to_location_id, clean_pool)
+
+
+def allocate_serviceable(
+    conn: sqlite3.Connection, component_id: int, quantity: int
+) -> tuple[list[Row], int]:
+    """Greedy shelf allocation for serviceable units, across all yards.
+
+    Deterministic order: active locations before blocked, then yard
+    name, location code, id. Returns (allocations, shortfall); the
+    allocation reserves nothing -- picking is the mutation. Shared by
+    the hire pick list and multi-yard fulfilment planning so both
+    promise shelves in the same order.
+    """
+    shelves = fetch_all(
+        conn,
+        "SELECT cl.location_id, cl.quantity, l.code AS location_code,"
+        " l.status AS location_status, l.yard_id, y.name AS yard_name"
+        " FROM component_locations cl"
+        " JOIN yard_locations l ON l.id = cl.location_id"
+        " JOIN yards y ON y.id = l.yard_id"
+        " WHERE cl.component_id = ? AND cl.condition_pool = 'serviceable'"
+        " AND cl.quantity > 0 AND y.status = 'active'"
+        " AND l.status IN ('active', 'blocked')"
+        " ORDER BY CASE l.status WHEN 'active' THEN 0 ELSE 1 END,"
+        " y.name, l.code, l.id",
+        (component_id,),
+    )
+    allocations: list[Row] = []
+    remaining = quantity
+    for shelf in shelves:
+        if remaining == 0:
+            break
+        take = min(remaining, int(shelf["quantity"]))
+        allocations.append(
+            {
+                "location_id": shelf["location_id"],
+                "yard_id": shelf["yard_id"],
+                "yard_name": shelf["yard_name"],
+                "location_code": shelf["location_code"],
+                "location_status": shelf["location_status"],
+                "quantity": take,
+            }
+        )
+        remaining -= take
+    return allocations, remaining
