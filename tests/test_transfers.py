@@ -262,3 +262,71 @@ def test_damaged_pool_variance(db: Database) -> None:
         quantity=5,
     )
     assert order["status"] == "received"
+
+
+def test_transfer_ageing_and_yard_summary(db: Database) -> None:
+    from datetime import date, timedelta
+
+    from standfast.transfer_reports import transfer_ageing, yard_stock_summary
+
+    north, south, north_bay, _south_bay = _setup(db)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", north_bay, 30, "serviceable")],
+    )
+    dispatch_transfer(db, actor="sam", order_id=int(order["id"]))
+    today = date.today()
+    ageing = transfer_ageing(db, as_of=today + timedelta(days=8))
+    assert len(ageing) == 1
+    assert ageing[0]["in_transit_units"] == 30
+    assert ageing[0]["in_transit_value_cents"] == 30 * 1800
+    assert ageing[0]["age_days"] == 8
+    assert ageing[0]["bucket"] == "over 7 days"
+    assert transfer_ageing(db, as_of=today)[0]["bucket"] == "current"
+    summary = {row["yard_name"]: row for row in yard_stock_summary(db)}
+    assert summary["North"]["serviceable_units"] == 10
+    assert summary["North"]["in_transit_out_units"] == 30
+    assert summary["South"]["serviceable_units"] == 0
+    assert summary["South"]["in_transit_in_units"] == 30
+    assert summary["North"]["location_count"] == 1
+
+
+def test_hire_fulfilment_across_yards(db: Database) -> None:
+    from datetime import date
+
+    from standfast.catalogue import create_customer
+    from standfast.hires import add_line, create_hire
+    from standfast.transfer_reports import hire_fulfilment_plan
+
+    north, south, north_bay, south_bay = _setup(db)
+    # 40 north + 10 south shelved of 50 owned.
+    put_away(db, actor="sam", sku="TUBE-1", location_id=south_bay, quantity=10)
+    customer = create_customer(db, actor="sam", name="Acme")
+    hire = create_hire(
+        db,
+        actor="sam",
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 12, 21),
+        expected_end_date=date(2027, 1, 4),
+    )
+    add_line(db, actor="sam", hire_id=int(hire["id"]), sku="TUBE-1", quantity=45)
+    plan = hire_fulfilment_plan(db, hire_id=int(hire["id"]))
+    assert plan["fulfillable"] is True
+    assert plan["needs_transfer"] is True
+    assert plan["units_by_yard"] == {"North": 40, "South": 5}
+    assert plan["lines"][0]["shortfall"] == 0
+    hire2 = create_hire(
+        db,
+        actor="sam",
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 12, 21),
+        expected_end_date=date(2027, 1, 4),
+    )
+    add_line(db, actor="sam", hire_id=int(hire2["id"]), sku="TUBE-1", quantity=60)
+    plan2 = hire_fulfilment_plan(db, hire_id=int(hire2["id"]))
+    assert plan2["fulfillable"] is False
+    assert plan2["total_shortfall"] == 10
+    assert north != south and north_bay != south_bay
