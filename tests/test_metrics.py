@@ -188,3 +188,39 @@ def test_metrics_include_quote_funnel_and_jobs(db: Database, actor: str) -> None
     assert metrics["jobs"]["overdue"] == 1
     assert metrics["jobs"]["due_today"] == 1
     assert metrics["crews"]["by_status"]["active"] == 1
+
+
+def test_metrics_labour_and_transfer_sections(db: Database) -> None:
+    from datetime import date
+
+    from standfast.analytics.metrics import collect_metrics
+    from standfast.timesheet_lifecycle import approve_timesheet, submit_timesheet
+    from standfast.timesheets import add_entry, create_timesheet
+    from standfast.workforce import add_crew_member, create_crew
+
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(
+        db, actor="sam", crew_id=int(crew["id"]), name="Jo", hourly_rate_cents=2400
+    )
+    sheet = create_timesheet(
+        db,
+        actor="sam",
+        member_id=int(crew["members"][0]["id"]),
+        week_start=date(2026, 12, 21),
+    )
+    add_entry(
+        db,
+        actor="sam",
+        timesheet_id=int(sheet["id"]),
+        entry_date=date(2026, 12, 21),
+        minutes=480,
+    )
+    submit_timesheet(db, actor="sam", timesheet_id=int(sheet["id"]))
+    approve_timesheet(db, actor="pat", timesheet_id=int(sheet["id"]))
+    metrics = collect_metrics(db, as_of=date(2026, 12, 24))
+    assert metrics["labour"]["by_status"]["approved"] == 1
+    assert metrics["labour"]["approved_minutes"] == 480
+    assert metrics["labour"]["approved_cost_cents"] == 19200
+    assert metrics["labour"]["members_with_rate"] == 1
+    assert metrics["transfers"]["total"] == 0
+    assert metrics["transfers"]["in_transit_units"] == 0
