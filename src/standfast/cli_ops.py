@@ -19,9 +19,18 @@ from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
 from standfast.inspections import inspection_due, list_inspections, record_inspection
 from standfast.jobs import cancel_job, complete_job, reschedule_job, schedule_job, start_job
+from standfast.money import parse_money
 from standfast.store import Database
 from standfast.validate import parse_date
-from standfast.workforce import create_crew, create_vehicle, list_crews, list_vehicles
+from standfast.workforce import (
+    add_crew_member,
+    create_crew,
+    create_vehicle,
+    list_crews,
+    list_members,
+    list_vehicles,
+    set_member_rate,
+)
 
 NOT_HANDLED = object()
 
@@ -66,6 +75,28 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     add.add_argument("--notes")
     listing = crew.add_parser("list", help="list crews with member counts")
     listing.add_argument("--status", choices=["active", "inactive"])
+    member_add = crew.add_parser("member-add", help="add a member to a crew")
+    member_add.add_argument("crew_id", type=int)
+    member_add.add_argument("--name", required=True)
+    member_add.add_argument(
+        "--role",
+        default="scaffolder",
+        choices=["supervisor", "advanced", "scaffolder", "labourer", "driver"],
+    )
+    member_add.add_argument("--phone")
+    member_add.add_argument("--hourly-rate", help="decimal amount, e.g. 24.00")
+    member_add.add_argument(
+        "--overtime-multiplier-bp",
+        type=int,
+        default=15000,
+        help="15000 = time-and-a-half",
+    )
+    member_rate = crew.add_parser("member-rate", help="set a member's pay rate")
+    member_rate.add_argument("member_id", type=int)
+    member_rate.add_argument("--hourly-rate", required=True, help="decimal amount")
+    member_rate.add_argument("--overtime-multiplier-bp", type=int)
+    members = crew.add_parser("members", help="list crew members with rates")
+    members.add_argument("--crew-id", type=int)
 
     vehicle = sub.add_parser("vehicle", help="manage vehicles").add_subparsers(
         dest="subcommand", required=True
@@ -200,6 +231,29 @@ def dispatch(
             )
         if subcommand == "list":
             return list_crews(db, status=args.status)
+        if subcommand == "member-add":
+            return add_crew_member(
+                db,
+                actor=actor(args),
+                crew_id=args.crew_id,
+                name=args.name,
+                role=args.role,
+                phone=args.phone,
+                hourly_rate_cents=(
+                    parse_money(args.hourly_rate, field="hourly rate") if args.hourly_rate else 0
+                ),
+                overtime_multiplier_bp=args.overtime_multiplier_bp,
+            )
+        if subcommand == "member-rate":
+            return set_member_rate(
+                db,
+                actor=actor(args),
+                member_id=args.member_id,
+                hourly_rate_cents=parse_money(args.hourly_rate, field="hourly rate"),
+                overtime_multiplier_bp=args.overtime_multiplier_bp,
+            )
+        if subcommand == "members":
+            return list_members(db, crew_id=args.crew_id)
 
     if command == "vehicle":
         if subcommand == "add":

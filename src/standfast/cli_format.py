@@ -61,6 +61,18 @@ _NESTED_LABELS = {
     "vehicles": "vehicle",
     "locations": "location",
     "located": "pool",
+    "suggested": "suggested_crew",
+    "rejected": "rejected_crew",
+    "suggested_crews": "suggested_crew",
+    "blocked_days": "blocked_day",
+    "jobs": "job",
+    "deliveries": "delivery",
+    "inspections_due": "inspection_due",
+    "permits_expiring": "permit_expiring",
+    "maintenance_due": "maintenance_due",
+    "crew_away": "away",
+    "unavailable": "unavailable",
+    "diary_clashes": "diary_clash",
 }
 
 
