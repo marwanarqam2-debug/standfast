@@ -215,152 +215,120 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     )
 
 
+# (command, subcommand) -> handler(db, args, actor). The table is the
+# dispatch: adding a command is one row, and a missing row falls
+# through to the next CLI module as NOT_HANDLED.
+_Handler = Callable[[Database, argparse.Namespace, Callable[[argparse.Namespace], str]], Any]
+
+_HANDLERS: dict[tuple[str, str], _Handler] = {
+    ("crew", "add"): lambda db, a, actor: create_crew(
+        db, actor=actor(a), name=a.name, members=_parse_members(a.member), notes=a.notes
+    ),
+    ("crew", "list"): lambda db, a, actor: list_crews(db, status=a.status),
+    ("crew", "member-add"): lambda db, a, actor: add_crew_member(
+        db,
+        actor=actor(a),
+        crew_id=a.crew_id,
+        name=a.name,
+        role=a.role,
+        phone=a.phone,
+        hourly_rate_cents=parse_money(a.hourly_rate, field="hourly rate") if a.hourly_rate else 0,
+        overtime_multiplier_bp=a.overtime_multiplier_bp,
+    ),
+    ("crew", "member-rate"): lambda db, a, actor: set_member_rate(
+        db,
+        actor=actor(a),
+        member_id=a.member_id,
+        hourly_rate_cents=parse_money(a.hourly_rate, field="hourly rate"),
+        overtime_multiplier_bp=a.overtime_multiplier_bp,
+    ),
+    ("crew", "members"): lambda db, a, actor: list_members(db, crew_id=a.crew_id),
+    ("vehicle", "add"): lambda db, a, actor: create_vehicle(
+        db,
+        actor=actor(a),
+        registration=a.registration,
+        kind=a.kind,
+        capacity_kg=a.capacity_kg,
+        payload_kg=a.payload_kg,
+        volume_litres=a.volume_litres,
+        notes=a.notes,
+    ),
+    ("vehicle", "list"): lambda db, a, actor: list_vehicles(db, status=a.status),
+    ("job", "schedule"): lambda db, a, actor: schedule_job(
+        db,
+        actor=actor(a),
+        kind=a.kind,
+        scheduled_date=parse_date(a.date, field="job date"),
+        start_time=a.start,
+        end_time=a.end,
+        hire_id=a.hire_id,
+        customer_id=a.customer_id,
+        site_id=a.site_id,
+        crew_id=a.crew_id,
+        vehicle_id=a.vehicle_id,
+        permit_required=a.permit_required,
+        rams_required=a.rams_required,
+        notes=a.notes,
+    ),
+    ("job", "list"): lambda db, a, actor: list_jobs(
+        db,
+        date_from=optional_date(a.date_from, "from date"),
+        date_to=optional_date(a.date_to, "to date"),
+        crew_id=a.crew_id,
+        vehicle_id=a.vehicle_id,
+        status=a.status,
+        kind=a.kind,
+        hire_id=a.hire_id,
+    ),
+    ("job", "show"): lambda db, a, actor: get_job(db, a.job_id),
+    ("job", "reschedule"): lambda db, a, actor: reschedule_job(
+        db,
+        actor=actor(a),
+        job_id=a.job_id,
+        scheduled_date=parse_date(a.date, field="job date"),
+        start_time=a.start,
+        end_time=a.end,
+        crew_id=a.crew_id,
+        vehicle_id=a.vehicle_id,
+    ),
+    ("job", "cancel"): lambda db, a, actor: cancel_job(
+        db, actor=actor(a), job_id=a.job_id, reason=a.reason
+    ),
+    ("job", "start"): lambda db, a, actor: start_job(db, actor=actor(a), job_id=a.job_id),
+    ("job", "complete"): lambda db, a, actor: complete_job(
+        db,
+        actor=actor(a),
+        job_id=a.job_id,
+        inspection_result=a.inspection_result,
+        inspection_defects=_parse_defects(a.defect),
+        inspection_notes=a.inspection_notes,
+        inspection_next_due=optional_date(a.next_due, "next due date"),
+        inspection_override_reason=a.override_reason,
+        inspected_on=optional_date(a.inspected_on, "inspection date"),
+    ),
+    ("inspection", "record"): lambda db, a, actor: record_inspection(
+        db,
+        actor=actor(a),
+        hire_id=a.hire_id,
+        inspected_on=parse_date(a.date, field="inspection date"),
+        result=a.result,
+        defects=_parse_defects(a.defect),
+        next_due_date=optional_date(a.next_due, "next due date"),
+        override_reason=a.override_reason,
+        notes=a.notes,
+    ),
+    ("inspection", "list"): lambda db, a, actor: list_inspections(db, hire_id=a.hire_id),
+    ("inspection", "due"): lambda db, a, actor: inspection_due(
+        db, as_of=date_or_today(a.as_of, "as-of date"), within_days=a.within_days
+    ),
+    ("report", "jobs-overdue"): lambda db, a, actor: overdue_jobs(
+        db, as_of=date_or_today(a.as_of, "as-of date")
+    ),
+}
+
+
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-
-    if command == "crew":
-        if subcommand == "add":
-            return create_crew(
-                db,
-                actor=actor(args),
-                name=args.name,
-                members=_parse_members(args.member),
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_crews(db, status=args.status)
-        if subcommand == "member-add":
-            return add_crew_member(
-                db,
-                actor=actor(args),
-                crew_id=args.crew_id,
-                name=args.name,
-                role=args.role,
-                phone=args.phone,
-                hourly_rate_cents=(
-                    parse_money(args.hourly_rate, field="hourly rate") if args.hourly_rate else 0
-                ),
-                overtime_multiplier_bp=args.overtime_multiplier_bp,
-            )
-        if subcommand == "member-rate":
-            return set_member_rate(
-                db,
-                actor=actor(args),
-                member_id=args.member_id,
-                hourly_rate_cents=parse_money(args.hourly_rate, field="hourly rate"),
-                overtime_multiplier_bp=args.overtime_multiplier_bp,
-            )
-        if subcommand == "members":
-            return list_members(db, crew_id=args.crew_id)
-
-    if command == "vehicle":
-        if subcommand == "add":
-            return create_vehicle(
-                db,
-                actor=actor(args),
-                registration=args.registration,
-                kind=args.kind,
-                capacity_kg=args.capacity_kg,
-                payload_kg=args.payload_kg,
-                volume_litres=args.volume_litres,
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_vehicles(db, status=args.status)
-
-    if command == "job":
-        if subcommand == "schedule":
-            return schedule_job(
-                db,
-                actor=actor(args),
-                kind=args.kind,
-                scheduled_date=parse_date(args.date, field="job date"),
-                start_time=args.start,
-                end_time=args.end,
-                hire_id=args.hire_id,
-                customer_id=args.customer_id,
-                site_id=args.site_id,
-                crew_id=args.crew_id,
-                vehicle_id=args.vehicle_id,
-                permit_required=args.permit_required,
-                rams_required=args.rams_required,
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_jobs(
-                db,
-                date_from=optional_date(args.date_from, "from date"),
-                date_to=optional_date(args.date_to, "to date"),
-                crew_id=args.crew_id,
-                vehicle_id=args.vehicle_id,
-                status=args.status,
-                kind=args.kind,
-                hire_id=args.hire_id,
-            )
-        if subcommand == "show":
-            return get_job(db, args.job_id)
-        if subcommand == "reschedule":
-            return reschedule_job(
-                db,
-                actor=actor(args),
-                job_id=args.job_id,
-                scheduled_date=parse_date(args.date, field="job date"),
-                start_time=args.start,
-                end_time=args.end,
-                crew_id=args.crew_id,
-                vehicle_id=args.vehicle_id,
-            )
-        if subcommand == "cancel":
-            return cancel_job(db, actor=actor(args), job_id=args.job_id, reason=args.reason)
-        if subcommand == "start":
-            return start_job(db, actor=actor(args), job_id=args.job_id)
-        if subcommand == "complete":
-            return complete_job(
-                db,
-                actor=actor(args),
-                job_id=args.job_id,
-                inspection_result=args.inspection_result,
-                inspection_defects=_parse_defects(args.defect),
-                inspection_notes=args.inspection_notes,
-                inspection_next_due=parse_date(args.next_due, field="next due date")
-                if args.next_due
-                else None,
-                inspection_override_reason=args.override_reason,
-                inspected_on=parse_date(args.inspected_on, field="inspection date")
-                if args.inspected_on
-                else None,
-            )
-
-    if command == "inspection":
-        if subcommand == "record":
-            return record_inspection(
-                db,
-                actor=actor(args),
-                hire_id=args.hire_id,
-                inspected_on=parse_date(args.date, field="inspection date"),
-                result=args.result,
-                defects=_parse_defects(args.defect),
-                next_due_date=parse_date(args.next_due, field="next due date")
-                if args.next_due
-                else None,
-                override_reason=args.override_reason,
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_inspections(db, hire_id=args.hire_id)
-        if subcommand == "due":
-            return inspection_due(
-                db,
-                as_of=date_or_today(args.as_of, "as-of date"),
-                within_days=args.within_days,
-            )
-
-    if command == "report" and subcommand == "jobs-overdue":
-        return overdue_jobs(
-            db,
-            as_of=date_or_today(args.as_of, "as-of date"),
-        )
-
-    return NOT_HANDLED
+    handler = _HANDLERS.get((args.command, getattr(args, "subcommand", None) or ""))
+    return handler(db, args, actor) if handler is not None else NOT_HANDLED
