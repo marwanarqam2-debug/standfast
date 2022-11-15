@@ -183,3 +183,43 @@ def test_export_entity_catalogue() -> None:
     assert by_entity["hires"]["importable"] is False
     assert by_entity["hire_lines"]["top_level"] is False
     assert by_entity["customers"]["columns"][0] == "id"
+
+
+def test_export_labour_and_transfer_entities(db: Database) -> None:
+    from datetime import date
+
+    from standfast.timesheets import add_entry, create_timesheet
+    from standfast.workforce import add_crew_member, create_crew
+
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(
+        db, actor="sam", crew_id=int(crew["id"]), name="Jo", hourly_rate_cents=2400
+    )
+    sheet = create_timesheet(
+        db,
+        actor="sam",
+        member_id=int(crew["members"][0]["id"]),
+        week_start=date(2026, 12, 21),
+    )
+    add_entry(
+        db,
+        actor="sam",
+        timesheet_id=int(sheet["id"]),
+        entry_date=date(2026, 12, 21),
+        minutes=480,
+    )
+    envelope = export_json(db, actor="sam")
+    entities = envelope["entities"]
+    assert entities["crews"][0]["members"][0]["hourly_rate_cents"] == 2400
+    assert entities["timesheets"][0]["entries"][0]["minutes"] == 480
+    assert entities["timesheets"][0]["entries"][0]["cost_cents"] == 19200
+    for entity in (
+        "leave_records",
+        "availability_exceptions",
+        "yards",
+        "yard_locations",
+        "component_locations",
+        "transfer_orders",
+    ):
+        assert entity in entities, entity
+    assert envelope["counts"]["timesheet_entries"] == 1
