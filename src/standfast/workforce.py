@@ -29,6 +29,26 @@ VEHICLE_KINDS = ("truck", "flatbed", "van", "pickup", "other")
 VEHICLE_STATUSES = ("active", "maintenance", "retired")
 
 
+def _refuse_live_work(
+    conn: sqlite3.Connection,
+    *,
+    label: str,
+    entity_id: int,
+    checks: tuple[tuple[str, str, str], ...],
+) -> None:
+    """Refuse taking a crew/vehicle out of service with live promises.
+
+    Each check is (count SQL with one ? parameter, error code, noun);
+    the first non-zero count refuses, naming the work. One home for
+    the rule crews and vehicles share: the diary and the delivery
+    plan depend on both being there.
+    """
+    for sql, code, noun in checks:
+        row = fetch_one(conn, sql, (entity_id,))
+        if row is not None and int(row["n"]) > 0:
+            raise ConflictError(f"{label} still has {row['n']} live {noun}", code=code)
+
+
 # -- crews -------------------------------------------------------------------
 
 
@@ -228,31 +248,27 @@ def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> R
     with db.transaction() as conn:
         crew = _crew_row(conn, crew_id)
         if clean_status == "inactive":
-            live = fetch_one(
+            _refuse_live_work(
                 conn,
-                "SELECT COUNT(*) AS n FROM jobs WHERE crew_id = ?"
-                " AND status IN ('scheduled', 'in_progress')",
-                (crew_id,),
+                label=f"crew {crew['name']!r}",
+                entity_id=crew_id,
+                checks=(
+                    (
+                        "SELECT COUNT(*) AS n FROM jobs WHERE crew_id = ?"
+                        " AND status IN ('scheduled', 'in_progress')",
+                        "crew_has_live_jobs",
+                        "job(s)",
+                    ),
+                    (
+                        "SELECT COUNT(*) AS n FROM deliveries d"
+                        " JOIN crew_members m ON m.id = d.driver_member_id"
+                        " WHERE m.crew_id = ?"
+                        " AND d.status IN ('planned', 'loaded', 'in_transit')",
+                        "crew_has_live_deliveries",
+                        "delivery(ies) with a driver from this crew",
+                    ),
+                ),
             )
-            if live is not None and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"crew {crew['name']!r} still has {live['n']} live job(s)",
-                    code="crew_has_live_jobs",
-                )
-            driving = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM deliveries d"
-                " JOIN crew_members m ON m.id = d.driver_member_id"
-                " WHERE m.crew_id = ?"
-                " AND d.status IN ('planned', 'loaded', 'in_transit')",
-                (crew_id,),
-            )
-            if driving is not None and int(driving["n"]) > 0:
-                raise ConflictError(
-                    f"crew {crew['name']!r} still has a driver on "
-                    f"{driving['n']} live delivery(ies)",
-                    code="crew_has_live_deliveries",
-                )
         conn.execute("UPDATE crews SET status = ? WHERE id = ?", (clean_status, crew_id))
         db.audit(
             conn,
@@ -362,29 +378,25 @@ def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str
         if vehicle is None:
             raise NotFoundError(f"vehicle {vehicle_id} does not exist", code="vehicle_not_found")
         if clean_status != "active":
-            live = fetch_one(
+            _refuse_live_work(
                 conn,
-                "SELECT COUNT(*) AS n FROM jobs WHERE vehicle_id = ?"
-                " AND status IN ('scheduled', 'in_progress')",
-                (vehicle_id,),
+                label=f"vehicle {vehicle['registration']}",
+                entity_id=vehicle_id,
+                checks=(
+                    (
+                        "SELECT COUNT(*) AS n FROM jobs WHERE vehicle_id = ?"
+                        " AND status IN ('scheduled', 'in_progress')",
+                        "vehicle_has_live_jobs",
+                        "job(s)",
+                    ),
+                    (
+                        "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
+                        " AND status IN ('planned', 'loaded', 'in_transit')",
+                        "vehicle_has_live_deliveries",
+                        "delivery(ies)",
+                    ),
+                ),
             )
-            if live is not None and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"vehicle {vehicle['registration']} still has {live['n']} live job(s)",
-                    code="vehicle_has_live_jobs",
-                )
-            carrying = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
-                " AND status IN ('planned', 'loaded', 'in_transit')",
-                (vehicle_id,),
-            )
-            if carrying is not None and int(carrying["n"]) > 0:
-                raise ConflictError(
-                    f"vehicle {vehicle['registration']} still has "
-                    f"{carrying['n']} live delivery(ies)",
-                    code="vehicle_has_live_deliveries",
-                )
         conn.execute("UPDATE vehicles SET status = ? WHERE id = ?", (clean_status, vehicle_id))
         db.audit(
             conn,
