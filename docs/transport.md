@@ -159,3 +159,34 @@ kilometres; a fraction of a metre is refused rather than rounded.
 `delivery note ID` prints the note the driver carries — lines,
 quantities, weights, charge breakdown and proof of delivery — as
 plain text, or structured data with `--json`.
+
+## Transfer orders and the in-transit pool
+
+A `transfer` delivery moves stock on a vehicle; a transfer *order*
+(`transfer create/dispatch/receive/variance/cancel/list/show`) is
+the stock record of an inter-yard movement, independent of which
+truck carries it. Lines name the source shelf
+(`--line SKU:LOCATION_ID:QUANTITY[:POOL]`). Draft orders reserve
+nothing. Dispatch picks every line from its source location
+(all-or-nothing, combined demand per shelf checked) into the
+in-transit pool: units located at neither yard, subtracted from
+what the reconciliation rule expects yards to hold, so
+`report reconciliation` shows them as `in_transit` rather than as
+drift.
+
+Receiving shelves units at a destination-yard location in as many
+part-receipts as the truck makes (`part_received` until complete);
+over-receipt is refused with the exact in-transit quantity. Units
+that never arrive are declared variance with a reason
+(`transfer variance`): they enter the lost pool (leaving the
+damaged pool first for damaged stock), so dispatched = received +
+variance + still in transit, always. Only draft orders can be
+cancelled; dispatched stock must be received or written off.
+
+`report transfer-ageing` lists orders with stock still in transit
+by age bucket and replacement value; `report yard-summary` shows
+shelved units/value by pool and transit in/out per yard;
+`report fulfilment HIRE_ID` plans how a draft or reserved hire
+would be fulfilled across yards (greedy shelf allocation, yards
+involved, exact shortfalls, whether a transfer is needed) without
+reserving anything.

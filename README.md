@@ -7,7 +7,10 @@ certification, permits, risk assessments and incidents, yards and
 locations, deliveries and collections, workshop repairs, purchasing
 from suppliers, vehicle and equipment maintenance, invoicing, payments
 and credit control, price lists and discounts, customer notification
-outbox (record only — Standfast never sends), stocktakes, and
+outbox (record only — Standfast never sends), stocktakes, crew
+timesheets with overtime costing and payroll export, leave and
+availability blocking the diary, a scheduling planner and day/week
+boards, yard-to-yard transfer orders with an in-transit pool, and
 export/import/backup/restore, all
 in one local SQLite database.
 
@@ -113,8 +116,9 @@ python -m standfast --db yard.db delivery note 1
 ```
 
 Located quantities reconcile to the stock pools by an explicit rule
-(serviceable in yards is owned minus damaged, lost and on-hire
-outstanding); put-away can lag but never exceed it, and drift is
+(serviceable in yards is owned minus damaged, lost, on-hire
+outstanding and in-transit between yards); put-away can lag but
+never exceed it, and drift is
 reported rather than hidden. Loading refuses an overloaded vehicle
 with the exact excess, vehicles and drivers cannot be double-booked
 across deliveries or the job diary, and transport charges are base

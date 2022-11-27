@@ -506,3 +506,46 @@ list > standard, then customer and duration discounts). See
 | `notify template-update CODE [--channel CHANNEL] [--subject TEXT] [--body TEXT]` | Edit an active template |
 
 Standfast never sends; see [notifications.md](notifications.md).
+
+## Labour, leave, planner and boards
+
+| Command | Purpose |
+|---|---|
+| `crew member-add CREW_ID --name NAME [--role ROLE] [--hourly-rate AMOUNT] [--overtime-multiplier-bp N]` | Add a member with a pay rate |
+| `crew member-rate MEMBER_ID --hourly-rate AMOUNT [--overtime-multiplier-bp N]` | Set a member's rate (history keeps its snapshot) |
+| `crew members [--crew-id ID]` | Members with roles and rates |
+| `timesheet create --member-id ID --week-start MONDAY` | Open a member's week |
+| `timesheet add-entry ID --date DATE --minutes N [--kind KIND] [--job-id ID]` | Record minutes; overtime auto-split at 480 worked/day |
+| `timesheet remove-entry ID ENTRY_ID` | Delete an entry (draft/rejected only) |
+| `timesheet submit ID` / `approve ID` / `reject ID --reason TEXT` / `pay ID` | Segregated lifecycle; approver is not the submitter |
+| `timesheet list [--member-id ID] [--week-start MONDAY] [--status STATUS]` / `show ID` | Sheets with totals and entries |
+| `timesheet payroll --week-start MONDAY [--out FILE] [--overwrite]` | Approved sheets as formula-guarded CSV (0600 file) |
+| `leave request --member-id ID --kind KIND --from DATE --to DATE` | Request leave (no overlap with pending/approved) |
+| `leave approve ID` / `reject ID --reason TEXT` / `cancel ID --reason TEXT` / `list` | Decide (not the requester); approval reports diary clashes |
+| `availability add --member-id ID --date DATE --reason TEXT [--start HH:MM --end HH:MM]` | Mark unavailable, all day or part of it |
+| `availability remove ID` / `list [--member-id ID] [--from DATE]` | Exceptions |
+| `availability calendar --crew-id ID --week-start MONDAY` | One crew's week: who is away, what is booked |
+| `planner slot --kind KIND --duration-minutes N --from DATE --to DATE [--crew-id ID \| --crew-size N] [--vehicle-id ID]` | Earliest window passing every diary check, or blockers per day |
+| `planner suggest-crews --kind KIND --date DATE --start HH:MM --end HH:MM [--min-members N]` | Suggestible crews ranked least-booked, rejected with reasons |
+| `board day [--date DATE]` / `board week --week-start MONDAY` | Jobs, deliveries, due inspections/permits/maintenance, crew away |
+| `report labour-cost [--group-by job\|hire\|customer\|week\|member] [--from DATE] [--to DATE]` | Approved/paid labour minutes and cost |
+| `report design-variance [--hire-id ID]` | Actual crew minutes vs design estimate |
+
+Approved leave and availability exceptions block job scheduling and
+delivery driving, naming the member. See [labour.md](labour.md).
+
+## Transfer orders
+
+| Command | Purpose |
+|---|---|
+| `transfer create --from-yard-id ID --to-yard-id ID --line SKU:LOCATION_ID:QTY[:POOL] ...` | Plan a transfer (reserves nothing) |
+| `transfer dispatch ID` | Pick lines into the in-transit pool (all-or-nothing) |
+| `transfer receive ID --line-id ID --location-id ID --quantity N` | Shelve received units at the destination yard |
+| `transfer variance ID --line-id ID --quantity N --reason TEXT` | Write off units that never arrive (lost pool) |
+| `transfer cancel ID --reason TEXT` | Cancel a draft order |
+| `transfer list [--status STATUS] [--from-yard-id ID] [--to-yard-id ID]` / `show ID` | Orders with lines and totals |
+| `report transfer-ageing [--as-of DATE]` | Stock still in transit, by age and value |
+| `report yard-summary` | Shelved units/value by pool and transit in/out per yard |
+| `report fulfilment HIRE_ID` | Greedy multi-yard fulfilment plan with shortfalls |
+
+See [transport.md](transport.md).
