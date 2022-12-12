@@ -5,16 +5,18 @@ Rules, stated once here and in docs/labour.md:
 * A timesheet covers Monday to Sunday. A non-Monday week start is
   refused naming the Monday, never silently corrected.
 * Worked kinds are ``standard``, ``travel`` and ``training`` (plus
-  explicitly entered ``overtime``). The first 480 worked minutes in a
-  day are paid at the member's hourly rate; worked minutes beyond
+  explicitly entered ``overtime``). The first
+  ``labour.overtime_threshold_minutes`` worked minutes in a day
+  (default 480) are paid at the member's hourly rate; beyond that
   that are auto-classified as ``overtime`` and paid at the member's
   overtime multiplier. An entry straddling the threshold is split
   into two rows so each row's kind and cost are exact.
 * ``sick`` and ``holiday`` are paid at the standard rate, capped at
   480 minutes a day between them, and do not count toward the
   overtime threshold.
-* Caps are refusals, not clamps: at most 960 recorded minutes in a
-  day and 3600 in the week.
+* Caps are refusals, not clamps: ``labour.daily_cap_minutes``
+  (default 960) in a day and ``labour.weekly_cap_minutes``
+  (default 3600) in the week.
 * Every entry snapshots the member's rate and multiplier. A member
   with no recorded rate (0) cannot be costed, so entries are refused
   until a rate is set -- costing labour at zero would be a lie.
@@ -34,6 +36,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.settings import labour_limits
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor, require_choice, require_positive_int
 from standfast.workforce import member_row
@@ -256,6 +259,7 @@ def add_entry(
                     f" cannot add {minutes}",
                     code="timesheet_job_minutes_exceeded",
                 )
+        limits = labour_limits(conn)
         day_rows = fetch_all(
             conn,
             "SELECT kind, SUM(minutes) AS total FROM timesheet_entries"
@@ -263,16 +267,16 @@ def add_entry(
             (timesheet_id, entry_date.isoformat()),
         )
         day_total = sum(int(row["total"]) for row in day_rows)
-        if day_total + minutes > DAILY_CAP_MINUTES:
+        if day_total + minutes > int(limits["daily_cap_minutes"]):
             raise ConflictError(
                 f"{entry_date.isoformat()} already records {day_total} minutes;"
-                f" adding {minutes} exceeds the {DAILY_CAP_MINUTES}-minute day cap",
+                f" adding {minutes} exceeds the {limits['daily_cap_minutes']}-minute day cap",
                 code="timesheet_daily_cap_exceeded",
             )
-        if int(sheet["total_minutes"]) + minutes > WEEKLY_CAP_MINUTES:
+        if int(sheet["total_minutes"]) + minutes > int(limits["weekly_cap_minutes"]):
             raise ConflictError(
                 f"week already records {sheet['total_minutes']} minutes;"
-                f" adding {minutes} exceeds the {WEEKLY_CAP_MINUTES}-minute week cap",
+                f" adding {minutes} exceeds the {limits['weekly_cap_minutes']}-minute week cap",
                 code="timesheet_weekly_cap_exceeded",
             )
         parts: list[tuple[str, int]] = []
@@ -293,7 +297,9 @@ def add_entry(
             worked_before = sum(
                 int(row["total"]) for row in day_rows if row["kind"] in WORKED_KINDS
             )
-            standard_part = max(0, min(minutes, OVERTIME_THRESHOLD_MINUTES - worked_before))
+            standard_part = max(
+                0, min(minutes, int(limits["overtime_threshold_minutes"]) - worked_before)
+            )
             if standard_part:
                 parts.append((clean_kind, standard_part))
             if minutes - standard_part:

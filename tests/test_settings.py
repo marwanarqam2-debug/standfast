@@ -19,7 +19,7 @@ from standfast.store import Database
 
 def test_defaults_without_overrides(db: Database) -> None:
     rows = list_settings(db)
-    assert len(rows) == 12
+    assert len(rows) == 15
     assert all(row["source"] == "default" for row in rows)
     assert setting_value(db, "defaults.tax_rate_basis_points") == 0
     assert setting_value(db, "defaults.transport_base_cents") == 5000
@@ -80,3 +80,37 @@ def test_corrupt_stored_value_fails_loudly(db: Database) -> None:
         )
     with pytest.raises(DatabaseError):
         list_settings(db)
+
+
+def test_labour_limits_settings_drive_timesheets(db: Database) -> None:
+    from datetime import date
+
+    import pytest
+
+    from standfast.errors import ValidationError
+    from standfast.settings import get_setting, set_setting
+    from standfast.timesheets import add_entry, create_timesheet
+    from standfast.workforce import add_crew_member, create_crew
+
+    assert get_setting(db, "labour.overtime_threshold_minutes")["value"] == 480
+    with pytest.raises(ValidationError):
+        set_setting(db, actor="sam", key="labour.overtime_threshold_minutes", value=30)
+    set_setting(db, actor="sam", key="labour.overtime_threshold_minutes", value=420)
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(
+        db, actor="sam", crew_id=int(crew["id"]), name="Jo", hourly_rate_cents=2400
+    )
+    sheet = create_timesheet(
+        db,
+        actor="sam",
+        member_id=int(crew["members"][0]["id"]),
+        week_start=date(2026, 12, 21),
+    )
+    sheet = add_entry(
+        db,
+        actor="sam",
+        timesheet_id=int(sheet["id"]),
+        entry_date=date(2026, 12, 21),
+        minutes=480,
+    )
+    assert sheet["minutes_by_kind"] == {"standard": 420, "overtime": 60}

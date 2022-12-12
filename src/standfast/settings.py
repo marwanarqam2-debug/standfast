@@ -78,6 +78,24 @@ SETTINGS: tuple[Setting, ...] = (
         "default transport charge per kilometre",
     ),
     Setting(
+        "labour.overtime_threshold_minutes",
+        "int",
+        480,
+        "worked minutes per day before overtime classification",
+    ),
+    Setting(
+        "labour.daily_cap_minutes",
+        "int",
+        960,
+        "maximum recorded minutes per member per day",
+    ),
+    Setting(
+        "labour.weekly_cap_minutes",
+        "int",
+        3600,
+        "maximum recorded minutes per member per week",
+    ),
+    Setting(
         "defaults.transport_waiting_block_cents",
         "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
@@ -86,6 +104,13 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
+
+# Inclusive bounds for int settings beyond the generic non-negative.
+_INT_BOUNDS: dict[str, tuple[int, int | None]] = {
+    "labour.overtime_threshold_minutes": (60, 720),
+    "labour.daily_cap_minutes": (480, 1440),
+    "labour.weekly_cap_minutes": (480, 10080),
+}
 
 
 def _definition(key: str) -> Setting:
@@ -124,8 +149,12 @@ def _validate(setting: Setting, value: Any) -> Any:
         return require_tax_rate_basis_points(value)
     if setting.key == "defaults.payment_terms_days":
         return require_payment_terms_days(value)
-    if value < 0:
-        raise ValidationError(f"{setting.key} must not be negative", code="setting_value_invalid")
+    bounds = _INT_BOUNDS.get(setting.key, (0, None))
+    if value < bounds[0] or (bounds[1] is not None and value > bounds[1]):
+        raise ValidationError(
+            f"{setting.key} must be between {bounds[0]} and {bounds[1]}, not {value}",
+            code="setting_value_invalid",
+        )
     return value
 
 
@@ -289,3 +318,25 @@ def default_transport_tariff(db: Database) -> Tariff:
         per_km_cents=int(values["defaults.transport_per_km_cents"]),
         waiting_block_cents=int(values["defaults.transport_waiting_block_cents"]),
     ).validated()
+
+
+def labour_limits(conn: sqlite3.Connection) -> Row:
+    """Effective labour limits inside an existing transaction."""
+    stored = _stored(conn)
+    values: Row = {}
+    for key in (
+        "labour.overtime_threshold_minutes",
+        "labour.daily_cap_minutes",
+        "labour.weekly_cap_minutes",
+    ):
+        setting = _BY_KEY[key]
+        row = stored.get(key)
+        values[key.rsplit(".", 1)[1]] = (
+            _parse_stored(setting, str(row["value"])) if row is not None else setting.default
+        )
+    if int(values["daily_cap_minutes"]) < int(values["overtime_threshold_minutes"]):
+        raise DatabaseError(
+            "labour.daily_cap_minutes is below labour.overtime_threshold_minutes",
+            code="setting_value_invalid",
+        )
+    return values
