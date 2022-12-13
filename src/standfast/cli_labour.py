@@ -22,6 +22,7 @@ from standfast.leave import (
 from standfast.store import Database
 from standfast.timesheet_lifecycle import (
     approve_timesheet,
+    create_crew_week,
     mark_timesheet_paid,
     reject_timesheet,
     submit_timesheet,
@@ -146,6 +147,13 @@ def dispatch(
     command, subcommand = args.command, getattr(args, "subcommand", None)
 
     if command == "timesheet":
+        if subcommand == "crew-week":
+            return create_crew_week(
+                db,
+                actor=actor(args),
+                crew_id=args.crew_id,
+                week_start=parse_date(args.week_start, field="week start"),
+            )
         if subcommand == "create":
             return create_timesheet(
                 db,

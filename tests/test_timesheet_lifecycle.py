@@ -87,3 +87,21 @@ def test_empty_sheet_cannot_submit(db: Database) -> None:
     with pytest.raises(ConflictError) as caught:
         submit_timesheet(db, actor="sam", timesheet_id=int(sheet["id"]))
     assert caught.value.code == "timesheet_empty"
+
+
+def test_create_crew_week_skips_existing(db: Database) -> None:
+    from standfast.timesheet_lifecycle import create_crew_week
+
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(
+        db, actor="sam", crew_id=int(crew["id"]), name="Jo", hourly_rate_cents=2400
+    )
+    member_id = int(crew["members"][0]["id"])
+    _crew_id = int(crew["id"])
+    create_timesheet(db, actor="sam", member_id=member_id, week_start=MONDAY)
+    result = create_crew_week(db, actor="sam", crew_id=_crew_id, week_start=MONDAY)
+    assert result["created"] == []
+    assert result["skipped"][0]["reason"] == "already_exists"
+    result = create_crew_week(db, actor="sam", crew_id=_crew_id, week_start=date(2026, 12, 28))
+    assert len(result["created"]) == 1
+    assert result["created"][0]["status"] == "draft"

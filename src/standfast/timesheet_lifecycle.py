@@ -10,10 +10,13 @@ moves in Standfast.
 
 from __future__ import annotations
 
-from standfast.errors import ConflictError, StateError
-from standfast.store import Database, Row
-from standfast.timesheets import _timesheet_row
+from datetime import date
+
+from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.timesheets import _timesheet_row, monday_of
 from standfast.validate import require_actor, require_text
+from standfast.workforce import _crew_row
 
 
 def submit_timesheet(db: Database, *, actor: str, timesheet_id: int) -> Row:
@@ -142,3 +145,74 @@ def mark_timesheet_paid(db: Database, *, actor: str, timesheet_id: int) -> Row:
             },
         )
         return _timesheet_row(conn, timesheet_id)
+
+
+def create_crew_week(db: Database, *, actor: str, crew_id: int, week_start: date) -> Row:
+    """Open a draft timesheet for every active member of a crew.
+
+    Members who already have a sheet for the week are reported as
+    skipped, never duplicated or reset; inactive members are skipped
+    as inactive. One transaction: either the week's sheets are opened
+    together or none are.
+    """
+    actor = require_actor(actor)
+    if monday_of(week_start) != week_start:
+        raise ValidationError(
+            f"week start {week_start} is not a Monday",
+            code="timesheet_week_not_monday",
+        )
+    created: list[Row] = []
+    skipped: list[Row] = []
+    with db.transaction() as conn:
+        _crew_row(conn, crew_id)
+        members = fetch_all(
+            conn,
+            "SELECT * FROM crew_members WHERE crew_id = ? ORDER BY name",
+            (crew_id,),
+        )
+        for member in members:
+            if not member["active"]:
+                skipped.append(
+                    {"member_id": member["id"], "member_name": member["name"], "reason": "inactive"}
+                )
+                continue
+            existing = fetch_one(
+                conn,
+                "SELECT id FROM timesheets WHERE member_id = ? AND week_start = ?",
+                (member["id"], week_start.isoformat()),
+            )
+            if existing is not None:
+                skipped.append(
+                    {
+                        "member_id": member["id"],
+                        "member_name": member["name"],
+                        "reason": "already_exists",
+                        "timesheet_id": existing["id"],
+                    }
+                )
+                continue
+            cursor = conn.execute(
+                "INSERT INTO timesheets (member_id, week_start, status, created_by,"
+                " created_at) VALUES (?, ?, 'draft', ?, ?)",
+                (member["id"], week_start.isoformat(), actor, db.now_iso()),
+            )
+            sheet_id = int(cursor.lastrowid or 0)
+            db.audit(
+                conn,
+                actor=actor,
+                action="timesheet.create",
+                entity_type="timesheet",
+                entity_id=sheet_id,
+                detail={
+                    "member_id": member["id"],
+                    "week_start": week_start.isoformat(),
+                    "bulk": True,
+                },
+            )
+            created.append(_timesheet_row(conn, sheet_id))
+    return {
+        "crew_id": crew_id,
+        "week_start": week_start.isoformat(),
+        "created": created,
+        "skipped": skipped,
+    }
