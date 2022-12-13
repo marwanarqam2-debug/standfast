@@ -13,6 +13,7 @@ from standfast.leave import (
     availability_calendar,
     cancel_leave,
     decide_leave,
+    leave_balance_report,
     list_exceptions,
     list_leave,
     remove_exception,
@@ -135,6 +136,8 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     cost.add_argument("--to", dest="date_to", help="ISO YYYY-MM-DD")
     variance = report.add_parser("design-variance", help="actual crew minutes vs design estimate")
     variance.add_argument("--hire-id", type=int)
+    balance = report.add_parser("leave-balance", help="approved leave days by member/kind")
+    balance.add_argument("--year", type=int, required=True)
 
 
 def dispatch(
@@ -259,5 +262,7 @@ def dispatch(
             )
         if subcommand == "design-variance":
             return design_variance_report(db, hire_id=args.hire_id)
+        if subcommand == "leave-balance":
+            return leave_balance_report(db, year=args.year)
 
     return NOT_HANDLED

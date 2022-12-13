@@ -457,3 +457,55 @@ def availability_calendar(db: Database, *, crew_id: int, week_start: date) -> Ro
         "members": members,
         "days": days,
     }
+
+
+def leave_balance_report(db: Database, *, year: int) -> list[Row]:
+    """Approved leave days per member and kind within a calendar year.
+
+    Days are counted inclusively and clipped to the year, so leave
+    spanning New Year contributes its days to each year correctly.
+    Pending requests are reported separately, never as taken.
+    """
+    if not 1900 <= year <= 9999:
+        raise ValidationError(f"year {year} is not a calendar year", code="year_invalid")
+    year_start = date(year, 1, 1)
+    year_end = date(year, 12, 31)
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT l.member_id, m.name AS member_name, c.name AS crew_name,"
+            " l.kind, l.status, l.starts_on, l.ends_on FROM leave_records l"
+            " JOIN crew_members m ON m.id = l.member_id"
+            " JOIN crews c ON c.id = m.crew_id"
+            " WHERE l.status IN ('approved', 'pending')"
+            " AND l.starts_on <= ? AND ? <= l.ends_on"
+            " ORDER BY c.name, m.name, l.kind",
+            (year_end.isoformat(), year_start.isoformat()),
+        )
+    by_member: dict[int, Row] = {}
+    for row in rows:
+        starts = max(year_start, date.fromisoformat(str(row["starts_on"])))
+        ends = min(year_end, date.fromisoformat(str(row["ends_on"])))
+        days = (ends - starts).days + 1
+        entry = by_member.setdefault(
+            int(row["member_id"]),
+            {
+                "member_id": row["member_id"],
+                "member_name": row["member_name"],
+                "crew_name": row["crew_name"],
+                "year": year,
+                "approved_days_by_kind": {},
+                "approved_days": 0,
+                "pending_days": 0,
+            },
+        )
+        if row["status"] == "approved":
+            kinds = entry["approved_days_by_kind"]
+            kinds[str(row["kind"])] = kinds.get(str(row["kind"]), 0) + days
+            entry["approved_days"] = int(entry["approved_days"]) + days
+        else:
+            entry["pending_days"] = int(entry["pending_days"]) + days
+    return sorted(
+        by_member.values(),
+        key=lambda row: (str(row["crew_name"]), str(row["member_name"])),
+    )

@@ -296,3 +296,33 @@ def test_exception_window_blocks_only_overlap(db: Database) -> None:
         customer_id=int(customer["id"]),
         crew_id=crew_id,
     )
+
+
+def test_leave_balance_clips_to_year(db: Database) -> None:
+    from standfast.leave import leave_balance_report
+
+    _crew_id, member_id = _crew(db)
+    leave = request_leave(
+        db,
+        actor="sam",
+        member_id=member_id,
+        kind="holiday",
+        starts_on=date(2026, 12, 30),
+        ends_on=date(2027, 1, 2),
+    )
+    decide_leave(db, actor="pat", leave_id=int(leave["id"]), approve=True)
+    request_leave(
+        db,
+        actor="sam",
+        member_id=member_id,
+        kind="sick",
+        starts_on=date(2026, 6, 1),
+        ends_on=date(2026, 6, 2),
+    )
+    rows_2026 = leave_balance_report(db, year=2026)
+    assert rows_2026[0]["approved_days_by_kind"] == {"holiday": 2}
+    assert rows_2026[0]["approved_days"] == 2
+    assert rows_2026[0]["pending_days"] == 2
+    rows_2027 = leave_balance_report(db, year=2027)
+    assert rows_2027[0]["approved_days"] == 2
+    assert rows_2027[0]["pending_days"] == 0
