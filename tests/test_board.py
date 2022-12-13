@@ -75,3 +75,37 @@ def test_day_and_week_board(db: Database) -> None:
     assert week["counts"]["crew_away"] == 2
     with pytest.raises(ValidationError):
         week_board(db, week_start=date(2026, 12, 22))
+
+
+def test_board_counts_transfers_in_transit(db: Database) -> None:
+    from standfast.board import day_board
+    from standfast.catalogue import create_component
+    from standfast.transfers import create_transfer, dispatch_transfer
+    from standfast.yard_stock import put_away
+    from standfast.yards import create_location, create_yard
+
+    north = create_yard(db, actor="sam", name="North")
+    south = create_yard(db, actor="sam", name="South")
+    bay = create_location(db, actor="sam", yard_id=int(north["id"]), code="A1")
+    create_component(
+        db,
+        actor="sam",
+        sku="TUBE-1",
+        name="Tube",
+        category="tube",
+        stock_total=10,
+        weekly_hire_rate_cents=85,
+        replacement_cost_cents=100,
+    )
+    put_away(db, actor="sam", sku="TUBE-1", location_id=int(bay["id"]), quantity=10)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=int(north["id"]),
+        to_yard_id=int(south["id"]),
+        lines=[("TUBE-1", int(bay["id"]), 4, "serviceable")],
+    )
+    dispatch_transfer(db, actor="sam", order_id=int(order["id"]))
+    board = day_board(db, on_date=date(2026, 12, 24))
+    assert board["counts"]["transfers_in_transit"] == 1
+    assert board["transfers_in_transit"][0]["in_transit_units"] == 4

@@ -1,7 +1,8 @@
 """Day and week boards: everything the yard must not miss, one view.
 
 A board composes existing read models -- diary jobs, deliveries,
-inspections due, permits expiring, maintenance due, crew away -- for
+inspections due, permits expiring, maintenance due, crew away,
+transfers in transit -- for
 one date (or a Monday week of dates). It computes nothing new and
 writes nothing; each section is exactly what its own report returns,
 so the board can never disagree with the underlying reports.
@@ -19,6 +20,7 @@ from standfast.inspections import inspection_due
 from standfast.permits import permit_expiry_report
 from standfast.store import Database, Row, fetch_all
 from standfast.timesheets import monday_of
+from standfast.transfer_reports import transfer_ageing
 
 
 def _crew_away(db: Database, on_date: date) -> list[Row]:
@@ -82,6 +84,7 @@ def day_board(db: Database, *, on_date: date) -> Row:
     permits = permit_expiry_report(db, as_of=on_date, within_days=7)
     maintenance = maintenance_due(db, as_of=on_date, within_days=7)
     away = _crew_away(db, on_date)
+    transfers = transfer_ageing(db, as_of=on_date)
     return {
         "date": on_date.isoformat(),
         "weekday": on_date.strftime("%A"),
@@ -91,6 +94,7 @@ def day_board(db: Database, *, on_date: date) -> Row:
         "permits_expiring": permits,
         "maintenance_due": maintenance,
         "crew_away": away,
+        "transfers_in_transit": transfers,
         "counts": {
             "jobs": len(jobs),
             "deliveries": len(deliveries),
@@ -98,6 +102,7 @@ def day_board(db: Database, *, on_date: date) -> Row:
             "permits_expiring": len(permits),
             "maintenance_due": len(maintenance),
             "crew_away": len(away),
+            "transfers_in_transit": len(transfers),
         },
     }
 
