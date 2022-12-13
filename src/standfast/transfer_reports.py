@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 
-from standfast.errors import NotFoundError, StateError
+from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.transfers import create_transfer
+from standfast.validate import require_actor
 from standfast.yard_stock import allocate_serviceable
 
 
@@ -175,4 +177,62 @@ def hire_fulfilment_plan(db: Database, *, hire_id: int) -> Row:
         "units_by_yard": dict(sorted(yard_units.items())),
         "needs_transfer": len(yards_involved) > 1,
         "fulfillable": total_shortfall == 0,
+    }
+
+
+def create_fulfilment_transfers(db: Database, *, actor: str, hire_id: int, to_yard_id: int) -> Row:
+    """Turn a fulfilment plan into draft transfer orders to one yard.
+
+    Allocations already shelved at ``to_yard_id`` stay put; every
+    other yard's allocations become one draft order per source yard.
+    A plan with a shortfall is refused whole -- creating partial
+    transfers would strand stock for a hire that cannot be fulfilled.
+    Drafts reserve nothing; dispatch remains the stock check.
+    """
+    actor = require_actor(actor)
+    plan = hire_fulfilment_plan(db, hire_id=hire_id)
+    if not plan["fulfillable"]:
+        short = ", ".join(
+            f"{line['sku']} short {line['shortfall']}"
+            for line in plan["lines"]
+            if line["shortfall"]
+        )
+        raise ConflictError(
+            f"hire {plan['reference']} cannot be fulfilled: {short}",
+            code="fulfilment_shortfall",
+        )
+    by_source: dict[int, list[tuple[str, int, int, str]]] = defaultdict(list)
+    already_local = 0
+    for line in plan["lines"]:
+        for allocation in line["allocations"]:
+            if int(allocation["yard_id"]) == to_yard_id:
+                already_local += int(allocation["quantity"])
+            else:
+                by_source[int(allocation["yard_id"])].append(
+                    (
+                        str(line["sku"]),
+                        int(allocation["location_id"]),
+                        int(allocation["quantity"]),
+                        "serviceable",
+                    )
+                )
+    orders: list[Row] = []
+    with db.transaction():
+        for from_yard_id in sorted(by_source):
+            orders.append(
+                create_transfer(
+                    db,
+                    actor=actor,
+                    from_yard_id=from_yard_id,
+                    to_yard_id=to_yard_id,
+                    lines=by_source[from_yard_id],
+                    notes=f"fulfilment for hire {plan['reference']}",
+                )
+            )
+    return {
+        "hire_id": hire_id,
+        "reference": plan["reference"],
+        "to_yard_id": to_yard_id,
+        "already_local_units": already_local,
+        "transfer_orders": orders,
     }

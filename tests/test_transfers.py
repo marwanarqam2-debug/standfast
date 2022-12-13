@@ -330,3 +330,44 @@ def test_hire_fulfilment_across_yards(db: Database) -> None:
     assert plan2["fulfillable"] is False
     assert plan2["total_shortfall"] == 10
     assert north != south and north_bay != south_bay
+
+
+def test_fulfilment_transfers_draft_and_shortfall_refusal(db: Database) -> None:
+    from datetime import date
+
+    from standfast.catalogue import create_customer
+    from standfast.hires import add_line, create_hire
+    from standfast.transfer_reports import create_fulfilment_transfers
+
+    north, south, _north_bay, south_bay = _setup(db)
+    put_away(db, actor="sam", sku="TUBE-1", location_id=south_bay, quantity=10)
+    customer = create_customer(db, actor="sam", name="Acme")
+    hire = create_hire(
+        db,
+        actor="sam",
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 12, 21),
+        expected_end_date=date(2027, 1, 4),
+    )
+    hire_id = int(hire["id"])
+    add_line(db, actor="sam", hire_id=hire_id, sku="TUBE-1", quantity=45)
+    result = create_fulfilment_transfers(db, actor="sam", hire_id=hire_id, to_yard_id=south)
+    # Greedy allocator takes North first: 40 north + 5 south.
+    assert result["already_local_units"] == 5
+    assert len(result["transfer_orders"]) == 1
+    order = result["transfer_orders"][0]
+    assert order["from_yard_id"] == north and order["status"] == "draft"
+    assert order["lines"][0]["quantity"] == 40
+    # Shortfall refuses whole: no partial drafts.
+    hire2 = create_hire(
+        db,
+        actor="sam",
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 12, 21),
+        expected_end_date=date(2027, 1, 4),
+    )
+    add_line(db, actor="sam", hire_id=int(hire2["id"]), sku="TUBE-1", quantity=60)
+    with pytest.raises(ConflictError) as caught:
+        create_fulfilment_transfers(db, actor="sam", hire_id=int(hire2["id"]), to_yard_id=south)
+    assert caught.value.code == "fulfilment_shortfall"
+    assert len(list_transfers(db)) == 1

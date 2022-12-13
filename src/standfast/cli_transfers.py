@@ -9,7 +9,12 @@ from typing import Any
 from standfast.cli_args import date_or_today
 from standfast.errors import ValidationError
 from standfast.store import Database
-from standfast.transfer_reports import hire_fulfilment_plan, transfer_ageing, yard_stock_summary
+from standfast.transfer_reports import (
+    create_fulfilment_transfers,
+    hire_fulfilment_plan,
+    transfer_ageing,
+    yard_stock_summary,
+)
 from standfast.transfers import (
     cancel_transfer,
     create_transfer,
@@ -84,6 +89,9 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     )
     listing.add_argument("--from-yard-id", type=int)
     listing.add_argument("--to-yard-id", type=int)
+    fulfil = transfer.add_parser("fulfil", help="draft transfers fulfilling a hire into one yard")
+    fulfil.add_argument("hire_id", type=int)
+    fulfil.add_argument("--to-yard-id", type=int, required=True)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -133,6 +141,10 @@ def dispatch(
         if subcommand == "cancel":
             return cancel_transfer(
                 db, actor=actor(args), order_id=args.order_id, reason=args.reason
+            )
+        if subcommand == "fulfil":
+            return create_fulfilment_transfers(
+                db, actor=actor(args), hire_id=args.hire_id, to_yard_id=args.to_yard_id
             )
         if subcommand == "list":
             return list_transfers(
