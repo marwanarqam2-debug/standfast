@@ -168,7 +168,13 @@ def fleet_utilisation(db: Database, *, date_from: date, date_to: date) -> Row:
 def crew_utilisation(
     db: Database, *, date_from: date, date_to: date, minutes_per_day: int = 480
 ) -> Row:
-    """Booked diary minutes per crew against weekday capacity."""
+    """Booked diary minutes per crew against weekday capacity.
+
+    ``actual_minutes`` is approved/paid timesheet worked time
+    (standard/overtime/travel/training) for the crew's members in the
+    range; ``actual_vs_booked_basis_points`` is null when nothing was
+    booked, never a fabricated ratio.
+    """
     require_range(date_from, date_to)
     _check_minutes_per_day(minutes_per_day)
     capacity = _weekdays(date_from, date_to) * minutes_per_day
@@ -189,11 +195,22 @@ def crew_utilisation(
             " COUNT(j.id) AS job_count,"
             " COALESCE(SUM(CASE WHEN j.status = 'completed' THEN 1 ELSE 0 END), 0)"
             "   AS completed_jobs,"
-            " COUNT(DISTINCT j.scheduled_date) AS active_days"
+            " COUNT(DISTINCT j.scheduled_date) AS active_days,"
+            " COALESCE((SELECT SUM(e.minutes) FROM timesheet_entries e"
+            "   JOIN timesheets t ON t.id = e.timesheet_id"
+            "   JOIN crew_members m ON m.id = t.member_id"
+            "   WHERE m.crew_id = cr.id AND t.status IN ('approved', 'paid')"
+            "   AND e.kind IN ('standard', 'overtime', 'travel', 'training')"
+            "   AND e.entry_date BETWEEN ? AND ?), 0) AS actual_minutes"
             " FROM crews cr LEFT JOIN jobs j ON j.crew_id = cr.id"
             "   AND j.status != 'cancelled' AND j.scheduled_date BETWEEN ? AND ?"
             " GROUP BY cr.id ORDER BY booked_minutes DESC, cr.name",
-            (date_from.isoformat(), date_to.isoformat()),
+            (
+                date_from.isoformat(),
+                date_to.isoformat(),
+                date_from.isoformat(),
+                date_to.isoformat(),
+            ),
         )
     crews = [
         {
@@ -207,6 +224,12 @@ def crew_utilisation(
             "completed_jobs": int(row["completed_jobs"]),
             "active_days": int(row["active_days"]),
             "utilisation_basis_points": basis_points(int(row["booked_minutes"]), capacity),
+            "actual_minutes": int(row["actual_minutes"]),
+            "actual_vs_booked_basis_points": (
+                basis_points(int(row["actual_minutes"]), int(row["booked_minutes"]))
+                if int(row["booked_minutes"])
+                else None
+            ),
         }
         for row in rows
     ]

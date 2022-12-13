@@ -160,3 +160,22 @@ def test_design_variance(db: Database) -> None:
     assert rows[0]["variance_bp"] == 3333
     by_customer = labour_cost_report(db, group_by="customer")
     assert by_customer["rows"][0]["label"] == "Acme"
+
+
+def test_crew_utilisation_actual_minutes(db: Database) -> None:
+    from standfast.analytics.utilisation import crew_utilisation
+
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(
+        db, actor="sam", crew_id=int(crew["id"]), name="Jo", hourly_rate_cents=2400
+    )
+    member_id = int(crew["members"][0]["id"])
+    sheet = create_timesheet(db, actor="sam", member_id=member_id, week_start=MONDAY)
+    add_entry(db, actor="sam", timesheet_id=int(sheet["id"]), entry_date=MONDAY, minutes=480)
+    submit_timesheet(db, actor="sam", timesheet_id=int(sheet["id"]))
+    approve_timesheet(db, actor="pat", timesheet_id=int(sheet["id"]))
+    result = crew_utilisation(db, date_from=MONDAY, date_to=date(2026, 12, 27))
+    crew = result["crews"][0]
+    assert crew["actual_minutes"] == 480
+    assert crew["booked_minutes"] == 0
+    assert crew["actual_vs_booked_basis_points"] is None
