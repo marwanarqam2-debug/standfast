@@ -68,6 +68,10 @@ def _queue_for_customer(
         entity_id=entity_id,
         due_on=due_on,
     )
+    _tally(result, queued)
+
+
+def _tally(result: Row, queued: Row | None) -> None:
     if queued is None:
         result["already_queued"] += 1
     else:
@@ -299,4 +303,99 @@ def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int
                 due_on=str(delivery["scheduled_date"]),
                 result=result,
             )
+    return result
+
+
+def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Queue internal reminders: stale timesheets, ageing transfers.
+
+    A draft/rejected timesheet whose week has ended, and a submitted
+    sheet awaiting approval for over three days, each queue once per
+    status. Transfers in transit for over seven days queue once.
+    Recipient is the company email setting; without one, reminders
+    are counted as skipped, never queued to nowhere.
+    """
+    actor = require_actor(actor)
+    profile = company_profile(db)
+    company = str(profile["name"])
+    recipient = str(profile["email"] or "") or None
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    week_ended_before = (as_of - timedelta(days=7)).isoformat()
+    submitted_before = (as_of - timedelta(days=3)).isoformat()
+    dispatched_before = (as_of - timedelta(days=7)).isoformat()
+    with db.transaction() as conn:
+        sheets = fetch_all(
+            conn,
+            "SELECT t.id, t.week_start, t.status, t.submitted_at,"
+            " m.name AS member_name FROM timesheets t"
+            " JOIN crew_members m ON m.id = t.member_id"
+            " WHERE (t.status IN ('draft', 'rejected') AND t.week_start <= ?)"
+            " OR (t.status = 'submitted' AND substr(t.submitted_at, 1, 10) <= ?)"
+            " ORDER BY t.week_start, t.id",
+            (week_ended_before, submitted_before),
+        )
+        transfers = fetch_all(
+            conn,
+            "SELECT o.id, o.reference, o.dispatched_at,"
+            " fy.name AS from_yard, ty.name AS to_yard,"
+            " SUM(l.quantity - l.received_quantity - l.variance_quantity)"
+            "  AS in_transit_units"
+            " FROM transfer_orders o"
+            " JOIN yards fy ON fy.id = o.from_yard_id"
+            " JOIN yards ty ON ty.id = o.to_yard_id"
+            " JOIN transfer_order_lines l ON l.transfer_order_id = o.id"
+            " WHERE o.status IN ('dispatched', 'part_received')"
+            " AND substr(o.dispatched_at, 1, 10) <= ?"
+            " GROUP BY o.id ORDER BY o.dispatched_at, o.id",
+            (dispatched_before,),
+        )
+        if recipient is None:
+            result["skipped_no_recipient"] += len(sheets) + len(transfers)
+            return result
+        for sheet in sheets:
+            queued = queue_notification(
+                conn,
+                db,
+                actor=actor,
+                template_code="timesheet_overdue",
+                customer_id=None,
+                recipient=recipient,
+                channel="email",
+                variables={
+                    "timesheet_id": sheet["id"],
+                    "member_name": sheet["member_name"],
+                    "week_start": sheet["week_start"],
+                    "status": sheet["status"],
+                    "company_name": company,
+                },
+                dedupe_key=f"timesheet:{sheet['id']}:overdue:{sheet['status']}",
+                entity_type="timesheet",
+                entity_id=int(sheet["id"]),
+                due_on=as_of.isoformat(),
+            )
+            _tally(result, queued)
+        for transfer in transfers:
+            queued = queue_notification(
+                conn,
+                db,
+                actor=actor,
+                template_code="transfer_ageing",
+                customer_id=None,
+                recipient=recipient,
+                channel="email",
+                variables={
+                    "transfer_reference": transfer["reference"],
+                    "from_yard": transfer["from_yard"],
+                    "to_yard": transfer["to_yard"],
+                    "in_transit_units": transfer["in_transit_units"],
+                    "dispatched_at": str(transfer["dispatched_at"])[:10],
+                    "company_name": company,
+                },
+                dedupe_key=f"transfer:{transfer['id']}:ageing",
+                entity_type="transfer_order",
+                entity_id=int(transfer["id"]),
+                due_on=as_of.isoformat(),
+            )
+            _tally(result, queued)
     return result

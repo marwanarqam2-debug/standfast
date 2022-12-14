@@ -49,6 +49,21 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "until {valid_until}.\n\n{company_name}",
     ),
     (
+        "timesheet_overdue",
+        "email",
+        "Timesheet {timesheet_id} for {member_name} is {status}",
+        "Timesheet {timesheet_id} for {member_name} (week {week_start}) "
+        "is still {status}. Please chase it.\n\n{company_name}",
+    ),
+    (
+        "transfer_ageing",
+        "email",
+        "Transfer {transfer_reference} still in transit",
+        "Transfer {transfer_reference} from {from_yard} to {to_yard} "
+        "has {in_transit_units} units in transit since {dispatched_at}. "
+        "Please chase it.\n\n{company_name}",
+    ),
+    (
         "delivery_scheduled",
         "email",
         "{kind} {delivery_reference} scheduled {scheduled_date}",

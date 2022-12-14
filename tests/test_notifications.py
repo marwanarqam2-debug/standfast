@@ -43,10 +43,10 @@ def test_render_template_escaping_and_variable_checks() -> None:
 
 def test_templates_install_idempotent(db: Database, actor: str) -> None:
     first = install_default_templates(db, actor=actor)
-    assert len(first["installed"]) == 5
+    assert len(first["installed"]) == 7
     second = install_default_templates(db, actor=actor)
     assert second["installed"] == []
-    assert len(list_templates(db)) == 5
+    assert len(list_templates(db)) == 7
     with pytest.raises(ConflictError):
         create_template(db, actor=actor, code="invoice_issued", body="x")
     create_template(db, actor=actor, code="custom", channel="sms", body="Hi {name}")
@@ -194,3 +194,32 @@ def test_outbox_summary(db: Database, actor: str) -> None:
     summary = outbox_summary(db)
     assert summary["pending"] == 0
     assert summary["by_status"]["sent"] == 1
+
+
+def test_ops_reminders_idempotent_and_counted(db: Database) -> None:
+    from datetime import date
+
+    from standfast.notification_generators import run_ops_reminders
+    from standfast.settings import set_setting
+    from standfast.timesheets import create_timesheet
+    from standfast.workforce import add_crew_member, create_crew
+
+    install_default_templates(db, actor="sam")
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(db, actor="sam", crew_id=int(crew["id"]), name="Jo")
+    create_timesheet(
+        db,
+        actor="sam",
+        member_id=int(crew["members"][0]["id"]),
+        week_start=date(2026, 12, 7),
+    )
+    # No company email: counted, not queued.
+    result = run_ops_reminders(db, actor="sam", as_of=date(2026, 12, 21))
+    assert result["queued"] == 0
+    assert result["skipped_no_recipient"] == 1
+    set_setting(db, actor="sam", key="company.email", value="ops@example.com")
+    result = run_ops_reminders(db, actor="sam", as_of=date(2026, 12, 21))
+    assert result["queued"] == 1
+    again = run_ops_reminders(db, actor="sam", as_of=date(2026, 12, 21))
+    assert again["queued"] == 0
+    assert again["already_queued"] == 1
