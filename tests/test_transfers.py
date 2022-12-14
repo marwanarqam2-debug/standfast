@@ -371,3 +371,24 @@ def test_fulfilment_transfers_draft_and_shortfall_refusal(db: Database) -> None:
         create_fulfilment_transfers(db, actor="sam", hire_id=int(hire2["id"]), to_yard_id=south)
     assert caught.value.code == "fulfilment_shortfall"
     assert len(list_transfers(db)) == 1
+
+
+def test_transfer_note_document(db: Database) -> None:
+    from standfast.documents.core import render_text
+    from standfast.documents.operations import transfer_note_document
+
+    north, south, north_bay, _south_bay = _setup(db)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=north,
+        to_yard_id=south,
+        lines=[("TUBE-1", north_bay, 10, "serviceable")],
+    )
+    dispatch_transfer(db, actor="sam", order_id=int(order["id"]))
+    document = transfer_note_document(db, int(order["id"]))
+    assert document["kind"] == "transfer_note"
+    text = render_text(document)
+    assert "Transfer Note" in text
+    assert "10 in transit" in text
+    assert "North" in text and "South" in text

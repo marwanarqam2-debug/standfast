@@ -37,6 +37,7 @@ DOCUMENT_KINDS = (
     "delivery_note",
     "handover_certificate",
     "statement",
+    "transfer_note",
 )
 
 _NUMBER_PREFIX = {
@@ -46,6 +47,7 @@ _NUMBER_PREFIX = {
     "delivery_note": "DEL",
     "handover_certificate": "HOC",
     "statement": "STMT",
+    "transfer_note": "TRN",
 }
 
 FORMATS = ("text", "html", "json")
