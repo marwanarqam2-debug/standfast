@@ -247,16 +247,34 @@ def add_exception(
         require_time_range(clean_start, clean_end)
     with db.transaction() as conn:
         member = member_row(conn, member_id)
+        # Overlap, not just exact duplicates: an all-day exception
+        # overlaps everything that day, and timed windows overlap
+        # when they intersect (back-to-back is fine).
         duplicate = fetch_one(
             conn,
-            "SELECT id FROM availability_exceptions WHERE member_id = ?"
-            " AND exception_date = ? AND start_time IS ? AND end_time IS ?",
-            (member_id, exception_date.isoformat(), clean_start, clean_end),
+            "SELECT id, start_time, end_time FROM availability_exceptions"
+            " WHERE member_id = ? AND exception_date = ?"
+            " AND (start_time IS NULL OR ? IS NULL"
+            "      OR (start_time < ? AND ? < end_time))"
+            " ORDER BY id LIMIT 1",
+            (
+                member_id,
+                exception_date.isoformat(),
+                clean_start,
+                clean_end,
+                clean_start,
+            ),
         )
         if duplicate is not None:
+            window = (
+                "all day"
+                if duplicate["start_time"] is None
+                else f"{duplicate['start_time']}-{duplicate['end_time']}"
+            )
             raise ConflictError(
-                f"{member['name']} already has that exception on"
-                f" {exception_date.isoformat()} (record {duplicate['id']})",
+                f"{member['name']} already has an exception on"
+                f" {exception_date.isoformat()} ({window},"
+                f" record {duplicate['id']}) overlapping this one",
                 code="availability_exception_exists",
             )
         cursor = conn.execute(

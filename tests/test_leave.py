@@ -326,3 +326,46 @@ def test_leave_balance_clips_to_year(db: Database) -> None:
     rows_2027 = leave_balance_report(db, year=2027)
     assert rows_2027[0]["approved_days"] == 2
     assert rows_2027[0]["pending_days"] == 0
+
+
+def test_exception_overlap_refused_back_to_back_ok(db: Database) -> None:
+    from standfast.leave import add_exception
+
+    _crew_id, member_id = _crew(db)
+    add_exception(
+        db,
+        actor="sam",
+        member_id=member_id,
+        exception_date=date(2026, 12, 21),
+        reason="dentist",
+        start_time="09:00",
+        end_time="10:00",
+    )
+    with pytest.raises(ConflictError):
+        add_exception(
+            db,
+            actor="sam",
+            member_id=member_id,
+            exception_date=date(2026, 12, 21),
+            reason="overlap",
+            start_time="09:30",
+            end_time="10:30",
+        )
+    # Back-to-back is fine; all-day over a timed window is not.
+    add_exception(
+        db,
+        actor="sam",
+        member_id=member_id,
+        exception_date=date(2026, 12, 21),
+        reason="school run",
+        start_time="10:00",
+        end_time="11:00",
+    )
+    with pytest.raises(ConflictError):
+        add_exception(
+            db,
+            actor="sam",
+            member_id=member_id,
+            exception_date=date(2026, 12, 21),
+            reason="all day",
+        )
