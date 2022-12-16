@@ -7,7 +7,12 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.cli_args import optional_date
-from standfast.labour_reports import design_variance_report, labour_cost_report, payroll_export
+from standfast.labour_reports import (
+    design_variance_report,
+    hire_labour_margin_report,
+    labour_cost_report,
+    payroll_export,
+)
 from standfast.leave import (
     add_exception,
     availability_calendar,
@@ -136,6 +141,7 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     cost.add_argument("--from", dest="date_from", help="ISO YYYY-MM-DD")
     cost.add_argument("--to", dest="date_to", help="ISO YYYY-MM-DD")
     variance = report.add_parser("design-variance", help="actual crew minutes vs design estimate")
+    report.add_parser("hire-margin", help="invoiced revenue vs labour cost per hire")
     variance.add_argument("--hire-id", type=int)
     balance = report.add_parser("leave-balance", help="approved leave days by member/kind")
     balance.add_argument("--year", type=int, required=True)
@@ -268,6 +274,8 @@ def dispatch(
                 date_from=optional_date(args.date_from, "from date"),
                 date_to=optional_date(args.date_to, "to date"),
             )
+        if subcommand == "hire-margin":
+            return hire_labour_margin_report(db)
         if subcommand == "design-variance":
             return design_variance_report(db, hire_id=args.hire_id)
         if subcommand == "leave-balance":

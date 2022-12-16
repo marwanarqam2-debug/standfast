@@ -261,3 +261,53 @@ def payroll_export(
         result["file"] = written
         result.pop("content")
     return result
+
+
+def hire_labour_margin_report(db: Database) -> list[Row]:
+    """Per hire: invoiced revenue vs approved labour cost.
+
+    Revenue is issued invoices' subtotal (ex-tax, deposit excluded --
+    tax and deposits are not earnings). Labour is approved/paid
+    entries on jobs linked to the hire. Margin basis points are
+    null when nothing has been invoiced yet.
+    """
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT h.id AS hire_id, h.reference, h.status,"
+            " cu.name AS customer_name,"
+            " COALESCE((SELECT SUM(i.subtotal_cents) FROM invoices i"
+            "   WHERE i.hire_id = h.id AND i.status = 'issued'), 0)"
+            "   AS revenue_cents,"
+            " COALESCE((SELECT SUM(e.cost_cents) FROM timesheet_entries e"
+            "   JOIN timesheets t ON t.id = e.timesheet_id"
+            "   JOIN jobs j ON j.id = e.job_id"
+            "   WHERE j.hire_id = h.id"
+            "   AND t.status IN ('approved', 'paid')), 0) AS labour_cents,"
+            " COALESCE((SELECT SUM(e.minutes) FROM timesheet_entries e"
+            "   JOIN timesheets t ON t.id = e.timesheet_id"
+            "   JOIN jobs j ON j.id = e.job_id"
+            "   WHERE j.hire_id = h.id"
+            "   AND t.status IN ('approved', 'paid')), 0) AS labour_minutes"
+            " FROM hires h JOIN customers cu ON cu.id = h.customer_id"
+            " ORDER BY h.reference",
+        )
+    result: list[Row] = []
+    for row in rows:
+        revenue = int(row["revenue_cents"])
+        labour = int(row["labour_cents"])
+        if revenue == 0 and labour == 0:
+            continue
+        result.append(
+            {
+                **row,
+                "revenue_cents": revenue,
+                "labour_cents": labour,
+                "labour_minutes": int(row["labour_minutes"]),
+                "margin_cents": revenue - labour,
+                "labour_share_basis_points": (
+                    (labour * 10000 + revenue // 2) // revenue if revenue else None
+                ),
+            }
+        )
+    return result

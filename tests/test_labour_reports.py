@@ -179,3 +179,70 @@ def test_crew_utilisation_actual_minutes(db: Database) -> None:
     assert crew["actual_minutes"] == 480
     assert crew["booked_minutes"] == 0
     assert crew["actual_vs_booked_basis_points"] is None
+
+
+def test_hire_labour_margin(db: Database) -> None:
+    from standfast.invoicing import add_invoice_line, create_invoice, issue_invoice
+    from standfast.labour_reports import hire_labour_margin_report
+
+    member_id, crew_id, customer_id = _setup(db)
+    create_component(
+        db,
+        actor="sam",
+        sku="TUBE-1",
+        name="Tube",
+        category="tube",
+        stock_total=100,
+        weekly_hire_rate_cents=85,
+        replacement_cost_cents=1800,
+    )
+    hire = create_hire(
+        db,
+        actor="sam",
+        customer_id=customer_id,
+        start_date=MONDAY,
+        expected_end_date=date(2027, 1, 4),
+    )
+    hire_id = int(hire["id"])
+    add_line(db, actor="sam", hire_id=hire_id, sku="TUBE-1", quantity=10)
+    reserve_hire(db, actor="sam", hire_id=hire_id)
+    job = schedule_job(
+        db,
+        actor="sam",
+        kind="erect",
+        scheduled_date=MONDAY,
+        start_time="08:00",
+        end_time="16:00",
+        hire_id=hire_id,
+        crew_id=crew_id,
+    )
+    sheet = create_timesheet(db, actor="sam", member_id=member_id, week_start=MONDAY)
+    add_entry(
+        db,
+        actor="sam",
+        timesheet_id=int(sheet["id"]),
+        entry_date=MONDAY,
+        minutes=480,
+        job_id=int(job["id"]),
+    )
+    submit_timesheet(db, actor="sam", timesheet_id=int(sheet["id"]))
+    approve_timesheet(db, actor="pat", timesheet_id=int(sheet["id"]))
+    rows = hire_labour_margin_report(db)
+    assert len(rows) == 1
+    assert rows[0]["labour_cents"] == 19200
+    assert rows[0]["revenue_cents"] == 0
+    assert rows[0]["labour_share_basis_points"] is None
+    invoice = create_invoice(db, actor="sam", customer_id=customer_id, hire_id=hire_id)
+    add_invoice_line(
+        db,
+        actor="sam",
+        invoice_id=int(invoice["id"]),
+        description="Hire",
+        quantity=1,
+        unit_price_cents=38400,
+    )
+    issue_invoice(db, actor="sam", invoice_id=int(invoice["id"]), issued_on=MONDAY)
+    rows = hire_labour_margin_report(db)
+    assert rows[0]["revenue_cents"] == 38400
+    assert rows[0]["margin_cents"] == 19200
+    assert rows[0]["labour_share_basis_points"] == 5000
