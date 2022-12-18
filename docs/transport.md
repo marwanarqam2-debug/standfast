@@ -190,3 +190,10 @@ shelved units/value by pool and transit in/out per yard;
 would be fulfilled across yards (greedy shelf allocation, yards
 involved, exact shortfalls, whether a transfer is needed) without
 reserving anything.
+
+`transfer fulfil HIRE_ID --to-yard-id ID` turns a fulfilment plan
+into draft orders (one per source yard; stock already at the
+destination stays put) and refuses whole on any shortfall, so
+partial transfers never strand stock. `document transfer-note
+ORDER_ID` renders the note the receiving yard signs against, with
+received, variance and in-transit columns per line.

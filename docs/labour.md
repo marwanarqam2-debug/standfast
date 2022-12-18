@@ -129,9 +129,22 @@ be suggestible; suggested crews are ranked least-booked-this-week
 first, and rejected crews carry every reason.
 
 The day board composes jobs, deliveries, inspections due, permits
-expiring within seven days, maintenance due, and who is away, for
-one date; the week board is seven day boards from a Monday with
-week totals. Each section is exactly what its own report returns.
+expiring within seven days, maintenance due, who is away, and
+transfers still in transit, for one date; the week board is seven
+day boards from a Monday with week totals. Each section is exactly
+what its own report returns.
+
+Overtime threshold and the daily/weekly caps are typed settings
+(`labour.overtime_threshold_minutes`, `labour.daily_cap_minutes`,
+`labour.weekly_cap_minutes`); entries already recorded keep their
+snapshotted classification. `timesheet crew-week` opens a crew's
+draft sheets together, reporting skips. `report hire-margin`
+compares issued-invoice revenue (ex-tax, deposits excluded) with
+approved labour on the hire's jobs; `report leave-balance` counts
+approved days per member/kind clipped to the year, pending apart.
+Availability exceptions cannot overlap. `notify ops-reminders`
+queues internal reminders for stale timesheets and transfers in
+transit over a week, to the company email setting.
 
 ## Yard transfers
 

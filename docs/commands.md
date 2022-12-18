@@ -500,6 +500,7 @@ list > standard, then customer and duration discounts). See
 | `notify invoice-issued INVOICE_ID` | Queue the issued-invoice message |
 | `notify dunning [--as-of DATE]` | Queue 7/14/30-day overdue reminders (idempotent) |
 | `notify due-reminders [--as-of DATE] [--within-days N]` | Queue inspection/quote/delivery reminders |
+| `notify ops-reminders [--as-of DATE]` | Queue stale timesheet/ageing transfer reminders (company email) |
 | `notify preferences CUSTOMER_ID [--channel CHANNEL] [--opt-out\|--opt-in]` | Customer contact preferences |
 | `notify summary` | Outbox counts by status, pending by channel |
 | `notify queue --template CODE --customer-id ID --variables JSON` | Queue one notification by hand (preferences honoured) |
@@ -515,7 +516,8 @@ Standfast never sends; see [notifications.md](notifications.md).
 | `crew member-rate MEMBER_ID --hourly-rate AMOUNT [--overtime-multiplier-bp N]` | Set a member's rate (history keeps its snapshot) |
 | `crew members [--crew-id ID]` | Members with roles and rates |
 | `timesheet create --member-id ID --week-start MONDAY` | Open a member's week |
-| `timesheet add-entry ID --date DATE --minutes N [--kind KIND] [--job-id ID]` | Record minutes; overtime auto-split at 480 worked/day |
+| `timesheet crew-week --crew-id ID --week-start MONDAY` | Open draft sheets for a whole crew (skips reported) |
+| `timesheet add-entry ID --date DATE --minutes N [--kind KIND] [--job-id ID]` | Record minutes; overtime auto-split at the `labour.overtime_threshold_minutes` setting (default 480 worked/day) |
 | `timesheet remove-entry ID ENTRY_ID` | Delete an entry (draft/rejected only) |
 | `timesheet submit ID` / `approve ID` / `reject ID --reason TEXT` / `pay ID` | Segregated lifecycle; approver is not the submitter |
 | `timesheet list [--member-id ID] [--week-start MONDAY] [--status STATUS]` / `show ID` | Sheets with totals and entries |
@@ -527,9 +529,11 @@ Standfast never sends; see [notifications.md](notifications.md).
 | `availability calendar --crew-id ID --week-start MONDAY` | One crew's week: who is away, what is booked |
 | `planner slot --kind KIND --duration-minutes N --from DATE --to DATE [--crew-id ID \| --crew-size N] [--vehicle-id ID]` | Earliest window passing every diary check, or blockers per day |
 | `planner suggest-crews --kind KIND --date DATE --start HH:MM --end HH:MM [--min-members N]` | Suggestible crews ranked least-booked, rejected with reasons |
-| `board day [--date DATE]` / `board week --week-start MONDAY` | Jobs, deliveries, due inspections/permits/maintenance, crew away |
+| `board day [--date DATE]` / `board week --week-start MONDAY` | Jobs, deliveries, due inspections/permits/maintenance, crew away, transfers in transit |
 | `report labour-cost [--group-by job\|hire\|customer\|week\|member] [--from DATE] [--to DATE]` | Approved/paid labour minutes and cost |
 | `report design-variance [--hire-id ID]` | Actual crew minutes vs design estimate |
+| `report hire-margin` | Invoiced revenue (ex-tax) vs approved labour cost per hire |
+| `report leave-balance --year YYYY` | Approved leave days by member/kind, pending separate |
 
 Approved leave and availability exceptions block job scheduling and
 delivery driving, naming the member. See [labour.md](labour.md).
@@ -547,5 +551,7 @@ delivery driving, naming the member. See [labour.md](labour.md).
 | `report transfer-ageing [--as-of DATE]` | Stock still in transit, by age and value |
 | `report yard-summary` | Shelved units/value by pool and transit in/out per yard |
 | `report fulfilment HIRE_ID` | Greedy multi-yard fulfilment plan with shortfalls |
+| `transfer fulfil HIRE_ID --to-yard-id ID` | Draft transfer orders fulfilling a hire into one yard |
+| `document transfer-note ORDER_ID [--format text\|html] [--output FILE]` | Transfer note document |
 
 See [transport.md](transport.md).

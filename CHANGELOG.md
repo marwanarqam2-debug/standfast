@@ -30,6 +30,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   destination, variance writes off into the lost pool with a
   reason, and reconciliation subtracts in-transit stock. Transfer
   ageing, yard stock summary and multi-yard hire fulfilment plans.
+- Labour depth: overtime/cap limits as typed settings, crew-week
+  bulk timesheet opening, hire margin and leave balance reports,
+  crew utilisation actual minutes, non-overlapping availability
+  exceptions, fulfilment plans turned into draft transfers, board
+  transfers-in-transit section, transfer note document, and ops
+  reminders for stale timesheets and ageing transfers.
 - Export gains timesheets (entries nested), leave, availability,
   yards, locations, component locations and transfer orders (lines
   nested); crew members export their rates. Metrics gain labour
