@@ -8,7 +8,6 @@ from standfast.catalogue import create_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.leave import (
     add_exception,
-    availability_calendar,
     cancel_leave,
     decide_leave,
     list_exceptions,
@@ -16,6 +15,7 @@ from standfast.leave import (
     remove_exception,
     request_leave,
 )
+from standfast.leave_reports import availability_calendar
 from standfast.planner import find_slot, suggest_crews
 from standfast.store import Database
 from standfast.timesheets import (

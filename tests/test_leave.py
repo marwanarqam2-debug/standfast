@@ -9,7 +9,6 @@ from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.jobs import schedule_job
 from standfast.leave import (
     add_exception,
-    availability_calendar,
     cancel_leave,
     crew_unavailability,
     decide_leave,
@@ -17,6 +16,7 @@ from standfast.leave import (
     remove_exception,
     request_leave,
 )
+from standfast.leave_reports import availability_calendar
 from standfast.store import Database
 from standfast.workforce import add_crew_member, create_crew
 
@@ -299,7 +299,7 @@ def test_exception_window_blocks_only_overlap(db: Database) -> None:
 
 
 def test_leave_balance_clips_to_year(db: Database) -> None:
-    from standfast.leave import leave_balance_report
+    from standfast.leave_reports import leave_balance_report
 
     _crew_id, member_id = _crew(db)
     leave = request_leave(

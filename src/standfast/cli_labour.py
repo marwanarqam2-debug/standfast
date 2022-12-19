@@ -15,15 +15,14 @@ from standfast.labour_reports import (
 )
 from standfast.leave import (
     add_exception,
-    availability_calendar,
     cancel_leave,
     decide_leave,
-    leave_balance_report,
     list_exceptions,
     list_leave,
     remove_exception,
     request_leave,
 )
+from standfast.leave_reports import availability_calendar, leave_balance_report
 from standfast.store import Database
 from standfast.timesheet_lifecycle import (
     approve_timesheet,
