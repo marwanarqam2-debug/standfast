@@ -45,9 +45,18 @@ def test_create_backup_manifest_permissions_and_contents(db, actor, tmp_path) ->
     assert audit_trail(db, entity_type="backup")[0]["action"] == "data.backup_create"
 
 
-def test_create_backup_same_second_gets_suffix(db, actor, tmp_path) -> None:
-    first = create_backup(db, actor=actor, output_dir=tmp_path / "b")
-    second = create_backup(db, actor=actor, output_dir=tmp_path / "b")
+def test_create_backup_same_second_gets_suffix(tmp_path, actor) -> None:
+    # Fixed clock: both backups land in the same second by construction,
+    # not by hoping the machine is fast enough.
+    from datetime import datetime, timezone
+
+    fixed = Database(
+        tmp_path / "fixed.db",
+        now_fn=lambda: datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc),
+    )
+    fixed.initialise()
+    first = create_backup(fixed, actor=actor, output_dir=tmp_path / "b")
+    second = create_backup(fixed, actor=actor, output_dir=tmp_path / "b")
     assert first["path"] != second["path"]
     assert second["path"].endswith("-2.db")
 
