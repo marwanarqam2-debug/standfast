@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2023-12-24
+
 ### Added
 
 - Labour (migration 13): crew member hourly rates and overtime
