@@ -29,6 +29,26 @@ VEHICLE_KINDS = ("truck", "flatbed", "van", "pickup", "other")
 VEHICLE_STATUSES = ("active", "maintenance", "retired")
 
 
+def _refuse_live_work(
+    conn: sqlite3.Connection,
+    *,
+    label: str,
+    entity_id: int,
+    checks: tuple[tuple[str, str, str], ...],
+) -> None:
+    """Refuse taking a crew/vehicle out of service with live promises.
+
+    Each check is (count SQL with one ? parameter, error code, noun);
+    the first non-zero count refuses, naming the work. One home for
+    the rule crews and vehicles share: the diary and the delivery
+    plan depend on both being there.
+    """
+    for sql, code, noun in checks:
+        row = fetch_one(conn, sql, (entity_id,))
+        if row is not None and int(row["n"]) > 0:
+            raise ConflictError(f"{label} still has {row['n']} live {noun}", code=code)
+
+
 # -- crews -------------------------------------------------------------------
 
 
@@ -79,11 +99,22 @@ def _crew_row(conn: sqlite3.Connection, crew_id: int) -> Row:
         raise NotFoundError(f"crew {crew_id} does not exist", code="crew_not_found")
     row["members"] = fetch_all(
         conn,
-        "SELECT id, name, role, phone, active FROM crew_members WHERE crew_id = ? ORDER BY name",
+        "SELECT id, name, role, phone, active, hourly_rate_cents,"
+        " overtime_multiplier_bp FROM crew_members WHERE crew_id = ? ORDER BY name",
         (crew_id,),
     )
     row["member_count"] = len(row["members"])
     return row
+
+
+def _require_rate(hourly_rate_cents: int, overtime_multiplier_bp: int) -> None:
+    require_non_negative_int(hourly_rate_cents, field="hourly rate")
+    if not 10_000 <= overtime_multiplier_bp <= 40_000:
+        raise ValidationError(
+            "overtime multiplier must be between 10000 (1.0x) and 40000 (4.0x)"
+            f" basis points, not {overtime_multiplier_bp}",
+            code="overtime_multiplier_invalid",
+        )
 
 
 def add_crew_member(
@@ -94,10 +125,13 @@ def add_crew_member(
     name: str,
     role: str = "scaffolder",
     phone: str | None = None,
+    hourly_rate_cents: int = 0,
+    overtime_multiplier_bp: int = 15_000,
 ) -> Row:
     actor = require_actor(actor)
     clean_name = require_text(name, field="member name")
     clean_role = require_choice(role, CREW_ROLES, field="role")
+    _require_rate(hourly_rate_cents, overtime_multiplier_bp)
     with db.transaction() as conn:
         _crew_row(conn, crew_id)
         duplicate = fetch_one(
@@ -111,13 +145,15 @@ def add_crew_member(
                 code="crew_member_duplicate",
             )
         conn.execute(
-            "INSERT INTO crew_members (crew_id, name, role, phone, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO crew_members (crew_id, name, role, phone, hourly_rate_cents,"
+            " overtime_multiplier_bp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 crew_id,
                 clean_name,
                 clean_role,
                 optional_text(phone, field="phone", max_length=50),
+                hourly_rate_cents,
+                overtime_multiplier_bp,
                 db.now_iso(),
             ),
         )
@@ -127,9 +163,83 @@ def add_crew_member(
             action="crew.member_add",
             entity_type="crew",
             entity_id=crew_id,
-            detail={"member": clean_name, "role": clean_role},
+            detail={
+                "member": clean_name,
+                "role": clean_role,
+                "hourly_rate_cents": hourly_rate_cents,
+                "overtime_multiplier_bp": overtime_multiplier_bp,
+            },
         )
         return _crew_row(conn, crew_id)
+
+
+def member_row(conn: sqlite3.Connection, member_id: int) -> Row:
+    """One crew member with crew name, or a typed not-found."""
+    row = fetch_one(
+        conn,
+        "SELECT m.*, c.name AS crew_name FROM crew_members m"
+        " JOIN crews c ON c.id = m.crew_id WHERE m.id = ?",
+        (member_id,),
+    )
+    if row is None:
+        raise NotFoundError(f"crew member {member_id} does not exist", code="member_not_found")
+    return row
+
+
+def get_member(db: Database, member_id: int) -> Row:
+    with db.read() as conn:
+        return member_row(conn, member_id)
+
+
+def list_members(db: Database, *, crew_id: int | None = None) -> list[Row]:
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT m.*, c.name AS crew_name FROM crew_members m"
+            " JOIN crews c ON c.id = m.crew_id"
+            " WHERE (? IS NULL OR m.crew_id = ?) ORDER BY c.name, m.name",
+            (crew_id, crew_id),
+        )
+
+
+def set_member_rate(
+    db: Database,
+    *,
+    actor: str,
+    member_id: int,
+    hourly_rate_cents: int,
+    overtime_multiplier_bp: int | None = None,
+) -> Row:
+    """Set a member's pay rate. Existing timesheet entries keep the
+    rate they were costed at; only new entries see the new rate."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        member = member_row(conn, member_id)
+        multiplier = (
+            int(member["overtime_multiplier_bp"])
+            if overtime_multiplier_bp is None
+            else overtime_multiplier_bp
+        )
+        _require_rate(hourly_rate_cents, multiplier)
+        conn.execute(
+            "UPDATE crew_members SET hourly_rate_cents = ?,"
+            " overtime_multiplier_bp = ? WHERE id = ?",
+            (hourly_rate_cents, multiplier, member_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="crew.member_rate",
+            entity_type="crew_member",
+            entity_id=member_id,
+            detail={
+                "member": member["name"],
+                "from_cents": member["hourly_rate_cents"],
+                "to_cents": hourly_rate_cents,
+                "overtime_multiplier_bp": multiplier,
+            },
+        )
+        return member_row(conn, member_id)
 
 
 def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> Row:
@@ -138,31 +248,27 @@ def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> R
     with db.transaction() as conn:
         crew = _crew_row(conn, crew_id)
         if clean_status == "inactive":
-            live = fetch_one(
+            _refuse_live_work(
                 conn,
-                "SELECT COUNT(*) AS n FROM jobs WHERE crew_id = ?"
-                " AND status IN ('scheduled', 'in_progress')",
-                (crew_id,),
+                label=f"crew {crew['name']!r}",
+                entity_id=crew_id,
+                checks=(
+                    (
+                        "SELECT COUNT(*) AS n FROM jobs WHERE crew_id = ?"
+                        " AND status IN ('scheduled', 'in_progress')",
+                        "crew_has_live_jobs",
+                        "job(s)",
+                    ),
+                    (
+                        "SELECT COUNT(*) AS n FROM deliveries d"
+                        " JOIN crew_members m ON m.id = d.driver_member_id"
+                        " WHERE m.crew_id = ?"
+                        " AND d.status IN ('planned', 'loaded', 'in_transit')",
+                        "crew_has_live_deliveries",
+                        "delivery(ies) with a driver from this crew",
+                    ),
+                ),
             )
-            if live is not None and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"crew {crew['name']!r} still has {live['n']} live job(s)",
-                    code="crew_has_live_jobs",
-                )
-            driving = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM deliveries d"
-                " JOIN crew_members m ON m.id = d.driver_member_id"
-                " WHERE m.crew_id = ?"
-                " AND d.status IN ('planned', 'loaded', 'in_transit')",
-                (crew_id,),
-            )
-            if driving is not None and int(driving["n"]) > 0:
-                raise ConflictError(
-                    f"crew {crew['name']!r} still has a driver on "
-                    f"{driving['n']} live delivery(ies)",
-                    code="crew_has_live_deliveries",
-                )
         conn.execute("UPDATE crews SET status = ? WHERE id = ?", (clean_status, crew_id))
         db.audit(
             conn,
@@ -272,29 +378,25 @@ def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str
         if vehicle is None:
             raise NotFoundError(f"vehicle {vehicle_id} does not exist", code="vehicle_not_found")
         if clean_status != "active":
-            live = fetch_one(
+            _refuse_live_work(
                 conn,
-                "SELECT COUNT(*) AS n FROM jobs WHERE vehicle_id = ?"
-                " AND status IN ('scheduled', 'in_progress')",
-                (vehicle_id,),
+                label=f"vehicle {vehicle['registration']}",
+                entity_id=vehicle_id,
+                checks=(
+                    (
+                        "SELECT COUNT(*) AS n FROM jobs WHERE vehicle_id = ?"
+                        " AND status IN ('scheduled', 'in_progress')",
+                        "vehicle_has_live_jobs",
+                        "job(s)",
+                    ),
+                    (
+                        "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
+                        " AND status IN ('planned', 'loaded', 'in_transit')",
+                        "vehicle_has_live_deliveries",
+                        "delivery(ies)",
+                    ),
+                ),
             )
-            if live is not None and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"vehicle {vehicle['registration']} still has {live['n']} live job(s)",
-                    code="vehicle_has_live_jobs",
-                )
-            carrying = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
-                " AND status IN ('planned', 'loaded', 'in_transit')",
-                (vehicle_id,),
-            )
-            if carrying is not None and int(carrying["n"]) > 0:
-                raise ConflictError(
-                    f"vehicle {vehicle['registration']} still has "
-                    f"{carrying['n']} live delivery(ies)",
-                    code="vehicle_has_live_deliveries",
-                )
         conn.execute("UPDATE vehicles SET status = ? WHERE id = ?", (clean_status, vehicle_id))
         db.audit(
             conn,

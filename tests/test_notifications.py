@@ -43,10 +43,10 @@ def test_render_template_escaping_and_variable_checks() -> None:
 
 def test_templates_install_idempotent(db: Database, actor: str) -> None:
     first = install_default_templates(db, actor=actor)
-    assert len(first["installed"]) == 5
+    assert len(first["installed"]) == 7
     second = install_default_templates(db, actor=actor)
     assert second["installed"] == []
-    assert len(list_templates(db)) == 5
+    assert len(list_templates(db)) == 7
     with pytest.raises(ConflictError):
         create_template(db, actor=actor, code="invoice_issued", body="x")
     create_template(db, actor=actor, code="custom", channel="sms", body="Hi {name}")
@@ -194,3 +194,76 @@ def test_outbox_summary(db: Database, actor: str) -> None:
     summary = outbox_summary(db)
     assert summary["pending"] == 0
     assert summary["by_status"]["sent"] == 1
+
+
+def test_ops_reminders_idempotent_and_counted(db: Database) -> None:
+    from datetime import date
+
+    from standfast.notification_generators import run_ops_reminders
+    from standfast.settings import set_setting
+    from standfast.timesheets import create_timesheet
+    from standfast.workforce import add_crew_member, create_crew
+
+    install_default_templates(db, actor="sam")
+    crew = create_crew(db, actor="sam", name="Alpha")
+    crew = add_crew_member(db, actor="sam", crew_id=int(crew["id"]), name="Jo")
+    create_timesheet(
+        db,
+        actor="sam",
+        member_id=int(crew["members"][0]["id"]),
+        week_start=date(2026, 12, 7),
+    )
+    # No company email: counted, not queued.
+    result = run_ops_reminders(db, actor="sam", as_of=date(2026, 12, 21))
+    assert result["queued"] == 0
+    assert result["skipped_no_recipient"] == 1
+    set_setting(db, actor="sam", key="company.email", value="ops@example.com")
+    result = run_ops_reminders(db, actor="sam", as_of=date(2026, 12, 21))
+    assert result["queued"] == 1
+    again = run_ops_reminders(db, actor="sam", as_of=date(2026, 12, 21))
+    assert again["queued"] == 0
+    assert again["already_queued"] == 1
+
+
+def test_ops_reminders_transfer_ageing(db: Database) -> None:
+    from datetime import date
+
+    from standfast.catalogue import create_component
+    from standfast.notification_generators import run_ops_reminders
+    from standfast.settings import set_setting
+    from standfast.transfers import create_transfer, dispatch_transfer
+    from standfast.yard_stock import put_away
+    from standfast.yards import create_location, create_yard
+
+    install_default_templates(db, actor="sam")
+    set_setting(db, actor="sam", key="company.email", value="ops@example.com")
+    north = create_yard(db, actor="sam", name="North")
+    south = create_yard(db, actor="sam", name="South")
+    bay = create_location(db, actor="sam", yard_id=int(north["id"]), code="A1")
+    create_component(
+        db,
+        actor="sam",
+        sku="TUBE-1",
+        name="Tube",
+        category="tube",
+        stock_total=10,
+        weekly_hire_rate_cents=85,
+        replacement_cost_cents=100,
+    )
+    put_away(db, actor="sam", sku="TUBE-1", location_id=int(bay["id"]), quantity=10)
+    order = create_transfer(
+        db,
+        actor="sam",
+        from_yard_id=int(north["id"]),
+        to_yard_id=int(south["id"]),
+        lines=[("TUBE-1", int(bay["id"]), 4, "serviceable")],
+    )
+    dispatch_transfer(db, actor="sam", order_id=int(order["id"]))
+    # Dispatched "today" in test time; eight days later it is ageing.
+    from datetime import datetime, timezone
+
+    as_of = datetime.now(timezone.utc).date().toordinal() + 8
+    result = run_ops_reminders(db, actor="sam", as_of=date.fromordinal(as_of))
+    assert result["queued"] == 1
+    again = run_ops_reminders(db, actor="sam", as_of=date.fromordinal(as_of))
+    assert again["already_queued"] == 1

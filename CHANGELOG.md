@@ -6,10 +6,51 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2023-12-24
+
+### Added
+
+- Labour (migration 13): crew member hourly rates and overtime
+  multipliers, weekly timesheets (Monday start) with overtime
+  auto-classification after 480 worked minutes a day, daily/weekly
+  caps, rate snapshots, job-linked entries checked against the diary
+  duration, segregated submit/approve/reject/pay lifecycle, labour
+  cost reports by job/hire/customer/week/member, actual-vs-design
+  crew-hours variance, and a formula-guarded payroll CSV export.
+  See docs/labour.md.
+- Leave records and partial-day availability exceptions, with
+  segregated decisions and diary-clash reporting on approval.
+  Approved leave and exceptions block job scheduling/rescheduling
+  and delivery driving, naming the member; pending leave does not.
+- Scheduling planner: earliest workable slot and crew suggestion
+  replaying every diary check (overlaps, deliveries, certification,
+  leave, maintenance) with per-day blockers and rejection reasons,
+  plus day/week boards composing jobs, deliveries, inspections due,
+  permits expiring, maintenance due and crew away.
+- Yard-to-yard transfer orders with an in-transit pool: dispatch
+  picks source shelves all-or-nothing, part-receipts shelve at the
+  destination, variance writes off into the lost pool with a
+  reason, and reconciliation subtracts in-transit stock. Transfer
+  ageing, yard stock summary and multi-yard hire fulfilment plans.
+- Labour depth: overtime/cap limits as typed settings, crew-week
+  bulk timesheet opening, hire margin and leave balance reports,
+  crew utilisation actual minutes, non-overlapping availability
+  exceptions, fulfilment plans turned into draft transfers, board
+  transfers-in-transit section, transfer note document, and ops
+  reminders for stale timesheets and ageing transfers.
+- Export gains timesheets (entries nested), leave, availability,
+  yards, locations, component locations and transfer orders (lines
+  nested); crew members export their rates. Metrics gain labour
+  and transfer sections.
+
 ### Changed
 
 - `hires.py` split at the returns seam into `hire_returns.py`
   (post-v0.10.0, keeping every source module at most 500 lines).
+- Export registry split into `export_registry.py`; hire pick list
+  and fulfilment share one greedy shelf allocator; CLI ops dispatch
+  is a handler table; workforce live-work guard and diary filters
+  each have one home.
 
 ## [0.10.0] - 2023-12-24
 

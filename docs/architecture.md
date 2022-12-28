@@ -29,6 +29,9 @@ cli_analytics.py analytics report commands
 cli_documents.py document render/save commands
 cli_pricing.py  price list, discount, bulk-adjust, margin commands
 cli_notifications.py template, outbox, generator commands
+cli_labour.py   timesheet, leave, availability, labour report commands
+cli_planner.py  planner slot/suggest and day/week board commands
+cli_transfers.py transfer order and yard report commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -73,7 +76,8 @@ job_checks.py   diary availability/overlap checks shared with deliveries
 schema_v7.py    migration 7 (workshop, purchasing, maintenance)
 schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
 schema_v9.py    migration 9 (stocktakes and count lines)
-data_export.py  JSON/CSV export registry and formula guard
+export_registry.py export entity/column/nesting registry (the contract)
+data_export.py  JSON/CSV export rendering and formula guard
 import_fields.py import field specs, CSV/JSON parsing and coercion
 data_import.py  import engine: one transaction, savepoint per row
 backup.py       online backup with manifest, verification, restore token
@@ -96,6 +100,15 @@ customers.py    customer lookup, one home (breaks catalogue cycle)
 schema_early.py migrations 1-6, verbatim
 schema_v11.py   migration 11 (pricing, component volume)
 schema_v12.py   migration 12 (notification templates, outbox)
+schema_v13.py   migration 13 (labour, leave, availability, transfers)
+timesheets.py   weekly sheets, overtime auto-split, caps, costing
+timesheet_lifecycle.py segregated submit/approve/reject/pay
+labour_reports.py labour cost, design variance, payroll CSV export
+leave.py        leave records, availability exceptions, calendars
+planner.py      earliest slot and crew suggestion with blockers
+board.py        day/week boards composing existing read models
+transfers.py    transfer orders and the in-transit pool
+transfer_reports.py transfer ageing, yard summary, fulfilment plan
 settings.py     typed settings registry, company profile, defaults
 files.py        atomic 0600 file writing shared by exports/documents
 schema_v10.py   migration 10 (settings, document sequences)

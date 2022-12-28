@@ -6,10 +6,12 @@ remain the system of record for *how many* units exist; locations say
 tied together by one explicit reconciliation rule, per component:
 
 * serviceable units expected in yards =
-  ``stock_total - stock_damaged - stock_lost - on-hire outstanding``.
-  Reserved units are still physically in the yard, so they count;
-  units out on hire do not.
-* damaged units expected in yards = ``stock_damaged``.
+  ``stock_total - stock_damaged - stock_lost - on-hire outstanding
+  - in-transit``. Reserved units are still physically in the yard,
+  so they count; units out on hire or on a truck between yards
+  (dispatched transfer orders, see :mod:`standfast.transfers`) do
+  not.
+* damaged units expected in yards = ``stock_damaged - in-transit``.
 * lost units are never located.
 
 Located quantities may lag the expectation (stock not yet put away is
@@ -27,7 +29,7 @@ import sqlite3
 
 from standfast.components import component_row, stored_quantity
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
 from standfast.yards import check_location_capacity, require_usable_location
 
@@ -47,15 +49,32 @@ def on_hire_outstanding(conn: sqlite3.Connection, component_id: int) -> int:
     return int(row["outstanding"]) if row is not None else 0
 
 
+def in_transit_quantity(conn: sqlite3.Connection, component_id: int, pool: str) -> int:
+    """Units dispatched on transfer orders, not yet received or written off."""
+    row = fetch_one(
+        conn,
+        "SELECT COALESCE(SUM(l.quantity - l.received_quantity"
+        " - l.variance_quantity), 0) AS in_transit"
+        " FROM transfer_order_lines l"
+        " JOIN transfer_orders o ON o.id = l.transfer_order_id"
+        " WHERE l.component_id = ? AND l.condition_pool = ?"
+        " AND o.status IN ('dispatched', 'part_received')",
+        (component_id, pool),
+    )
+    return int(row["in_transit"]) if row is not None else 0
+
+
 def expected_in_yards(conn: sqlite3.Connection, component: Row, pool: str) -> int:
     """Units of one condition pool the reconciliation rule expects in yards."""
+    in_transit = in_transit_quantity(conn, int(component["id"]), pool)
     if pool == "damaged":
-        return int(component["stock_damaged"])
+        return int(component["stock_damaged"]) - in_transit
     return (
         int(component["stock_total"])
         - int(component["stock_damaged"])
         - int(component["stock_lost"])
         - on_hire_outstanding(conn, int(component["id"]))
+        - in_transit
     )
 
 
@@ -103,6 +122,7 @@ def _movement_row(conn: sqlite3.Connection, component: Row, location_id: int, po
     located = located_quantity(conn, int(component["id"]), pool)
     row["expected_in_yards"] = expected
     row["located_total"] = located
+    row["in_transit"] = in_transit_quantity(conn, int(component["id"]), pool)
     row["unlocated"] = expected - located
     return row
 
@@ -330,3 +350,48 @@ def move(
             },
         )
         return _movement_row(conn, component, to_location_id, clean_pool)
+
+
+def allocate_serviceable(
+    conn: sqlite3.Connection, component_id: int, quantity: int
+) -> tuple[list[Row], int]:
+    """Greedy shelf allocation for serviceable units, across all yards.
+
+    Deterministic order: active locations before blocked, then yard
+    name, location code, id. Returns (allocations, shortfall); the
+    allocation reserves nothing -- picking is the mutation. Shared by
+    the hire pick list and multi-yard fulfilment planning so both
+    promise shelves in the same order.
+    """
+    shelves = fetch_all(
+        conn,
+        "SELECT cl.location_id, cl.quantity, l.code AS location_code,"
+        " l.status AS location_status, l.yard_id, y.name AS yard_name"
+        " FROM component_locations cl"
+        " JOIN yard_locations l ON l.id = cl.location_id"
+        " JOIN yards y ON y.id = l.yard_id"
+        " WHERE cl.component_id = ? AND cl.condition_pool = 'serviceable'"
+        " AND cl.quantity > 0 AND y.status = 'active'"
+        " AND l.status IN ('active', 'blocked')"
+        " ORDER BY CASE l.status WHEN 'active' THEN 0 ELSE 1 END,"
+        " y.name, l.code, l.id",
+        (component_id,),
+    )
+    allocations: list[Row] = []
+    remaining = quantity
+    for shelf in shelves:
+        if remaining == 0:
+            break
+        take = min(remaining, int(shelf["quantity"]))
+        allocations.append(
+            {
+                "location_id": shelf["location_id"],
+                "yard_id": shelf["yard_id"],
+                "yard_name": shelf["yard_name"],
+                "location_code": shelf["location_code"],
+                "location_status": shelf["location_status"],
+                "quantity": take,
+            }
+        )
+        remaining -= take
+    return allocations, remaining

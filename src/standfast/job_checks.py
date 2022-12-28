@@ -12,6 +12,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError
+from standfast.leave import crew_unavailability
 from standfast.store import fetch_all, fetch_one
 
 
@@ -21,14 +22,19 @@ def check_crew_vehicle(
     vehicle_id: int | None,
     scheduled_date: date | None = None,
     job_kind: str | None = None,
+    start_time: str | None = None,
+    end_time: str | None = None,
 ) -> None:
     """Crew and vehicle exist, are in service, and may legally go out.
 
     With ``scheduled_date`` given, a vehicle past a safety-critical
     maintenance due date is refused for that date (see
-    :func:`standfast.maintenance.check_vehicle_maintenance`). With
-    ``job_kind`` and a date, the crew must also be certification-
-    eligible for that kind on that date.
+    :func:`standfast.maintenance.check_vehicle_maintenance`), and a
+    crew with a member on approved leave (or under an availability
+    exception overlapping the window, when times are given) is
+    refused naming every unavailable member. With ``job_kind`` and a
+    date, the crew must also be certification-eligible for that kind
+    on that date.
     """
     if crew_id is not None:
         crew = fetch_one(conn, "SELECT * FROM crews WHERE id = ?", (crew_id,))
@@ -39,6 +45,15 @@ def check_crew_vehicle(
                 f"crew {crew['name']!r} is inactive and cannot take jobs",
                 code="crew_inactive",
             )
+        if scheduled_date is not None:
+            away = crew_unavailability(conn, crew_id, scheduled_date, start_time, end_time)
+            if away:
+                names = "; ".join(f"{row['member_name']} {row['reason']}" for row in away)
+                raise ConflictError(
+                    f"crew {crew['name']!r} cannot be scheduled"
+                    f" {scheduled_date.isoformat()}: {names}",
+                    code="crew_member_unavailable",
+                )
         if job_kind is not None and scheduled_date is not None:
             from standfast.eligibility import check_crew_eligibility
 

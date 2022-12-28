@@ -16,6 +16,7 @@ from standfast.documents.core import new_document
 from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
 from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.transfers import get_transfer
 
 _TITLES = {
     "delivery": "Delivery Note",
@@ -213,5 +214,70 @@ def handover_certificate_document(
         issued_on=issued_on,
         meta=meta,
         sections=sections,
+        notes=notes,
+    )
+
+
+def transfer_note_document(db: Database, order_id: int, *, issued_on: date | None = None) -> Row:
+    """Yard-to-yard transfer note: what left, what arrived, variance.
+
+    The receiving yard signs against the in-transit column; variance
+    already declared is shown, never hidden in the received count.
+    """
+    order = get_transfer(db, order_id)
+    meta = [
+        ("Status", str(order["status"])),
+        ("From yard", str(order["from_yard_name"])),
+        ("To yard", str(order["to_yard_name"])),
+    ]
+    if order.get("dispatched_at"):
+        meta.append(("Dispatched", str(order["dispatched_at"])))
+    rows = [
+        [
+            str(line["sku"]),
+            str(line["component_name"]),
+            str(line["source_location_code"]),
+            str(line["condition_pool"]),
+            str(line["quantity"]),
+            str(line["received_quantity"]),
+            str(line["variance_quantity"]),
+            str(line["in_transit"]),
+        ]
+        for line in order["lines"]
+    ]
+    notes = [
+        f"Totals: {order['total_quantity']} units, "
+        f"{order['total_received']} received, "
+        f"{order['total_variance']} variance, "
+        f"{order['total_in_transit']} in transit"
+    ]
+    if order.get("notes"):
+        notes.append(str(order["notes"]))
+    return new_document(
+        db,
+        kind="transfer_note",
+        title="Transfer Note",
+        reference=str(order["reference"]),
+        party_name=str(order["to_yard_name"]),
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            {
+                "heading": "Lines",
+                "table": {
+                    "headers": [
+                        "SKU",
+                        "Description",
+                        "Source",
+                        "Pool",
+                        "Qty",
+                        "Received",
+                        "Variance",
+                        "In transit",
+                    ],
+                    "rows": rows,
+                },
+            }
+        ],
         notes=notes,
     )

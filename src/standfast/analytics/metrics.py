@@ -42,6 +42,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "crews": ("active", "inactive"),
     "vehicles": ("active", "maintenance", "retired"),
     "jobs": ("scheduled", "in_progress", "completed", "cancelled"),
+    "timesheets": ("draft", "submitted", "approved", "rejected", "paid"),
+    "transfer_orders": ("draft", "dispatched", "part_received", "received", "cancelled"),
     "price_lists": ("draft", "active", "archived"),
     "notifications": ("queued", "rendered", "sent", "cancelled"),
 }
@@ -256,6 +258,47 @@ def _notifications(conn: sqlite3.Connection) -> Row:
     )
 
 
+def _labour(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM crew_members WHERE hourly_rate_cents > 0)"
+        "   AS members_with_rate,"
+        " (SELECT COUNT(*) FROM leave_records WHERE status = 'approved'"
+        "   AND starts_on <= ? AND ? <= ends_on) AS members_on_leave_today,"
+        " (SELECT COALESCE(SUM(e.cost_cents), 0) FROM timesheet_entries e"
+        "   JOIN timesheets t ON t.id = e.timesheet_id"
+        "   WHERE t.status IN ('approved', 'paid')) AS approved_cost_cents,"
+        " (SELECT COALESCE(SUM(e.minutes), 0) FROM timesheet_entries e"
+        "   JOIN timesheets t ON t.id = e.timesheet_id"
+        "   WHERE t.status IN ('approved', 'paid')) AS approved_minutes",
+        (as_of.isoformat(), as_of.isoformat()),
+    )
+    return _section(
+        _by_status(conn, "timesheets"),
+        members_with_rate=int(row["members_with_rate"]),
+        members_on_leave_today=int(row["members_on_leave_today"]),
+        approved_minutes=int(row["approved_minutes"]),
+        approved_cost_cents=int(row["approved_cost_cents"]),
+    )
+
+
+def _transfers(conn: sqlite3.Connection) -> Row:
+    row = _one(
+        conn,
+        "SELECT COALESCE(SUM(l.quantity - l.received_quantity"
+        "   - l.variance_quantity), 0) AS in_transit_units,"
+        " COALESCE(SUM(l.variance_quantity), 0) AS variance_units"
+        " FROM transfer_order_lines l"
+        " JOIN transfer_orders o ON o.id = l.transfer_order_id"
+        " WHERE o.status IN ('dispatched', 'part_received', 'received')",
+    )
+    return _section(
+        _by_status(conn, "transfer_orders"),
+        in_transit_units=int(row["in_transit_units"]),
+        variance_units=int(row["variance_units"]),
+    )
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -277,5 +320,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "invoices": _invoices(conn, effective),
             "pricing": _pricing(conn),
             "notifications": _notifications(conn),
+            "labour": _labour(conn, effective),
+            "transfers": _transfers(conn),
             "audit": _audit(conn, effective),
         }

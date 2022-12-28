@@ -1,13 +1,14 @@
 """The read side of the diary: fetching, listing and overdue jobs.
 
-Writes live in :mod:`standfast.jobs`; everything here is a query over the
-same rows, joined with the hire, customer, site, crew and vehicle names a
-human reading the diary actually needs.
+Writes live in :mod:`standfast.jobs`; everything here is a query over
+the same rows, joined with the hire, customer, site, crew and vehicle
+names a human reading the diary actually needs.
 """
 
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from standfast.errors import ValidationError
 from standfast.jobs import JOB_KINDS, JOB_SELECT, JOB_STATUSES, _job_row
@@ -40,33 +41,25 @@ def list_jobs(
             f"date-to ({date_to.isoformat()}) is before date-from ({date_from.isoformat()})",
             code="date_range_invalid",
         )
+    # Fixed fragments selected by which filters are present; values
+    # are always bound parameters.
+    filters: list[tuple[str, Any]] = [
+        ("j.scheduled_date >= ?", date_from.isoformat() if date_from else None),
+        ("j.scheduled_date <= ?", date_to.isoformat() if date_to else None),
+        ("j.crew_id = ?", crew_id),
+        ("j.vehicle_id = ?", vehicle_id),
+        ("j.status = ?", status),
+        ("j.kind = ?", kind),
+        ("j.hire_id = ?", hire_id),
+    ]
+    clauses = [fragment for fragment, value in filters if value is not None]
+    params = tuple(value for _fragment, value in filters if value is not None)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     with db.read() as conn:
         return fetch_all(
             conn,
-            JOB_SELECT + " WHERE (? IS NULL OR j.scheduled_date >= ?)"
-            " AND (? IS NULL OR j.scheduled_date <= ?)"
-            " AND (? IS NULL OR j.crew_id = ?)"
-            " AND (? IS NULL OR j.vehicle_id = ?)"
-            " AND (? IS NULL OR j.status = ?)"
-            " AND (? IS NULL OR j.kind = ?)"
-            " AND (? IS NULL OR j.hire_id = ?)"
-            " ORDER BY j.scheduled_date, j.start_time, j.id",
-            (
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
-                crew_id,
-                crew_id,
-                vehicle_id,
-                vehicle_id,
-                status,
-                status,
-                kind,
-                kind,
-                hire_id,
-                hire_id,
-            ),
+            JOB_SELECT + where + " ORDER BY j.scheduled_date, j.start_time, j.id",
+            params,
         )
 
 

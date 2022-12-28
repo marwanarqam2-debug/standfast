@@ -16,9 +16,10 @@ from standfast.schema_v9 import MIGRATION_9
 from standfast.schema_v10 import MIGRATION_10
 from standfast.schema_v11 import MIGRATION_11
 from standfast.schema_v12 import MIGRATION_12
+from standfast.schema_v13 import MIGRATION_13
 
 # Append-only. Never edit a shipped migration; add the next number.
-# Migrations 1-6 live in schema_early, 7-12 in schema_v7..schema_v12,
+# Migrations 1-6 live in schema_early, 7-13 in schema_v7..schema_v13,
 # so this file stays the readable index.
 MIGRATIONS: tuple[tuple[int, str], ...] = (
     *EARLY_MIGRATIONS,
@@ -28,4 +29,5 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     (10, MIGRATION_10),
     (11, MIGRATION_11),
     (12, MIGRATION_12),
+    (13, MIGRATION_13),
 )

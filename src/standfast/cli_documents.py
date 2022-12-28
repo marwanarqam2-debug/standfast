@@ -24,6 +24,7 @@ from standfast.documents.core import render_document, save_document
 from standfast.documents.operations import (
     delivery_note_document,
     handover_certificate_document,
+    transfer_note_document,
 )
 from standfast.store import Database
 
@@ -35,6 +36,7 @@ _KINDS = (
     ("quote", "quote_id", "quote document"),
     ("delivery-note", "delivery_id", "delivery/collection/transfer note"),
     ("statement", "customer_id", "statement of account"),
+    ("transfer-note", "order_id", "yard-to-yard transfer note"),
 )
 
 
@@ -76,6 +78,7 @@ def dispatch(
         "quote": lambda: quote_document(db, args.quote_id, issued_on=issued_on),
         "delivery-note": lambda: delivery_note_document(db, args.delivery_id, issued_on=issued_on),
         "statement": lambda: statement_document(db, args.customer_id, as_of=issued_on),
+        "transfer-note": lambda: transfer_note_document(db, args.order_id, issued_on=issued_on),
         "handover": lambda: handover_certificate_document(
             db,
             inspection_id=args.inspection_id,
