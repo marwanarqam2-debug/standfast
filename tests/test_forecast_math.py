@@ -57,17 +57,17 @@ def test_forecast_series_point_and_interval() -> None:
     future = _weeks(date(2026, 3, 2), 2)
     rows = forecast_series(starts, [10, 12, 14, 16, 18, 20, 22, 24], future, window=4)
     # level = mean(18,20,22,24)=21, slope=2, March index 1 (no data).
-    assert rows[0]["point"] == Fraction(23)
-    assert rows[1]["point"] == Fraction(25)
-    assert rows[0]["lower"] == rows[0]["point"]
-    assert rows[0]["upper"] == rows[0]["point"]
+    assert rows[0].point == Fraction(23)
+    assert rows[1].point == Fraction(25)
+    assert rows[0].lower == rows[0].point
+    assert rows[0].upper == rows[0].point
 
 
 def test_forecast_floors_at_zero_and_validates() -> None:
     starts = _weeks(date(2026, 1, 5), 4)
     rows = forecast_series(starts, [40, 30, 20, 10], _weeks(date(2026, 2, 2), 6), window=2)
-    assert rows[-1]["point"] == 0
-    assert rows[-1]["lower"] == 0
+    assert rows[-1].point == 0
+    assert rows[-1].lower == 0
     with pytest.raises(ValidationError):
         forecast_series(starts[:3], [1, 2, 3], _weeks(date(2026, 2, 2), 1))
     with pytest.raises(ValidationError):

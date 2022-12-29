@@ -22,6 +22,7 @@ strings at the edge.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -114,13 +115,22 @@ def residual_deviation(values: list[int]) -> Fraction:
     return Fraction(root)
 
 
+@dataclass(frozen=True)
+class ForecastWeek:
+    week_start: date
+    point: Fraction
+    lower: Fraction
+    upper: Fraction
+    seasonal_index: Fraction
+
+
 def forecast_series(
     week_starts: list[date],
     values: list[int],
     future_starts: list[date],
     *,
     window: int = 8,
-) -> list[dict[str, Fraction | date]]:
+) -> list[ForecastWeek]:
     """Point and interval forecast for each future week start."""
     require_history(values)
     if not future_starts:
@@ -134,18 +144,18 @@ def forecast_series(
     indices = seasonal_indices(week_starts, values)
     deviation = residual_deviation(values)
     margin = Fraction(196, 100) * deviation
-    rows: list[dict[str, Fraction | date]] = []
+    rows: list[ForecastWeek] = []
     for steps, start in enumerate(future_starts, start=1):
         base = level + slope * steps
         point = max(Fraction(0), base * indices[start.month])
         rows.append(
-            {
-                "week_start": start,
-                "point": point,
-                "lower": max(Fraction(0), point - margin),
-                "upper": point + margin,
-                "seasonal_index": indices[start.month],
-            }
+            ForecastWeek(
+                week_start=start,
+                point=point,
+                lower=max(Fraction(0), point - margin),
+                upper=point + margin,
+                seasonal_index=indices[start.month],
+            )
         )
     return rows
 
