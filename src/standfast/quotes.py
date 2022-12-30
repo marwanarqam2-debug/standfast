@@ -38,6 +38,7 @@ from datetime import date
 from typing import Any
 
 from standfast.billing import chargeable_weeks, tax_cents
+from standfast.contracts import contract_row, require_live_contract
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
@@ -122,6 +123,7 @@ def create_quote(
     tax_rate_basis_points: int = 0,
     notes: str | None = None,
     design: dict[str, Any] | None = None,
+    contract_id: int | None = None,
 ) -> Row:
     """Create a draft quote for a customer and hire period.
 
@@ -157,11 +159,15 @@ def create_quote(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
+        if contract_id is not None:
+            require_live_contract(
+                conn, contract_id=contract_id, customer_id=customer_id, on_date=hire_start_date
+            )
         cursor = conn.execute(
             "INSERT INTO quotes (reference, customer_id, site_id, valid_until,"
             " hire_start_date, hire_end_date, hire_weeks, deposit_cents,"
-            " tax_rate_basis_points, design_json, notes, created_by, created_at)"
-            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " tax_rate_basis_points, design_json, notes, created_by, created_at, contract_id)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_id,
                 site_id,
@@ -175,6 +181,7 @@ def create_quote(
                 optional_text(notes, field="notes"),
                 actor,
                 db.now_iso(),
+                contract_id,
             ),
         )
         quote_id = int(cursor.lastrowid or 0)
@@ -294,6 +301,14 @@ def add_quote_line(
                 )
             component_id = int(component["id"])
             line_weeks = weeks if weeks is not None else int(quote["hire_weeks"])
+            contract_list_id = None
+            if quote["contract_id"] is not None:
+                contract = contract_row(conn, int(quote["contract_id"]))
+                contract_list_id = (
+                    int(contract["price_list_id"])
+                    if contract["price_list_id"] is not None
+                    else None
+                )
             pricing = resolve_rate(
                 conn,
                 customer_id=int(quote["customer_id"]),
@@ -301,6 +316,7 @@ def add_quote_line(
                 on_date=date.fromisoformat(str(quote["hire_start_date"])),
                 weeks=line_weeks,
                 explicit_rate_cents=weekly_rate_cents,
+                price_list_id_override=contract_list_id,
             )
             rate = int(pricing["weekly_rate_cents"])
             line_description = clean_description or str(component["name"])

@@ -116,8 +116,13 @@ def resolve_rate(
     on_date: date,
     weeks: int,
     explicit_rate_cents: int | None = None,
+    price_list_id_override: int | None = None,
 ) -> Row:
-    """Resolve one line's weekly rate; see module docstring for order."""
+    """Resolve one line's weekly rate; see module docstring for order.
+
+    A framework contract's rate card overrides the customer's own
+    price list: the contract is the more specific agreement.
+    """
     if explicit_rate_cents is not None:
         require_non_negative_cents(explicit_rate_cents, field="weekly rate")
         return {
@@ -133,7 +138,8 @@ def resolve_rate(
     base = int(component["weekly_hire_rate_cents"])
     source = "standard"
     price_list_id: int | None = None
-    if customer["price_list_id"] is not None:
+    list_id = price_list_id_override or customer["price_list_id"]
+    if list_id is not None:
         stamp = on_date.isoformat()
         item = fetch_one(
             conn,
@@ -142,11 +148,11 @@ def resolve_rate(
             " WHERE pl.id = ? AND i.component_id = ? AND pl.status = 'active'"
             " AND (pl.valid_from IS NULL OR pl.valid_from <= ?)"
             " AND (pl.valid_to IS NULL OR pl.valid_to >= ?)",
-            (customer["price_list_id"], component["id"], stamp, stamp),
+            (list_id, component["id"], stamp, stamp),
         )
         if item is not None:
             base = int(item["weekly_rate_cents"])
-            source = "price_list"
+            source = "contract_price_list" if price_list_id_override else "price_list"
             price_list_id = int(item["list_id"])
     customer_bp = int(customer["discount_basis_points"])
     duration_bp = duration_discount_bp(conn, weeks)

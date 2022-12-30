@@ -64,6 +64,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create = invoice.add_parser("create", help="create a draft invoice")
     create.add_argument("--customer-id", type=int, required=True)
     create.add_argument("--hire-id", type=int, help="link to a billable hire")
+    create.add_argument("--contract-id", type=int, help="framework contract id")
     _tax_and_terms(create)
     from_hire = invoice.add_parser(
         "from-hire", help="draft an invoice from a hire (weeks, damage, loss, deposit)"
@@ -142,6 +143,7 @@ def dispatch(
                 ),
                 payment_terms_days=args.payment_terms_days,
                 notes=args.notes,
+                contract_id=args.contract_id,
             )
         if subcommand == "from-hire":
             return create_invoice_from_hire(

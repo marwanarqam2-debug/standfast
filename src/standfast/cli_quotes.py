@@ -100,6 +100,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         type=int,
         help="tax rate bp, 2000 = 20%% (default: settings)",
     )
+    create.add_argument("--contract-id", type=int, help="framework contract id")
     create.add_argument("--notes")
     line = quote.add_parser("add-line", help="add a component or manual line to a draft")
     line.add_argument("quote_id", type=int)
@@ -181,6 +182,7 @@ def dispatch(
                     else default_tax_rate_basis_points(db)
                 ),
                 notes=args.notes,
+                contract_id=args.contract_id,
             )
         if subcommand == "add-line":
             return add_quote_line(

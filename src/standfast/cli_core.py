@@ -167,6 +167,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument("--start", required=True, help="ISO date YYYY-MM-DD")
     create.add_argument("--expected-end", required=True, help="ISO date YYYY-MM-DD")
     create.add_argument("--deposit", default="0")
+    create.add_argument("--contract-id", type=int, help="framework contract id")
     create.add_argument("--notes")
     line = hire.add_parser("add-line", help="add a component line")
     line.add_argument("hire_id", type=int)
@@ -343,6 +344,7 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                 expected_end_date=parse_date(args.expected_end, field="expected end date"),
                 deposit_cents=parse_money(args.deposit, field="deposit"),
                 notes=args.notes,
+                contract_id=args.contract_id,
             )
         if subcommand == "add-line":
             return add_line(
