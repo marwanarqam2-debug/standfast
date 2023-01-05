@@ -1,0 +1,344 @@
+"""Fixed asset register: capitalisation, monthly run, disposal.
+
+Book value is always cost less posted depreciation entries -- the
+schedule is a plan, entries are the record. The monthly run posts
+the schedule amount for every in-service asset whose schedule covers
+the period and has no entry yet, so re-running a month is a no-op
+that reports what it skipped. Disposal freezes the asset: gain/loss
+is proceeds less book value at disposal, and no further entries post.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from standfast.depreciation import month_label, parse_period, schedule
+from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.money import require_non_negative_cents
+from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_positive_int,
+    require_sku,
+    require_text,
+)
+
+ASSET_KINDS = ("vehicle", "equipment", "component_batch", "other")
+ASSET_METHODS = ("straight_line", "reducing_balance")
+
+
+def _asset_row(conn: sqlite3.Connection, asset_id: int) -> Row:
+    row = fetch_one(
+        conn,
+        "SELECT a.*, v.registration AS vehicle_registration, c.sku AS component_sku,"
+        " COALESCE((SELECT SUM(e.amount_cents) FROM depreciation_entries e"
+        "   WHERE e.asset_id = a.id), 0) AS accumulated_cents"
+        " FROM assets a LEFT JOIN vehicles v ON v.id = a.vehicle_id"
+        " LEFT JOIN components c ON c.id = a.component_id WHERE a.id = ?",
+        (asset_id,),
+    )
+    if row is None:
+        raise NotFoundError(f"asset {asset_id} does not exist", code="asset_not_found")
+    row["accumulated_cents"] = int(row["accumulated_cents"])
+    row["book_value_cents"] = int(row["cost_cents"]) - row["accumulated_cents"]
+    return row
+
+
+def create_asset(
+    db: Database,
+    *,
+    actor: str,
+    kind: str,
+    name: str,
+    acquired_on: date,
+    cost_cents: int,
+    life_months: int,
+    residual_cents: int = 0,
+    method: str = "straight_line",
+    reducing_balance_bp: int | None = None,
+    vehicle_id: int | None = None,
+    component_sku: str | None = None,
+    quantity: int = 1,
+    notes: str | None = None,
+) -> Row:
+    actor = require_actor(actor)
+    clean_kind = require_choice(kind, ASSET_KINDS, field="asset kind")
+    clean_method = require_choice(method, ASSET_METHODS, field="depreciation method")
+    clean_name = require_text(name, field="asset name")
+    require_non_negative_cents(cost_cents, field="cost")
+    require_non_negative_cents(residual_cents, field="residual")
+    if residual_cents > cost_cents:
+        raise ValidationError("residual cannot exceed cost", code="asset_residual_invalid")
+    require_positive_int(life_months, field="life months")
+    require_positive_int(quantity, field="quantity")
+    if clean_method == "reducing_balance":
+        if reducing_balance_bp is None or not 1 <= reducing_balance_bp <= 10_000:
+            raise ValidationError(
+                "reducing balance needs a rate of 1-10000 basis points per year",
+                code="asset_rate_invalid",
+            )
+    elif reducing_balance_bp is not None:
+        raise ValidationError(
+            "straight line takes no reducing-balance rate", code="asset_rate_invalid"
+        )
+    if clean_kind == "vehicle" and vehicle_id is None:
+        raise ValidationError("a vehicle asset needs --vehicle-id", code="asset_link_required")
+    if clean_kind == "component_batch" and component_sku is None:
+        raise ValidationError(
+            "a component batch asset needs --component-sku", code="asset_link_required"
+        )
+    with db.transaction() as conn:
+        component_id: int | None = None
+        if vehicle_id is not None:
+            vehicle = fetch_one(conn, "SELECT id FROM vehicles WHERE id = ?", (vehicle_id,))
+            if vehicle is None:
+                raise NotFoundError(
+                    f"vehicle {vehicle_id} does not exist", code="vehicle_not_found"
+                )
+        if component_sku is not None:
+            clean_sku = require_sku(component_sku)
+            component = fetch_one(conn, "SELECT id FROM components WHERE sku = ?", (clean_sku,))
+            if component is None:
+                raise NotFoundError(
+                    f"component {clean_sku} does not exist", code="component_not_found"
+                )
+            component_id = int(component["id"])
+        cursor = conn.execute(
+            "INSERT INTO assets (reference, kind, name, vehicle_id, component_id, quantity,"
+            " acquired_on, cost_cents, residual_cents, life_months, method,"
+            " reducing_balance_bp, notes, created_by, created_at)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                clean_kind,
+                clean_name,
+                vehicle_id,
+                component_id,
+                quantity,
+                acquired_on.isoformat(),
+                cost_cents,
+                residual_cents,
+                life_months,
+                clean_method,
+                reducing_balance_bp,
+                optional_text(notes, field="notes"),
+                actor,
+                db.now_iso(),
+            ),
+        )
+        asset_id = int(cursor.lastrowid or 0)
+        reference = f"FA-{asset_id:06d}"
+        conn.execute("UPDATE assets SET reference = ? WHERE id = ?", (reference, asset_id))
+        db.audit(
+            conn,
+            actor=actor,
+            action="asset.create",
+            entity_type="asset",
+            entity_id=asset_id,
+            detail={"reference": reference, "kind": clean_kind, "cost_cents": cost_cents},
+        )
+        return _asset_row(conn, asset_id)
+
+
+def get_asset(db: Database, asset_id: int) -> Row:
+    with db.read() as conn:
+        row = _asset_row(conn, asset_id)
+        row["entries"] = fetch_all(
+            conn,
+            "SELECT * FROM depreciation_entries WHERE asset_id = ? ORDER BY period_month",
+            (asset_id,),
+        )
+        row["schedule"] = schedule(
+            acquired_on=date.fromisoformat(str(row["acquired_on"])),
+            cost_cents=int(row["cost_cents"]),
+            residual_cents=int(row["residual_cents"]),
+            life_months=int(row["life_months"]),
+            method=str(row["method"]),
+            reducing_balance_bp=(
+                int(row["reducing_balance_bp"]) if row["reducing_balance_bp"] is not None else None
+            ),
+        )
+        return row
+
+
+def list_assets(db: Database, *, status: str | None = None, kind: str | None = None) -> list[Row]:
+    if status is not None and status not in ("in_service", "disposed"):
+        raise ValidationError("status must be in_service or disposed", code="status_invalid")
+    if kind is not None:
+        require_choice(kind, ASSET_KINDS, field="asset kind")
+    with db.read() as conn:
+        ids = fetch_all(
+            conn,
+            "SELECT id FROM assets WHERE (? IS NULL OR status = ?)"
+            " AND (? IS NULL OR kind = ?) ORDER BY id",
+            (status, status, kind, kind),
+        )
+        return [_asset_row(conn, int(row["id"])) for row in ids]
+
+
+def run_depreciation(db: Database, *, actor: str, period: str) -> Row:
+    """Post one month's depreciation for every eligible asset.
+
+    Idempotent: assets already posted for the period are skipped and
+    counted, never double-posted. Assets whose schedule does not
+    cover the period, and disposed assets, are skipped with reasons
+    counted separately.
+    """
+    actor = require_actor(actor)
+    period_start = parse_period(period)
+    label = month_label(period_start)
+    created: list[Row] = []
+    skipped_posted = skipped_outside = skipped_disposed = 0
+    with db.transaction() as conn:
+        assets = fetch_all(conn, "SELECT * FROM assets ORDER BY id")
+        for asset in assets:
+            if asset["status"] == "disposed":
+                skipped_disposed += 1
+                continue
+            plan = schedule(
+                acquired_on=date.fromisoformat(str(asset["acquired_on"])),
+                cost_cents=int(asset["cost_cents"]),
+                residual_cents=int(asset["residual_cents"]),
+                life_months=int(asset["life_months"]),
+                method=str(asset["method"]),
+                reducing_balance_bp=(
+                    int(asset["reducing_balance_bp"])
+                    if asset["reducing_balance_bp"] is not None
+                    else None
+                ),
+            )
+            due = next((row for row in plan if row["period_month"] == label), None)
+            if due is None:
+                skipped_outside += 1
+                continue
+            existing = fetch_one(
+                conn,
+                "SELECT id FROM depreciation_entries WHERE asset_id = ? AND period_month = ?",
+                (asset["id"], label),
+            )
+            if existing is not None:
+                skipped_posted += 1
+                continue
+            conn.execute(
+                "INSERT INTO depreciation_entries (asset_id, period_month, amount_cents,"
+                " book_value_cents, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    asset["id"],
+                    label,
+                    due["amount_cents"],
+                    due["book_value_cents"],
+                    actor,
+                    db.now_iso(),
+                ),
+            )
+            created.append(
+                {
+                    "asset_id": int(asset["id"]),
+                    "reference": asset["reference"],
+                    "period_month": label,
+                    "amount_cents": int(due["amount_cents"]),
+                    "book_value_cents": int(due["book_value_cents"]),
+                }
+            )
+        total = sum(int(row["amount_cents"]) for row in created)
+        db.audit(
+            conn,
+            actor=actor,
+            action="asset.depreciation_run",
+            entity_type="asset",
+            entity_id=None,
+            detail={"period_month": label, "posted": len(created), "total_cents": total},
+        )
+    return {
+        "period_month": label,
+        "posted_count": len(created),
+        "posted_total_cents": total,
+        "skipped_already_posted": skipped_posted,
+        "skipped_outside_schedule": skipped_outside,
+        "skipped_disposed": skipped_disposed,
+        "entries": created,
+    }
+
+
+def dispose_asset(
+    db: Database,
+    *,
+    actor: str,
+    asset_id: int,
+    disposed_on: date,
+    proceeds_cents: int,
+    reason: str,
+) -> Row:
+    actor = require_actor(actor)
+    require_non_negative_cents(proceeds_cents, field="disposal proceeds")
+    clean_reason = require_text(reason, field="disposal reason")
+    with db.transaction() as conn:
+        row = _asset_row(conn, asset_id)
+        if row["status"] == "disposed":
+            raise StateError(
+                f"asset {row['reference']} is already disposed",
+                code="asset_transition_invalid",
+            )
+        if disposed_on < date.fromisoformat(str(row["acquired_on"])):
+            raise ValidationError(
+                f"disposal date {disposed_on.isoformat()} is before acquisition "
+                f"{row['acquired_on']}",
+                code="asset_disposal_before_acquisition",
+            )
+        gain_loss = proceeds_cents - int(row["book_value_cents"])
+        conn.execute(
+            "UPDATE assets SET status = 'disposed', disposed_on = ?,"
+            " disposal_proceeds_cents = ?, disposal_gain_loss_cents = ?,"
+            " disposal_reason = ?, disposed_by = ? WHERE id = ?",
+            (disposed_on.isoformat(), proceeds_cents, gain_loss, clean_reason, actor, asset_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="asset.dispose",
+            entity_type="asset",
+            entity_id=asset_id,
+            detail={
+                "reference": row["reference"],
+                "proceeds_cents": proceeds_cents,
+                "gain_loss_cents": gain_loss,
+            },
+        )
+        return _asset_row(conn, asset_id)
+
+
+def book_value_report(db: Database, *, as_of: date) -> Row:
+    """Net book value by kind as of a date (entries to that month)."""
+    label = month_label(as_of)
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT a.kind, COUNT(*) AS asset_count, SUM(a.cost_cents) AS cost_cents,"
+            " COALESCE(SUM((SELECT SUM(e.amount_cents) FROM depreciation_entries e"
+            "   WHERE e.asset_id = a.id AND e.period_month <= ?)), 0) AS accumulated_cents"
+            " FROM assets a WHERE a.acquired_on <= ?"
+            " AND (a.status = 'in_service' OR a.disposed_on > ?)"
+            " GROUP BY a.kind ORDER BY a.kind",
+            (label, as_of.isoformat(), as_of.isoformat()),
+        )
+    kinds = []
+    for row in rows:
+        cost, accumulated = int(row["cost_cents"]), int(row["accumulated_cents"])
+        kinds.append(
+            {
+                "kind": row["kind"],
+                "asset_count": int(row["asset_count"]),
+                "cost_cents": cost,
+                "accumulated_cents": accumulated,
+                "book_value_cents": cost - accumulated,
+            }
+        )
+    return {
+        "as_of": as_of.isoformat(),
+        "kinds": kinds,
+        "total_cost_cents": sum(int(row["cost_cents"]) for row in kinds),
+        "total_accumulated_cents": sum(int(row["accumulated_cents"]) for row in kinds),
+        "total_book_value_cents": sum(int(row["book_value_cents"]) for row in kinds),
+    }
