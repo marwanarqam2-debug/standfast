@@ -10,11 +10,15 @@ is proceeds less book value at disposal, and no further entries post.
 
 from __future__ import annotations
 
+import csv
+import io
 import sqlite3
 from datetime import date
 
+from standfast.data_export import guard_formula_cell
 from standfast.depreciation import month_label, parse_period, schedule
 from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.files import write_private_file
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -342,3 +346,68 @@ def book_value_report(db: Database, *, as_of: date) -> Row:
         "total_accumulated_cents": sum(int(row["accumulated_cents"]) for row in kinds),
         "total_book_value_cents": sum(int(row["book_value_cents"]) for row in kinds),
     }
+
+
+def export_register_csv(
+    db: Database,
+    *,
+    actor: str,
+    path: str,
+    as_of: date,
+    overwrite: bool = False,
+) -> Row:
+    """Write the asset register as formula-guarded CSV, atomically.
+
+    Book values are as of ``as_of`` (entries to that month), so the
+    register an accountant receives reconciles with the book-value
+    report for the same date.
+    """
+    actor = require_actor(actor)
+    label = month_label(as_of)
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT a.*, COALESCE((SELECT SUM(e.amount_cents) FROM depreciation_entries e"
+            "   WHERE e.asset_id = a.id AND e.period_month <= ?), 0) AS accumulated_cents"
+            " FROM assets a ORDER BY a.id",
+            (label,),
+        )
+    columns = [
+        "reference",
+        "kind",
+        "name",
+        "quantity",
+        "acquired_on",
+        "cost_cents",
+        "residual_cents",
+        "life_months",
+        "method",
+        "status",
+        "accumulated_cents",
+        "book_value_cents",
+        "disposed_on",
+        "disposal_proceeds_cents",
+        "disposal_gain_loss_cents",
+    ]
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(columns)
+    for row in rows:
+        accumulated = int(row["accumulated_cents"])
+        values = {
+            **row,
+            "accumulated_cents": accumulated,
+            "book_value_cents": int(row["cost_cents"]) - accumulated,
+        }
+        writer.writerow([guard_formula_cell(values[column]) for column in columns])
+    written = write_private_file(path, buffer.getvalue(), overwrite=overwrite)
+    with db.transaction() as conn:
+        db.audit(
+            conn,
+            actor=actor,
+            action="asset.register_export",
+            entity_type="asset",
+            entity_id=None,
+            detail={"path": str(path), "as_of": as_of.isoformat(), "assets": len(rows)},
+        )
+    return {**written, "as_of": as_of.isoformat(), "asset_count": len(rows)}

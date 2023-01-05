@@ -120,3 +120,20 @@ def test_book_value_report(db: Database, actor: str) -> None:
     assert report["total_book_value_cents"] == 161_000
     before = book_value_report(db, as_of=date(2026, 1, 31))
     assert before["total_accumulated_cents"] == 0
+
+
+def test_register_export_csv(db: Database, actor: str, tmp_path) -> None:
+    from standfast.assets import export_register_csv
+    from standfast.errors import ConflictError
+
+    make(db, actor, name="=SUM(A1:A2)")
+    run_depreciation(db, actor=actor, period="2026-02")
+    path = tmp_path / "register.csv"
+    result = export_register_csv(db, actor=actor, path=str(path), as_of=date(2026, 2, 28))
+    assert result["asset_count"] == 1
+    text = path.read_text()
+    assert "'=SUM(A1:A2)" in text  # formula guard
+    assert "111000" in text
+    assert oct(path.stat().st_mode)[-3:] == "600"
+    with pytest.raises(ConflictError):
+        export_register_csv(db, actor=actor, path=str(path), as_of=date(2026, 2, 28))
