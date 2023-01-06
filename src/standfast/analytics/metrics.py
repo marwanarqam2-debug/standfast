@@ -46,6 +46,9 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "transfer_orders": ("draft", "dispatched", "part_received", "received", "cancelled"),
     "price_lists": ("draft", "active", "archived"),
     "notifications": ("queued", "rendered", "sent", "cancelled"),
+    "contracts": ("draft", "active", "terminated"),
+    "call_off_orders": ("draft", "placed", "fulfilled", "cancelled"),
+    "assets": ("in_service", "disposed"),
 }
 
 
@@ -299,6 +302,46 @@ def _transfers(conn: sqlite3.Connection) -> Row:
     )
 
 
+def _contracts(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM contracts WHERE status = 'active'"
+        "   AND ends_on < ?) AS expired_active,"
+        " (SELECT COALESCE(SUM(committed_min_spend_cents), 0) FROM contracts"
+        "   WHERE status = 'active') AS committed_min_spend_cents,"
+        " (SELECT COALESCE(SUM(rebate_cents), 0) FROM contract_rebate_accruals"
+        "   WHERE status = 'accrued') AS rebate_accrued_cents,"
+        " (SELECT COALESCE(SUM(rebate_cents), 0) FROM contract_rebate_accruals"
+        "   WHERE status = 'credited') AS rebate_credited_cents",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "contracts"),
+        expired_active=int(row["expired_active"]),
+        committed_min_spend_cents=int(row["committed_min_spend_cents"]),
+        rebate_accrued_cents=int(row["rebate_accrued_cents"]),
+        rebate_credited_cents=int(row["rebate_credited_cents"]),
+        call_offs=_section(_by_status(conn, "call_off_orders")),
+    )
+
+
+def _assets(conn: sqlite3.Connection) -> Row:
+    row = _one(
+        conn,
+        "SELECT COALESCE(SUM(cost_cents), 0) AS cost_cents,"
+        " COALESCE((SELECT SUM(amount_cents) FROM depreciation_entries), 0)"
+        "   AS accumulated_cents"
+        " FROM assets WHERE status = 'in_service'",
+    )
+    cost, accumulated = int(row["cost_cents"]), int(row["accumulated_cents"])
+    return _section(
+        _by_status(conn, "assets"),
+        cost_cents=cost,
+        accumulated_cents=accumulated,
+        book_value_cents=cost - accumulated,
+    )
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -322,5 +365,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "notifications": _notifications(conn),
             "labour": _labour(conn, effective),
             "transfers": _transfers(conn),
+            "contracts": _contracts(conn, effective),
+            "assets": _assets(conn),
             "audit": _audit(conn, effective),
         }
