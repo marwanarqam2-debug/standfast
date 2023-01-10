@@ -555,3 +555,47 @@ delivery driving, naming the member. See [labour.md](labour.md).
 | `document transfer-note ORDER_ID [--format text\|html] [--output FILE]` | Transfer note document |
 
 See [transport.md](transport.md).
+
+## Forecasting
+
+| Command | Purpose |
+|---|---|
+| `forecast history SKU [--as-of DATE] [--weeks N]` | Weekly units-out history, zeros filled |
+| `forecast component SKU [--horizon-weeks N] [--history-weeks N] [--window-weeks N]` | Point/interval forecast, exact decimals |
+| `forecast backtest SKU [--holdout-weeks N] [--history-weeks N]` | Holdout MAPE/bias/coverage |
+| `report stock-out-risk [--horizon-weeks N]` | Forecast peak vs fleet, ranked by risk |
+| `report purchase-recommendations [--horizon-weeks N]` | Sized orders, MOQ, cost, order-by date |
+
+See [forecasting.md](forecasting.md).
+
+## Framework contracts and call-offs
+
+| Command | Purpose |
+|---|---|
+| `contract create --customer-id ID --title TEXT --starts DATE --ends DATE [--min-spend AMOUNT] [--min-units N] [--price-list-id ID]` | Draft framework contract |
+| `contract rebate-tier ID --threshold AMOUNT --rebate-bp N` / `rebate-tier-remove ID --threshold AMOUNT` | Rebate tiers (draft only) |
+| `contract activate ID` / `terminate ID --reason TEXT` / `show ID` / `list [--status STATUS]` | Lifecycle; expired is derived |
+| `contract spend ID --from DATE --to DATE` | Net ex-tax spend and units in a period |
+| `contract commitment ID [--as-of DATE]` | Commitment pace vs time elapsed |
+| `contract rebate-preview ID --from DATE --to DATE` | Preview a period rebate |
+| `contract rebate-accrue ID --from DATE --to DATE` / `accruals ID` | Freeze a period rebate (once) |
+| `contract rebate-credit ACCRUAL_ID --invoice-id ID [--issued-on DATE]` | Settle as a credit note |
+| `report contract-expiry [--within-days N]` | Contracts expiring soon or expired |
+| `call-off create --contract-id ID --required-from DATE --required-to DATE --line SKU:QTY ...` | Draft call-off |
+| `call-off place ID` / `fulfil ID` / `cancel ID --reason TEXT` / `list` / `show ID` | Fulfil creates a draft hire under the contract |
+
+Hires, quotes and invoices accept `--contract-id`. See
+[contracts.md](contracts.md).
+
+## Fixed assets
+
+| Command | Purpose |
+|---|---|
+| `asset create --kind KIND --name TEXT --acquired DATE --cost AMOUNT --life-months N [--residual AMOUNT] [--method straight_line\|reducing_balance] [--reducing-balance-bp N] [--vehicle-id ID] [--component-sku SKU] [--quantity N]` | Capitalise an asset |
+| `asset show ID` / `list [--status STATUS] [--kind KIND]` | Register with schedule and entries |
+| `asset depreciate --period YYYY-MM` | Post one month (idempotent, skips counted) |
+| `asset dispose ID --disposed-on DATE --proceeds AMOUNT --reason TEXT` | Dispose; gain/loss vs book value |
+| `asset register-csv --path FILE [--as-of DATE] [--overwrite]` | Formula-guarded register CSV (0600) |
+| `report book-value [--as-of DATE]` | Net book value by kind |
+
+See [assets.md](assets.md).
