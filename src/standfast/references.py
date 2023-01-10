@@ -1,0 +1,46 @@
+"""Human references: ``SF-000001``, ``INV-000042``, one allocator.
+
+Every record a person might quote on the phone gets a prefixed,
+zero-padded reference derived from its row id. Creation inserts a
+``pending`` placeholder (the column is unique and not null), then
+this module stamps the real reference inside the same transaction,
+so a pending reference can never be committed. Table names come
+from a closed allowlist -- identifiers are never taken from input.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+from standfast.errors import ValidationError
+
+_TABLES = frozenset(
+    {
+        "assets",
+        "call_off_orders",
+        "contracts",
+        "credit_notes",
+        "deliveries",
+        "goods_receipts",
+        "hires",
+        "incidents",
+        "invoices",
+        "jobs",
+        "permits",
+        "purchase_orders",
+        "quotes",
+        "repair_orders",
+        "risk_assessments",
+        "stocktakes",
+        "transfer_orders",
+    }
+)
+
+
+def assign_reference(conn: sqlite3.Connection, table: str, row_id: int, prefix: str) -> str:
+    """Stamp ``{prefix}-{row_id:06d}`` onto a just-inserted row."""
+    if table not in _TABLES:
+        raise ValidationError(f"no references for table {table!r}", code="reference_table")
+    reference = f"{prefix}-{row_id:06d}"
+    conn.execute(f"UPDATE {table} SET reference = ? WHERE id = ?", (reference, row_id))  # noqa: S608
+    return reference

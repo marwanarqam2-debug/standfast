@@ -15,6 +15,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -110,8 +111,7 @@ def create_contract(
             ),
         )
         contract_id = int(cursor.lastrowid or 0)
-        reference = f"FC-{contract_id:06d}"
-        conn.execute("UPDATE contracts SET reference = ? WHERE id = ?", (reference, contract_id))
+        reference = assign_reference(conn, "contracts", contract_id, "FC")
         db.audit(
             conn,
             actor=actor,

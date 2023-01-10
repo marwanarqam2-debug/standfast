@@ -20,6 +20,7 @@ from standfast.depreciation import month_label, parse_period, schedule
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.files import write_private_file
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -133,8 +134,7 @@ def create_asset(
             ),
         )
         asset_id = int(cursor.lastrowid or 0)
-        reference = f"FA-{asset_id:06d}"
-        conn.execute("UPDATE assets SET reference = ? WHERE id = ?", (reference, asset_id))
+        reference = assign_reference(conn, "assets", asset_id, "FA")
         db.audit(
             conn,
             actor=actor,

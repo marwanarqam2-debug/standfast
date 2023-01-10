@@ -24,6 +24,7 @@ from datetime import date
 from standfast.certifications import member_row
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.permits import check_safety_context
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -136,8 +137,7 @@ def record_incident(
             ),
         )
         incident_id = int(cursor.lastrowid or 0)
-        reference = f"INC-{incident_id:06d}"
-        conn.execute("UPDATE incidents SET reference = ? WHERE id = ?", (reference, incident_id))
+        reference = assign_reference(conn, "incidents", incident_id, "INC")
         db.audit(
             conn,
             actor=actor,

@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from standfast.billing import tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.suppliers import price_for, require_active_supplier, supplier_row
 from standfast.validate import (
@@ -114,8 +115,7 @@ def create_purchase_order(
             ),
         )
         order_id = int(cursor.lastrowid or 0)
-        reference = f"PO-{order_id:06d}"
-        conn.execute("UPDATE purchase_orders SET reference = ? WHERE id = ?", (reference, order_id))
+        reference = assign_reference(conn, "purchase_orders", order_id, "PO")
         db.audit(
             conn,
             actor=actor,

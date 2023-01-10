@@ -19,6 +19,7 @@ from collections.abc import Sequence
 
 from standfast.components import component_row, stored_quantity
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -116,8 +117,7 @@ def create_transfer(
             (from_yard_id, to_yard_id, optional_text(notes, field="notes"), actor, db.now_iso()),
         )
         order_id = int(cursor.lastrowid or 0)
-        reference = f"TRF-{order_id:06d}"
-        conn.execute("UPDATE transfer_orders SET reference = ? WHERE id = ?", (reference, order_id))
+        reference = assign_reference(conn, "transfer_orders", order_id, "TRF")
         for component, location, quantity, pool in resolved:
             conn.execute(
                 "INSERT INTO transfer_order_lines (transfer_order_id, component_id,"

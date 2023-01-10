@@ -27,6 +27,7 @@ from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -133,8 +134,7 @@ def create_hire(
             ),
         )
         hire_id = int(cursor.lastrowid or 0)
-        reference = f"SF-{hire_id:06d}"
-        conn.execute("UPDATE hires SET reference = ? WHERE id = ?", (reference, hire_id))
+        reference = assign_reference(conn, "hires", hire_id, "SF")
         db.audit(
             conn,
             actor=actor,

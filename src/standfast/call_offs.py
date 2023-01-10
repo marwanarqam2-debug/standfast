@@ -15,6 +15,7 @@ from datetime import date
 from standfast.contracts import contract_row, require_live_contract
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.hires import add_line, create_hire, get_hire
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -115,8 +116,7 @@ def create_call_off(
             ),
         )
         order_id = int(cursor.lastrowid or 0)
-        reference = f"CO-{order_id:06d}"
-        conn.execute("UPDATE call_off_orders SET reference = ? WHERE id = ?", (reference, order_id))
+        reference = assign_reference(conn, "call_off_orders", order_id, "CO")
         for component_id, _sku, quantity in resolved:
             conn.execute(
                 "INSERT INTO call_off_lines (call_off_order_id, component_id, quantity)"

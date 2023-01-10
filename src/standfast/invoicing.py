@@ -37,6 +37,7 @@ from standfast.billing import tax_cents
 from standfast.contracts import contract_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -203,9 +204,7 @@ def insert_invoice_draft(
         ),
     )
     invoice_id = int(cursor.lastrowid or 0)
-    conn.execute(
-        "UPDATE invoices SET reference = ? WHERE id = ?", (f"INV-{invoice_id:06d}", invoice_id)
-    )
+    assign_reference(conn, "invoices", invoice_id, "INV")
     return invoice_id
 
 

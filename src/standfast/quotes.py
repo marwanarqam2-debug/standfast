@@ -42,6 +42,7 @@ from standfast.contracts import contract_row, require_live_contract
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -185,8 +186,7 @@ def create_quote(
             ),
         )
         quote_id = int(cursor.lastrowid or 0)
-        reference = f"Q-{quote_id:06d}"
-        conn.execute("UPDATE quotes SET reference = ? WHERE id = ?", (reference, quote_id))
+        reference = assign_reference(conn, "quotes", quote_id, "Q")
         db.audit(
             conn,
             actor=actor,
