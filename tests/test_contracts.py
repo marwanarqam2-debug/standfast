@@ -154,3 +154,25 @@ def test_closed_customer_refused(db: Database, actor: str) -> None:
     set_customer_status(db, actor=actor, customer_id=customer_id, status="closed")
     with pytest.raises(ConflictError):
         make(db, actor, customer_id)
+
+
+def test_renew_clones_terms_and_tiers(db: Database, actor: str) -> None:
+    from standfast.contracts import renew_contract
+
+    customer_id = seed(db, actor)
+    contract_id = make(db, actor, customer_id, committed_min_spend_cents=50_000)
+    set_rebate_tier(
+        db, actor=actor, contract_id=contract_id, threshold_cents=10_000, rebate_basis_points=300
+    )
+    activate_contract(db, actor=actor, contract_id=contract_id)
+    successor = renew_contract(
+        db,
+        actor=actor,
+        contract_id=contract_id,
+        starts_on=date(2027, 1, 1),
+        ends_on=date(2027, 12, 31),
+    )
+    assert successor["status"] == "draft"
+    assert successor["committed_min_spend_cents"] == 50_000
+    assert successor["rebate_tiers"][0]["rebate_basis_points"] == 300
+    assert "FC-000001" in successor["notes"]

@@ -30,6 +30,7 @@ from standfast.contracts import (
     get_contract,
     list_contracts,
     remove_rebate_tier,
+    renew_contract,
     set_rebate_tier,
     terminate_contract,
 )
@@ -108,6 +109,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     _period_args(preview)
     accrue = contract.add_parser("rebate-accrue", help="accrue a period rebate")
     _period_args(accrue)
+    renew = contract.add_parser("renew", help="clone into a new draft term, tiers included")
+    renew.add_argument("contract_id", type=int)
+    renew.add_argument("--starts", required=True, help="ISO YYYY-MM-DD")
+    renew.add_argument("--ends", required=True, help="ISO YYYY-MM-DD")
+    renew.add_argument("--title")
     credit = contract.add_parser("rebate-credit", help="credit an accrual against an invoice")
     credit.add_argument("accrual_id", type=int)
     credit.add_argument("--invoice-id", type=int, required=True)
@@ -210,6 +216,15 @@ def dispatch(
         if subcommand == "commitment":
             return commitment_report(
                 db, contract_id=args.contract_id, as_of=date_or_today(args.as_of, "as-of")
+            )
+        if subcommand == "renew":
+            return renew_contract(
+                db,
+                actor=actor(args),
+                contract_id=args.contract_id,
+                starts_on=parse_date(args.starts, field="start date"),
+                ends_on=parse_date(args.ends, field="end date"),
+                title=args.title,
             )
         if subcommand == "rebate-credit":
             return credit_accrual(

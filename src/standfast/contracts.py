@@ -311,3 +311,61 @@ def require_live_contract(
             code="contract_not_live",
         )
     return row
+
+
+def renew_contract(
+    db: Database,
+    *,
+    actor: str,
+    contract_id: int,
+    starts_on: date,
+    ends_on: date,
+    title: str | None = None,
+) -> Row:
+    """Clone a contract into a new draft term, tiers included.
+
+    The successor starts draft so terms can be renegotiated before
+    activation; the predecessor is untouched (it may still be live
+    for the overlap, and its accruals stay its own).
+    """
+    actor = require_actor(actor)
+    require_date_range(starts_on, ends_on, start_field="start date", end_field="end date")
+    with db.transaction() as conn:
+        source = contract_row(conn, contract_id)
+        tiers = fetch_all(
+            conn,
+            "SELECT * FROM contract_rebate_tiers WHERE contract_id = ? ORDER BY threshold_cents",
+            (contract_id,),
+        )
+        successor = create_contract(
+            db,
+            actor=actor,
+            customer_id=int(source["customer_id"]),
+            title=title or str(source["title"]),
+            starts_on=starts_on,
+            ends_on=ends_on,
+            committed_min_spend_cents=int(source["committed_min_spend_cents"]),
+            committed_min_units=int(source["committed_min_units"]),
+            price_list_id=(
+                int(source["price_list_id"]) if source["price_list_id"] is not None else None
+            ),
+            notes=f"Renewal of {source['reference']}",
+        )
+        successor_id = int(successor["id"])
+        for tier in tiers:
+            set_rebate_tier(
+                db,
+                actor=actor,
+                contract_id=successor_id,
+                threshold_cents=int(tier["threshold_cents"]),
+                rebate_basis_points=int(tier["rebate_basis_points"]),
+            )
+        db.audit(
+            conn,
+            actor=actor,
+            action="contract.renew",
+            entity_type="contract",
+            entity_id=successor_id,
+            detail={"predecessor_id": contract_id, "predecessor_reference": source["reference"]},
+        )
+        return _enrich(conn, contract_row(conn, successor_id), starts_on)
