@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.billing import chargeable_weeks
+from standfast.contract_reports import commitment_report
+from standfast.contracts import get_contract
 from standfast.documents.core import new_document
 from standfast.errors import NotFoundError
 from standfast.hires import get_hire
@@ -304,5 +306,62 @@ def statement_document(db: Database, customer_id: int, *, as_of: date | None = N
             ("Total paid", -int(statement["total_paid_cents"])),
             ("Total credited", -int(statement["total_credited_cents"])),
             ("Balance due", int(statement["balance_cents"])),
+        ],
+    )
+
+
+def framework_contract_document(
+    db: Database, contract_id: int, *, issued_on: date | None = None
+) -> Row:
+    """Framework contract summary: term, commitment, rebate tiers, pace."""
+    as_of = issued_on or date.today()
+    contract = get_contract(db, contract_id, as_of=as_of)
+    commitment = commitment_report(db, contract_id=contract_id, as_of=as_of)
+    name, lines = _party(db, int(contract["customer_id"]))
+    tier_rows = [
+        [
+            format_money(int(tier["threshold_cents"])),
+            f"{int(tier['rebate_basis_points']) / 100:.2f}%",
+        ]
+        for tier in contract["rebate_tiers"]
+    ]
+    meta = [
+        ("Title", str(contract["title"])),
+        ("Status", str(contract["derived_status"])),
+        ("Term", f"{contract['starts_on']} to {contract['ends_on']}"),
+        ("Committed minimum spend", format_money(int(contract["committed_min_spend_cents"]))),
+        ("Committed minimum units", str(contract["committed_min_units"])),
+        ("Net spend to date", format_money(int(commitment["net_spend_cents"]))),
+        ("Units to date", str(commitment["units"])),
+        ("Pace", str(commitment["pace"])),
+    ]
+    if contract["price_list_name"]:
+        meta.append(("Rate card", str(contract["price_list_name"])))
+    return new_document(
+        db,
+        kind="framework_contract",
+        title="Framework Contract Summary",
+        reference=str(contract["reference"]),
+        party_name=name,
+        party_lines=lines,
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            {
+                "heading": "Rebate tiers",
+                "table": {
+                    "headers": ["Spend threshold", "Rebate"],
+                    "rows": tier_rows,
+                },
+            }
+        ],
+        totals=[
+            ("Net spend to date (ex-tax)", int(commitment["net_spend_cents"])),
+            ("Spend remaining to commitment", int(commitment["spend_remaining_cents"])),
+        ],
+        notes=[
+            "Spend is net ex-tax invoiced value under this contract. "
+            "Rebate tiers apply to a period's net spend at the highest "
+            "threshold reached."
         ],
     )

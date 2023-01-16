@@ -38,6 +38,7 @@ DOCUMENT_KINDS = (
     "handover_certificate",
     "statement",
     "transfer_note",
+    "framework_contract",
 )
 
 _NUMBER_PREFIX = {
@@ -48,6 +49,7 @@ _NUMBER_PREFIX = {
     "handover_certificate": "HOC",
     "statement": "STMT",
     "transfer_note": "TRN",
+    "framework_contract": "FWC",
 }
 
 FORMATS = ("text", "html", "json")
