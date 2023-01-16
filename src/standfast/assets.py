@@ -545,3 +545,38 @@ def capitalise_from_receipt(
             detail={"receipt_id": receipt_id, "sku": clean_sku, "quantity": quantity},
         )
         return asset
+
+
+def run_depreciation_range(db: Database, *, actor: str, from_period: str, to_period: str) -> Row:
+    """Catch up depreciation month by month across a period range.
+
+    Each month is its own idempotent run, so re-running the range
+    after a partial catch-up posts only what is missing. The range
+    is capped at 60 months; a reversed range is refused, never
+    silently swapped.
+    """
+    actor = require_actor(actor)
+    start = parse_period(from_period)
+    end = parse_period(to_period)
+    if end < start:
+        raise ValidationError(
+            f"period range {from_period} to {to_period} is reversed",
+            code="period_range_invalid",
+        )
+    months = (end.year - start.year) * 12 + (end.month - start.month) + 1
+    if months > 60:
+        raise ValidationError(
+            "depreciation catch-up is capped at 60 months", code="period_range_too_long"
+        )
+    runs = [
+        run_depreciation(db, actor=actor, period=month_label(add_months(start, offset - 1)))
+        for offset in range(1, months + 1)
+    ]
+    return {
+        "from_period": from_period,
+        "to_period": to_period,
+        "months": months,
+        "posted": sum(int(run["posted_count"]) for run in runs),
+        "total_cents": sum(int(run["posted_total_cents"]) for run in runs),
+        "runs": runs,
+    }

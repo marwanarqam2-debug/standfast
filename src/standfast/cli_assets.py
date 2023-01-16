@@ -17,6 +17,7 @@ from standfast.assets import (
     get_asset,
     list_assets,
     run_depreciation,
+    run_depreciation_range,
 )
 from standfast.cli_args import NOT_HANDLED, date_or_today
 from standfast.money import parse_money
@@ -52,6 +53,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     listing.add_argument("--kind", choices=["vehicle", "equipment", "component_batch", "other"])
     run = asset.add_parser("depreciate", help="post one month of depreciation (idempotent)")
     run.add_argument("--period", required=True, help="YYYY-MM")
+    depreciate_range = asset.add_parser(
+        "depreciate-range", help="catch up depreciation across a period range"
+    )
+    depreciate_range.add_argument("--from", dest="from_period", required=True)
+    depreciate_range.add_argument("--to", dest="to_period", required=True)
     dispose = asset.add_parser("dispose", help="dispose of an asset")
     dispose.add_argument("asset_id", type=int)
     dispose.add_argument("--disposed-on", required=True, help="ISO YYYY-MM-DD")
@@ -108,6 +114,13 @@ def dispatch(
             return list_assets(db, status=args.status, kind=args.kind)
         if subcommand == "depreciate":
             return run_depreciation(db, actor=actor(args), period=args.period)
+        if subcommand == "depreciate-range":
+            return run_depreciation_range(
+                db,
+                actor=actor(args),
+                from_period=args.from_period,
+                to_period=args.to_period,
+            )
         if subcommand == "dispose":
             return dispose_asset(
                 db,

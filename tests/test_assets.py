@@ -208,3 +208,17 @@ def test_capitalise_from_receipt(db: Database, actor: str) -> None:
         capitalise_from_receipt(
             db, actor=actor, receipt_id=int(receipt["id"]), sku="TUBE-1", life_months=120
         )
+
+
+def test_depreciation_catch_up_range(db: Database, actor: str) -> None:
+    from standfast.assets import run_depreciation_range
+
+    make(db, actor)
+    result = run_depreciation_range(db, actor=actor, from_period="2026-02", to_period="2026-04")
+    assert result["months"] == 3
+    assert result["posted"] == 3
+    assert result["total_cents"] == 27_000
+    again = run_depreciation_range(db, actor=actor, from_period="2026-02", to_period="2026-04")
+    assert again["posted"] == 0
+    with pytest.raises(ValidationError):
+        run_depreciation_range(db, actor=actor, from_period="2026-04", to_period="2026-02")
