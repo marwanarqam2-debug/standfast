@@ -15,6 +15,7 @@ from standfast.cli_args import date_or_today
 from standfast.errors import ValidationError
 from standfast.notification_generators import (
     queue_invoice_issued,
+    run_contract_reminders,
     run_due_reminders,
     run_dunning,
     run_ops_reminders,
@@ -86,6 +87,10 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     dunning = notify.add_parser("dunning", help="queue 7/14/30-day overdue reminders (idempotent)")
     dunning.add_argument("--as-of", help="ISO date, default today")
     due = notify.add_parser("due-reminders", help="queue inspection/quote/delivery reminders")
+    contract_reminders = notify.add_parser(
+        "contract-reminders", help="queue 90/30/7-day contract expiry reminders (idempotent)"
+    )
+    contract_reminders.add_argument("--as-of", help="ISO date, default today")
     ops = notify.add_parser("ops-reminders", help="queue stale timesheet/ageing transfer reminders")
     ops.add_argument("--as-of", help="ISO date, default today")
     due.add_argument("--as-of", help="ISO date, default today")
@@ -168,6 +173,10 @@ def dispatch(
         return queue_invoice_issued(db, actor=actor(args), invoice_id=args.invoice_id)
     if args.subcommand == "dunning":
         return run_dunning(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
+    if args.subcommand == "contract-reminders":
+        return run_contract_reminders(
+            db, actor=actor(args), as_of=date_or_today(args.as_of, "as of")
+        )
     if args.subcommand == "ops-reminders":
         return run_ops_reminders(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
     if args.subcommand == "due-reminders":

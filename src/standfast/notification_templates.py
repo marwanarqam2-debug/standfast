@@ -64,6 +64,14 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Please chase it.\n\n{company_name}",
     ),
     (
+        "contract_expiring",
+        "email",
+        "Framework contract {contract_reference} ends {ends_on}",
+        "Dear {customer_name},\n\nYour framework contract "
+        "{contract_reference} ({contract_title}) ends on {ends_on}. "
+        "Please contact us to discuss renewal.\n\n{company_name}",
+    ),
+    (
         "delivery_scheduled",
         "email",
         "{kind} {delivery_reference} scheduled {scheduled_date}",
