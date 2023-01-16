@@ -259,3 +259,82 @@ def fulfil_call_off(db: Database, *, actor: str, order_id: int) -> Row:
         fulfilled = _order_row(conn, order_id)
     fulfilled["hire"] = get_hire(db, hire_id)
     return fulfilled
+
+
+def _draft_order(conn: sqlite3.Connection, order_id: int) -> Row:
+    order = _order_row(conn, order_id)
+    if order["status"] != "draft":
+        raise StateError(
+            f"call-off {order['reference']} is {order['status']}; lines are locked",
+            code="call_off_lines_locked",
+        )
+    return order
+
+
+def add_call_off_line(db: Database, *, actor: str, order_id: int, sku: str, quantity: int) -> Row:
+    """Add or increase a line on a draft call-off."""
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    require_positive_int(quantity, field="quantity")
+    with db.transaction() as conn:
+        order = _draft_order(conn, order_id)
+        component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+        if component is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        if component["status"] != "active":
+            raise ConflictError(
+                f"component {clean_sku} is retired and cannot be called off",
+                code="component_retired",
+            )
+        conn.execute(
+            "INSERT INTO call_off_lines (call_off_order_id, component_id, quantity)"
+            " VALUES (?, ?, ?)"
+            " ON CONFLICT (call_off_order_id, component_id) DO UPDATE SET"
+            " quantity = quantity + excluded.quantity",
+            (order_id, component["id"], quantity),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="call_off.line_add",
+            entity_type="call_off_order",
+            entity_id=order_id,
+            detail={"reference": order["reference"], "sku": clean_sku, "quantity": quantity},
+        )
+        return _order_row(conn, order_id)
+
+
+def remove_call_off_line(db: Database, *, actor: str, order_id: int, sku: str) -> Row:
+    """Remove a line from a draft call-off; the last line stays.
+
+    A call-off with no lines is meaningless, so removing the final
+    line is refused -- cancel the order instead.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    with db.transaction() as conn:
+        order = _draft_order(conn, order_id)
+        if len(order["lines"]) <= 1:
+            raise StateError(
+                f"call-off {order['reference']} has one line; cancel it instead",
+                code="call_off_last_line",
+            )
+        cursor = conn.execute(
+            "DELETE FROM call_off_lines WHERE call_off_order_id = ?"
+            " AND component_id = (SELECT id FROM components WHERE sku = ?)",
+            (order_id, clean_sku),
+        )
+        if cursor.rowcount == 0:
+            raise NotFoundError(
+                f"call-off {order['reference']} has no line for {clean_sku}",
+                code="call_off_line_not_found",
+            )
+        db.audit(
+            conn,
+            actor=actor,
+            action="call_off.line_remove",
+            entity_type="call_off_order",
+            entity_id=order_id,
+            detail={"reference": order["reference"], "sku": clean_sku},
+        )
+        return _order_row(conn, order_id)

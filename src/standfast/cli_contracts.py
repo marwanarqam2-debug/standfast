@@ -7,12 +7,14 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.call_offs import (
+    add_call_off_line,
     cancel_call_off,
     create_call_off,
     fulfil_call_off,
     get_call_off,
     list_call_offs,
     place_call_off,
+    remove_call_off_line,
 )
 from standfast.cli_args import date_or_today, optional_date
 from standfast.contract_reports import (
@@ -147,6 +149,13 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     ):
         cmd = call_off.add_parser(name, help=help_text)
         cmd.add_argument("order_id", type=int)
+    co_line = call_off.add_parser("add-line", help="add/increase a draft call-off line")
+    co_line.add_argument("order_id", type=int)
+    co_line.add_argument("--sku", required=True)
+    co_line.add_argument("--quantity", type=int, required=True)
+    co_remove = call_off.add_parser("remove-line", help="remove a draft call-off line")
+    co_remove.add_argument("order_id", type=int)
+    co_remove.add_argument("--sku", required=True)
     co_cancel = call_off.add_parser("cancel", help="cancel a call-off")
     co_cancel.add_argument("order_id", type=int)
     co_cancel.add_argument("--reason", required=True)
@@ -272,6 +281,16 @@ def dispatch(
             return place_call_off(db, actor=actor(args), order_id=args.order_id)
         if subcommand == "fulfil":
             return fulfil_call_off(db, actor=actor(args), order_id=args.order_id)
+        if subcommand == "add-line":
+            return add_call_off_line(
+                db,
+                actor=actor(args),
+                order_id=args.order_id,
+                sku=args.sku,
+                quantity=args.quantity,
+            )
+        if subcommand == "remove-line":
+            return remove_call_off_line(db, actor=actor(args), order_id=args.order_id, sku=args.sku)
         if subcommand == "cancel":
             return cancel_call_off(
                 db, actor=actor(args), order_id=args.order_id, reason=args.reason

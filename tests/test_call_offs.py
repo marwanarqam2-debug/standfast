@@ -111,3 +111,42 @@ def test_call_off_validation_and_cancel(db: Database, actor: str) -> None:
     )
     assert cancelled["status"] == "cancelled"
     assert get_call_off(db, int(order["id"]))["cancel_reason"] == "project shelved"
+
+
+def test_call_off_line_amendment(db: Database, actor: str) -> None:
+    from standfast.call_offs import add_call_off_line, remove_call_off_line
+    from standfast.catalogue import create_component
+
+    contract_id = seed(db, actor)
+    create_component(
+        db,
+        actor=actor,
+        sku="BD-13",
+        name="Board",
+        category="board",
+        stock_total=50,
+        weekly_hire_rate_cents=100,
+        replacement_cost_cents=500,
+    )
+    order = create_call_off(
+        db,
+        actor=actor,
+        contract_id=contract_id,
+        required_from=date(2026, 3, 2),
+        required_to=date(2026, 3, 16),
+        lines=[("TUBE-1", 10)],
+    )
+    with pytest.raises(StateError):  # last line cannot be removed
+        remove_call_off_line(db, actor=actor, order_id=int(order["id"]), sku="TUBE-1")
+    updated = add_call_off_line(db, actor=actor, order_id=int(order["id"]), sku="BD-13", quantity=5)
+    assert len(updated["lines"]) == 2
+    updated = add_call_off_line(
+        db, actor=actor, order_id=int(order["id"]), sku="TUBE-1", quantity=5
+    )
+    tube = next(line for line in updated["lines"] if line["sku"] == "TUBE-1")
+    assert tube["quantity"] == 15
+    updated = remove_call_off_line(db, actor=actor, order_id=int(order["id"]), sku="BD-13")
+    assert len(updated["lines"]) == 1
+    place_call_off(db, actor=actor, order_id=int(order["id"]))
+    with pytest.raises(StateError):  # placed: locked
+        add_call_off_line(db, actor=actor, order_id=int(order["id"]), sku="BD-13", quantity=1)
