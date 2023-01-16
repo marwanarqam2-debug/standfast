@@ -32,7 +32,7 @@ from standfast.catalogue import (
     update_component,
     update_customer,
 )
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.hire_returns import return_items
 from standfast.hire_variations import (
     early_offhire_credit,
@@ -55,8 +55,6 @@ from standfast.money import parse_money
 from standfast.settings import default_payment_terms_days
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

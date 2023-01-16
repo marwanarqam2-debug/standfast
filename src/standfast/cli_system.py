@@ -13,13 +13,11 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.analytics.core import audit_trail, hire_summary
-from standfast.cli_args import date_or_today
+from standfast.cli_args import NOT_HANDLED, date_or_today
 from standfast.errors import ValidationError
 from standfast.health import health_check
 from standfast.hires import overdue_hires
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

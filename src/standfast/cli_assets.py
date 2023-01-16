@@ -18,12 +18,10 @@ from standfast.assets import (
     list_assets,
     run_depreciation,
 )
-from standfast.cli_args import date_or_today
+from standfast.cli_args import NOT_HANDLED, date_or_today
 from standfast.money import parse_money
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

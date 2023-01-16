@@ -13,6 +13,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import NOT_HANDLED
 from standfast.data_export import (
     EXPORT_ENTITIES,
     export_csv,
@@ -24,8 +25,6 @@ from standfast.data_export import (
 from standfast.data_import import import_file
 from standfast.import_fields import DUPLICATE_MODES, IMPORT_ENTITIES
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

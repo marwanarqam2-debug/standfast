@@ -17,7 +17,7 @@ from datetime import date
 from typing import Any
 
 from standfast.analytics.core import customer_exposure
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.hire_invoicing import create_invoice_from_hire
 from standfast.invoicing import (
     INVOICE_STATUSES,
@@ -39,8 +39,6 @@ from standfast.receivables import (
 )
 from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def _tax_and_terms(parser: argparse.ArgumentParser) -> None:

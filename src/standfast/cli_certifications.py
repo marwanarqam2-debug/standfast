@@ -24,13 +24,11 @@ from standfast.certifications import (
     renew_certification,
     revoke_certification,
 )
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.eligibility import crew_eligibility
 from standfast.store import Database
 from standfast.training import expiring_training, list_training, record_training
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 JOB_KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
 ROLES = ["supervisor", "advanced", "scaffolder", "labourer", "driver"]

@@ -1,7 +1,7 @@
 """The CLI command groups, in registration order.
 
 Each module registers its subcommands on the main parser and answers
-its own invocations in ``dispatch``, returning its ``NOT_HANDLED``
+its own invocations in ``dispatch``, returning the shared ``NOT_HANDLED``
 sentinel for anything else. Keeping the table here means adding a
 command group touches this file and the new module, not the parser.
 """

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.analytics.maintenance import maintenance_due
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.maintenance import (
     create_maintenance_schedule,
     get_maintenance_schedule,
@@ -19,8 +19,6 @@ from standfast.maintenance import (
 from standfast.money import parse_money
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

@@ -7,12 +7,10 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.board import day_board, week_board
-from standfast.cli_args import date_or_today
+from standfast.cli_args import NOT_HANDLED, date_or_today
 from standfast.planner import find_slot, suggest_crews
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 _KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
 

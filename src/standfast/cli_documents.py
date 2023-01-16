@@ -13,7 +13,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.documents.builders import (
     framework_contract_document,
     hire_contract_document,
@@ -28,8 +28,6 @@ from standfast.documents.operations import (
     transfer_note_document,
 )
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 _KINDS = (
     ("hire-contract", "hire_id", "hire contract summary"),

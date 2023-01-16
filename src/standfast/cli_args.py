@@ -13,6 +13,13 @@ from datetime import date
 
 from standfast.validate import parse_date
 
+NOT_HANDLED = object()
+"""Sentinel a command group's dispatch returns for other groups' commands.
+
+One shared object: cli.py identity-checks it, so every group must
+return this exact instance, not a private copy.
+"""
+
 
 def optional_date(value: str | None, field: str) -> date | None:
     """Parse an optional ISO date argument; ``None`` when absent."""

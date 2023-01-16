@@ -6,6 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import NOT_HANDLED
 from standfast.settings import (
     get_setting,
     list_settings,
@@ -13,8 +14,6 @@ from standfast.settings import (
     set_setting,
 )
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

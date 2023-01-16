@@ -16,7 +16,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.errors import ValidationError
 from standfast.permits import (
     PERMIT_KINDS,
@@ -40,8 +40,6 @@ from standfast.risk_assessments import (
 )
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def _parse_hazard(value: str) -> Hazard:

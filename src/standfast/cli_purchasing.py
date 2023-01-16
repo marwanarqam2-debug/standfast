@@ -16,7 +16,7 @@ from standfast.analytics.purchasing import (
     reorder_suggestions,
     supplier_report,
 )
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.errors import ValidationError
 from standfast.goods_receipts import (
     get_goods_receipt,
@@ -45,8 +45,6 @@ from standfast.suppliers import (
     set_supplier_status,
     update_supplier,
 )
-
-NOT_HANDLED = object()
 
 
 def _parse_receipt_lines(values: list[str]) -> list[tuple[str, int]]:

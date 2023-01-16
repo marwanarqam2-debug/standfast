@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import date_or_today
+from standfast.cli_args import NOT_HANDLED, date_or_today
 from standfast.forecast_reports import (
     backtest,
     forecast_summary,
@@ -15,8 +15,6 @@ from standfast.forecast_reports import (
 )
 from standfast.forecasting import demand_history, forecast_component
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def _horizon_args(cmd: argparse.ArgumentParser) -> None:

@@ -31,10 +31,8 @@ from standfast.analytics.utilisation import (
     hire_utilisation_series,
     vehicle_utilisation,
 )
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 _RANGE_REPORTS = (
     ("revenue-monthly", "issued revenue per month"),

@@ -14,7 +14,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import date_or_today, optional_date
+from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
 from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
 from standfast.inspections import inspection_due, list_inspections, record_inspection
@@ -31,8 +31,6 @@ from standfast.workforce import (
     list_vehicles,
     set_member_rate,
 )
-
-NOT_HANDLED = object()
 
 
 def _parse_defects(values: list[str] | None) -> list[tuple[str, str]]:

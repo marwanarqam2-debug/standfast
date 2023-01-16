@@ -8,7 +8,7 @@ from datetime import date
 from typing import Any
 
 from standfast.analytics.safety import incident_rate_report
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
     add_corrective_action,
@@ -23,8 +23,6 @@ from standfast.incidents import (
 )
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

@@ -16,7 +16,7 @@ from standfast.call_offs import (
     place_call_off,
     remove_call_off_line,
 )
-from standfast.cli_args import date_or_today, optional_date
+from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
 from standfast.contract_reports import (
     accrue_rebate,
     commitment_report,
@@ -42,8 +42,6 @@ from standfast.errors import ValidationError
 from standfast.money import parse_money
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def _parse_line(value: str) -> tuple[str, int]:

@@ -19,6 +19,7 @@ from standfast.analytics.yard import (
     reconciliation_report,
     stock_by_location,
 )
+from standfast.cli_args import NOT_HANDLED
 from standfast.store import Database
 from standfast.yard_stock import move, pick, put_away
 from standfast.yards import (
@@ -31,8 +32,6 @@ from standfast.yards import (
     set_location_status,
     set_yard_status,
 )
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

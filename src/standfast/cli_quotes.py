@@ -15,7 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.money import parse_money
@@ -41,8 +41,6 @@ from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
 from standfast.takeoff import takeoff
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def _design_arguments(parser: argparse.ArgumentParser) -> None:

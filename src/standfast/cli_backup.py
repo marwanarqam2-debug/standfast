@@ -13,11 +13,10 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.backup import create_backup, list_backups, restore_confirmation_token, verify_backup
+from standfast.cli_args import NOT_HANDLED
 from standfast.errors import ConflictError
 from standfast.restore import restore_backup
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
