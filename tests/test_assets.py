@@ -137,3 +137,17 @@ def test_register_export_csv(db: Database, actor: str, tmp_path) -> None:
     assert oct(path.stat().st_mode)[-3:] == "600"
     with pytest.raises(ConflictError):
         export_register_csv(db, actor=actor, path=str(path), as_of=date(2026, 2, 28))
+
+
+def test_depreciation_by_month_and_forecast(db: Database, actor: str) -> None:
+    from standfast.assets import depreciation_by_month, depreciation_forecast
+
+    make(db, actor)
+    run_depreciation(db, actor=actor, period="2026-02")
+    rows = depreciation_by_month(db, year=2026)
+    assert len(rows) == 12
+    assert rows[1] == {"period_month": "2026-02", "total_cents": 9_000, "entries": 1}
+    assert rows[0]["total_cents"] == 0
+    forecast = depreciation_forecast(db, from_period="2026-02", months=3)
+    # February already posted: scheduled ahead excludes it.
+    assert [row["scheduled_cents"] for row in forecast] == [0, 9_000, 9_000]

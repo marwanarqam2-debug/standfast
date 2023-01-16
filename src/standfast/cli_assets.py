@@ -9,6 +9,8 @@ from typing import Any
 from standfast.assets import (
     book_value_report,
     create_asset,
+    depreciation_by_month,
+    depreciation_forecast,
     dispose_asset,
     export_register_csv,
     get_asset,
@@ -63,6 +65,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    by_month = report.add_parser("depreciation-by-month", help="posted depreciation by month")
+    by_month.add_argument("--year", type=int, required=True)
+    forecast = report.add_parser("depreciation-forecast", help="scheduled depreciation ahead")
+    forecast.add_argument("--from-period", required=True, help="YYYY-MM")
+    forecast.add_argument("--months", type=int, default=12)
     book = report.add_parser("book-value", help="net book value by asset kind")
     book.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
 
@@ -112,6 +119,10 @@ def dispatch(
                 as_of=date_or_today(args.as_of, "as-of"),
                 overwrite=args.overwrite,
             )
+    if command == "report" and subcommand == "depreciation-by-month":
+        return depreciation_by_month(db, year=args.year)
+    if command == "report" and subcommand == "depreciation-forecast":
+        return depreciation_forecast(db, from_period=args.from_period, months=args.months)
     if command == "report" and subcommand == "book-value":
         return book_value_report(db, as_of=date_or_today(args.as_of, "as-of"))
     return NOT_HANDLED

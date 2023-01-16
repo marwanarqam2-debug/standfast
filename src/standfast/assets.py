@@ -16,7 +16,7 @@ import sqlite3
 from datetime import date
 
 from standfast.data_export import guard_formula_cell
-from standfast.depreciation import month_label, parse_period, schedule
+from standfast.depreciation import add_months, month_label, parse_period, schedule
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.files import write_private_file
 from standfast.money import require_non_negative_cents
@@ -411,3 +411,64 @@ def export_register_csv(
             detail={"path": str(path), "as_of": as_of.isoformat(), "assets": len(rows)},
         )
     return {**written, "as_of": as_of.isoformat(), "asset_count": len(rows)}
+
+
+def depreciation_by_month(db: Database, *, year: int) -> list[Row]:
+    """Posted depreciation per month of a calendar year, zeros filled."""
+    if not 2000 <= year <= 2100:
+        raise ValidationError(f"year must be 2000-2100: {year}", code="year_invalid")
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT period_month, SUM(amount_cents) AS total_cents, COUNT(*) AS entries"
+            " FROM depreciation_entries WHERE period_month >= ? AND period_month <= ?"
+            " GROUP BY period_month",
+            (f"{year:04d}-01", f"{year:04d}-12"),
+        )
+    by_month = {str(row["period_month"]): row for row in rows}
+    return [
+        {
+            "period_month": f"{year:04d}-{month:02d}",
+            "total_cents": int(by_month[f"{year:04d}-{month:02d}"]["total_cents"])
+            if f"{year:04d}-{month:02d}" in by_month
+            else 0,
+            "entries": int(by_month[f"{year:04d}-{month:02d}"]["entries"])
+            if f"{year:04d}-{month:02d}" in by_month
+            else 0,
+        }
+        for month in range(1, 13)
+    ]
+
+
+def depreciation_forecast(db: Database, *, from_period: str, months: int = 12) -> list[Row]:
+    """Scheduled (not yet posted) depreciation for coming months."""
+    require_positive_int(months, field="months")
+    if months > 60:
+        raise ValidationError("depreciation forecast is at most 60 months", code="forecast_wide")
+    start = parse_period(from_period)
+    labels = [month_label(add_months(start, offset - 1)) for offset in range(1, months + 1)]
+    totals = dict.fromkeys(labels, 0)
+    with db.read() as conn:
+        assets = fetch_all(conn, "SELECT * FROM assets WHERE status = 'in_service' ORDER BY id")
+        posted = {
+            (int(row["asset_id"]), str(row["period_month"]))
+            for row in fetch_all(conn, "SELECT asset_id, period_month FROM depreciation_entries")
+        }
+    for asset in assets:
+        plan = schedule(
+            acquired_on=date.fromisoformat(str(asset["acquired_on"])),
+            cost_cents=int(asset["cost_cents"]),
+            residual_cents=int(asset["residual_cents"]),
+            life_months=int(asset["life_months"]),
+            method=str(asset["method"]),
+            reducing_balance_bp=(
+                int(asset["reducing_balance_bp"])
+                if asset["reducing_balance_bp"] is not None
+                else None
+            ),
+        )
+        for row in plan:
+            label = str(row["period_month"])
+            if label in totals and (int(asset["id"]), label) not in posted:
+                totals[label] += int(row["amount_cents"])
+    return [{"period_month": label, "scheduled_cents": totals[label]} for label in labels]

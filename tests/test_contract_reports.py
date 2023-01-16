@@ -141,3 +141,14 @@ def test_expiry_report(db: Database, actor: str) -> None:
     rows = expiry_report(db, as_of=date(2027, 2, 1), within_days=90)
     assert rows[0]["derived_status"] == "expired"
     assert rows[0]["days_remaining"] == -32
+
+
+def test_spend_by_month(db: Database, actor: str) -> None:
+    from standfast.contract_reports import spend_by_month
+
+    _customer, contract_id, _invoice = seed(db, actor)
+    rows = spend_by_month(db, contract_id=contract_id)
+    assert len(rows) == 12
+    february = next(row for row in rows if row["month"] == "2026-02")
+    assert february["net_spend_cents"] == 60_000
+    assert sum(int(row["net_spend_cents"]) for row in rows) == 60_000

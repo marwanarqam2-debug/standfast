@@ -23,6 +23,7 @@ from standfast.contract_reports import (
     expiry_report,
     list_accruals,
     rebate_preview,
+    spend_by_month,
 )
 from standfast.contracts import (
     activate_contract,
@@ -102,6 +103,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     tier_remove.add_argument("--threshold", required=True, help="spend threshold, decimal")
     spend = contract.add_parser("spend", help="net spend and units in a period")
     _period_args(spend)
+    spend_months = contract.add_parser("spend-by-month", help="net spend per month of term")
+    spend_months.add_argument("contract_id", type=int)
     commitment = contract.add_parser("commitment", help="commitment pace report")
     commitment.add_argument("contract_id", type=int)
     commitment.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
@@ -213,6 +216,8 @@ def dispatch(
             if subcommand == "rebate-preview":
                 return rebate_preview(db, **period)
             return accrue_rebate(db, actor=actor(args), **period)
+        if subcommand == "spend-by-month":
+            return spend_by_month(db, contract_id=args.contract_id)
         if subcommand == "commitment":
             return commitment_report(
                 db, contract_id=args.contract_id, as_of=date_or_today(args.as_of, "as-of")

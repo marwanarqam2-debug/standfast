@@ -18,9 +18,9 @@ accrual already made; that is a deliberate, documented freeze.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
-from standfast.analytics.common import basis_points
+from standfast.analytics.common import basis_points, month_label, month_starts
 from standfast.contracts import contract_row, derived_status
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.payments import issue_credit_note
@@ -321,3 +321,26 @@ def credit_accrual(
         assert row is not None
         row["credit_note_reference"] = credited["credit_note"]["reference"]
         return row
+
+
+def spend_by_month(db: Database, *, contract_id: int) -> list[Row]:
+    """Net spend per calendar month across the contract term."""
+    with db.read() as conn:
+        contract = contract_row(conn, contract_id)
+        starts_on = date.fromisoformat(str(contract["starts_on"]))
+        ends_on = date.fromisoformat(str(contract["ends_on"]))
+        rows = []
+        for month_start in month_starts(starts_on, ends_on):
+            if month_start.month == 12:
+                month_end = date(month_start.year, 12, 31)
+            else:
+                month_end = date(month_start.year, month_start.month + 1, 1)
+                month_end = month_end - timedelta(days=1)
+            spend = _spend(
+                conn,
+                contract_id,
+                max(month_start, starts_on),
+                min(month_end, ends_on),
+            )
+            rows.append({"month": month_label(month_start), **spend})
+        return rows
