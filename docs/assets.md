@@ -48,3 +48,17 @@ run depreciation before disposing if the final month should post.
 for an accountant: formula-guarded CSV, atomic `0600`, refusing to
 overwrite without `--overwrite`, book values as of the same date so
 the file reconciles with the report.
+
+
+## Catch-up and capitalising receipts
+
+`asset depreciate-range --from YYYY-MM --to YYYY-MM` catches up
+month by month (capped at 60 months); each month is the same
+idempotent run, so re-running posts only what is missing.
+`asset capitalise-receipt RECEIPT_ID --sku SKU --life-months N`
+capitalises a received component batch at received quantity x the
+purchase order's snapshotted unit price, acquired on the receipt
+date; the same receipt line cannot be capitalised twice.
+`report depreciation-by-month` totals posted entries per month and
+`report depreciation-forecast` totals scheduled-but-unposted
+amounts for in-service assets.

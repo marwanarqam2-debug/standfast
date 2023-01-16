@@ -501,6 +501,7 @@ list > standard, then customer and duration discounts). See
 | `notify dunning [--as-of DATE]` | Queue 7/14/30-day overdue reminders (idempotent) |
 | `notify due-reminders [--as-of DATE] [--within-days N]` | Queue inspection/quote/delivery reminders |
 | `notify ops-reminders [--as-of DATE]` | Queue stale timesheet/ageing transfer reminders (company email) |
+| `notify contract-reminders [--as-of DATE]` | Queue 90/30/7-day framework contract expiry reminders (idempotent) |
 | `notify preferences CUSTOMER_ID [--channel CHANNEL] [--opt-out\|--opt-in]` | Customer contact preferences |
 | `notify summary` | Outbox counts by status, pending by channel |
 | `notify queue --template CODE --customer-id ID --variables JSON` | Queue one notification by hand (preferences honoured) |
@@ -553,6 +554,7 @@ delivery driving, naming the member. See [labour.md](labour.md).
 | `report fulfilment HIRE_ID` | Greedy multi-yard fulfilment plan with shortfalls |
 | `transfer fulfil HIRE_ID --to-yard-id ID` | Draft transfer orders fulfilling a hire into one yard |
 | `document transfer-note ORDER_ID [--format text\|html] [--output FILE]` | Transfer note document |
+| `document framework-contract CONTRACT_ID [--format text\|html] [--output FILE]` | Framework contract summary with rebate tiers and pace |
 
 See [transport.md](transport.md).
 
@@ -565,6 +567,7 @@ See [transport.md](transport.md).
 | `forecast backtest SKU [--holdout-weeks N] [--history-weeks N]` | Holdout MAPE/bias/coverage |
 | `report stock-out-risk [--horizon-weeks N]` | Forecast peak vs fleet, ranked by risk |
 | `report purchase-recommendations [--horizon-weeks N]` | Sized orders, MOQ, cost, order-by date |
+| `report forecast-summary [--horizon-weeks N]` | Catalogue forecast by category |
 
 See [forecasting.md](forecasting.md).
 
@@ -580,8 +583,12 @@ See [forecasting.md](forecasting.md).
 | `contract rebate-preview ID --from DATE --to DATE` | Preview a period rebate |
 | `contract rebate-accrue ID --from DATE --to DATE` / `accruals ID` | Freeze a period rebate (once) |
 | `contract rebate-credit ACCRUAL_ID --invoice-id ID [--issued-on DATE]` | Settle as a credit note |
+| `contract spend-by-month ID` | Net spend per calendar month across the term |
+| `contract renew ID --starts DATE --ends DATE [--title TEXT]` | Clone terms/tiers into a draft successor |
+| `contract shortfall-invoice ID [--as-of DATE]` | Draft invoice for unmet minimum spend (after term, once) |
 | `report contract-expiry [--within-days N]` | Contracts expiring soon or expired |
 | `call-off create --contract-id ID --required-from DATE --required-to DATE --line SKU:QTY ...` | Draft call-off |
+| `call-off add-line ID --sku SKU --quantity N` / `remove-line ID --sku SKU` | Amend a draft call-off (last line stays) |
 | `call-off place ID` / `fulfil ID` / `cancel ID --reason TEXT` / `list` / `show ID` | Fulfil creates a draft hire under the contract |
 
 Hires, quotes and invoices accept `--contract-id`. See
@@ -594,8 +601,12 @@ Hires, quotes and invoices accept `--contract-id`. See
 | `asset create --kind KIND --name TEXT --acquired DATE --cost AMOUNT --life-months N [--residual AMOUNT] [--method straight_line\|reducing_balance] [--reducing-balance-bp N] [--vehicle-id ID] [--component-sku SKU] [--quantity N]` | Capitalise an asset |
 | `asset show ID` / `list [--status STATUS] [--kind KIND]` | Register with schedule and entries |
 | `asset depreciate --period YYYY-MM` | Post one month (idempotent, skips counted) |
+| `asset depreciate-range --from YYYY-MM --to YYYY-MM` | Catch up month by month (max 60 months) |
+| `asset capitalise-receipt RECEIPT_ID --sku SKU --life-months N [--residual AMOUNT]` | Capitalise a received batch at purchase cost (once) |
 | `asset dispose ID --disposed-on DATE --proceeds AMOUNT --reason TEXT` | Dispose; gain/loss vs book value |
 | `asset register-csv --path FILE [--as-of DATE] [--overwrite]` | Formula-guarded register CSV (0600) |
 | `report book-value [--as-of DATE]` | Net book value by kind |
+| `report depreciation-by-month [--year YYYY]` | Posted depreciation per month |
+| `report depreciation-forecast [--from YYYY-MM] [--months N]` | Scheduled unposted depreciation |
 
 See [assets.md](assets.md).

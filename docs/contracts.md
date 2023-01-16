@@ -77,3 +77,17 @@ Placing checks the contract is live for the required period.
 Fulfilling creates a **draft** hire under the contract with the
 call-off lines priced through the rate card, atomically; reserving
 stock remains an explicit yard decision.
+
+
+## Renewal, reminders and shortfall
+
+`contract renew` clones terms, commitments, rate card and rebate
+tiers into a new draft successor; the predecessor is untouched.
+`notify contract-reminders` queues expiry reminders 90, 30 and 7
+days out, once per stage, honouring opt-outs. After the term ends,
+`contract shortfall-invoice` drafts one invoice for any unmet
+committed minimum spend; it refuses early, refuses when the
+commitment was met, and refuses a second shortfall invoice.
+`contract spend-by-month` shows net spend per calendar month, and
+`document framework-contract` renders the summary with tiers and
+pace.

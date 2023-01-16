@@ -65,3 +65,8 @@ the rest, and scores honestly: MAPE in basis points over holdout
 weeks with non-zero actuals (zero weeks counted separately), bias in
 units (positive = over-forecast), mean absolute error, and interval
 coverage. Run it before trusting a horizon for purchasing.
+
+
+`report forecast-summary` forecasts each category as one summed
+series, so a category total is a forecast of the category rather
+than a sum of rounded component forecasts.
