@@ -7,7 +7,12 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.cli_args import date_or_today
-from standfast.forecast_reports import backtest, purchase_recommendations, stock_out_risk
+from standfast.forecast_reports import (
+    backtest,
+    forecast_summary,
+    purchase_recommendations,
+    stock_out_risk,
+)
 from standfast.forecasting import demand_history, forecast_component
 from standfast.store import Database
 
@@ -43,6 +48,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     risk = report.add_parser("stock-out-risk", help="forecast peak vs fleet, by component")
     _horizon_args(risk)
+    summary = report.add_parser("forecast-summary", help="catalogue forecast by category")
+    _horizon_args(summary)
     purchases = report.add_parser(
         "purchase-recommendations", help="sized orders where forecast or reorder point bites"
     )
@@ -78,6 +85,14 @@ def dispatch(
     if command == "report":
         if subcommand == "stock-out-risk":
             return stock_out_risk(
+                db,
+                as_of=date_or_today(args.as_of, "as-of"),
+                horizon_weeks=args.horizon_weeks,
+                history_weeks=args.history_weeks,
+                window=args.window_weeks,
+            )
+        if subcommand == "forecast-summary":
+            return forecast_summary(
                 db,
                 as_of=date_or_today(args.as_of, "as-of"),
                 horizon_weeks=args.horizon_weeks,

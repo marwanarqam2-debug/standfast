@@ -115,3 +115,14 @@ def test_backtest_scores(db: Database, actor: str) -> None:
     assert result["interval_coverage_basis_points"] == 10_000
     with pytest.raises(ValidationError):
         backtest(db, sku="TUBE-1", as_of=AS_OF, holdout_weeks=8, history_weeks=8)
+
+
+def test_forecast_summary_by_category(db: Database, actor: str) -> None:
+    from standfast.forecast_reports import forecast_summary
+
+    seed(db, actor, stock=100)
+    summary = forecast_summary(db, as_of=AS_OF, horizon_weeks=4, history_weeks=8)
+    assert summary["high_risk_count"] == 0
+    assert summary["categories"][0]["category"] == "tube"
+    assert summary["categories"][0]["forecast_peak_units_ceil"] == 20
+    assert summary["components"][0]["sku"] == "TUBE-1"

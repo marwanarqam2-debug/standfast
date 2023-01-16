@@ -12,6 +12,7 @@ supplier's minimum order and lead time.
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date, timedelta
 from fractions import Fraction
 
@@ -20,7 +21,7 @@ from standfast.errors import ValidationError
 from standfast.forecast_math import ceil_units, decimal_text, forecast_series
 from standfast.forecasting import _history_weeks, demand_by_component, demand_history, week_start
 from standfast.stock_position import stock_positions
-from standfast.store import Database, Row
+from standfast.store import Database, Row, fetch_all
 from standfast.validate import require_positive_int
 
 
@@ -210,3 +211,68 @@ def backtest(
             for week, actual in zip(forecast, actuals, strict=True)
         ],
     }
+
+
+def forecast_summary(
+    db: Database,
+    *,
+    as_of: date,
+    horizon_weeks: int = 8,
+    history_weeks: int = 26,
+    window: int = 8,
+) -> Row:
+    """Catalogue-wide forecast: totals by category, riskiest first.
+
+    Category demand is the sum of its components' weekly units-out,
+    forecast as one series, so a category total is a forecast of the
+    category rather than a sum of rounded component forecasts.
+    """
+    rows = _risk_rows(
+        db, as_of=as_of, horizon_weeks=horizon_weeks, history_weeks=history_weeks, window=window
+    )
+    starts = _history_weeks(as_of, history_weeks)
+    future = [week_start(as_of) + timedelta(weeks=offset) for offset in range(horizon_weeks)]
+    with db.read() as conn:
+        demand = demand_by_component(conn, starts)
+        categories = {
+            int(row["component_id"]): str(row["category"]) for row in fetch_all_categories(conn)
+        }
+    by_category: dict[str, list[int]] = {}
+    for position in rows:
+        category = categories.get(int(position["component_id"]), "uncategorised")
+        series = demand.get(int(position["component_id"]), [0] * history_weeks)
+        total = by_category.setdefault(category, [0] * history_weeks)
+        for index, units in enumerate(series):
+            total[index] += units
+    category_rows = []
+    for category in sorted(by_category):
+        forecast = forecast_series(starts, by_category[category], future, window=window)
+        peak = max(week.point for week in forecast)
+        category_rows.append(
+            {
+                "category": category,
+                "forecast_peak_units": decimal_text(peak),
+                "forecast_peak_units_ceil": ceil_units(peak),
+            }
+        )
+    return {
+        "as_of": as_of.isoformat(),
+        "horizon_weeks": horizon_weeks,
+        "components": [
+            {
+                "sku": row["sku"],
+                "risk": row["risk"],
+                "forecast_peak_units": row["forecast_peak_units"],
+                "fleet_units": row["fleet_units"],
+                "shortfall_quantity": row["shortfall_quantity"],
+            }
+            for row in rows
+        ],
+        "categories": category_rows,
+        "high_risk_count": sum(1 for row in rows if row["risk"] == "high"),
+        "total_shortfall_quantity": sum(int(row["shortfall_quantity"]) for row in rows),
+    }
+
+
+def fetch_all_categories(conn: sqlite3.Connection) -> list[Row]:
+    return fetch_all(conn, "SELECT id AS component_id, category FROM components")
