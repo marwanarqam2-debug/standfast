@@ -17,7 +17,7 @@ from datetime import date
 
 from standfast.data_export import guard_formula_cell
 from standfast.depreciation import add_months, month_label, parse_period, schedule
-from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.files import write_private_file
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
@@ -472,3 +472,76 @@ def depreciation_forecast(db: Database, *, from_period: str, months: int = 12) -
             if label in totals and (int(asset["id"]), label) not in posted:
                 totals[label] += int(row["amount_cents"])
     return [{"period_month": label, "scheduled_cents": totals[label]} for label in labels]
+
+
+def capitalise_from_receipt(
+    db: Database,
+    *,
+    actor: str,
+    receipt_id: int,
+    sku: str,
+    life_months: int,
+    residual_cents: int = 0,
+    method: str = "straight_line",
+    reducing_balance_bp: int | None = None,
+) -> Row:
+    """Capitalise a received component batch at its purchase cost.
+
+    Cost is received quantity x the purchase order's snapshotted unit
+    price; acquisition date is the receipt date. Capitalising the
+    same receipt line twice is refused -- the batch is one asset.
+    """
+    actor = require_actor(actor)
+    clean_sku = require_sku(sku)
+    with db.transaction() as conn:
+        receipt = fetch_one(conn, "SELECT * FROM goods_receipts WHERE id = ?", (receipt_id,))
+        if receipt is None:
+            raise NotFoundError(
+                f"goods receipt {receipt_id} does not exist", code="goods_receipt_not_found"
+            )
+        line = fetch_one(
+            conn,
+            "SELECT grl.quantity, pol.unit_price_cents, c.name AS component_name"
+            " FROM goods_receipt_lines grl"
+            " JOIN purchase_order_lines pol ON pol.id = grl.purchase_order_line_id"
+            " JOIN components c ON c.id = grl.component_id"
+            " WHERE grl.goods_receipt_id = ? AND c.sku = ?",
+            (receipt_id, clean_sku),
+        )
+        if line is None:
+            raise NotFoundError(
+                f"goods receipt {receipt['reference']} has no line for {clean_sku}",
+                code="receipt_line_not_found",
+            )
+        marker = f"Capitalised from {receipt['reference']} {clean_sku}"
+        existing = fetch_one(conn, "SELECT reference FROM assets WHERE notes = ?", (marker,))
+        if existing is not None:
+            raise ConflictError(
+                f"receipt line already capitalised as {existing['reference']}",
+                code="asset_already_capitalised",
+            )
+        quantity = int(line["quantity"])
+        asset = create_asset(
+            db,
+            actor=actor,
+            kind="component_batch",
+            name=f"{quantity} x {line['component_name']}",
+            acquired_on=date.fromisoformat(str(receipt["received_on"])),
+            cost_cents=quantity * int(line["unit_price_cents"]),
+            residual_cents=residual_cents,
+            life_months=life_months,
+            method=method,
+            reducing_balance_bp=reducing_balance_bp,
+            component_sku=clean_sku,
+            quantity=quantity,
+            notes=marker,
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="asset.capitalise_receipt",
+            entity_type="asset",
+            entity_id=int(asset["id"]),
+            detail={"receipt_id": receipt_id, "sku": clean_sku, "quantity": quantity},
+        )
+        return asset

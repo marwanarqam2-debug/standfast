@@ -151,3 +151,60 @@ def test_depreciation_by_month_and_forecast(db: Database, actor: str) -> None:
     forecast = depreciation_forecast(db, from_period="2026-02", months=3)
     # February already posted: scheduled ahead excludes it.
     assert [row["scheduled_cents"] for row in forecast] == [0, 9_000, 9_000]
+
+
+def test_capitalise_from_receipt(db: Database, actor: str) -> None:
+    from standfast.assets import capitalise_from_receipt
+    from standfast.catalogue import create_component
+    from standfast.errors import ConflictError
+    from standfast.goods_receipts import receive_purchase_order
+    from standfast.purchasing import (
+        add_purchase_order_line,
+        create_purchase_order,
+        send_purchase_order,
+    )
+    from standfast.suppliers import create_supplier, set_supplier_price
+
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-1",
+        name="Tube",
+        category="tube",
+        stock_total=0,
+        weekly_hire_rate_cents=100,
+        replacement_cost_cents=1000,
+    )
+    supplier = create_supplier(db, actor=actor, name="SteelCo")
+    set_supplier_price(
+        db,
+        actor=actor,
+        supplier_id=int(supplier["id"]),
+        sku="TUBE-1",
+        unit_price_cents=900,
+        lead_days=7,
+    )
+    order = create_purchase_order(db, actor=actor, supplier_id=int(supplier["id"]))
+    add_purchase_order_line(
+        db, actor=actor, purchase_order_id=int(order["id"]), sku="TUBE-1", quantity=100
+    )
+    send_purchase_order(
+        db, actor=actor, purchase_order_id=int(order["id"]), sent_on=date(2026, 1, 5)
+    )
+    receipt = receive_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=int(order["id"]),
+        lines=[("TUBE-1", 100)],
+        received_on=date(2026, 1, 12),
+    )
+    asset = capitalise_from_receipt(
+        db, actor=actor, receipt_id=int(receipt["id"]), sku="TUBE-1", life_months=120
+    )
+    assert asset["cost_cents"] == 90_000
+    assert asset["quantity"] == 100
+    assert asset["acquired_on"] == "2026-01-12"
+    with pytest.raises(ConflictError):
+        capitalise_from_receipt(
+            db, actor=actor, receipt_id=int(receipt["id"]), sku="TUBE-1", life_months=120
+        )

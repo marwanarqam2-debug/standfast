@@ -8,6 +8,7 @@ from typing import Any
 
 from standfast.assets import (
     book_value_report,
+    capitalise_from_receipt,
     create_asset,
     depreciation_by_month,
     depreciation_forecast,
@@ -58,6 +59,13 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     dispose.add_argument("--disposed-on", required=True, help="ISO YYYY-MM-DD")
     dispose.add_argument("--proceeds", required=True, help="decimal amount")
     dispose.add_argument("--reason", required=True)
+    capitalise = asset.add_parser(
+        "capitalise-receipt", help="capitalise a received batch at purchase cost"
+    )
+    capitalise.add_argument("receipt_id", type=int)
+    capitalise.add_argument("--sku", required=True)
+    capitalise.add_argument("--life-months", type=int, required=True)
+    capitalise.add_argument("--residual", default="0")
     register_csv = asset.add_parser("register-csv", help="write the register as CSV")
     register_csv.add_argument("--path", required=True)
     register_csv.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
@@ -110,6 +118,15 @@ def dispatch(
                 disposed_on=parse_date(args.disposed_on, field="disposal date"),
                 proceeds_cents=parse_money(args.proceeds, field="proceeds"),
                 reason=args.reason,
+            )
+        if subcommand == "capitalise-receipt":
+            return capitalise_from_receipt(
+                db,
+                actor=actor(args),
+                receipt_id=args.receipt_id,
+                sku=args.sku,
+                life_months=args.life_months,
+                residual_cents=parse_money(args.residual, field="residual"),
             )
         if subcommand == "register-csv":
             return export_register_csv(
