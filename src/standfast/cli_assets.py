@@ -6,14 +6,16 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.assets import (
+from standfast.asset_reports import (
     book_value_report,
-    capitalise_from_receipt,
-    create_asset,
     depreciation_by_month,
     depreciation_forecast,
-    dispose_asset,
     export_register_csv,
+)
+from standfast.assets import (
+    capitalise_from_receipt,
+    create_asset,
+    dispose_asset,
     get_asset,
     list_assets,
     run_depreciation,

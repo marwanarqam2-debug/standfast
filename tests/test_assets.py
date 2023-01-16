@@ -4,8 +4,8 @@ from datetime import date
 
 import pytest
 
+from standfast.asset_reports import book_value_report
 from standfast.assets import (
-    book_value_report,
     create_asset,
     dispose_asset,
     get_asset,
@@ -123,7 +123,7 @@ def test_book_value_report(db: Database, actor: str) -> None:
 
 
 def test_register_export_csv(db: Database, actor: str, tmp_path) -> None:
-    from standfast.assets import export_register_csv
+    from standfast.asset_reports import export_register_csv
     from standfast.errors import ConflictError
 
     make(db, actor, name="=SUM(A1:A2)")
@@ -140,7 +140,7 @@ def test_register_export_csv(db: Database, actor: str, tmp_path) -> None:
 
 
 def test_depreciation_by_month_and_forecast(db: Database, actor: str) -> None:
-    from standfast.assets import depreciation_by_month, depreciation_forecast
+    from standfast.asset_reports import depreciation_by_month, depreciation_forecast
 
     make(db, actor)
     run_depreciation(db, actor=actor, period="2026-02")
