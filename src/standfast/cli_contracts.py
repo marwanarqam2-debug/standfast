@@ -23,6 +23,7 @@ from standfast.contract_reports import (
     expiry_report,
     list_accruals,
     rebate_preview,
+    shortfall_invoice,
     spend_by_month,
 )
 from standfast.contracts import (
@@ -112,6 +113,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     _period_args(preview)
     accrue = contract.add_parser("rebate-accrue", help="accrue a period rebate")
     _period_args(accrue)
+    shortfall = contract.add_parser(
+        "shortfall-invoice", help="draft invoice for unmet minimum spend (after term)"
+    )
+    shortfall.add_argument("contract_id", type=int)
+    shortfall.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
     renew = contract.add_parser("renew", help="clone into a new draft term, tiers included")
     renew.add_argument("contract_id", type=int)
     renew.add_argument("--starts", required=True, help="ISO YYYY-MM-DD")
@@ -221,6 +227,13 @@ def dispatch(
         if subcommand == "commitment":
             return commitment_report(
                 db, contract_id=args.contract_id, as_of=date_or_today(args.as_of, "as-of")
+            )
+        if subcommand == "shortfall-invoice":
+            return shortfall_invoice(
+                db,
+                actor=actor(args),
+                contract_id=args.contract_id,
+                as_of=date_or_today(args.as_of, "as-of"),
             )
         if subcommand == "renew":
             return renew_contract(

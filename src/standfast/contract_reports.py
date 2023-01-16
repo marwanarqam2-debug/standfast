@@ -23,6 +23,7 @@ from datetime import date, timedelta
 from standfast.analytics.common import basis_points, month_label, month_starts
 from standfast.contracts import contract_row, derived_status
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.invoicing import add_invoice_line, create_invoice, load_invoice
 from standfast.payments import issue_credit_note
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor, require_date_range, require_non_negative_int
@@ -344,3 +345,80 @@ def spend_by_month(db: Database, *, contract_id: int) -> list[Row]:
             )
             rows.append({"month": month_label(month_start), **spend})
         return rows
+
+
+def shortfall_invoice(db: Database, *, actor: str, contract_id: int, as_of: date) -> Row:
+    """Draft an invoice for unmet committed minimum spend at term end.
+
+    Only once the term has ended (``as_of`` after ``ends_on``), only
+    when net spend fell short, and only once: a live invoice already
+    carrying the shortfall line for this contract refuses a second.
+    The invoice is a draft under the contract; issuing stays explicit.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        contract = contract_row(conn, contract_id)
+        ends_on = date.fromisoformat(str(contract["ends_on"]))
+        if as_of <= ends_on:
+            raise StateError(
+                f"contract {contract['reference']} runs to {contract['ends_on']}; "
+                "shortfall can only be invoiced after the term ends",
+                code="contract_shortfall_early",
+            )
+        committed = int(contract["committed_min_spend_cents"])
+        if committed <= 0:
+            raise StateError(
+                f"contract {contract['reference']} has no committed minimum spend",
+                code="contract_no_commitment",
+            )
+        spend = _spend(
+            conn,
+            contract_id,
+            date.fromisoformat(str(contract["starts_on"])),
+            ends_on,
+        )
+        shortfall = committed - int(spend["net_spend_cents"])
+        if shortfall <= 0:
+            raise StateError(
+                f"contract {contract['reference']} met its commitment "
+                f"({spend['net_spend_cents']} of {committed} cents)",
+                code="contract_commitment_met",
+            )
+        marker = f"Minimum spend shortfall {contract['reference']}"
+        existing = fetch_one(
+            conn,
+            "SELECT i.reference FROM invoices i JOIN invoice_lines il"
+            " ON il.invoice_id = i.id WHERE i.contract_id = ? AND i.status != 'void'"
+            " AND il.description = ?",
+            (contract_id, marker),
+        )
+        if existing is not None:
+            raise ConflictError(
+                f"shortfall already invoiced on {existing['reference']}",
+                code="contract_shortfall_invoiced",
+            )
+        invoice = create_invoice(
+            db,
+            actor=actor,
+            customer_id=int(contract["customer_id"]),
+            contract_id=contract_id,
+            notes=f"Framework minimum spend shortfall {contract['reference']}",
+        )
+        updated = add_invoice_line(
+            db,
+            actor=actor,
+            invoice_id=int(invoice["id"]),
+            description=marker,
+            quantity=1,
+            unit_price_cents=shortfall,
+            kind="manual",
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="contract.shortfall_invoice",
+            entity_type="contract",
+            entity_id=contract_id,
+            detail={"invoice_id": int(invoice["id"]), "shortfall_cents": shortfall},
+        )
+        return load_invoice(conn, int(invoice["id"])) | {"lines": updated["lines"]}

@@ -152,3 +152,18 @@ def test_spend_by_month(db: Database, actor: str) -> None:
     february = next(row for row in rows if row["month"] == "2026-02")
     assert february["net_spend_cents"] == 60_000
     assert sum(int(row["net_spend_cents"]) for row in rows) == 60_000
+
+
+def test_shortfall_invoice_once_after_term(db: Database, actor: str) -> None:
+    from standfast.contract_reports import shortfall_invoice
+    from standfast.errors import ConflictError as _Conflict
+
+    _customer, contract_id, _invoice = seed(db, actor)
+    with pytest.raises(StateError):  # term not ended
+        shortfall_invoice(db, actor=actor, contract_id=contract_id, as_of=date(2026, 12, 31))
+    invoice = shortfall_invoice(db, actor=actor, contract_id=contract_id, as_of=date(2027, 1, 15))
+    # Committed 100,000, net spend 60,000.
+    assert invoice["subtotal_cents"] == 40_000
+    assert invoice["contract_id"] == contract_id
+    with pytest.raises(_Conflict):
+        shortfall_invoice(db, actor=actor, contract_id=contract_id, as_of=date(2027, 1, 16))
