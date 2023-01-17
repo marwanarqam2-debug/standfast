@@ -422,3 +422,36 @@ def shortfall_invoice(db: Database, *, actor: str, contract_id: int, as_of: date
             detail={"invoice_id": int(invoice["id"]), "shortfall_cents": shortfall},
         )
         return load_invoice(conn, int(invoice["id"])) | {"lines": updated["lines"]}
+
+
+def rebate_liability_report(db: Database) -> Row:
+    """Accrued-but-uncredited rebates: what the yard still owes.
+
+    One grouped query across every contract; credited accruals are
+    settled and excluded from the liability but counted for context.
+    """
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT c.id AS contract_id, c.reference, c.title,"
+            " cu.name AS customer_name,"
+            " COUNT(a.id) AS accrual_count,"
+            " COALESCE(SUM(a.rebate_cents), 0) AS liability_cents"
+            " FROM contract_rebate_accruals a"
+            " JOIN contracts c ON c.id = a.contract_id"
+            " JOIN customers cu ON cu.id = c.customer_id"
+            " WHERE a.status = 'accrued'"
+            " GROUP BY c.id ORDER BY liability_cents DESC, c.id",
+        )
+        settled = fetch_one(
+            conn,
+            "SELECT COUNT(*) AS n, COALESCE(SUM(rebate_cents), 0) AS cents"
+            " FROM contract_rebate_accruals WHERE status = 'credited'",
+        )
+    return {
+        "contracts": rows,
+        "liability_cents": sum(int(row["liability_cents"]) for row in rows),
+        "accrual_count": sum(int(row["accrual_count"]) for row in rows),
+        "credited_count": int(settled["n"]) if settled else 0,
+        "credited_cents": int(settled["cents"]) if settled else 0,
+    }

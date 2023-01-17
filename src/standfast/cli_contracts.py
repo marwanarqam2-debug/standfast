@@ -24,6 +24,7 @@ from standfast.contract_reports import (
     credit_accrual,
     expiry_report,
     list_accruals,
+    rebate_liability_report,
     rebate_preview,
     shortfall_invoice,
     spend_by_month,
@@ -166,6 +167,7 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     expiry = report.add_parser("contract-expiry", help="contracts expiring soon or expired")
     expiry.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
     expiry.add_argument("--within-days", type=int, default=90)
+    report.add_parser("rebate-liability", help="accrued uncredited rebates owed")
 
 
 def dispatch(
@@ -293,6 +295,8 @@ def dispatch(
             return cancel_call_off(
                 db, actor=actor(args), order_id=args.order_id, reason=args.reason
             )
+    if command == "report" and subcommand == "rebate-liability":
+        return rebate_liability_report(db)
     if command == "report" and subcommand == "contract-expiry":
         return expiry_report(
             db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days

@@ -167,3 +167,20 @@ def test_shortfall_invoice_once_after_term(db: Database, actor: str) -> None:
     assert invoice["contract_id"] == contract_id
     with pytest.raises(_Conflict):
         shortfall_invoice(db, actor=actor, contract_id=contract_id, as_of=date(2027, 1, 16))
+
+
+def test_rebate_liability_report(db: Database, actor: str) -> None:
+    from standfast.contract_reports import rebate_liability_report
+
+    _customer, contract_id, _invoice = seed(db, actor)
+    accrue_rebate(
+        db,
+        actor=actor,
+        contract_id=contract_id,
+        period_start=date(2026, 1, 1),
+        period_end=date(2026, 12, 31),
+    )
+    report = rebate_liability_report(db)
+    assert report["liability_cents"] == 3_000
+    assert report["accrual_count"] == 1
+    assert report["contracts"][0]["customer_name"]
