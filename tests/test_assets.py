@@ -222,3 +222,24 @@ def test_depreciation_catch_up_range(db: Database, actor: str) -> None:
     assert again["posted"] == 0
     with pytest.raises(ValidationError):
         run_depreciation_range(db, actor=actor, from_period="2026-04", to_period="2026-02")
+
+
+def test_disposal_report(db: Database, actor: str) -> None:
+    from standfast.asset_reports import disposal_report
+
+    asset_id = make(db, actor)
+    run_depreciation(db, actor=actor, period="2026-02")
+    dispose_asset(
+        db,
+        actor=actor,
+        asset_id=asset_id,
+        disposed_on=date(2026, 3, 1),
+        proceeds_cents=100_000,
+        reason="sold",
+    )
+    report = disposal_report(db, year=2026)
+    assert report["count"] == 1
+    assert report["proceeds_cents"] == 100_000
+    # Book value after one month: 120,000 - 9,000 = 111,000.
+    assert report["gain_loss_cents"] == -11_000
+    assert disposal_report(db, year=2025)["count"] == 0

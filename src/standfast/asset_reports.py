@@ -173,3 +173,25 @@ def depreciation_forecast(db: Database, *, from_period: str, months: int = 12) -
             if label in totals and (int(asset["id"]), label) not in posted:
                 totals[label] += int(row["amount_cents"])
     return [{"period_month": label, "scheduled_cents": totals[label]} for label in labels]
+
+
+def disposal_report(db: Database, *, year: int) -> Row:
+    """Disposals in a calendar year with proceeds and gain/loss."""
+    require_positive_int(year, field="year")
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT reference, name, kind, disposed_on,"
+            " disposal_proceeds_cents AS proceeds_cents,"
+            " disposal_gain_loss_cents AS gain_loss_cents, disposal_reason"
+            " FROM assets WHERE status = 'disposed'"
+            " AND substr(disposed_on, 1, 4) = ? ORDER BY disposed_on, id",
+            (f"{year:04d}",),
+        )
+    return {
+        "year": year,
+        "disposals": rows,
+        "count": len(rows),
+        "proceeds_cents": sum(int(row["proceeds_cents"]) for row in rows),
+        "gain_loss_cents": sum(int(row["gain_loss_cents"]) for row in rows),
+    }

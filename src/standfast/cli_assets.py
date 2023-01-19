@@ -10,6 +10,7 @@ from standfast.asset_reports import (
     book_value_report,
     depreciation_by_month,
     depreciation_forecast,
+    disposal_report,
     export_register_csv,
 )
 from standfast.assets import (
@@ -86,6 +87,8 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     forecast.add_argument("--months", type=int, default=12)
     book = report.add_parser("book-value", help="net book value by asset kind")
     book.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
+    disposals = report.add_parser("disposals", help="asset disposals with gain/loss")
+    disposals.add_argument("--year", type=int, required=True)
 
 
 def dispatch(
@@ -153,6 +156,8 @@ def dispatch(
         return depreciation_by_month(db, year=args.year)
     if command == "report" and subcommand == "depreciation-forecast":
         return depreciation_forecast(db, from_period=args.from_period, months=args.months)
+    if command == "report" and subcommand == "disposals":
+        return disposal_report(db, year=args.year)
     if command == "report" and subcommand == "book-value":
         return book_value_report(db, as_of=date_or_today(args.as_of, "as-of"))
     return NOT_HANDLED
