@@ -30,6 +30,7 @@ from datetime import date
 
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.permits import check_safety_context
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor, require_text
 
@@ -211,11 +212,7 @@ def create_risk_assessment(
             ),
         )
         assessment_id = int(cursor.lastrowid or 0)
-        reference = f"RAMS-{assessment_id:06d}"
-        conn.execute(
-            "UPDATE risk_assessments SET reference = ? WHERE id = ?",
-            (reference, assessment_id),
-        )
+        reference = assign_reference(conn, "risk_assessments", assessment_id, "RAMS")
         for hazard in hazards:
             _insert_hazard(conn, db, assessment_id, hazard)
         _refresh_residual(conn, assessment_id)

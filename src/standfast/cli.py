@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from standfast import __version__
+from standfast.cli_args import NOT_HANDLED
 from standfast.cli_format import emit
 from standfast.cli_registry import CLI_MODULES
 from standfast.errors import StandfastError, ValidationError
@@ -71,7 +72,7 @@ def run(args: argparse.Namespace) -> Any:
     db = Database(args.db)
     for module in CLI_MODULES:
         handled = module.dispatch(db, args, _actor)
-        if handled is not module.NOT_HANDLED:
+        if handled is not NOT_HANDLED:
             return handled
     raise ValidationError(
         f"unknown command: {args.command} {getattr(args, 'subcommand', None)}",

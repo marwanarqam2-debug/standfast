@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import date_or_today, optional_date
+from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
 from standfast.money import parse_money
 from standfast.pricing import (
     create_price_list,
@@ -28,8 +28,6 @@ from standfast.pricing_resolve import (
     set_duration_discount,
 )
 from standfast.store import Database
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

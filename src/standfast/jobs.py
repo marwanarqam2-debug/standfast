@@ -42,6 +42,7 @@ from datetime import date
 
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.job_checks import check_crew_vehicle, check_diary_conflicts
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import (
     optional_text,
@@ -219,8 +220,7 @@ def schedule_job(
             ),
         )
         job_id = int(cursor.lastrowid or 0)
-        reference = f"JOB-{job_id:06d}"
-        conn.execute("UPDATE jobs SET reference = ? WHERE id = ?", (reference, job_id))
+        reference = assign_reference(conn, "jobs", job_id, "JOB")
         db.audit(
             conn,
             actor=actor,

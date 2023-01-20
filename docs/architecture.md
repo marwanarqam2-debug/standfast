@@ -32,6 +32,9 @@ cli_notifications.py template, outbox, generator commands
 cli_labour.py   timesheet, leave, availability, labour report commands
 cli_planner.py  planner slot/suggest and day/week board commands
 cli_transfers.py transfer order and yard report commands
+cli_forecasting.py forecast and stock-out risk commands
+cli_contracts.py contract, rebate and call-off commands
+cli_assets.py   asset register and depreciation commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -77,6 +80,7 @@ schema_v7.py    migration 7 (workshop, purchasing, maintenance)
 schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
 schema_v9.py    migration 9 (stocktakes and count lines)
 export_registry.py export entity/column/nesting registry (the contract)
+export_registry_commercial.py contract/call-off/asset export entities
 data_export.py  JSON/CSV export rendering and formula guard
 import_fields.py import field specs, CSV/JSON parsing and coercion
 data_import.py  import engine: one transaction, savepoint per row
@@ -110,6 +114,19 @@ board.py        day/week boards composing existing read models
 transfers.py    transfer orders and the in-transit pool
 transfer_reports.py transfer ageing, yard summary, fulfilment plan
 settings.py     typed settings registry, company profile, defaults
+forecast_math.py exact rational forecast arithmetic (level/trend/seasonal)
+forecasting.py  weekly units-out demand history and component forecasts
+forecast_reports.py stock-out risk, purchase recommendations, backtest
+stock_position.py one home for position + best supplier (reorder/forecast)
+contracts.py    framework contracts, rebate tiers, live predicate
+contract_reports.py spend, commitment pace, expiry, rebate accrual/credit
+call_offs.py    call-off orders fulfilled into contract hires
+depreciation.py schedule arithmetic, exact cent allocation
+assets.py       asset register, monthly run, disposal, capitalisation
+asset_reports.py book value, register CSV, depreciation outlook, disposals
+references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
+schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
+schema_v15.py   migration 15 (assets, depreciation entries)
 files.py        atomic 0600 file writing shared by exports/documents
 schema_v10.py   migration 10 (settings, document sequences)
 store.py        SQLite: transactions, audit trail

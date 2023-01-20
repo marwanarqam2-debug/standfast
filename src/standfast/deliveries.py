@@ -27,6 +27,7 @@ from datetime import date
 from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.jobs import check_crew_vehicle
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.transport_charges import Tariff, calculate_charge, format_distance_km
 from standfast.validate import (
@@ -409,8 +410,7 @@ def plan_delivery(
             ),
         )
         delivery_id = int(cursor.lastrowid or 0)
-        reference = f"DLV-{delivery_id:06d}"
-        conn.execute("UPDATE deliveries SET reference = ? WHERE id = ?", (reference, delivery_id))
+        reference = assign_reference(conn, "deliveries", delivery_id, "DLV")
         for component_id, hire_line_id, quantity in resolved:
             conn.execute(
                 "INSERT INTO delivery_lines (delivery_id, component_id, hire_line_id,"

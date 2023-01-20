@@ -10,8 +10,10 @@ and credit control, price lists and discounts, customer notification
 outbox (record only — Standfast never sends), stocktakes, crew
 timesheets with overtime costing and payroll export, leave and
 availability blocking the diary, a scheduling planner and day/week
-boards, yard-to-yard transfer orders with an in-transit pool, and
-export/import/backup/restore, all
+boards, yard-to-yard transfer orders with an in-transit pool, demand
+forecasting with stock-out risk and purchase recommendations,
+framework contracts with rebate tiers and call-off orders, a fixed
+asset register with depreciation, and export/import/backup/restore, all
 in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -237,6 +239,9 @@ unhealthy).
 - [Pricing, discounts and hire variations](docs/pricing.md)
 - [Notifications](docs/notifications.md)
 - [Data: export, import, backup, restore, stocktake](docs/data.md)
+- [Demand forecasting](docs/forecasting.md)
+- [Framework contracts and call-offs](docs/contracts.md)
+- [Fixed assets and depreciation](docs/assets.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

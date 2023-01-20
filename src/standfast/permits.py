@@ -22,6 +22,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
@@ -154,8 +155,7 @@ def create_permit(
             ),
         )
         permit_id = int(cursor.lastrowid or 0)
-        reference = f"PERMIT-{permit_id:06d}"
-        conn.execute("UPDATE permits SET reference = ? WHERE id = ?", (reference, permit_id))
+        reference = assign_reference(conn, "permits", permit_id, "PERMIT")
         db.audit(
             conn,
             actor=actor,

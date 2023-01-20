@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.labour_reports import (
     design_variance_report,
     hire_labour_margin_report,
@@ -39,8 +39,6 @@ from standfast.timesheets import (
     remove_entry,
 )
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

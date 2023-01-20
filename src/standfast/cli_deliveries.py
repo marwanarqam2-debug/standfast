@@ -14,7 +14,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.deliveries import get_delivery, list_deliveries, plan_delivery
 from standfast.delivery_amendments import cancel_delivery, fail_delivery, reschedule_delivery
 from standfast.delivery_lifecycle import (
@@ -33,8 +33,6 @@ from standfast.settings import default_transport_tariff
 from standfast.store import Database
 from standfast.transport_charges import Tariff, parse_distance_km
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def _tariff(db: Database, args: argparse.Namespace) -> Tariff:

@@ -18,41 +18,24 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.stock_position import stock_positions
 from standfast.store import Database, Row, fetch_all
 
 
 def reorder_suggestions(db: Database) -> list[Row]:
     """Components whose stock position has fallen below their point."""
     with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            "WITH on_order AS ("
-            " SELECT pol.component_id, SUM(pol.quantity - pol.received_quantity) AS qty"
-            " FROM purchase_order_lines pol"
-            " JOIN purchase_orders po ON po.id = pol.purchase_order_id"
-            " WHERE po.status IN ('sent', 'part_received') GROUP BY pol.component_id),"
-            " best AS ("
-            " SELECT sc.*, s.name AS supplier_name,"
-            "  ROW_NUMBER() OVER (PARTITION BY sc.component_id"
-            "    ORDER BY sc.unit_price_cents, sc.lead_days, s.name) AS rank"
-            " FROM supplier_components sc JOIN suppliers s ON s.id = sc.supplier_id"
-            " WHERE sc.status = 'active' AND s.status = 'active')"
-            " SELECT ca.sku, ca.name AS component_name, ca.stock_total, ca.stock_damaged,"
-            "  ca.stock_lost,"
-            "  ca.stock_total - ca.stock_damaged - ca.stock_lost AS serviceable_on_hand,"
-            "  ca.committed AS committed_demand, ca.available,"
-            "  COALESCE(oo.qty, 0) AS on_order, ca.reorder_point,"
-            "  ca.reorder_point - ca.available - COALESCE(oo.qty, 0) AS shortfall_quantity,"
-            "  b.supplier_id, b.supplier_name, b.unit_price_cents, b.lead_days,"
-            "  b.minimum_order_quantity"
-            " FROM component_availability ca"
-            " LEFT JOIN on_order oo ON oo.component_id = ca.id"
-            " LEFT JOIN best b ON b.component_id = ca.id AND b.rank = 1"
-            " WHERE ca.status = 'active' AND ca.reorder_point > 0"
-            "   AND ca.available + COALESCE(oo.qty, 0) < ca.reorder_point"
-            " ORDER BY ca.sku",
-        )
-    for row in rows:
+        positions = stock_positions(conn)
+    rows = []
+    for position in positions:
+        if position["reorder_point"] <= 0 or position["position"] >= position["reorder_point"]:
+            continue
+        row = {
+            key: value
+            for key, value in position.items()
+            if key not in ("component_id", "position", "replacement_cost_cents")
+        }
+        row["shortfall_quantity"] = position["reorder_point"] - position["position"]
         suggested = int(row["shortfall_quantity"])
         if row["minimum_order_quantity"] is not None:
             suggested = max(suggested, int(row["minimum_order_quantity"]))
@@ -62,20 +45,7 @@ def reorder_suggestions(db: Database) -> list[Row]:
             if row["unit_price_cents"] is not None
             else None
         )
-        for key in (
-            "stock_total",
-            "stock_damaged",
-            "stock_lost",
-            "serviceable_on_hand",
-            "committed_demand",
-            "available",
-            "on_order",
-            "reorder_point",
-            "shortfall_quantity",
-        ):
-            row[key] = int(row[key])
-        for key in ("supplier_id", "unit_price_cents", "lead_days", "minimum_order_quantity"):
-            row[key] = int(row[key]) if row[key] is not None else None
+        rows.append(row)
     return rows
 
 

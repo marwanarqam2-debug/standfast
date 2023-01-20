@@ -27,6 +27,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.invoicing import load_invoice
+from standfast.references import assign_reference
 from standfast.store import Database, Row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
@@ -173,10 +174,7 @@ def issue_credit_note(
             (invoice_id, issued.isoformat(), amount_cents, clean_reason, actor, db.now_iso()),
         )
         credit_note_id = int(cursor.lastrowid or 0)
-        reference = f"CN-{credit_note_id:06d}"
-        conn.execute(
-            "UPDATE credit_notes SET reference = ? WHERE id = ?", (reference, credit_note_id)
-        )
+        reference = assign_reference(conn, "credit_notes", credit_note_id, "CN")
         db.audit(
             conn,
             actor=actor,

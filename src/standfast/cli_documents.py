@@ -13,8 +13,9 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.documents.builders import (
+    framework_contract_document,
     hire_contract_document,
     invoice_document,
     quote_document,
@@ -28,8 +29,6 @@ from standfast.documents.operations import (
 )
 from standfast.store import Database
 
-NOT_HANDLED = object()
-
 _KINDS = (
     ("hire-contract", "hire_id", "hire contract summary"),
     ("invoice", "invoice_id", "invoice document"),
@@ -37,6 +36,7 @@ _KINDS = (
     ("delivery-note", "delivery_id", "delivery/collection/transfer note"),
     ("statement", "customer_id", "statement of account"),
     ("transfer-note", "order_id", "yard-to-yard transfer note"),
+    ("framework-contract", "contract_id", "framework contract summary"),
 )
 
 
@@ -79,6 +79,9 @@ def dispatch(
         "delivery-note": lambda: delivery_note_document(db, args.delivery_id, issued_on=issued_on),
         "statement": lambda: statement_document(db, args.customer_id, as_of=issued_on),
         "transfer-note": lambda: transfer_note_document(db, args.order_id, issued_on=issued_on),
+        "framework-contract": lambda: framework_contract_document(
+            db, args.contract_id, issued_on=issued_on
+        ),
         "handover": lambda: handover_certificate_document(
             db,
             inspection_id=args.inspection_id,

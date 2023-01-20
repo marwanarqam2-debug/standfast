@@ -16,7 +16,7 @@ from standfast.analytics.workshop import (
     repair_vs_replacement,
     turnaround_report,
 )
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.money import parse_money
 from standfast.store import Database
 from standfast.workshop import (
@@ -31,8 +31,6 @@ from standfast.workshop import (
 )
 from standfast.workshop_completion import complete_repair_order, scrap_repair_order
 from standfast.workshop_costing import add_repair_part, log_labour, remove_repair_part
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

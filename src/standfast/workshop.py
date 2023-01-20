@@ -26,6 +26,7 @@ from datetime import date
 from standfast.components import component_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -252,8 +253,7 @@ def raise_repair_order(
             ),
         )
         order_id = int(cursor.lastrowid or 0)
-        reference = f"RO-{order_id:06d}"
-        conn.execute("UPDATE repair_orders SET reference = ? WHERE id = ?", (reference, order_id))
+        reference = assign_reference(conn, "repair_orders", order_id, "RO")
         db.audit(
             conn,
             actor=actor,

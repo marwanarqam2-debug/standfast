@@ -10,6 +10,8 @@ is safe; values are never interpolated at all.
 
 from __future__ import annotations
 
+from standfast.export_registry_commercial import COMMERCIAL_ENTITY_COLUMNS
+
 # entity -> (table, columns in export order). Identifiers come only
 # from this fixed registry, never from input, so interpolating them
 # into SQL is safe; values are never interpolated at all.
@@ -65,6 +67,7 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
             "reference",
             "customer_id",
             "site_id",
+            "contract_id",
             "status",
             "start_date",
             "expected_end_date",
@@ -96,6 +99,7 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
             "reference",
             "customer_id",
             "hire_id",
+            "contract_id",
             "status",
             "issued_on",
             "due_on",
@@ -134,6 +138,7 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
             "reference",
             "customer_id",
             "site_id",
+            "contract_id",
             "status",
             "valid_until",
             "hire_start_date",
@@ -375,6 +380,7 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
 }
+ENTITY_COLUMNS.update(COMMERCIAL_ENTITY_COLUMNS)
 
 EXPORT_ENTITIES: tuple[str, ...] = tuple(ENTITY_COLUMNS)
 
@@ -387,6 +393,9 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "price_lists": ("price_list_items", "price_list_id", "items"),
     "timesheets": ("timesheet_entries", "timesheet_id", "entries"),
     "transfer_orders": ("transfer_order_lines", "transfer_order_id", "lines"),
+    "contracts": ("contract_rebate_tiers", "contract_id", "rebate_tiers"),
+    "call_off_orders": ("call_off_lines", "call_off_order_id", "lines"),
+    "assets": ("depreciation_entries", "asset_id", "entries"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(

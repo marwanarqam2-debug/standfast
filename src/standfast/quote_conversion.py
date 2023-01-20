@@ -88,6 +88,7 @@ def convert_quote(
             expected_end_date=date.fromisoformat(str(quote["hire_end_date"])),
             deposit_cents=int(quote["deposit_cents"]),
             notes=f"Converted from quote {quote['reference']}",
+            contract_id=int(quote["contract_id"]) if quote["contract_id"] is not None else None,
         )
         hire_id = int(hire["id"])
         for sku in sorted(aggregated):

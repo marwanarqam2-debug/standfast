@@ -12,6 +12,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from standfast.cli_args import NOT_HANDLED
 from standfast.money import parse_money
 from standfast.stocktake import (
     STOCKTAKE_STATUSES,
@@ -30,8 +31,6 @@ from standfast.stocktake_lifecycle import (
 )
 from standfast.store import Database
 from standfast.yard_stock import CONDITION_POOLS
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

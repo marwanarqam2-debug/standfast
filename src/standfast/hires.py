@@ -21,11 +21,13 @@ import sqlite3
 from datetime import date
 
 from standfast.billing import chargeable_weeks, quote_hire
+from standfast.contracts import contract_row, require_live_contract
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -85,6 +87,7 @@ def create_hire(
     site_id: int | None = None,
     deposit_cents: int = 0,
     notes: str | None = None,
+    contract_id: int | None = None,
 ) -> Row:
     actor = require_actor(actor)
     require_date_range(
@@ -110,10 +113,14 @@ def create_hire(
                     f"not customer {customer_id}",
                     code="site_customer_mismatch",
                 )
+        if contract_id is not None:
+            require_live_contract(
+                conn, contract_id=contract_id, customer_id=customer_id, on_date=start_date
+            )
         cursor = conn.execute(
             "INSERT INTO hires (reference, customer_id, site_id, start_date,"
-            " expected_end_date, deposit_cents, notes, created_by, created_at)"
-            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?)",
+            " expected_end_date, deposit_cents, notes, created_by, created_at, contract_id)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_id,
                 site_id,
@@ -123,18 +130,18 @@ def create_hire(
                 optional_text(notes, field="notes"),
                 actor,
                 db.now_iso(),
+                contract_id,
             ),
         )
         hire_id = int(cursor.lastrowid or 0)
-        reference = f"SF-{hire_id:06d}"
-        conn.execute("UPDATE hires SET reference = ? WHERE id = ?", (reference, hire_id))
+        reference = assign_reference(conn, "hires", hire_id, "SF")
         db.audit(
             conn,
             actor=actor,
             action="hire.create",
             entity_type="hire",
             entity_id=hire_id,
-            detail={"reference": reference, "customer_id": customer_id},
+            detail={"reference": reference, "customer_id": customer_id, "contract_id": contract_id},
         )
         return _hire_row(conn, hire_id)
 
@@ -182,6 +189,12 @@ def add_line(
                 f"{quantity} requested",
                 code="insufficient_stock",
             )
+        contract_list_id = None
+        if hire["contract_id"] is not None:
+            contract = contract_row(conn, int(hire["contract_id"]))
+            contract_list_id = (
+                int(contract["price_list_id"]) if contract["price_list_id"] is not None else None
+            )
         pricing = resolve_rate(
             conn,
             customer_id=int(hire["customer_id"]),
@@ -192,6 +205,7 @@ def add_line(
                 date.fromisoformat(str(hire["expected_end_date"])),
             ),
             explicit_rate_cents=weekly_rate_cents,
+            price_list_id_override=contract_list_id,
         )
         rate = int(pricing["weekly_rate_cents"])
         existing_line = fetch_one(

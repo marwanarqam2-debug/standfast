@@ -399,3 +399,56 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             )
             _tally(result, queued)
     return result
+
+
+CONTRACT_REMINDER_STAGES_DAYS = (90, 30, 7)
+
+
+def run_contract_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Queue framework-contract expiry reminders at 90/30/7 days out.
+
+    One notification per contract per stage (dedupe key), honouring
+    opt-outs and missing recipients with counted skips, exactly like
+    dunning. A contract already inside the 7-day stage queues every
+    stage it missed, each as a distinct record.
+    """
+    actor = require_actor(actor)
+    company = str(company_profile(db)["name"])
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    horizon = (as_of + timedelta(days=max(CONTRACT_REMINDER_STAGES_DAYS))).isoformat()
+    with db.transaction() as conn:
+        contracts = fetch_all(
+            conn,
+            "SELECT c.*, cu.name AS customer_name FROM contracts c"
+            " JOIN customers cu ON cu.id = c.customer_id"
+            " WHERE c.status = 'active' AND c.ends_on >= ? AND c.ends_on <= ?"
+            " ORDER BY c.ends_on, c.id",
+            (as_of.isoformat(), horizon),
+        )
+        customers = _customer_map(conn, {int(row["customer_id"]) for row in contracts})
+        for contract in contracts:
+            days_remaining = (date.fromisoformat(str(contract["ends_on"])) - as_of).days
+            for stage in CONTRACT_REMINDER_STAGES_DAYS:
+                if days_remaining > stage:
+                    continue
+                _queue_for_customer(
+                    conn,
+                    db,
+                    actor=actor,
+                    customer=customers[int(contract["customer_id"])],
+                    template_code="contract_expiring",
+                    variables={
+                        "customer_name": contract["customer_name"],
+                        "contract_reference": contract["reference"],
+                        "contract_title": contract["title"],
+                        "ends_on": contract["ends_on"],
+                        "company_name": company,
+                    },
+                    dedupe_key=f"contract:{contract['id']}:expiring:{stage}",
+                    entity_type="contract",
+                    entity_id=int(contract["id"]),
+                    due_on=str(contract["ends_on"]),
+                    result=result,
+                )
+    return result

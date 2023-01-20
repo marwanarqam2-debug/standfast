@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import date_or_today
+from standfast.cli_args import NOT_HANDLED, date_or_today
 from standfast.errors import ValidationError
 from standfast.store import Database
 from standfast.transfer_reports import (
@@ -24,8 +24,6 @@ from standfast.transfers import (
     list_transfers,
     receive_transfer,
 )
-
-NOT_HANDLED = object()
 
 
 def _parse_line(value: str) -> tuple[str, int, int, str]:

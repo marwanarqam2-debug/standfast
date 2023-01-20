@@ -34,8 +34,10 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.billing import tax_cents
+from standfast.contracts import contract_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -181,11 +183,13 @@ def insert_invoice_draft(
     payment_terms_days: int,
     deposit_applied_cents: int,
     notes: str | None,
+    contract_id: int | None = None,
 ) -> int:
     cursor = conn.execute(
         "INSERT INTO invoices (reference, customer_id, hire_id, payment_terms_days,"
         " tax_rate_basis_points, deposit_applied_cents, total_cents, notes,"
-        " created_by, created_at) VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " created_by, created_at, contract_id)"
+        " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             customer_id,
             hire_id,
@@ -196,12 +200,11 @@ def insert_invoice_draft(
             optional_text(notes, field="notes"),
             actor,
             db.now_iso(),
+            contract_id,
         ),
     )
     invoice_id = int(cursor.lastrowid or 0)
-    conn.execute(
-        "UPDATE invoices SET reference = ? WHERE id = ?", (f"INV-{invoice_id:06d}", invoice_id)
-    )
+    assign_reference(conn, "invoices", invoice_id, "INV")
     return invoice_id
 
 
@@ -221,6 +224,7 @@ def create_invoice(
     tax_rate_basis_points: int = 0,
     payment_terms_days: int | None = None,
     notes: str | None = None,
+    contract_id: int | None = None,
 ) -> Row:
     """Create a draft invoice; add lines, then issue it.
 
@@ -244,6 +248,14 @@ def create_invoice(
                     f" not customer {customer_id}",
                     code="invoice_hire_customer_mismatch",
                 )
+        if contract_id is not None:
+            contract = contract_row(conn, contract_id)
+            if int(contract["customer_id"]) != customer_id:
+                raise ValidationError(
+                    f"contract {contract['reference']} belongs to customer "
+                    f"{contract['customer_id']}, not customer {customer_id}",
+                    code="contract_customer_mismatch",
+                )
         terms = (
             payment_terms_days
             if payment_terms_days is not None
@@ -259,6 +271,7 @@ def create_invoice(
             payment_terms_days=terms,
             deposit_applied_cents=0,
             notes=notes,
+            contract_id=contract_id,
         )
         invoice = load_invoice(conn, invoice_id)
         db.audit(

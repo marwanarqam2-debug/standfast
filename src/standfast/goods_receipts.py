@@ -18,6 +18,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.purchasing import purchase_order_row
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor, require_positive_int, require_sku
 from standfast.yard_stock import expected_in_yards, located_quantity
@@ -171,10 +172,7 @@ def receive_purchase_order(
             ),
         )
         receipt_id = int(cursor.lastrowid or 0)
-        reference = f"GRN-{receipt_id:06d}"
-        conn.execute(
-            "UPDATE goods_receipts SET reference = ? WHERE id = ?", (reference, receipt_id)
-        )
+        reference = assign_reference(conn, "goods_receipts", receipt_id, "GRN")
         for clean_sku, quantity in cleaned:
             line = order_lines[clean_sku]
             conn.execute(

@@ -86,6 +86,7 @@ def create_invoice_from_hire(
             payment_terms_days=terms,
             deposit_applied_cents=deposit,
             notes=notes,
+            contract_id=int(hire["contract_id"]) if hire["contract_id"] is not None else None,
         )
         for line in hire_lines:
             quantity = int(line["quantity"])

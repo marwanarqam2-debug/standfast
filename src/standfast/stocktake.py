@@ -21,6 +21,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
+from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -189,8 +190,7 @@ def create_stocktake(
             ),
         )
         stocktake_id = int(cursor.lastrowid or 0)
-        reference = f"ST-{stocktake_id:06d}"
-        conn.execute("UPDATE stocktakes SET reference = ? WHERE id = ?", (reference, stocktake_id))
+        reference = assign_reference(conn, "stocktakes", stocktake_id, "ST")
         conn.execute(
             "INSERT INTO stocktake_lines (stocktake_id, location_id, component_id,"  # noqa: S608
             " condition_pool, expected_quantity, replacement_cost_cents,"

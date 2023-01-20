@@ -32,7 +32,7 @@ from standfast.catalogue import (
     update_component,
     update_customer,
 )
-from standfast.cli_args import optional_date
+from standfast.cli_args import NOT_HANDLED, optional_date
 from standfast.hire_returns import return_items
 from standfast.hire_variations import (
     early_offhire_credit,
@@ -55,8 +55,6 @@ from standfast.money import parse_money
 from standfast.settings import default_payment_terms_days
 from standfast.store import Database
 from standfast.validate import parse_date
-
-NOT_HANDLED = object()
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -167,6 +165,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     create.add_argument("--start", required=True, help="ISO date YYYY-MM-DD")
     create.add_argument("--expected-end", required=True, help="ISO date YYYY-MM-DD")
     create.add_argument("--deposit", default="0")
+    create.add_argument("--contract-id", type=int, help="framework contract id")
     create.add_argument("--notes")
     line = hire.add_parser("add-line", help="add a component line")
     line.add_argument("hire_id", type=int)
@@ -343,6 +342,7 @@ def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]
                 expected_end_date=parse_date(args.expected_end, field="expected end date"),
                 deposit_cents=parse_money(args.deposit, field="deposit"),
                 notes=args.notes,
+                contract_id=args.contract_id,
             )
         if subcommand == "add-line":
             return add_line(
