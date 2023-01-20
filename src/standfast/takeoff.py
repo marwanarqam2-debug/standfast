@@ -11,11 +11,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal
 
 from standfast.design import (
     BOARD_WEIGHT_KG_PER_M,
-    BOARD_WIDTH_M,
     BRACE_SPAN_BAYS,
     DISCLAIMER,
     DISMANTLE_FRACTION,
@@ -31,6 +29,12 @@ from standfast.design import (
     geometry,
     platform_counts,
     tie_count,
+)
+from standfast.design_geometry import (
+    board_overhang_warning,
+    collect_warnings,
+    height_warning,
+    part_lift_warning,
 )
 
 #: Take-off line items in reporting order: key to human label. The keys
@@ -155,39 +159,30 @@ def _item_weights_kg(spec: ScaffoldSpec, geo: Geometry, counts: dict[str, int]) 
         "ties": counts["ties"] * TIE_TUBE_LENGTH_M * TUBE_WEIGHT_KG_PER_M,
     }
     for key, unit_weight in FITTING_WEIGHTS_KG.items():
-        weights[key] = counts[key] * unit_weight
+        weights[key] = counts.get(key, 0) * unit_weight
     return weights
 
 
 def _warnings(spec: ScaffoldSpec, geo: Geometry) -> tuple[str, ...]:
-    warnings: list[str] = []
-    if geo.actual_bay_length_m < spec.bay_length_m:
-        warnings.append(
-            f"facade does not divide into {spec.bay_length_m} m bays; "
-            f"actual bay length is {float(geo.actual_bay_length_m):.3f} m"
-        )
-    if geo.top_lift_height_m < spec.lift_height_m:
-        warnings.append(
-            f"top lift is part height ({float(geo.top_lift_height_m):.3f} m of "
-            f"{spec.lift_height_m} m); standard tubes are still counted per lift"
-        )
-    if geo.boarded_lifts < geo.lifts:
-        warnings.append(
-            f"only {geo.boarded_lifts} of {geo.lifts} lifts are boarded; "
-            "access between lifts (ladders, stair towers) is not included"
-        )
-    boarded_width = geo.boards_across * BOARD_WIDTH_M
-    if boarded_width > spec.width_m:
-        warnings.append(
-            f"{geo.boards_across} whole boards cover {boarded_width} m across a "
-            f"{spec.width_m} m scaffold; expect board overhang or narrower boards"
-        )
-    if spec.height_m > Decimal("20"):
-        warnings.append(
-            "scaffold is over 20 m high; tie pattern, wind loading and foundation "
-            "checks need a bespoke design, not this estimate"
-        )
-    return tuple(warnings)
+    part_bay = (
+        f"facade does not divide into {spec.bay_length_m} m bays; "
+        f"actual bay length is {float(geo.actual_bay_length_m):.3f} m"
+        if geo.actual_bay_length_m < spec.bay_length_m
+        else None
+    )
+    access = (
+        f"only {geo.boarded_lifts} of {geo.lifts} lifts are boarded; "
+        "access between lifts (ladders, stair towers) is not included"
+        if geo.boarded_lifts < geo.lifts
+        else None
+    )
+    return collect_warnings(
+        part_bay,
+        part_lift_warning(spec.height_m, spec.lift_height_m, geo.lifts),
+        access,
+        board_overhang_warning(spec.width_m),
+        height_warning(spec.height_m),
+    )
 
 
 def takeoff(spec: ScaffoldSpec) -> TakeOff:

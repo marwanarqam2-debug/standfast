@@ -31,9 +31,47 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
+from standfast.design_geometry import (
+    BOARD_WIDTH_M,
+    DimensionInput,
+    positive_count,
+    whole_units,
+)
+from standfast.design_geometry import boarded_lifts as _validate_boarded
+from standfast.design_geometry import (
+    bounded as _bounded,
+)
+from standfast.design_geometry import (
+    load_class as _load_class,
+)
 from standfast.errors import ValidationError
+
+__all__ = [
+    "BOARD_WEIGHT_KG_PER_M",
+    "BOARD_WIDTH_M",
+    "BRACE_SPAN_BAYS",
+    "DISCLAIMER",
+    "DISMANTLE_FRACTION",
+    "FITTING_WEIGHTS_KG",
+    "HANDLING_MINUTES",
+    "LOAD_CLASSES",
+    "MAX_BAY_LENGTH_M",
+    "TIE_PATTERNS",
+    "TIE_TUBE_LENGTH_M",
+    "TUBE_WEIGHT_KG_PER_M",
+    "DimensionInput",
+    "Geometry",
+    "ScaffoldSpec",
+    "bracing_counts",
+    "coupler_counts",
+    "frame_counts",
+    "geometry",
+    "make_spec",
+    "platform_counts",
+    "tie_count",
+]
 
 #: Printed with every take-off, in text and JSON alike.
 DISCLAIMER = (
@@ -68,11 +106,6 @@ TIE_PATTERNS = (
     "alternate_bay_alternate_lift",
 )
 
-#: A standard scaffold board is 225 mm wide; platforms are boarded with
-#: whole boards across the width, so the boarded width may overhang the
-#: nominal scaffold width slightly (reported as a warning).
-BOARD_WIDTH_M = Decimal("0.225")
-
 #: 48.3 mm x 3.2 mm steel tube, the scaffold tube this yard stocks.
 TUBE_WEIGHT_KG_PER_M = 4.37
 #: 225 mm x 38 mm timber board, per metre of length.
@@ -89,6 +122,13 @@ FITTING_WEIGHTS_KG: dict[str, float] = {
     "couplers_sleeve": 1.3,
     "base_plates": 1.6,
     "sole_boards": 2.2,
+    "stair_treads": 12.0,
+    "landing_boards": 4.3,
+    "gates": 18.0,
+    "ballast_blocks": 25.0,
+    "anchors": 2.5,
+    "needles": 26.2,
+    "ladders": 15.0,
 }
 
 #: Erection handling time per component, in minutes, used only for the
@@ -108,38 +148,18 @@ HANDLING_MINUTES: dict[str, float] = {
     "couplers_sleeve": 0.5,
     "base_plates": 2.0,
     "sole_boards": 2.0,
+    "stair_treads": 3.0,
+    "landing_boards": 2.0,
+    "gates": 10.0,
+    "ballast_blocks": 2.0,
+    "anchors": 8.0,
+    "needles": 15.0,
+    "ladders": 10.0,
 }
 
 #: Dismantling is estimated at this fraction of erection time: the
 #: scaffold comes down faster than it went up, but not by half.
 DISMANTLE_FRACTION = 0.6
-
-DimensionInput = Decimal | int | float | str
-
-
-def _dimension(value: DimensionInput, *, field: str) -> Decimal:
-    """Parse a dimension in metres exactly, refusing nonsense loudly."""
-    if isinstance(value, bool):
-        raise ValidationError(f"{field} must be a length in metres", code="dimension_invalid")
-    try:
-        parsed = value if isinstance(value, Decimal) else Decimal(str(value).strip())
-    except (InvalidOperation, ValueError):
-        raise ValidationError(
-            f"{field} must be a length in metres: {value!r}", code="dimension_invalid"
-        ) from None
-    if not parsed.is_finite():
-        raise ValidationError(f"{field} must be finite: {value!r}", code="dimension_invalid")
-    return parsed
-
-
-def _bounded(value: DimensionInput, *, field: str, minimum: Decimal, maximum: Decimal) -> Decimal:
-    parsed = _dimension(value, field=field)
-    if parsed < minimum or parsed > maximum:
-        raise ValidationError(
-            f"{field} must be between {minimum} m and {maximum} m: {parsed} m",
-            code="dimension_out_of_range",
-        )
-    return parsed
 
 
 @dataclass(frozen=True)
@@ -178,24 +198,14 @@ def make_spec(
     length limit depends on the load class: heavy loading is only
     priced on bays up to 2.0 m.
     """
-    clean_load = load_class.strip().lower()
-    if clean_load not in LOAD_CLASSES:
-        raise ValidationError(
-            f"load class must be one of {', '.join(LOAD_CLASSES)}: {load_class!r}",
-            code="load_class_invalid",
-        )
+    clean_load = _load_class(load_class, LOAD_CLASSES)
     clean_tie = tie_pattern.strip().lower()
     if clean_tie not in TIE_PATTERNS:
         raise ValidationError(
             f"tie pattern must be one of {', '.join(TIE_PATTERNS)}: {tie_pattern!r}",
             code="tie_pattern_invalid",
         )
-    if boarded_lifts is not None and (
-        isinstance(boarded_lifts, bool) or not isinstance(boarded_lifts, int) or boarded_lifts < 1
-    ):
-        raise ValidationError(
-            "boarded lifts must be a positive whole number", code="boarded_lifts_invalid"
-        )
+    positive_count(boarded_lifts, field="boarded lifts")
     spec = ScaffoldSpec(
         facade_length_m=_bounded(
             facade_length_m,
@@ -247,22 +257,16 @@ def geometry(spec: ScaffoldSpec) -> Geometry:
     lifts that exist. Boards across the width round up to whole
     225 mm boards.
     """
-    bays = math.ceil(spec.facade_length_m / spec.bay_length_m)
-    lifts = math.ceil(spec.height_m / spec.lift_height_m)
-    boarded = spec.boarded_lifts if spec.boarded_lifts is not None else lifts
-    if boarded > lifts:
-        raise ValidationError(
-            f"boarded lifts ({boarded}) cannot exceed lifts ({lifts}) for a "
-            f"{spec.height_m} m scaffold in {spec.lift_height_m} m lifts",
-            code="boarded_lifts_exceed_lifts",
-        )
+    bays = whole_units(spec.facade_length_m, spec.bay_length_m)
+    lifts = whole_units(spec.height_m, spec.lift_height_m)
+    boarded = _validate_boarded(spec.boarded_lifts, lifts=lifts)
     return Geometry(
         bays=bays,
         lifts=lifts,
         boarded_lifts=boarded,
         actual_bay_length_m=spec.facade_length_m / bays,
         top_lift_height_m=spec.height_m - (lifts - 1) * spec.lift_height_m,
-        boards_across=math.ceil(spec.width_m / BOARD_WIDTH_M),
+        boards_across=whole_units(spec.width_m, BOARD_WIDTH_M),
     )
 
 
