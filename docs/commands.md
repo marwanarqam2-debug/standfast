@@ -587,6 +587,7 @@ See [forecasting.md](forecasting.md).
 | `contract renew ID --starts DATE --ends DATE [--title TEXT]` | Clone terms/tiers into a draft successor |
 | `contract shortfall-invoice ID [--as-of DATE]` | Draft invoice for unmet minimum spend (after term, once) |
 | `report contract-expiry [--within-days N]` | Contracts expiring soon or expired |
+| `report rebate-liability` | Accrued uncredited rebates owed, by contract |
 | `call-off create --contract-id ID --required-from DATE --required-to DATE --line SKU:QTY ...` | Draft call-off |
 | `call-off add-line ID --sku SKU --quantity N` / `remove-line ID --sku SKU` | Amend a draft call-off (last line stays) |
 | `call-off place ID` / `fulfil ID` / `cancel ID --reason TEXT` / `list` / `show ID` | Fulfil creates a draft hire under the contract |
@@ -608,5 +609,6 @@ Hires, quotes and invoices accept `--contract-id`. See
 | `report book-value [--as-of DATE]` | Net book value by kind |
 | `report depreciation-by-month [--year YYYY]` | Posted depreciation per month |
 | `report depreciation-forecast [--from YYYY-MM] [--months N]` | Scheduled unposted depreciation |
+| `report disposals --year YYYY` | Disposals with proceeds and gain/loss |
 
 See [assets.md](assets.md).

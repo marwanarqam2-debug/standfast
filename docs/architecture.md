@@ -122,7 +122,8 @@ contracts.py    framework contracts, rebate tiers, live predicate
 contract_reports.py spend, commitment pace, expiry, rebate accrual/credit
 call_offs.py    call-off orders fulfilled into contract hires
 depreciation.py schedule arithmetic, exact cent allocation
-assets.py       asset register, monthly run, disposal, register CSV
+assets.py       asset register, monthly run, disposal, capitalisation
+asset_reports.py book value, register CSV, depreciation outlook, disposals
 references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
 schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
 schema_v15.py   migration 15 (assets, depreciation entries)

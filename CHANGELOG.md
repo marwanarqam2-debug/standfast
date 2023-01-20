@@ -6,6 +6,45 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2023-12-24
+
+### Added
+
+- Demand forecasting: weekly units-out history per component (zeros
+  filled, current partial week excluded), exact rational arithmetic
+  (moving-average level, least-squares trend, monthly seasonal
+  index), point forecasts with a stated prediction interval,
+  stock-out risk against fleet plus on-order, purchase
+  recommendations integrating reorder point, lead time and supplier
+  MOQ, holdout backtest (MAPE/bias/interval coverage), and a
+  by-category catalogue summary. See docs/forecasting.md.
+- Framework contracts (migration 14): draft/active/terminated with
+  derived expiry, committed minimum spend/units, price-list rate
+  card, rebate tiers, hire/quote/invoice linking with rate-card
+  pricing, spend and commitment pace, rebate accrual frozen per
+  period and credited as a credit note, rebate liability report,
+  expiry report and 90/30/7-day reminders, renewal cloning,
+  minimum-spend shortfall invoice after term, spend by month, and
+  call-off orders (draft line amendment, fulfil into a draft hire).
+  See docs/contracts.md.
+- Fixed assets (migration 15): vehicles/equipment/component
+  batches, straight-line and reducing-balance schedules with exact
+  cent allocation (final month absorbs the remainder), idempotent
+  monthly depreciation run plus catch-up range, net book value,
+  disposal gain/loss and disposals report, register CSV export,
+  depreciation by month/forecast, and capitalising received batches
+  at purchase cost. See docs/assets.md.
+- Framework contract summary document; contracts, call-offs,
+  accruals, assets and depreciation entries in data export; contract
+  and asset sections in metrics.
+
+### Changed
+
+- One reference allocator and one shared CLI NOT_HANDLED sentinel
+  replace per-module copies; stock position (available/on-order/
+  reorder/best supplier) has one home shared by reorder suggestions
+  and forecasting; asset reporting split from the register module.
+
 ## [0.11.0] - 2023-12-24
 
 ### Added
