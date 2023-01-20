@@ -256,3 +256,123 @@ def test_cli_asset_range_capitalise_and_reports(cli) -> None:
     assert code == 0 and json.loads(out)["count"] == 1
     code, out, _ = cli("report", "forecast-summary", as_json=True)
     assert code == 0
+
+
+def test_cli_contract_rebate_flow_and_lifecycle(cli) -> None:
+    seed_contract(cli)
+    assert (
+        cli(
+            "hire",
+            "create",
+            "--customer-id",
+            "1",
+            "--start",
+            "2026-02-02",
+            "--expected-end",
+            "2026-02-16",
+            "--contract-id",
+            "1",
+        )[0]
+        == 0
+    )
+    assert cli("hire", "add-line", "1", "--sku", "TUBE-1", "--quantity", "30")[0] == 0
+    assert cli("hire", "reserve", "1")[0] == 0
+    assert cli("invoice", "from-hire", "1")[0] == 0
+    assert cli("invoice", "issue", "1", "--date", "2026-02-20")[0] == 0
+    code, out, _ = cli(
+        "contract",
+        "spend",
+        "1",
+        "--from",
+        "2026-01-01",
+        "--to",
+        "2026-03-31",
+        as_json=True,
+    )
+    assert code == 0 and json.loads(out)["net_spend_cents"] == 60_000
+    code, out, _ = cli(
+        "contract",
+        "rebate-preview",
+        "1",
+        "--from",
+        "2026-01-01",
+        "--to",
+        "2026-03-31",
+        as_json=True,
+    )
+    assert code == 0 and json.loads(out)["rebate_cents"] == 3_000
+    code, out, _ = cli(
+        "contract",
+        "rebate-accrue",
+        "1",
+        "--from",
+        "2026-01-01",
+        "--to",
+        "2026-03-31",
+        as_json=True,
+    )
+    assert code == 0 and json.loads(out)["status"] == "accrued"
+    code, out, _ = cli("contract", "accruals", "1", as_json=True)
+    assert code == 0 and len(json.loads(out)) == 1
+    code, out, _ = cli("report", "rebate-liability", as_json=True)
+    assert json.loads(out)["liability_cents"] == 3_000
+    code, out, _ = cli(
+        "contract",
+        "rebate-credit",
+        "1",
+        "--invoice-id",
+        "1",
+        "--issued-on",
+        "2026-04-05",
+        as_json=True,
+    )
+    assert code == 0 and json.loads(out)["status"] == "credited"
+    code, out, _ = cli("contract", "show", "1", "--as-of", "2026-04-06", as_json=True)
+    assert code == 0 and json.loads(out)["derived_status"] == "active"
+    code, out, _ = cli("contract", "list", "--status", "active", as_json=True)
+    assert code == 0 and len(json.loads(out)) == 1
+    # Renewed draft: tier removal is draft-only.
+    assert cli("contract", "renew", "1", "--starts", "2027-01-01", "--ends", "2027-12-31")[0] == 0
+    assert cli("contract", "rebate-tier-remove", "2", "--threshold", "100.00")[0] == 0
+    assert cli("contract", "terminate", "1", "--reason", "customer insolvency")[0] == 0
+    code, out, _ = cli("contract", "show", "1", as_json=True)
+    assert json.loads(out)["derived_status"] == "terminated"
+
+
+def test_cli_call_off_show_list_cancel(cli) -> None:
+    seed_contract(cli)
+    code, _, err = cli(
+        "call-off",
+        "create",
+        "--contract-id",
+        "1",
+        "--required-from",
+        "2026-03-02",
+        "--required-to",
+        "2026-03-16",
+        "--line",
+        "TUBE-1:many",
+    )
+    assert code == 2 and "call_off_line_format" in err
+    assert (
+        cli(
+            "call-off",
+            "create",
+            "--contract-id",
+            "1",
+            "--required-from",
+            "2026-03-02",
+            "--required-to",
+            "2026-03-16",
+            "--line",
+            "TUBE-1:10",
+        )[0]
+        == 0
+    )
+    code, out, _ = cli("call-off", "show", "1", as_json=True)
+    assert code == 0 and json.loads(out)["status"] == "draft"
+    code, out, _ = cli("call-off", "list", "--contract-id", "1", as_json=True)
+    assert code == 0 and len(json.loads(out)) == 1
+    assert cli("call-off", "cancel", "1", "--reason", "no longer needed")[0] == 0
+    code, out, _ = cli("call-off", "list", "--status", "cancelled", as_json=True)
+    assert code == 0 and len(json.loads(out)) == 1
