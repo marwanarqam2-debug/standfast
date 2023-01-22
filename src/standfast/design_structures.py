@@ -1,0 +1,152 @@
+"""Birdcage, stair tower and loading bay take-offs.
+
+These are the free-standing and access structures a yard quotes
+alongside the independent tied facade scaffold: a birdcage (a grid of
+standards boarded at the top, for ceiling and soffit work), a stair
+tower (access between levels), and a loading bay (a gated platform
+for landing materials). Each is a pure calculator over the shared
+geometry helpers, returning the common variant take-off shape.
+
+**Estimating aid only, not structural certification** -- see
+:mod:`standfast.design`. Stability of a free-standing birdcage or
+tower in particular depends on base dimensions, bracing and ties
+that this estimator prices but does not verify.
+"""
+
+from __future__ import annotations
+
+import math
+from decimal import Decimal
+
+from standfast.design import LOAD_CLASSES, MAX_BAY_LENGTH_M
+from standfast.design_assembly import VariantTakeOff, assemble, couplers_for
+from standfast.design_geometry import (
+    DimensionInput,
+    board_overhang_warning,
+    boarded_lifts,
+    boards_across,
+    bounded,
+    collect_warnings,
+    height_warning,
+    load_class,
+    part_lift_warning,
+    whole_units,
+)
+from standfast.errors import ValidationError
+
+
+def _bay_and_lift(
+    bay_length_m: DimensionInput, lift_height_m: DimensionInput, clean_load: str
+) -> tuple[Decimal, Decimal]:
+    bay = bounded(bay_length_m, field="bay length", minimum=Decimal("0.5"), maximum=Decimal("3.0"))
+    lift = bounded(
+        lift_height_m, field="lift height", minimum=Decimal("1.0"), maximum=Decimal("2.5")
+    )
+    max_bay = MAX_BAY_LENGTH_M[clean_load]
+    if bay > max_bay:
+        raise ValidationError(
+            f"bay length {bay} m exceeds the {max_bay} m estimating limit for "
+            f"{clean_load} loading; shorten the bays or lighten the load class",
+            code="bay_length_exceeds_load_class",
+        )
+    return bay, lift
+
+
+def birdcage_takeoff(
+    *,
+    length_m: DimensionInput,
+    width_m: DimensionInput,
+    height_m: DimensionInput,
+    bay_length_m: DimensionInput = "2.0",
+    lift_height_m: DimensionInput = "2.0",
+    boarded: int | None = None,
+    load_class_name: str = "light",
+) -> VariantTakeOff:
+    """Take-off for a birdcage: a standards grid boarded at the top.
+
+    Standards stand at every grid intersection, one tube per lift.
+    Ledgers run both ways at every lift plus a kicker. The boarded
+    lifts (the top lift by default -- birdcages are usually boarded
+    once, at working height) carry whole boards across the width,
+    toe boards and two guardrails around the full perimeter, because
+    unlike a facade scaffold there is no building face. Bracing is
+    one diagonal per lift on each of the four faces per four bays.
+    There are no ties: a birdcage stands on its own base, which is
+    exactly why the warnings call out stability.
+    """
+    clean_load = load_class(load_class_name, LOAD_CLASSES)
+    length = bounded(length_m, field="length", minimum=Decimal("0.5"), maximum=Decimal("200"))
+    width = bounded(width_m, field="width", minimum=Decimal("0.5"), maximum=Decimal("200"))
+    height = bounded(height_m, field="height", minimum=Decimal("0.5"), maximum=Decimal("60"))
+    bay, lift = _bay_and_lift(bay_length_m, lift_height_m, clean_load)
+    bays_x = whole_units(length, bay)
+    bays_y = whole_units(width, bay)
+    lifts = whole_units(height, lift)
+    boarded_count = boarded_lifts(boarded, lifts=lifts, default=1)
+    positions = (bays_x + 1) * (bays_y + 1)
+    perimeter_bays = 2 * (bays_x + bays_y)
+    counts: dict[str, int] = {
+        "standards": positions * lifts,
+        "ledgers": ((bays_y + 1) * bays_x + (bays_x + 1) * bays_y) * (lifts + 1),
+        "transoms": positions * lifts,
+        "boards": boarded_count * bays_x * boards_across(width),
+        "toe_boards": boarded_count * perimeter_bays,
+        "guardrails": boarded_count * 2 * perimeter_bays,
+        "diagonal_bracing": lifts * 2 * (math.ceil(bays_x / 4) + math.ceil(bays_y / 4)),
+        "ties": 0,
+        "base_plates": positions,
+        "sole_boards": positions,
+    }
+    counts.update(couplers_for(counts, standard_joints=positions * max(0, lifts - 1)))
+    length_f, width_f, height_f, lift_f = float(length), float(width), float(height), float(lift)
+    diagonal = counts["diagonal_bracing"] * math.hypot(float(bay), lift_f)
+    warnings = collect_warnings(
+        part_lift_warning(height, lift, lifts),
+        board_overhang_warning(width),
+        height_warning(height),
+        "birdcage is free-standing with no ties priced; base stability, "
+        "bracing and any tying to the structure need a competent design",
+        (
+            "height exceeds the smaller base dimension; a free-standing "
+            "birdcage this tall needs tying or buttressing, not priced here"
+            if height > min(length, width)
+            else None
+        ),
+    )
+    return assemble(
+        kind="birdcage",
+        title="Birdcage scaffold",
+        inputs={
+            "length_m": length_f,
+            "width_m": width_f,
+            "height_m": height_f,
+            "bay_length_m": float(bay),
+            "lift_height_m": lift_f,
+            "boarded_lifts": boarded_count,
+            "load_class": clean_load,
+            "load_kg_per_m2": LOAD_CLASSES[clean_load],
+        },
+        geometry={
+            "bays_length": bays_x,
+            "bays_width": bays_y,
+            "lifts": lifts,
+            "boarded_lifts": boarded_count,
+            "standard_positions": positions,
+        },
+        counts=counts,
+        tube_lengths_m={
+            "standards": positions * height_f,
+            "ledgers": ((bays_y + 1) * length_f + (bays_x + 1) * width_f) * (lifts + 1),
+            "transoms": positions * lifts * float(bay),
+            "guardrails": boarded_count * 2 * 2 * (length_f + width_f),
+            "diagonal_bracing": diagonal,
+            "ties": 0.0,
+        },
+        board_lengths_m={
+            "boards": counts["boards"] * (length_f / bays_x),
+            "toe_boards": boarded_count * 2 * (length_f + width_f),
+        },
+        platform_area_m2=length_f * width_f,
+        imposed_load_kg=length_f * width_f * LOAD_CLASSES[clean_load],
+        warnings=warnings,
+    )
