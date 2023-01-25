@@ -251,3 +251,107 @@ def stair_tower_takeoff(
         imposed_load_kg=length_f * width_f * LOAD_CLASSES["light"],
         warnings=warnings,
     )
+
+
+def loading_bay_takeoff(
+    *,
+    width_m: DimensionInput,
+    depth_m: DimensionInput,
+    height_m: DimensionInput,
+    lift_height_m: DimensionInput = "2.0",
+    load_class_name: str = "heavy",
+    gates: int = 1,
+) -> VariantTakeOff:
+    """Take-off for a loading bay: a gated platform for landing materials.
+
+    The platform is boarded at the top lift only, double-boarded
+    (two layers) because pallet loads land on it, with toe boards
+    and guardrails on the three exposed sides and a gate closing
+    the fourth. Standards are doubled at the corners -- the load
+    path for a landed pallet is not the place for a single tube --
+    and ties back to the building or parent scaffold are priced at
+    two per lift. Heavy loading is the default and the imposed load
+    is stated for the whole platform.
+    """
+    clean_load = load_class(load_class_name, LOAD_CLASSES)
+    width = bounded(width_m, field="width", minimum=Decimal("1.0"), maximum=Decimal("10"))
+    depth = bounded(depth_m, field="depth", minimum=Decimal("1.0"), maximum=Decimal("6"))
+    height = bounded(height_m, field="height", minimum=Decimal("0.5"), maximum=Decimal("60"))
+    lift = bounded(
+        lift_height_m, field="lift height", minimum=Decimal("1.0"), maximum=Decimal("2.5")
+    )
+    if isinstance(gates, bool) or not isinstance(gates, int) or gates < 1 or gates > 4:
+        raise ValidationError("gates must be between 1 and 4", code="gates_invalid")
+    lifts = whole_units(height, lift)
+    bays_w = whole_units(width, Decimal("2.0"))
+    bays_d = whole_units(depth, Decimal("2.0"))
+    # Corner standards doubled: 4 extra positions over the grid.
+    positions = (bays_w + 1) * (bays_d + 1) + 4
+    exposed_bays = 2 * bays_d + bays_w
+    counts: dict[str, int] = {
+        "standards": positions * lifts,
+        "ledgers": ((bays_d + 1) * bays_w + (bays_w + 1) * bays_d) * (lifts + 1),
+        "transoms": positions * lifts,
+        # Double-boarded platform: two layers of whole boards.
+        "boards": 2 * bays_w * boards_across(depth),
+        "toe_boards": exposed_bays,
+        "guardrails": 2 * exposed_bays,
+        "diagonal_bracing": lifts * 4,
+        "ties": 2 * lifts,
+        "base_plates": positions,
+        "sole_boards": positions,
+        "gates": gates,
+    }
+    counts.update(couplers_for(counts, standard_joints=positions * max(0, lifts - 1)))
+    width_f, depth_f, height_f, lift_f = float(width), float(depth), float(height), float(lift)
+    warnings = collect_warnings(
+        part_lift_warning(height, lift, lifts),
+        board_overhang_warning(depth),
+        height_warning(height),
+        "loading bay platform is double-boarded and corner standards are "
+        "doubled in this estimate; the landed load, gate operation and "
+        "tie pattern need a competent design",
+        (
+            "light loading on a loading bay is unusual; check the landed "
+            "pallet weight against the platform area before quoting"
+            if clean_load == "light"
+            else None
+        ),
+    )
+    return assemble(
+        kind="loading_bay",
+        title="Loading bay",
+        inputs={
+            "width_m": width_f,
+            "depth_m": depth_f,
+            "height_m": height_f,
+            "lift_height_m": lift_f,
+            "load_class": clean_load,
+            "load_kg_per_m2": LOAD_CLASSES[clean_load],
+            "gates": gates,
+        },
+        geometry={
+            "bays_width": bays_w,
+            "bays_depth": bays_d,
+            "lifts": lifts,
+            "standard_positions": positions,
+            "boarded_lifts": 1,
+        },
+        counts=counts,
+        tube_lengths_m={
+            "standards": positions * height_f,
+            "ledgers": ((bays_d + 1) * width_f + (bays_w + 1) * depth_f) * (lifts + 1),
+            "transoms": positions * lifts * depth_f,
+            "guardrails": 2 * (2 * depth_f + width_f),
+            "diagonal_bracing": counts["diagonal_bracing"] * math.hypot(depth_f, lift_f),
+            "ties": float(counts["ties"]),
+        },
+        board_lengths_m={
+            "boards": counts["boards"] * (width_f / bays_w),
+            "toe_boards": 2 * depth_f + width_f,
+        },
+        platform_area_m2=width_f * depth_f,
+        imposed_load_kg=width_f * depth_f * LOAD_CLASSES[clean_load],
+        warnings=warnings,
+        extras={"double_boarded": True, "corner_standards_doubled": True},
+    )
