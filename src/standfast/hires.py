@@ -88,6 +88,7 @@ def create_hire(
     deposit_cents: int = 0,
     notes: str | None = None,
     contract_id: int | None = None,
+    design_id: int | None = None,
 ) -> Row:
     actor = require_actor(actor)
     require_date_range(
@@ -119,8 +120,9 @@ def create_hire(
             )
         cursor = conn.execute(
             "INSERT INTO hires (reference, customer_id, site_id, start_date,"
-            " expected_end_date, deposit_cents, notes, created_by, created_at, contract_id)"
-            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " expected_end_date, deposit_cents, notes, created_by, created_at,"
+            " contract_id, design_id)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_id,
                 site_id,
@@ -131,6 +133,7 @@ def create_hire(
                 actor,
                 db.now_iso(),
                 contract_id,
+                design_id,
             ),
         )
         hire_id = int(cursor.lastrowid or 0)
