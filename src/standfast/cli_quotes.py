@@ -1,4 +1,4 @@
-"""CLI commands for design take-offs, quotes and metrics.
+"""CLI commands for quotes and metrics.
 
 Kept apart from :mod:`standfast.cli` like the operations and invoicing
 command modules. The design take-off is pure arithmetic and needs no
@@ -39,7 +39,6 @@ from standfast.quotes import (
 )
 from standfast.settings import default_tax_rate_basis_points
 from standfast.store import Database
-from standfast.takeoff import takeoff
 from standfast.validate import parse_date
 
 
@@ -75,14 +74,6 @@ def _spec(args: argparse.Namespace) -> ScaffoldSpec:
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    design = sub.add_parser(
-        "design", help="scaffold design take-off (estimating aid)"
-    ).add_subparsers(dest="subcommand", required=True)
-    takeoff_cmd = design.add_parser(
-        "takeoff", help="component quantities, weight and crew-hours from dimensions"
-    )
-    _design_arguments(takeoff_cmd)
-
     quote = sub.add_parser("quote", help="quotes and conversion to hires").add_subparsers(
         dest="subcommand", required=True
     )
@@ -159,10 +150,6 @@ def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
     command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command == "design" and subcommand == "takeoff":
-        # Pure arithmetic: no database, no actor, disclaimer included.
-        return takeoff(_spec(args)).as_dict()
-
     if command == "quote":
         if subcommand == "create":
             return create_quote(
