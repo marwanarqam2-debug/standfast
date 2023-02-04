@@ -91,3 +91,53 @@ def test_design_save_bad_spec_json_exit_2(capsys, tmp_path) -> None:
         "not json",
     )
     assert code == 2
+
+
+def test_quote_from_saved_design_cli_and_export(capsys, tmp_path) -> None:
+    from tests.test_quote_design import CATEGORIES
+
+    from standfast.catalogue import create_component, create_customer
+    from standfast.designs import save_design
+    from standfast.quote_design import DEFAULT_SKU_MAPPING
+    from standfast.store import Database
+
+    assert run(capsys, tmp_path, "init")[0] == 0
+    db = Database(tmp_path / "yard.db")
+    customer = int(create_customer(db, actor="sam", name="Acme")["id"])
+    for key, sku in DEFAULT_SKU_MAPPING.items():
+        create_component(
+            db,
+            actor="sam",
+            sku=sku,
+            name=key.title(),
+            category=CATEGORIES[key],
+            stock_total=1000,
+            weekly_hire_rate_cents=100,
+        )
+    design = save_design(
+        db,
+        actor="sam",
+        name="Atrium",
+        kind="birdcage",
+        spec={"length_m": "6", "width_m": "4", "height_m": "6"},
+    )
+    code, quote = run(
+        capsys,
+        tmp_path,
+        "quote",
+        "from-saved-design",
+        str(design["id"]),
+        "--customer-id",
+        str(customer),
+        "--valid-until",
+        "2026-02-01",
+        "--start",
+        "2026-02-02",
+        "--end",
+        "2026-02-16",
+    )
+    assert code == 0
+    assert quote["design_id"] == design["id"]  # type: ignore[index]
+    code, payload = run(capsys, tmp_path, "export", "list")
+    assert code == 0
+    assert any(row["entity"] == "designs" for row in payload)  # type: ignore[union-attr]

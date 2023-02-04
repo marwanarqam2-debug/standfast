@@ -1,4 +1,4 @@
-"""Commercial export entities: contracts, call-offs, assets.
+"""Commercial export entities: contracts, call-offs, assets, designs.
 
 Split from :mod:`standfast.export_registry` at the commercial seam:
 the operational registry stays readable, and these entities (added
@@ -118,6 +118,27 @@ COMMERCIAL_ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
             "book_value_cents",
             "created_by",
             "created_at",
+        ),
+    ),
+    "designs": (
+        "designs",
+        (
+            "id",
+            "reference",
+            "name",
+            "kind",
+            "spec_json",
+            "result_json",
+            "status",
+            "revision",
+            "parent_design_id",
+            "customer_id",
+            "site_id",
+            "notes",
+            "created_by",
+            "created_at",
+            "finalised_by",
+            "finalised_at",
         ),
     ),
 }

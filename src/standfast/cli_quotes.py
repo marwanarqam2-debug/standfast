@@ -20,7 +20,7 @@ from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.money import parse_money
 from standfast.quote_conversion import conversion_report, convert_quote
-from standfast.quote_design import create_quote_from_design
+from standfast.quote_design import create_quote_from_design, create_quote_from_saved_design
 from standfast.quote_lifecycle import (
     accept_quote,
     expire_quote,
@@ -71,6 +71,19 @@ def _spec(args: argparse.Namespace) -> ScaffoldSpec:
         load_class=args.load_class,
         tie_pattern=args.tie_pattern,
     )
+
+
+def _sku_mapping(entries: list[str]) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for entry in entries:
+        key, separator, sku = entry.partition("=")
+        if not separator or not key.strip() or not sku.strip():
+            raise ValidationError(
+                f"--sku-map expects ITEM=SKU: {entry!r}",
+                code="quote_design_mapping_invalid",
+            )
+        mapping[key.strip()] = sku.strip()
+    return mapping
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -138,6 +151,25 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         help="override a take-off item's catalogue SKU (repeatable)",
     )
     _design_arguments(from_design)
+    from_saved = quote.add_parser(
+        "from-saved-design", help="draft a quote from a saved design of any kind"
+    )
+    from_saved.add_argument("design_id", type=int)
+    from_saved.add_argument("--customer-id", type=int, required=True)
+    from_saved.add_argument("--site-id", type=int)
+    from_saved.add_argument("--valid-until", required=True, help="ISO date YYYY-MM-DD")
+    from_saved.add_argument("--start", required=True, help="hire start, ISO date")
+    from_saved.add_argument("--end", required=True, help="hire end, ISO date")
+    from_saved.add_argument("--deposit", default="0")
+    from_saved.add_argument("--tax-rate-bp", type=int)
+    from_saved.add_argument("--notes")
+    from_saved.add_argument(
+        "--sku-map",
+        action="append",
+        default=[],
+        metavar="ITEM=SKU",
+        help="override a take-off item's catalogue SKU (repeatable)",
+    )
     quote.add_parser("report", help="quote funnel: acceptance and conversion rates")
 
     metrics = sub.add_parser(
@@ -210,15 +242,7 @@ def dispatch(
             return expire_quotes(db, actor=actor(args), as_of=on)
 
         if subcommand == "from-design":
-            mapping: dict[str, str] = {}
-            for entry in args.sku_map:
-                key, separator, sku = entry.partition("=")
-                if not separator or not key.strip() or not sku.strip():
-                    raise ValidationError(
-                        f"--sku-map expects ITEM=SKU: {entry!r}",
-                        code="quote_design_mapping_invalid",
-                    )
-                mapping[key.strip()] = sku.strip()
+            mapping = _sku_mapping(args.sku_map)
             return create_quote_from_design(
                 db,
                 actor=actor(args),
@@ -236,6 +260,25 @@ def dispatch(
                 ),
                 notes=args.notes,
                 sku_mapping=mapping,
+            )
+        if subcommand == "from-saved-design":
+            return create_quote_from_saved_design(
+                db,
+                actor=actor(args),
+                design_id=args.design_id,
+                customer_id=args.customer_id,
+                site_id=args.site_id,
+                valid_until=parse_date(args.valid_until, field="valid-until date"),
+                hire_start_date=parse_date(args.start, field="hire start date"),
+                hire_end_date=parse_date(args.end, field="hire end date"),
+                deposit_cents=parse_money(args.deposit, field="deposit"),
+                tax_rate_basis_points=(
+                    args.tax_rate_bp
+                    if args.tax_rate_bp is not None
+                    else default_tax_rate_basis_points(db)
+                ),
+                notes=args.notes,
+                sku_mapping=_sku_mapping(args.sku_map),
             )
         if subcommand == "report":
             return conversion_report(db)
