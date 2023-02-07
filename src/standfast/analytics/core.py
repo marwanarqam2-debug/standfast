@@ -143,18 +143,42 @@ def audit_trail(
     *,
     entity_type: str | None = None,
     entity_id: int | None = None,
+    actor: str | None = None,
+    action: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
     limit: int = 50,
 ) -> list[Row]:
-    """Most recent audit entries first; ``detail`` decoded from JSON."""
+    """Most recent audit entries first; ``detail`` decoded from JSON.
+
+    Filters combine: entity, actor, exact action, and a created-at
+    date range (``since``/``until`` are ISO dates, inclusive).
+    """
     if limit <= 0:
         raise ValidationError("limit must be positive", code="int_not_positive")
+    clauses: list[str] = []
+    params: list[object] = []
+    for column, value in (
+        ("entity_type", entity_type),
+        ("entity_id", entity_id),
+        ("actor", actor),
+        ("action", action),
+    ):
+        if value is not None:
+            clauses.append(f"{column} = ?")
+            params.append(value)
+    if since is not None:
+        clauses.append("substr(created_at, 1, 10) >= ?")
+        params.append(since)
+    if until is not None:
+        clauses.append("substr(created_at, 1, 10) <= ?")
+        params.append(until)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     with db.read() as conn:
         rows = fetch_all(
             conn,
-            "SELECT * FROM audit_log"
-            " WHERE (? IS NULL OR entity_type = ?) AND (? IS NULL OR entity_id = ?)"
-            " ORDER BY id DESC LIMIT ?",
-            (entity_type, entity_type, entity_id, entity_id, limit),
+            f"SELECT * FROM audit_log{where} ORDER BY id DESC LIMIT ?",  # noqa: S608
+            (*params, limit),
         )
     for row in rows:
         row["detail"] = json.loads(str(row["detail"]))
