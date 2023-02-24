@@ -99,7 +99,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     tier = contract.add_parser("rebate-tier", help="set a rebate tier (draft only)")
     tier.add_argument("contract_id", type=int)
     tier.add_argument("--threshold", required=True, help="spend threshold, decimal")
-    tier.add_argument("--rebate-bp", type=int, required=True, help="rebate bp, 500 = 5%")
+    tier.add_argument("--rebate-bp", type=int, required=True, help="rebate bp, 500 = 5%%")
     tier_remove = contract.add_parser("rebate-tier-remove", help="remove a rebate tier")
     tier_remove.add_argument("contract_id", type=int)
     tier_remove.add_argument("--threshold", required=True, help="spend threshold, decimal")
