@@ -35,6 +35,7 @@ from datetime import date, timedelta
 
 from standfast.billing import tax_cents
 from standfast.contracts import contract_row
+from standfast.customers import customer_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
@@ -206,13 +207,6 @@ def insert_invoice_draft(
     invoice_id = int(cursor.lastrowid or 0)
     assign_reference(conn, "invoices", invoice_id, "INV")
     return invoice_id
-
-
-def customer_row(conn: sqlite3.Connection, customer_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    if row is None:
-        raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
-    return row
 
 
 def create_invoice(

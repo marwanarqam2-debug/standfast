@@ -24,6 +24,8 @@ jobs:
         run: mypy src/standfast
       - name: Dependency audit
         run: pip-audit
+      - name: Duplication gate
+        run: uv run python tools/duplication.py
 
   test:
     strategy:
