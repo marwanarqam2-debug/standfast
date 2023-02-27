@@ -19,7 +19,44 @@ from standfast.design import (
     HANDLING_MINUTES,
     TUBE_WEIGHT_KG_PER_M,
 )
-from standfast.takeoff import ITEM_LABELS, TakeOffItem
+
+#: Take-off line items in reporting order: key to human label. The
+#: keys are stable identifiers -- quote-from-design maps them to
+#: catalogue SKUs -- so they never change spelling once shipped.
+ITEM_LABELS: tuple[tuple[str, str], ...] = (
+    ("standards", "Standards"),
+    ("ledgers", "Ledgers"),
+    ("transoms", "Transoms"),
+    ("boards", "Scaffold boards"),
+    ("toe_boards", "Toe boards"),
+    ("guardrails", "Guardrail tubes"),
+    ("diagonal_bracing", "Diagonal bracing tubes"),
+    ("ties", "Ties"),
+    ("couplers_right_angle", "Right-angle couplers"),
+    ("couplers_swivel", "Swivel couplers"),
+    ("couplers_sleeve", "Sleeve couplers"),
+    ("base_plates", "Base plates"),
+    ("sole_boards", "Sole boards"),
+)
+
+ITEM_KEYS = tuple(key for key, _ in ITEM_LABELS)
+
+
+@dataclass(frozen=True)
+class TakeOffItem:
+    key: str
+    label: str
+    quantity: int
+    weight_kg: float
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "key": self.key,
+            "label": self.label,
+            "quantity": self.quantity,
+            "weight_kg": self.weight_kg,
+        }
+
 
 #: Labels for items only the variant designs use, merged over the
 #: facade item labels so every key a variant counts has one label.
