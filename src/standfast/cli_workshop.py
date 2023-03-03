@@ -16,7 +16,7 @@ from standfast.analytics.workshop import (
     repair_vs_replacement,
     turnaround_report,
 )
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import Handler, dispatch_table, optional_date
 from standfast.money import parse_money
 from standfast.store import Database
 from standfast.workshop import (
@@ -124,119 +124,105 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     versus.add_argument("--finished-only", action="store_true", help="exclude open orders")
 
 
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("repair-order", "raise"): lambda db, args, actor: raise_repair_order(
+        db,
+        actor=actor(args),
+        sku=args.sku,
+        quantity=args.quantity,
+        fault_description=args.fault,
+        source=args.source,
+        source_hire_id=args.hire_id,
+        source_inspection_id=args.inspection_id,
+        priority=args.priority,
+        labour_rate_cents_per_hour=parse_money(args.labour_rate, field="labour rate"),
+        from_location_id=args.from_location_id,
+        raised_on=optional_date(args.date, "raised date"),
+        notes=args.notes,
+    ),
+    ("repair-order", "list"): lambda db, args, actor: list_repair_orders(
+        db, status=args.status, sku=args.sku
+    ),
+    ("repair-order", "show"): lambda db, args, actor: get_repair_order(db, args.repair_order_id),
+    ("repair-order", "start"): lambda db, args, actor: start_repair_order(
+        db,
+        actor=actor(args),
+        repair_order_id=args.repair_order_id,
+        started_on=optional_date(args.date, "started date"),
+    ),
+    ("repair-order", "await-parts"): lambda db, args, actor: await_parts(
+        db, actor=actor(args), repair_order_id=args.repair_order_id
+    ),
+    ("repair-order", "resume"): lambda db, args, actor: resume_repair_order(
+        db, actor=actor(args), repair_order_id=args.repair_order_id
+    ),
+    ("repair-order", "reprioritise"): lambda db, args, actor: reprioritise_repair_order(
+        db,
+        actor=actor(args),
+        repair_order_id=args.repair_order_id,
+        priority=args.priority,
+    ),
+    ("repair-order", "cancel"): lambda db, args, actor: cancel_repair_order(
+        db, actor=actor(args), repair_order_id=args.repair_order_id, reason=args.reason
+    ),
+    ("repair-order", "add-part"): lambda db, args, actor: add_repair_part(
+        db,
+        actor=actor(args),
+        repair_order_id=args.repair_order_id,
+        sku=args.sku,
+        quantity=args.quantity,
+        unit_cost_cents=(
+            parse_money(args.unit_cost, field="unit cost") if args.unit_cost is not None else None
+        ),
+    ),
+    ("repair-order", "remove-part"): lambda db, args, actor: remove_repair_part(
+        db, actor=actor(args), repair_order_id=args.repair_order_id, sku=args.sku
+    ),
+    ("repair-order", "labour"): lambda db, args, actor: log_labour(
+        db,
+        actor=actor(args),
+        repair_order_id=args.repair_order_id,
+        minutes=args.minutes,
+        rate_cents_per_hour=(
+            parse_money(args.labour_rate, field="labour rate")
+            if args.labour_rate is not None
+            else None
+        ),
+    ),
+    ("repair-order", "complete"): lambda db, args, actor: complete_repair_order(
+        db,
+        actor=actor(args),
+        repair_order_id=args.repair_order_id,
+        completed_on=optional_date(args.date, "completed date"),
+        labour_minutes=args.labour_minutes,
+        to_location_id=args.to_location_id,
+    ),
+    ("repair-order", "scrap"): lambda db, args, actor: scrap_repair_order(
+        db,
+        actor=actor(args),
+        repair_order_id=args.repair_order_id,
+        reason=args.reason,
+        completed_on=optional_date(args.date, "scrapped date"),
+        labour_minutes=args.labour_minutes,
+    ),
+    ("report", "repair-queue"): lambda db, args, actor: repair_queue(
+        db,
+        as_of=optional_date(args.as_of, "as-of date"),
+    ),
+    ("report", "repair-turnaround"): lambda db, args, actor: turnaround_report(
+        db,
+        date_from=(optional_date(args.date_from, "from date")),
+        date_to=optional_date(args.date_to, "to date"),
+    ),
+    ("report", "repair-vs-replacement"): lambda db, args, actor: repair_vs_replacement(
+        db,
+        only_exceeds=args.only_exceeds,
+        include_open=not args.finished_only,
+    ),
+}
+
+
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-
-    if command == "repair-order":
-        if subcommand == "raise":
-            return raise_repair_order(
-                db,
-                actor=actor(args),
-                sku=args.sku,
-                quantity=args.quantity,
-                fault_description=args.fault,
-                source=args.source,
-                source_hire_id=args.hire_id,
-                source_inspection_id=args.inspection_id,
-                priority=args.priority,
-                labour_rate_cents_per_hour=parse_money(args.labour_rate, field="labour rate"),
-                from_location_id=args.from_location_id,
-                raised_on=optional_date(args.date, "raised date"),
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_repair_orders(db, status=args.status, sku=args.sku)
-        if subcommand == "show":
-            return get_repair_order(db, args.repair_order_id)
-        if subcommand == "start":
-            return start_repair_order(
-                db,
-                actor=actor(args),
-                repair_order_id=args.repair_order_id,
-                started_on=optional_date(args.date, "started date"),
-            )
-        if subcommand == "await-parts":
-            return await_parts(db, actor=actor(args), repair_order_id=args.repair_order_id)
-        if subcommand == "resume":
-            return resume_repair_order(db, actor=actor(args), repair_order_id=args.repair_order_id)
-        if subcommand == "reprioritise":
-            return reprioritise_repair_order(
-                db,
-                actor=actor(args),
-                repair_order_id=args.repair_order_id,
-                priority=args.priority,
-            )
-        if subcommand == "cancel":
-            return cancel_repair_order(
-                db, actor=actor(args), repair_order_id=args.repair_order_id, reason=args.reason
-            )
-        if subcommand == "add-part":
-            return add_repair_part(
-                db,
-                actor=actor(args),
-                repair_order_id=args.repair_order_id,
-                sku=args.sku,
-                quantity=args.quantity,
-                unit_cost_cents=(
-                    parse_money(args.unit_cost, field="unit cost")
-                    if args.unit_cost is not None
-                    else None
-                ),
-            )
-        if subcommand == "remove-part":
-            return remove_repair_part(
-                db, actor=actor(args), repair_order_id=args.repair_order_id, sku=args.sku
-            )
-        if subcommand == "labour":
-            return log_labour(
-                db,
-                actor=actor(args),
-                repair_order_id=args.repair_order_id,
-                minutes=args.minutes,
-                rate_cents_per_hour=(
-                    parse_money(args.labour_rate, field="labour rate")
-                    if args.labour_rate is not None
-                    else None
-                ),
-            )
-        if subcommand == "complete":
-            return complete_repair_order(
-                db,
-                actor=actor(args),
-                repair_order_id=args.repair_order_id,
-                completed_on=optional_date(args.date, "completed date"),
-                labour_minutes=args.labour_minutes,
-                to_location_id=args.to_location_id,
-            )
-        if subcommand == "scrap":
-            return scrap_repair_order(
-                db,
-                actor=actor(args),
-                repair_order_id=args.repair_order_id,
-                reason=args.reason,
-                completed_on=optional_date(args.date, "scrapped date"),
-                labour_minutes=args.labour_minutes,
-            )
-
-    if command == "report":
-        if subcommand == "repair-queue":
-            return repair_queue(
-                db,
-                as_of=optional_date(args.as_of, "as-of date"),
-            )
-        if subcommand == "repair-turnaround":
-            return turnaround_report(
-                db,
-                date_from=(optional_date(args.date_from, "from date")),
-                date_to=optional_date(args.date_to, "to date"),
-            )
-        if subcommand == "repair-vs-replacement":
-            return repair_vs_replacement(
-                db,
-                only_exceeds=args.only_exceeds,
-                include_open=not args.finished_only,
-            )
-
-    return NOT_HANDLED
+    return dispatch_table(_HANDLERS, db, args, actor)
