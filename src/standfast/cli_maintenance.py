@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.analytics.maintenance import maintenance_due
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import Handler, dispatch_table, optional_date
 from standfast.maintenance import (
     create_maintenance_schedule,
     get_maintenance_schedule,
@@ -67,61 +67,57 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     due.add_argument("--all", action="store_true", help="include healthy schedules")
 
 
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("maintenance", "add"): lambda db, args, actor: create_maintenance_schedule(
+        db,
+        actor=actor(args),
+        service_kind=args.service,
+        vehicle_id=args.vehicle_id,
+        equipment_name=args.equipment,
+        yard_id=args.yard_id,
+        safety_critical=args.safety_critical,
+        interval_days=args.interval_days,
+        interval_km=args.interval_km,
+        last_done_on=(optional_date(args.last_done, "last done date")),
+        last_done_km=args.last_done_km,
+        next_due_on=(optional_date(args.next_due, "next due date")),
+        next_due_km=args.next_due_km,
+        notes=args.notes,
+    ),
+    ("maintenance", "list"): lambda db, args, actor: list_maintenance_schedules(
+        db,
+        status=args.status,
+        vehicle_id=args.vehicle_id,
+        safety_critical=True if args.safety_critical else None,
+    ),
+    ("maintenance", "show"): lambda db, args, actor: get_maintenance_schedule(db, args.schedule_id),
+    ("maintenance", "status"): lambda db, args, actor: set_maintenance_schedule_status(
+        db, actor=actor(args), schedule_id=args.schedule_id, status=args.status
+    ),
+    ("maintenance", "service"): lambda db, args, actor: record_service(
+        db,
+        actor=actor(args),
+        schedule_id=args.schedule_id,
+        serviced_on=parse_date(args.date, field="serviced date"),
+        performed_by=args.performed_by,
+        odometer_km=args.odometer_km,
+        cost_cents=parse_money(args.cost, field="service cost"),
+        notes=args.notes,
+    ),
+    ("maintenance", "records"): lambda db, args, actor: list_service_records(
+        db, schedule_id=args.schedule_id
+    ),
+    ("maintenance", "due"): lambda db, args, actor: maintenance_due(
+        db,
+        as_of=optional_date(args.as_of, "as-of date"),
+        within_days=args.within_days,
+        within_km=args.within_km,
+        include_all=args.all,
+    ),
+}
+
+
 def dispatch(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command != "maintenance":
-        return NOT_HANDLED
-    if subcommand == "add":
-        return create_maintenance_schedule(
-            db,
-            actor=actor(args),
-            service_kind=args.service,
-            vehicle_id=args.vehicle_id,
-            equipment_name=args.equipment,
-            yard_id=args.yard_id,
-            safety_critical=args.safety_critical,
-            interval_days=args.interval_days,
-            interval_km=args.interval_km,
-            last_done_on=(optional_date(args.last_done, "last done date")),
-            last_done_km=args.last_done_km,
-            next_due_on=(optional_date(args.next_due, "next due date")),
-            next_due_km=args.next_due_km,
-            notes=args.notes,
-        )
-    if subcommand == "list":
-        return list_maintenance_schedules(
-            db,
-            status=args.status,
-            vehicle_id=args.vehicle_id,
-            safety_critical=True if args.safety_critical else None,
-        )
-    if subcommand == "show":
-        return get_maintenance_schedule(db, args.schedule_id)
-    if subcommand == "status":
-        return set_maintenance_schedule_status(
-            db, actor=actor(args), schedule_id=args.schedule_id, status=args.status
-        )
-    if subcommand == "service":
-        return record_service(
-            db,
-            actor=actor(args),
-            schedule_id=args.schedule_id,
-            serviced_on=parse_date(args.date, field="serviced date"),
-            performed_by=args.performed_by,
-            odometer_km=args.odometer_km,
-            cost_cents=parse_money(args.cost, field="service cost"),
-            notes=args.notes,
-        )
-    if subcommand == "records":
-        return list_service_records(db, schedule_id=args.schedule_id)
-    if subcommand == "due":
-        return maintenance_due(
-            db,
-            as_of=optional_date(args.as_of, "as-of date"),
-            within_days=args.within_days,
-            within_km=args.within_km,
-            include_all=args.all,
-        )
-    return NOT_HANDLED
+    return dispatch_table(_HANDLERS, db, args, actor)
