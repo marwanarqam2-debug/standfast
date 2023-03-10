@@ -103,3 +103,13 @@ def test_design_links_and_traceability(db: Database, actor: str) -> None:
     assert excinfo.value.code == "design_site_customer_mismatch"
     with pytest.raises(NotFoundError):
         get_design(db, 9999)
+
+
+def test_metrics_designs_section(db: Database, actor: str) -> None:
+    from standfast.analytics.metrics import collect_metrics
+
+    save_design(db, actor=actor, name="Atrium", kind="birdcage", spec=BIRDCAGE)
+    metrics = collect_metrics(db)
+    assert metrics["designs"]["by_status"]["draft"] == 1
+    assert metrics["designs"]["by_kind"] == {"birdcage": 1}
+    assert metrics["designs"]["quoted"] == 0

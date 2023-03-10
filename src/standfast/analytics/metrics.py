@@ -49,6 +49,7 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "contracts": ("draft", "active", "terminated"),
     "call_off_orders": ("draft", "placed", "fulfilled", "cancelled"),
     "assets": ("in_service", "disposed"),
+    "designs": ("draft", "final", "superseded"),
 }
 
 
@@ -342,6 +343,24 @@ def _assets(conn: sqlite3.Connection) -> Row:
     )
 
 
+def _designs(conn: sqlite3.Connection) -> Row:
+    by_kind = {
+        str(row["kind"]): int(row["n"])
+        for row in fetch_all(conn, "SELECT kind, COUNT(*) AS n FROM designs GROUP BY kind")
+    }
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM quotes WHERE design_id IS NOT NULL) AS quoted,"
+        " (SELECT COUNT(*) FROM hires WHERE design_id IS NOT NULL) AS hired",
+    )
+    return _section(
+        _by_status(conn, "designs"),
+        by_kind=by_kind,
+        quoted=int(row["quoted"]),
+        hired=int(row["hired"]),
+    )
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -367,5 +386,6 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "transfers": _transfers(conn),
             "contracts": _contracts(conn, effective),
             "assets": _assets(conn),
+            "designs": _designs(conn),
             "audit": _audit(conn, effective),
         }
