@@ -6,6 +6,34 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Design depth: birdcage, stair/access tower, loading bay,
+  cantilever (counterweight ballast from the overturning moment at
+  a stated factor of safety) and chimney saddle take-offs alongside
+  the facade scaffold, all sharing one geometry/assembly core and
+  the estimating-aid disclaimer. Saved designs (migration 16) with
+  revision/supersession, finalising, item-level comparison and
+  design -> quote -> hire traceability; quotes can be drafted from
+  a saved design of any kind. See docs/design.md.
+- `doctor` deep consistency checks (stock pools, availability,
+  totals reconciliation, references, audit actors, foreign keys,
+  saved designs recompute) with exit 1 on problems, and audit
+  filters by actor, action and date range.
+- Quality gates: seeded property tests (money round-trip, billing
+  monotonicity, tax split-invariance, design growth, ballast
+  coverage), stock conservation fuzz, docs-example parsing,
+  exhaustive CLI help coverage (which caught and fixed bare `%`
+  in three help strings), and a duplication gate in CI with
+  ratcheted ceilings (0.30% shingle share, zero duplicated
+  function bodies).
+
+### Changed
+
+- CLI dispatch for permits, incidents, maintenance, workshop,
+  certifications and yards is now handler tables over one shared
+  lookup instead of nested if-chains.
+
 ## [0.12.0] - 2023-12-24
 
 ### Added

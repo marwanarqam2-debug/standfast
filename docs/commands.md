@@ -27,6 +27,7 @@ conflict, illegal state), `2` unusable input or environment.
 |---|---|
 | `init` | Create the database and apply migrations (idempotent) |
 | `health` | Database, schema-version and integrity status; exit 0 when healthy, 2 otherwise |
+| `doctor` | Deep consistency checks: stock pools, availability, invoice/quote totals, references, audit actors, foreign keys, saved designs recompute; exit 1 on problems, 2 if unusable |
 
 ## Customers and sites
 
@@ -217,6 +218,19 @@ customer cannot close while money is owed.
 | Command | Purpose |
 |---|---|
 | `design takeoff --facade-length M --height M [--bay-length M] [--lift-height M] [--width M] [--boarded-lifts N] [--load-class light\|medium\|heavy] [--tie-pattern PATTERN]` | Component quantities, weight, imposed load and erection/dismantle crew-hours for an independent tied scaffold |
+| `design kinds` | List the six design kinds and their spec fields |
+| `design birdcage --length M --width M --height M [--boarded-lifts N]` | Birdcage grid take-off, boarded at the top by default |
+| `design stair-tower --height M [--length M] [--width M] [--flights-per-lift 1\|2]` | Stair/access tower take-off |
+| `design loading-bay --width M --depth M --height M [--gates N]` | Loading bay take-off, double-boarded platform |
+| `design cantilever --projection M --width M [--back-span M] [--needles N]` | Cantilever take-off with ballast from the overturning moment |
+| `design chimney-saddle --chimney-width M --chimney-depth M [--roof-pitch DEG]` | Chimney saddle take-off |
+| `design save --name NAME --kind KIND --spec-json JSON [--customer-id ID] [--site-id ID]` | Compute and save a design (spec and result together) |
+| `design list [--status draft\|final\|superseded] [--kind KIND]` | List saved designs |
+| `design show ID` | Saved design with spec and result |
+| `design revise ID --spec-json JSON` | Next revision of a draft; the old row is superseded |
+| `design finalise ID` | Lock a draft design as final |
+| `design compare LEFT RIGHT` | Item and total differences between two designs |
+| `design trace ID` | Design revisions, quotes raised and hires converted |
 
 The take-off is pure arithmetic: it needs no database and no actor.
 Load classes price at 75/200/300 kg/m²; tie patterns are
@@ -234,6 +248,7 @@ assumptions: [design.md](design.md).
 |---|---|
 | `quote create --customer-id ID --valid-until DATE --start DATE --end DATE [--site-id ID] [--deposit AMOUNT] [--tax-rate-bp N] [--notes TEXT]` | Create a draft quote (reference `Q-000001`, …); hire weeks derive from the period |
 | `quote from-design --customer-id ID --valid-until DATE --start DATE --end DATE --facade-length M --height M [design options] [--sku-map ITEM=SKU]...` | Draft a quote priced from a design take-off; the take-off is stored on the quote |
+| `quote from-saved-design DESIGN_ID --customer-id ID --valid-until DATE --start DATE --end DATE [--sku-map ITEM=SKU]...` | Draft a quote from a saved design of any kind, linked design -> quote -> hire; superseded designs cannot be quoted |
 | `quote add-line ID [--kind component\|transport\|erection\|dismantle\|manual] [--sku SKU] [--description TEXT] --quantity N [--weekly-rate AMOUNT] [--weeks N]` | Add a line to a draft. Component lines default to the catalogue rate and the hire weeks; manual lines need a description and rate, weeks default to 1 |
 | `quote remove-line ID LINE_ID` | Remove a line from a draft quote |
 | `quote show ID` | Quote with lines, totals and any stored design |
@@ -404,7 +419,7 @@ Money fields are integer cents in JSON and decimal amounts in text.
 | `report quote-funnel [--from DATE] [--to DATE]` | Quote outcomes by sent month with conversion basis points |
 | `report overdue-trends [--from DATE] [--to DATE]` | Overdue hires/invoices as they stood at each month end |
 | `report stock-value` | Stock at replacement cost by pool and location |
-| `audit list [--entity-type TYPE] [--entity-id ID] [--limit N]` | Most recent audit entries, newest first |
+| `audit list [--entity-type TYPE] [--entity-id ID] [--actor NAME] [--action ACTION] [--since DATE] [--until DATE] [--limit N]` | Most recent audit entries, newest first, filters combine |
 
 Range reports default to 1 January this year through today. See
 [reporting.md](reporting.md) for definitions and denominators.
