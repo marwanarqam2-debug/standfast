@@ -13,10 +13,8 @@ contain further colons; the hazard name may not.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
-from standfast.cli_args import Handler, dispatch_table, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.errors import ValidationError
 from standfast.permits import (
     PERMIT_KINDS,
@@ -38,7 +36,6 @@ from standfast.risk_assessments import (
     record_rams_review,
     remove_hazard,
 )
-from standfast.store import Database
 from standfast.validate import parse_date
 
 
@@ -249,7 +246,4 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    return dispatch_table(_HANDLERS, db, args, actor)
+dispatch = make_dispatch(_HANDLERS)

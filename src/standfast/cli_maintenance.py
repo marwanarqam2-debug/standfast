@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
 from standfast.analytics.maintenance import maintenance_due
-from standfast.cli_args import Handler, dispatch_table, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.maintenance import (
     create_maintenance_schedule,
     get_maintenance_schedule,
@@ -17,7 +15,6 @@ from standfast.maintenance import (
     set_maintenance_schedule_status,
 )
 from standfast.money import parse_money
-from standfast.store import Database
 from standfast.validate import parse_date
 
 
@@ -117,7 +114,4 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    return dispatch_table(_HANDLERS, db, args, actor)
+dispatch = make_dispatch(_HANDLERS)

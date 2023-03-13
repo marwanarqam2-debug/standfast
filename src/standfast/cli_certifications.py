@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from datetime import date
-from typing import Any
 
 from standfast.analytics.safety import expiring_certifications
 from standfast.certification_types import (
@@ -24,9 +22,8 @@ from standfast.certifications import (
     renew_certification,
     revoke_certification,
 )
-from standfast.cli_args import Handler, dispatch_table, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.eligibility import crew_eligibility
-from standfast.store import Database
 from standfast.training import expiring_training, list_training, record_training
 from standfast.validate import parse_date
 
@@ -239,7 +236,4 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    return dispatch_table(_HANDLERS, db, args, actor)
+dispatch = make_dispatch(_HANDLERS)

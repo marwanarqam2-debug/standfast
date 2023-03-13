@@ -10,8 +10,6 @@ only parses arguments and passes them through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
 from standfast.analytics.yard import (
     list_component_locations,
@@ -19,8 +17,7 @@ from standfast.analytics.yard import (
     reconciliation_report,
     stock_by_location,
 )
-from standfast.cli_args import Handler, dispatch_table
-from standfast.store import Database
+from standfast.cli_args import Handler, make_dispatch
 from standfast.yard_stock import move, pick, put_away
 from standfast.yards import (
     create_location,
@@ -175,7 +172,4 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    return dispatch_table(_HANDLERS, db, args, actor)
+dispatch = make_dispatch(_HANDLERS)

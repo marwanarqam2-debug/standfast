@@ -55,3 +55,14 @@ def dispatch_table(
     if handler is None:
         return NOT_HANDLED
     return handler(db, args, actor)
+
+
+def make_dispatch(
+    table: dict[tuple[str, str | None], Handler],
+) -> Callable[[Any, Any, Callable[[Any], str]], Any]:
+    """Build a registry module's ``dispatch`` from its handler table."""
+
+    def dispatch(db: Any, args: Any, actor: Callable[[Any], str]) -> Any:
+        return dispatch_table(table, db, args, actor)
+
+    return dispatch

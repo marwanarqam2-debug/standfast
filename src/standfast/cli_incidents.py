@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 from standfast.analytics.safety import incident_rate_report
-from standfast.cli_args import Handler, dispatch_table, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
     add_corrective_action,
@@ -172,7 +171,4 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    return dispatch_table(_HANDLERS, db, args, actor)
+dispatch = make_dispatch(_HANDLERS)

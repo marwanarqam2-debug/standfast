@@ -8,17 +8,14 @@ them through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
 from standfast.analytics.workshop import (
     repair_queue,
     repair_vs_replacement,
     turnaround_report,
 )
-from standfast.cli_args import Handler, dispatch_table, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.money import parse_money
-from standfast.store import Database
 from standfast.workshop import (
     await_parts,
     cancel_repair_order,
@@ -222,7 +219,4 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    return dispatch_table(_HANDLERS, db, args, actor)
+dispatch = make_dispatch(_HANDLERS)
