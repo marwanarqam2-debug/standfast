@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 from standfast.analytics.safety import incident_rate_report
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
     add_corrective_action,
@@ -91,94 +90,85 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     overdue.add_argument("--as-of", help="ISO date (default: today)")
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
+def _incident_rate(db: Database, args: argparse.Namespace) -> Any:
+    today = date.today()
+    return incident_rate_report(
+        db,
+        date_from=optional_date(args.date_from, "from date") or date(today.year, 1, 1),
+        date_to=optional_date(args.date_to, "to date") or today,
+    )
 
-    if command == "incident":
-        if subcommand == "record":
-            return record_incident(
-                db,
-                actor=actor(args),
-                occurred_on=parse_date(args.occurred_on, field="occurred date"),
-                severity=args.severity,
-                description=args.description,
-                reported_by=args.reported_by,
-                reported_on=optional_date(args.reported_on, "reported date"),
-                hire_id=args.hire_id,
-                site_id=args.site_id,
-                job_id=args.job_id,
-                injured_member_id=args.injured_member_id,
-                injured_name=args.injured_name,
-                lost_time=args.lost_time,
-                lost_days=args.lost_days,
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_incidents(
-                db,
-                severity=args.severity,
-                status=args.status,
-                hire_id=args.hire_id,
-                site_id=args.site_id,
-                job_id=args.job_id,
-                date_from=optional_date(args.date_from, "from date"),
-                date_to=optional_date(args.date_to, "to date"),
-            )
-        if subcommand == "show":
-            return get_incident(db, args.incident_id)
-        if subcommand == "status":
-            return set_incident_status(
-                db,
-                actor=actor(args),
-                incident_id=args.incident_id,
-                status=args.status,
-                root_cause=args.root_cause,
-                closed_on=optional_date(args.date, "closure date"),
-            )
 
-    if command == "corrective-action":
-        if subcommand == "add":
-            return add_corrective_action(
-                db,
-                actor=actor(args),
-                incident_id=args.incident_id,
-                description=args.description,
-                owner=args.owner,
-                due_on=parse_date(args.due_on, field="due date"),
-            )
-        if subcommand == "list":
-            return list_corrective_actions(
-                db,
-                incident_id=args.incident_id,
-                owner=args.owner,
-                status=args.status,
-                as_of=optional_date(args.as_of, "as-of date"),
-            )
-        if subcommand == "complete":
-            return complete_corrective_action(
-                db,
-                actor=actor(args),
-                action_id=args.action_id,
-                completed_on=optional_date(args.date, "completion date"),
-                completion_note=args.note,
-            )
-        if subcommand == "cancel":
-            return cancel_corrective_action(
-                db, actor=actor(args), action_id=args.action_id, reason=args.reason
-            )
-        if subcommand == "overdue":
-            return overdue_corrective_actions(db, as_of=optional_date(args.as_of, "as-of date"))
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("incident", "record"): lambda db, args, actor: record_incident(
+        db,
+        actor=actor(args),
+        occurred_on=parse_date(args.occurred_on, field="occurred date"),
+        severity=args.severity,
+        description=args.description,
+        reported_by=args.reported_by,
+        reported_on=optional_date(args.reported_on, "reported date"),
+        hire_id=args.hire_id,
+        site_id=args.site_id,
+        job_id=args.job_id,
+        injured_member_id=args.injured_member_id,
+        injured_name=args.injured_name,
+        lost_time=args.lost_time,
+        lost_days=args.lost_days,
+        notes=args.notes,
+    ),
+    ("incident", "list"): lambda db, args, actor: list_incidents(
+        db,
+        severity=args.severity,
+        status=args.status,
+        hire_id=args.hire_id,
+        site_id=args.site_id,
+        job_id=args.job_id,
+        date_from=optional_date(args.date_from, "from date"),
+        date_to=optional_date(args.date_to, "to date"),
+    ),
+    ("incident", "show"): lambda db, args, actor: get_incident(db, args.incident_id),
+    ("incident", "status"): lambda db, args, actor: set_incident_status(
+        db,
+        actor=actor(args),
+        incident_id=args.incident_id,
+        status=args.status,
+        root_cause=args.root_cause,
+        closed_on=optional_date(args.date, "closure date"),
+    ),
+    ("corrective-action", "add"): lambda db, args, actor: add_corrective_action(
+        db,
+        actor=actor(args),
+        incident_id=args.incident_id,
+        description=args.description,
+        owner=args.owner,
+        due_on=parse_date(args.due_on, field="due date"),
+    ),
+    ("corrective-action", "list"): lambda db, args, actor: list_corrective_actions(
+        db,
+        incident_id=args.incident_id,
+        owner=args.owner,
+        status=args.status,
+        as_of=optional_date(args.as_of, "as-of date"),
+    ),
+    ("corrective-action", "complete"): lambda db, args, actor: complete_corrective_action(
+        db,
+        actor=actor(args),
+        action_id=args.action_id,
+        completed_on=optional_date(args.date, "completion date"),
+        completion_note=args.note,
+    ),
+    ("corrective-action", "cancel"): lambda db, args, actor: cancel_corrective_action(
+        db, actor=actor(args), action_id=args.action_id, reason=args.reason
+    ),
+    ("corrective-action", "overdue"): lambda db, args, actor: overdue_corrective_actions(
+        db, as_of=optional_date(args.as_of, "as-of date")
+    ),
+    ("report", "incident-rate"): lambda db, args, actor: _incident_rate(db, args),
+    ("report", "overdue-actions"): lambda db, args, actor: overdue_corrective_actions(
+        db, as_of=optional_date(args.as_of, "as-of date")
+    ),
+}
 
-    if command == "report" and subcommand == "incident-rate":
-        today = date.today()
-        return incident_rate_report(
-            db,
-            date_from=optional_date(args.date_from, "from date") or date(today.year, 1, 1),
-            date_to=optional_date(args.date_to, "to date") or today,
-        )
-    if command == "report" and subcommand == "overdue-actions":
-        return overdue_corrective_actions(db, as_of=optional_date(args.as_of, "as-of date"))
 
-    return NOT_HANDLED
+dispatch = make_dispatch(_HANDLERS)

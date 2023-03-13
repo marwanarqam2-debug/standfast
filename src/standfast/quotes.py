@@ -125,6 +125,7 @@ def create_quote(
     notes: str | None = None,
     design: dict[str, Any] | None = None,
     contract_id: int | None = None,
+    design_id: int | None = None,
 ) -> Row:
     """Create a draft quote for a customer and hire period.
 
@@ -167,8 +168,9 @@ def create_quote(
         cursor = conn.execute(
             "INSERT INTO quotes (reference, customer_id, site_id, valid_until,"
             " hire_start_date, hire_end_date, hire_weeks, deposit_cents,"
-            " tax_rate_basis_points, design_json, notes, created_by, created_at, contract_id)"
-            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " tax_rate_basis_points, design_json, notes, created_by, created_at,"
+            " contract_id, design_id)"
+            " VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_id,
                 site_id,
@@ -183,6 +185,7 @@ def create_quote(
                 actor,
                 db.now_iso(),
                 contract_id,
+                design_id,
             ),
         )
         quote_id = int(cursor.lastrowid or 0)

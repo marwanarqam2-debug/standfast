@@ -12,10 +12,10 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.billing import chargeable_weeks, damage_charge, loss_charge
+from standfast.customers import customer_row
 from standfast.errors import ValidationError
 from standfast.invoicing import (
     check_hire_billable,
-    customer_row,
     insert_invoice_draft,
     insert_invoice_line,
     invoice_lines,

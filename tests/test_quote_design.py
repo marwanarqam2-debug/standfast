@@ -25,6 +25,13 @@ CATEGORIES = {
     "couplers_sleeve": "coupler",
     "base_plates": "fitting",
     "sole_boards": "board",
+    "stair_treads": "fitting",
+    "landing_boards": "board",
+    "gates": "fitting",
+    "ballast_blocks": "fitting",
+    "anchors": "fitting",
+    "needles": "tube",
+    "ladders": "fitting",
 }
 
 
@@ -87,8 +94,8 @@ def test_quote_from_design_prices_every_takeoff_item(
     assert quote["subtotal_cents"] == total_units * 2 * 100
     assert quote["tax_cents"] == quote["subtotal_cents"] // 5
     # The design record is stored with the quote for audit.
-    assert quote["design"]["bays"] == 5
-    assert quote["design"]["load_class"] == "medium"
+    assert quote["design"]["geometry"]["bays"] == 5
+    assert quote["design"]["inputs"]["load_class"] == "medium"
     assert "not structural certification" in quote["design"]["disclaimer"]
 
 
@@ -138,7 +145,7 @@ def test_zero_quantity_item_needs_no_sku(db: Database, actor: str, customer: int
     quote = design_quote(db, actor, customer, spec=make_spec(facade_length_m="1.8", height_m="1.5"))
     skus = {line["sku"] for line in quote["lines"]}
     assert "COUPLER-SLEEVE" not in skus
-    assert quote["design"]["lifts"] == 1
+    assert quote["design"]["geometry"]["lifts"] == 1
 
 
 def test_retired_mapped_component_refused(db: Database, actor: str, customer: int) -> None:

@@ -451,7 +451,7 @@ def test_quote_from_design_and_report_cli(capsys, db_path: str) -> None:
     )
     assert code == 0
     assert len(quote["lines"]) == 13  # type: ignore[index]
-    assert quote["design"]["bays"] == 5  # type: ignore[index]
+    assert quote["design"]["geometry"]["bays"] == 5  # type: ignore[index]
     code, report = run_json(capsys, ["--db", db_path, "--json", "quote", "report"])
     assert code == 0
     assert report["quotes_total"] == 1  # type: ignore[index]

@@ -12,7 +12,8 @@ cli_args.py     shared optional-date argument parsing
 cli_core.py     customer, site, component, stock and hire commands
 cli_ops.py      crew, vehicle, job and inspection commands
 cli_invoicing.py invoice, payment, ageing, exposure, statement commands
-cli_quotes.py   design take-off, quote and metrics commands
+cli_quotes.py   quote and metrics commands
+cli_design.py   design take-offs (all kinds) and saved designs
 cli_yards.py    yard, location, component-location and yard report commands
 cli_deliveries.py delivery planning and lifecycle commands
 cli_purchasing.py supplier, purchase order and receipt commands
@@ -46,8 +47,15 @@ hire_invoicing.py translating a hire into invoice lines
 payments.py     payments and credit notes against issued invoices
 receivables.py  balances, ageing, overdue invoices, statements
 billing.py      pure money arithmetic (weekly hire, damage, loss, tax)
-design.py       scaffold spec validation and component count formulas
-takeoff.py      take-off assembly: weight, load, crew-hours, warnings
+design.py       facade spec validation and component count formulas
+design_geometry.py shared dimension parsing and geometry rules
+design_assembly.py one take-off assembly for every design kind
+design_structures.py birdcage, stair tower and loading bay take-offs
+design_special.py cantilever (ballast) and chimney saddle take-offs
+design_kinds.py kind registry: compute any take-off from a spec
+designs.py      saved designs: revision, compare, traceability
+takeoff.py      facade take-off shape over the shared assembly
+doctor.py       deep consistency checks beyond health
 quotes.py       quote creation, lines and pricing
 quote_lifecycle.py quote send/accept/reject/expire transitions
 quote_conversion.py conversion to hires and the funnel report

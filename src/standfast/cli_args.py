@@ -9,7 +9,9 @@ present must be a real ISO date) is stated once.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from standfast.validate import parse_date
 
@@ -29,3 +31,38 @@ def optional_date(value: str | None, field: str) -> date | None:
 def date_or_today(value: str | None, field: str) -> date:
     """Parse an optional ISO date argument, defaulting to today."""
     return optional_date(value, field) or date.today()
+
+
+Handler = Callable[[Any, Any, Callable[[Any], str]], Any]
+
+
+def dispatch_table(
+    table: dict[tuple[str, str | None], Handler],
+    db: Any,
+    args: Any,
+    actor: Callable[[Any], str],
+) -> Any:
+    """Run the handler for ``(command, subcommand)`` or NOT_HANDLED.
+
+    Command groups declare a table of ``(command, subcommand)`` to
+    handler callables taking ``(db, args, actor)`` instead of nested
+    if-chains; this is the one lookup they all share.
+    """
+    command = str(getattr(args, "command", ""))
+    subcommand = getattr(args, "subcommand", None)
+    subcommand = str(subcommand) if subcommand is not None else None
+    handler = table.get((command, subcommand))
+    if handler is None:
+        return NOT_HANDLED
+    return handler(db, args, actor)
+
+
+def make_dispatch(
+    table: dict[tuple[str, str | None], Handler],
+) -> Callable[[Any, Any, Callable[[Any], str]], Any]:
+    """Build a registry module's ``dispatch`` from its handler table."""
+
+    def dispatch(db: Any, args: Any, actor: Callable[[Any], str]) -> Any:
+        return dispatch_table(table, db, args, actor)
+
+    return dispatch

@@ -89,6 +89,7 @@ def convert_quote(
             deposit_cents=int(quote["deposit_cents"]),
             notes=f"Converted from quote {quote['reference']}",
             contract_id=int(quote["contract_id"]) if quote["contract_id"] is not None else None,
+            design_id=int(quote["design_id"]) if quote["design_id"] is not None else None,
         )
         hire_id = int(hire["id"])
         for sku in sorted(aggregated):

@@ -65,7 +65,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     )
     customer.add_argument("customer_id", type=int)
     customer.add_argument("--tier", choices=["standard", "trade", "contract", "partner"])
-    customer.add_argument("--discount-bp", type=int, help="basis points, 1000 = 10%")
+    customer.add_argument("--discount-bp", type=int, help="basis points, 1000 = 10%%")
     customer.add_argument("--price-list-id", type=int)
     customer.add_argument("--clear-price-list", action="store_true")
 
@@ -82,7 +82,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     bulk = pricing.add_parser(
         "bulk-adjust", help="move rates by signed basis points (dry-run previews)"
     )
-    bulk.add_argument("--change-bp", type=int, required=True, help="e.g. 500 = +5%")
+    bulk.add_argument("--change-bp", type=int, required=True, help="e.g. 500 = +5%%")
     bulk.add_argument("--price-list-id", type=int, help="omit for standard rates")
     bulk.add_argument("--reason", default="bulk adjustment")
     bulk.add_argument("--dry-run", action="store_true")

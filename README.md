@@ -78,9 +78,12 @@ refused rather than held as credit, corrections after issue are credit
 notes with a reason, and a customer's unpaid invoices count against
 their credit limit when new hires are reserved.
 
-Quoting starts from the scaffold itself. The design take-off estimates
-component quantities, weight and crew-hours from facade dimensions,
-and a quote can be drafted straight from it:
+Quoting starts from the scaffold itself. Design take-offs estimate
+component quantities, weight and crew-hours for six scaffold kinds —
+independent tied facade, birdcage, stair tower, loading bay,
+cantilever (with ballast computed from the overturning moment) and
+chimney saddle — designs can be saved, revised and compared, and a
+quote can be drafted straight from any of them:
 
 ```bash
 python -m standfast design takeoff --facade-length 10 --height 6 --load-class medium

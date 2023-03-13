@@ -10,8 +10,6 @@ only parses arguments and passes them through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
 from standfast.analytics.yard import (
     list_component_locations,
@@ -19,8 +17,7 @@ from standfast.analytics.yard import (
     reconciliation_report,
     stock_by_location,
 )
-from standfast.cli_args import NOT_HANDLED
-from standfast.store import Database
+from standfast.cli_args import Handler, make_dispatch
 from standfast.yard_stock import move, pick, put_away
 from standfast.yards import (
     create_location,
@@ -112,83 +109,67 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     )
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("yard", "add"): lambda db, args, actor: create_yard(
+        db, actor=actor(args), name=args.name, address=args.address, notes=args.notes
+    ),
+    ("yard", "list"): lambda db, args, actor: list_yards(db, status=args.status),
+    ("yard", "show"): lambda db, args, actor: get_yard(db, args.yard_id),
+    ("yard", "status"): lambda db, args, actor: set_yard_status(
+        db, actor=actor(args), yard_id=args.yard_id, status=args.status
+    ),
+    ("location", "add"): lambda db, args, actor: create_location(
+        db,
+        actor=actor(args),
+        yard_id=args.yard_id,
+        code=args.code,
+        kind=args.kind,
+        capacity_units=args.capacity,
+        notes=args.notes,
+    ),
+    ("location", "list"): lambda db, args, actor: list_locations(
+        db, yard_id=args.yard_id, status=args.status
+    ),
+    ("location", "show"): lambda db, args, actor: get_location(db, args.location_id),
+    ("location", "status"): lambda db, args, actor: set_location_status(
+        db, actor=actor(args), location_id=args.location_id, status=args.status
+    ),
+    ("component-location", "put-away"): lambda db, args, actor: put_away(
+        db,
+        actor=actor(args),
+        sku=args.sku,
+        location_id=args.location_id,
+        quantity=args.quantity,
+        pool=args.pool,
+    ),
+    ("component-location", "pick"): lambda db, args, actor: pick(
+        db,
+        actor=actor(args),
+        sku=args.sku,
+        location_id=args.location_id,
+        quantity=args.quantity,
+        pool=args.pool,
+    ),
+    ("component-location", "move"): lambda db, args, actor: move(
+        db,
+        actor=actor(args),
+        sku=args.sku,
+        from_location_id=args.from_location_id,
+        to_location_id=args.to_location_id,
+        quantity=args.quantity,
+        pool=args.pool,
+    ),
+    ("component-location", "list"): lambda db, args, actor: list_component_locations(
+        db, sku=args.sku, location_id=args.location_id
+    ),
+    ("report", "stock-by-location"): lambda db, args, actor: stock_by_location(
+        db, yard_id=args.yard_id
+    ),
+    ("report", "pick-list"): lambda db, args, actor: pick_list(db, hire_id=args.hire_id),
+    ("report", "reconciliation"): lambda db, args, actor: reconciliation_report(
+        db, sku=args.sku, discrepancies_only=args.discrepancies_only
+    ),
+}
 
-    if command == "yard":
-        if subcommand == "add":
-            return create_yard(
-                db, actor=actor(args), name=args.name, address=args.address, notes=args.notes
-            )
-        if subcommand == "list":
-            return list_yards(db, status=args.status)
-        if subcommand == "show":
-            return get_yard(db, args.yard_id)
-        if subcommand == "status":
-            return set_yard_status(db, actor=actor(args), yard_id=args.yard_id, status=args.status)
 
-    if command == "location":
-        if subcommand == "add":
-            return create_location(
-                db,
-                actor=actor(args),
-                yard_id=args.yard_id,
-                code=args.code,
-                kind=args.kind,
-                capacity_units=args.capacity,
-                notes=args.notes,
-            )
-        if subcommand == "list":
-            return list_locations(db, yard_id=args.yard_id, status=args.status)
-        if subcommand == "show":
-            return get_location(db, args.location_id)
-        if subcommand == "status":
-            return set_location_status(
-                db, actor=actor(args), location_id=args.location_id, status=args.status
-            )
-
-    if command == "component-location":
-        if subcommand == "put-away":
-            return put_away(
-                db,
-                actor=actor(args),
-                sku=args.sku,
-                location_id=args.location_id,
-                quantity=args.quantity,
-                pool=args.pool,
-            )
-        if subcommand == "pick":
-            return pick(
-                db,
-                actor=actor(args),
-                sku=args.sku,
-                location_id=args.location_id,
-                quantity=args.quantity,
-                pool=args.pool,
-            )
-        if subcommand == "move":
-            return move(
-                db,
-                actor=actor(args),
-                sku=args.sku,
-                from_location_id=args.from_location_id,
-                to_location_id=args.to_location_id,
-                quantity=args.quantity,
-                pool=args.pool,
-            )
-        if subcommand == "list":
-            return list_component_locations(db, sku=args.sku, location_id=args.location_id)
-
-    if command == "report":
-        if subcommand == "stock-by-location":
-            return stock_by_location(db, yard_id=args.yard_id)
-        if subcommand == "pick-list":
-            return pick_list(db, hire_id=args.hire_id)
-        if subcommand == "reconciliation":
-            return reconciliation_report(
-                db, sku=args.sku, discrepancies_only=args.discrepancies_only
-            )
-
-    return NOT_HANDLED
+dispatch = make_dispatch(_HANDLERS)

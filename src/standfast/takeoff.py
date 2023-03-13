@@ -1,28 +1,21 @@
-"""Take-off assembly: quantities, weight, load and crew-hours.
+"""Facade take-off: counts from design.py, assembly shared with variants.
 
-Split from :mod:`standfast.design` at the assembly seam: design.py
-validates the spec and counts components per formula; this module
-combines those counts into a priced-ready :class:`TakeOff` with item
-weights, imposed load, crew-hour estimates and warnings. The same
-disclaimer applies: an estimating aid, not structural certification.
+This module keeps the facade result shape (flat fields, long-standing
+JSON) while delegating item weights, totals and crew-hours to
+:mod:`standfast.design_assembly`, the one assembly every design kind
+uses. The same disclaimer applies: an estimating aid, not structural
+certification.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal
 
 from standfast.design import (
-    BOARD_WEIGHT_KG_PER_M,
-    BOARD_WIDTH_M,
     BRACE_SPAN_BAYS,
     DISCLAIMER,
-    DISMANTLE_FRACTION,
-    FITTING_WEIGHTS_KG,
-    HANDLING_MINUTES,
     TIE_TUBE_LENGTH_M,
-    TUBE_WEIGHT_KG_PER_M,
     Geometry,
     ScaffoldSpec,
     bracing_counts,
@@ -32,43 +25,15 @@ from standfast.design import (
     platform_counts,
     tie_count,
 )
+from standfast.design_assembly import ITEM_KEYS, ITEM_LABELS, TakeOffItem, assemble
 
-#: Take-off line items in reporting order: key to human label. The keys
-#: are stable identifiers -- quote-from-design maps them to catalogue
-#: SKUs -- so they never change spelling once shipped.
-ITEM_LABELS: tuple[tuple[str, str], ...] = (
-    ("standards", "Standards"),
-    ("ledgers", "Ledgers"),
-    ("transoms", "Transoms"),
-    ("boards", "Scaffold boards"),
-    ("toe_boards", "Toe boards"),
-    ("guardrails", "Guardrail tubes"),
-    ("diagonal_bracing", "Diagonal bracing tubes"),
-    ("ties", "Ties"),
-    ("couplers_right_angle", "Right-angle couplers"),
-    ("couplers_swivel", "Swivel couplers"),
-    ("couplers_sleeve", "Sleeve couplers"),
-    ("base_plates", "Base plates"),
-    ("sole_boards", "Sole boards"),
+__all__ = ["ITEM_KEYS", "ITEM_LABELS", "TakeOff", "TakeOffItem", "takeoff"]
+from standfast.design_geometry import (
+    board_overhang_warning,
+    collect_warnings,
+    height_warning,
+    part_lift_warning,
 )
-
-ITEM_KEYS = tuple(key for key, _ in ITEM_LABELS)
-
-
-@dataclass(frozen=True)
-class TakeOffItem:
-    key: str
-    label: str
-    quantity: int
-    weight_kg: float
-
-    def as_dict(self) -> dict[str, object]:
-        return {
-            "key": self.key,
-            "label": self.label,
-            "quantity": self.quantity,
-            "weight_kg": self.weight_kg,
-        }
 
 
 @dataclass(frozen=True)
@@ -122,17 +87,18 @@ class TakeOff:
         }
 
 
-def _item_weights_kg(spec: ScaffoldSpec, geo: Geometry, counts: dict[str, int]) -> dict[str, float]:
-    """Estimated weight per item from tube/board lengths and fittings.
+def _lengths_m(
+    spec: ScaffoldSpec, geo: Geometry, counts: dict[str, int]
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Tube and board lengths behind the counts, for shared assembly.
 
-    Tube items weigh by the length actually in the scaffold, not by
-    piece count: standards run the full height at every position,
-    ledgers run the facade at every lift plus the kicker, transoms
-    cross the width, guardrails run the outer face and both ends of
-    each boarded lift, diagonals are the hypotenuse of their span and
-    lift height, and each tie is allowed a metre of tube. Boards weigh
-    by boarded length. Fittings use the unit weights in
-    :data:`FITTING_WEIGHTS_KG`.
+    Tube items weigh by the length actually in the scaffold:
+    standards run the full height at every position, ledgers run the
+    facade at every lift plus the kicker, transoms cross the width,
+    guardrails run the outer face and both ends of each boarded lift,
+    diagonals are the hypotenuse of their span and lift height, and
+    each tie is allowed a metre of tube. Boards weigh by boarded
+    length. Fittings weigh by unit weight in the assembler.
     """
     facade = float(spec.facade_length_m)
     height = float(spec.height_m)
@@ -144,50 +110,41 @@ def _item_weights_kg(spec: ScaffoldSpec, geo: Geometry, counts: dict[str, int]) 
     diagonal_length = facade_diagonals * math.hypot(facade_span, lift) + 2 * geo.lifts * math.hypot(
         width, lift
     )
-    weights = {
-        "standards": 2 * positions * height * TUBE_WEIGHT_KG_PER_M,
-        "ledgers": 2 * facade * (geo.lifts + 1) * TUBE_WEIGHT_KG_PER_M,
-        "transoms": positions * geo.lifts * width * TUBE_WEIGHT_KG_PER_M,
-        "boards": counts["boards"] * float(geo.actual_bay_length_m) * BOARD_WEIGHT_KG_PER_M,
-        "toe_boards": geo.boarded_lifts * (facade + 2 * width) * BOARD_WEIGHT_KG_PER_M,
-        "guardrails": geo.boarded_lifts * (2 * facade + 4 * width) * TUBE_WEIGHT_KG_PER_M,
-        "diagonal_bracing": diagonal_length * TUBE_WEIGHT_KG_PER_M,
-        "ties": counts["ties"] * TIE_TUBE_LENGTH_M * TUBE_WEIGHT_KG_PER_M,
+    tube_lengths = {
+        "standards": 2 * positions * height,
+        "ledgers": 2 * facade * (geo.lifts + 1),
+        "transoms": positions * geo.lifts * width,
+        "guardrails": geo.boarded_lifts * (2 * facade + 4 * width),
+        "diagonal_bracing": diagonal_length,
+        "ties": counts["ties"] * TIE_TUBE_LENGTH_M,
     }
-    for key, unit_weight in FITTING_WEIGHTS_KG.items():
-        weights[key] = counts[key] * unit_weight
-    return weights
+    board_lengths = {
+        "boards": counts["boards"] * float(geo.actual_bay_length_m),
+        "toe_boards": geo.boarded_lifts * (facade + 2 * width),
+    }
+    return tube_lengths, board_lengths
 
 
 def _warnings(spec: ScaffoldSpec, geo: Geometry) -> tuple[str, ...]:
-    warnings: list[str] = []
-    if geo.actual_bay_length_m < spec.bay_length_m:
-        warnings.append(
-            f"facade does not divide into {spec.bay_length_m} m bays; "
-            f"actual bay length is {float(geo.actual_bay_length_m):.3f} m"
-        )
-    if geo.top_lift_height_m < spec.lift_height_m:
-        warnings.append(
-            f"top lift is part height ({float(geo.top_lift_height_m):.3f} m of "
-            f"{spec.lift_height_m} m); standard tubes are still counted per lift"
-        )
-    if geo.boarded_lifts < geo.lifts:
-        warnings.append(
-            f"only {geo.boarded_lifts} of {geo.lifts} lifts are boarded; "
-            "access between lifts (ladders, stair towers) is not included"
-        )
-    boarded_width = geo.boards_across * BOARD_WIDTH_M
-    if boarded_width > spec.width_m:
-        warnings.append(
-            f"{geo.boards_across} whole boards cover {boarded_width} m across a "
-            f"{spec.width_m} m scaffold; expect board overhang or narrower boards"
-        )
-    if spec.height_m > Decimal("20"):
-        warnings.append(
-            "scaffold is over 20 m high; tie pattern, wind loading and foundation "
-            "checks need a bespoke design, not this estimate"
-        )
-    return tuple(warnings)
+    part_bay = (
+        f"facade does not divide into {spec.bay_length_m} m bays; "
+        f"actual bay length is {float(geo.actual_bay_length_m):.3f} m"
+        if geo.actual_bay_length_m < spec.bay_length_m
+        else None
+    )
+    access = (
+        f"only {geo.boarded_lifts} of {geo.lifts} lifts are boarded; "
+        "access between lifts (ladders, stair towers) is not included"
+        if geo.boarded_lifts < geo.lifts
+        else None
+    )
+    return collect_warnings(
+        part_bay,
+        part_lift_warning(spec.height_m, spec.lift_height_m, geo.lifts),
+        access,
+        board_overhang_warning(spec.width_m),
+        height_warning(spec.height_m),
+    )
 
 
 def takeoff(spec: ScaffoldSpec) -> TakeOff:
@@ -204,27 +161,29 @@ def takeoff(spec: ScaffoldSpec) -> TakeOff:
     counts = {**frame_counts(geo), **platform_counts(geo), **bracing_counts(geo)}
     counts["ties"] = tie_count(spec, geo)
     counts.update(coupler_counts(counts, geo))
-    weights = _item_weights_kg(spec, geo, counts)
-    items = tuple(
-        TakeOffItem(
-            key=key,
-            label=label,
-            quantity=counts[key],
-            weight_kg=round(weights[key], 2),
-        )
-        for key, label in ITEM_LABELS
-    )
-    erection_hours = sum(counts[key] * HANDLING_MINUTES[key] for key in ITEM_KEYS) / 60.0
+    tube_lengths, board_lengths = _lengths_m(spec, geo, counts)
     platform_area = float(spec.facade_length_m * spec.width_m)
+    assembled = assemble(
+        kind="facade",
+        title="Independent tied facade scaffold",
+        inputs={},
+        geometry={},
+        counts=counts,
+        tube_lengths_m=tube_lengths,
+        board_lengths_m=board_lengths,
+        platform_area_m2=platform_area,
+        imposed_load_kg=platform_area * spec.load_kg_per_m2,
+        warnings=_warnings(spec, geo),
+    )
     return TakeOff(
         spec=spec,
         geometry=geo,
-        items=items,
-        total_components=sum(counts.values()),
-        total_weight_kg=round(sum(weights.values()), 1),
-        erection_crew_hours=round(erection_hours, 2),
-        dismantle_crew_hours=round(erection_hours * DISMANTLE_FRACTION, 2),
-        platform_area_m2=round(platform_area, 2),
-        imposed_load_kg_per_boarded_lift=round(platform_area * spec.load_kg_per_m2, 1),
-        warnings=_warnings(spec, geo),
+        items=assembled.items,
+        total_components=assembled.total_components,
+        total_weight_kg=assembled.total_weight_kg,
+        erection_crew_hours=assembled.erection_crew_hours,
+        dismantle_crew_hours=assembled.dismantle_crew_hours,
+        platform_area_m2=assembled.platform_area_m2,
+        imposed_load_kg_per_boarded_lift=assembled.imposed_load_kg,
+        warnings=assembled.warnings,
     )

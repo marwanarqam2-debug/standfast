@@ -96,3 +96,48 @@ into nominal bays, the top lift is part height, fewer lifts are
 boarded than exist, whole boards overhang the width, or the scaffold
 is over 20 m high (where tie pattern, wind and foundations need a
 bespoke design rather than this estimate).
+
+## Other design kinds
+
+The facade take-off is one of six design kinds. All share the same
+result shape (items, weight, crew-hours, warnings, disclaimer) and
+the same estimating rules: dimensions are exact decimals, bays and
+lifts round up, boards are whole 225 mm boards, invalid input fails
+loudly instead of being clamped. `standfast design kinds` lists
+them with their spec fields.
+
+| Kind | Command | What it prices |
+|---|---|---|
+| Birdcage | `design birdcage --length M --width M --height M` | A standards grid boarded at the top lift (more with `--boarded-lifts`), guardrails and toe boards around the full perimeter, no ties — it stands on its own base, and warns when height exceeds the smaller base dimension |
+| Stair tower | `design stair-tower --height M` | Access tower: corner standards, treads at a 200 mm rise, boarded landings, perimeter guardrails, one tie per lift; `--flights-per-lift 2` for switchback. Priced for light (access) loading only |
+| Loading bay | `design loading-bay --width M --depth M --height M` | Gated platform for landing materials: double-boarded top platform, doubled corner standards, gates, two ties per lift, heavy loading by default |
+| Cantilever | `design cantilever --projection M --width M [--back-span M]` | Platform projecting from the building on needle beams. Ballast is computed from the overturning moment (imposed load plus a stated 25 kg/m² self-weight allowance, acting at half the projection) resisted at the back span with a factor of safety of 2, rounded up to whole 25 kg blocks; anchors are priced too. Projections over 3 m are refused |
+| Chimney saddle | `design chimney-saddle --chimney-width M --chimney-depth M` | Boarded platform ringing a stack on a pitched roof, sole boards doubled to spread load, ladder included; roof pitch over 45° warns that this is beyond a rule of thumb |
+
+## Saved designs
+
+A take-off worth keeping can be saved with its spec and result
+together, so a quote can be audited against the exact numbers
+behind it:
+
+```bash
+python -m standfast --db yard.db --actor sam design save --name "Atrium birdcage" \
+  --kind birdcage --spec-json '{"length_m": "6", "width_m": "4", "height_m": "6"}'
+python -m standfast --db yard.db design list --status draft
+python -m standfast --db yard.db design show 1
+```
+
+Revising a draft inserts the next revision and supersedes the old
+row — history is never edited in place, and a superseded design
+cannot be quoted. Finalising locks a design as the one to build
+from. Two designs can be diffed item by item and total by total
+with `design compare LEFT RIGHT`.
+
+`quote from-saved-design DESIGN_ID` prices a saved design of any
+kind into a draft quote (item-to-SKU mapping as for the facade,
+with standard SKUs for treads, gates, ballast, anchors, needles and
+ladders), and the quote — and the hire it converts to — carry the
+design link. `design trace DESIGN_ID` shows the whole chain:
+revisions, quotes raised, hires converted. The `doctor` command
+recomputes every saved design from its spec and flags any whose
+stored result no longer matches.

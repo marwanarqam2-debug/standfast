@@ -14,6 +14,7 @@ from typing import Any
 
 from standfast.analytics.core import audit_trail, hire_summary
 from standfast.cli_args import NOT_HANDLED, date_or_today
+from standfast.doctor import doctor_report
 from standfast.errors import ValidationError
 from standfast.health import health_check
 from standfast.hires import overdue_hires
@@ -31,7 +32,12 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     listing = audit.add_parser("list", help="most recent audit entries")
     listing.add_argument("--entity-type")
     listing.add_argument("--entity-id", type=int)
+    listing.add_argument("--actor")
+    listing.add_argument("--action")
+    listing.add_argument("--since", help="ISO date, inclusive")
+    listing.add_argument("--until", help="ISO date, inclusive")
     listing.add_argument("--limit", type=int, default=50)
+    sub.add_parser("doctor", help="deep consistency checks (exit 1 on problems, 2 if unusable)")
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -51,6 +57,8 @@ def dispatch(
         return {"database": str(db.path), "schema_version": db.initialise()}
     if command == "health":
         return health_check(db)
+    if command == "doctor":
+        return doctor_report(db)
     if command == "report" and subcommand == "overdue":
         return overdue_hires(db, as_of=date_or_today(args.as_of, "as-of date"))
     if command == "report" and subcommand == "summary":
@@ -59,6 +67,13 @@ def dispatch(
         if args.limit <= 0:
             raise ValidationError("limit must be positive", code="int_not_positive")
         return audit_trail(
-            db, entity_type=args.entity_type, entity_id=args.entity_id, limit=args.limit
+            db,
+            entity_type=args.entity_type,
+            entity_id=args.entity_id,
+            actor=args.actor,
+            action=args.action,
+            since=args.since,
+            until=args.until,
+            limit=args.limit,
         )
     return NOT_HANDLED
