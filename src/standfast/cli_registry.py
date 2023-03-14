@@ -21,6 +21,7 @@ from standfast import (
     cli_documents,
     cli_forecasting,
     cli_incidents,
+    cli_insurance,
     cli_invoicing,
     cli_labour,
     cli_maintenance,
@@ -68,4 +69,5 @@ CLI_MODULES = (
     cli_forecasting,
     cli_contracts,
     cli_assets,
+    cli_insurance,
 )
