@@ -19,6 +19,7 @@ from standfast.notification_generators import (
     run_due_reminders,
     run_dunning,
     run_ops_reminders,
+    run_policy_reminders,
 )
 from standfast.notification_templates import (
     create_template,
@@ -91,6 +92,10 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     contract_reminders.add_argument("--as-of", help="ISO date, default today")
     ops = notify.add_parser("ops-reminders", help="queue stale timesheet/ageing transfer reminders")
     ops.add_argument("--as-of", help="ISO date, default today")
+    policy_reminders = notify.add_parser(
+        "policy-reminders", help="queue 90/30/7-day policy expiry reminders (idempotent)"
+    )
+    policy_reminders.add_argument("--as-of", help="ISO date, default today")
     due.add_argument("--as-of", help="ISO date, default today")
     due.add_argument("--within-days", type=int, default=7)
 
@@ -175,6 +180,8 @@ def dispatch(
         return run_contract_reminders(
             db, actor=actor(args), as_of=date_or_today(args.as_of, "as of")
         )
+    if args.subcommand == "policy-reminders":
+        return run_policy_reminders(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
     if args.subcommand == "ops-reminders":
         return run_ops_reminders(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
     if args.subcommand == "due-reminders":

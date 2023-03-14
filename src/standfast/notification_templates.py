@@ -72,6 +72,14 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Please contact us to discuss renewal.\n\n{company_name}",
     ),
     (
+        "policy_expiring",
+        "email",
+        "Insurance policy {policy_reference} ({policy_kind}) ends {valid_to}",
+        "Policy {policy_reference} with {insurer} ({policy_kind} cover) "
+        "ends on {valid_to}. Arrange renewal so cover does not lapse."
+        "\n\n{company_name}",
+    ),
+    (
         "delivery_scheduled",
         "email",
         "{kind} {delivery_reference} scheduled {scheduled_date}",
