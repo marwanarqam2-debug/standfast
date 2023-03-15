@@ -117,7 +117,16 @@ def _money_checks(conn: sqlite3.Connection) -> list[Row]:
 
 def _record_checks(conn: sqlite3.Connection) -> list[Row]:
     pending = 0
-    for table in ("hires", "quotes", "invoices", "designs", "deliveries", "jobs"):
+    for table in (
+        "hires",
+        "quotes",
+        "invoices",
+        "designs",
+        "deliveries",
+        "jobs",
+        "insurance_policies",
+        "insurance_claims",
+    ):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")
     orphans = len(conn.execute("PRAGMA foreign_key_check").fetchall())
@@ -140,6 +149,25 @@ def _record_checks(conn: sqlite3.Connection) -> list[Row]:
             "no foreign-key violations",
             f"{orphans} foreign-key violation(s)",
         ),
+    ]
+
+
+def _insurance_checks(conn: sqlite3.Connection) -> list[Row]:
+    lapsed = _count(
+        conn,
+        "SELECT COUNT(DISTINCT p.kind) AS n FROM insurance_policies p"
+        " WHERE p.status = 'active' AND p.valid_to < date('now')"
+        " AND NOT EXISTS (SELECT 1 FROM insurance_policies q"
+        "  WHERE q.kind = p.kind AND q.status = 'active'"
+        "  AND q.valid_from <= date('now') AND q.valid_to >= date('now'))",
+    )
+    return [
+        _check(
+            "insurance_cover_current",
+            lapsed,
+            "no insurance kind has lapsed without a renewal in force",
+            f"{lapsed} insurance kind(s) lapsed with no renewal in force",
+        )
     ]
 
 
@@ -183,6 +211,7 @@ def doctor_report(db: Database) -> Row:
                 *_money_checks(conn),
                 *_record_checks(conn),
                 *_design_checks(conn),
+                *_insurance_checks(conn),
             ]
     except sqlite3.Error as exc:
         return {

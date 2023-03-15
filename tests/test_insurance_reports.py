@@ -114,3 +114,39 @@ def test_claims_ratio(db: Database, actor: str) -> None:
     assert row["excess_cents"] == 5_000
     assert row["claims_ratio_basis_points"] == 5_000
     assert claims_ratio_report(db, year=2025) == []
+
+
+def test_board_and_doctor_warn_on_lapsed_cover(db: Database, actor: str) -> None:
+    from datetime import timedelta
+
+    from standfast.board import day_board
+    from standfast.doctor import doctor_report
+    from standfast.insurance import renew_policy
+
+    today = date.today()
+    policy = create_policy(
+        db,
+        actor=actor,
+        kind="plant",
+        insurer="Acme Mutual",
+        policy_number="PN-OLD",
+        cover_limit_cents=100_000,
+        valid_from=today - timedelta(days=400),
+        valid_to=today - timedelta(days=10),
+    )
+    board = day_board(db, on_date=today)
+    assert board["counts"]["policies_expiring"] == 1
+    assert board["policies_expiring"][0]["state"] == "expired"
+    report = doctor_report(db)
+    check = next(c for c in report["checks"] if c["name"] == "insurance_cover_current")
+    assert check["problems"] == 1
+    renew_policy(
+        db,
+        actor=actor,
+        policy_id=policy["id"],
+        valid_from=today - timedelta(days=9),
+        valid_to=today + timedelta(days=355),
+    )
+    report = doctor_report(db)
+    check = next(c for c in report["checks"] if c["name"] == "insurance_cover_current")
+    assert check["problems"] == 0
