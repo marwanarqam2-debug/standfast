@@ -34,6 +34,7 @@ from standfast import (
     cli_quotes,
     cli_settings,
     cli_stocktake,
+    cli_subcontractors,
     cli_system,
     cli_transfers,
     cli_workshop,
@@ -70,4 +71,5 @@ CLI_MODULES = (
     cli_contracts,
     cli_assets,
     cli_insurance,
+    cli_subcontractors,
 )
