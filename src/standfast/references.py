@@ -19,6 +19,7 @@ _TABLES = frozenset(
         "assets",
         "call_off_orders",
         "contracts",
+        "cross_hire_orders",
         "credit_notes",
         "deliveries",
         "designs",
