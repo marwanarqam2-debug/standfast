@@ -150,3 +150,50 @@ def test_cancel_rules(db: Database, actor: str) -> None:
         db, actor=actor, order_id=order["id"], reason="balance not needed"
     )
     assert cancelled["status"] == "cancelled"
+
+
+def test_margin_overdue_and_exposure_reports(db: Database, actor: str) -> None:
+    from standfast.cross_hire_reports import (
+        cross_hire_exposure_report,
+        cross_hire_margin_report,
+        cross_hire_overdue_report,
+    )
+
+    seed(db, actor)
+    customer = create_customer(db, actor=actor, name="Acme", credit_limit_cents=10_000_000)
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        start_date=date(2026, 2, 3),
+        expected_end_date=date(2026, 2, 17),
+    )
+    add_line(db, actor=actor, hire_id=int(hire["id"]), sku="TUBE-48", quantity=12)
+    order = create_cross_hire(
+        db,
+        actor=actor,
+        supplier_name="Rival Hire Co",
+        sku="TUBE-48",
+        quantity=10,
+        weekly_rate_cents=600,
+        period_from=date(2026, 2, 2),
+        period_to=date(2026, 2, 16),
+        hire_id=int(hire["id"]),
+    )
+    receive_cross_hire(
+        db, actor=actor, order_id=order["id"], quantity=10, received_on=date(2026, 2, 2)
+    )
+    rows = cross_hire_margin_report(db, as_of=date(2026, 2, 10))
+    assert len(rows) == 1
+    # Revenue 12 x 1000 x 2 weeks; cost 10 x 600 x 2 weeks.
+    assert rows[0]["hire_revenue_cents"] == 24_000
+    assert rows[0]["period_cost_cents"] == 12_000
+    assert rows[0]["margin_cents"] == 12_000
+    assert cross_hire_overdue_report(db, as_of=date(2026, 2, 16)) == []
+    overdue = cross_hire_overdue_report(db, as_of=date(2026, 2, 23))
+    assert len(overdue) == 1
+    assert overdue[0]["days_overdue"] == 7
+    assert overdue[0]["overdue_cost_cents"] == 10 * 600 * 1
+    exposure = cross_hire_exposure_report(db, as_of=date(2026, 2, 23))
+    assert exposure[0]["on_hand_quantity"] == 10
+    assert exposure[0]["overdue_orders"] == 1
