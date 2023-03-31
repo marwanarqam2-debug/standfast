@@ -50,6 +50,26 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "call_off_orders": ("draft", "placed", "fulfilled", "cancelled"),
     "assets": ("in_service", "disposed"),
     "designs": ("draft", "final", "superseded"),
+    "insurance_policies": ("active", "cancelled"),
+    "insurance_claims": ("notified", "assessed", "settled", "rejected", "closed"),
+    "subcontractors": ("active", "suspended"),
+    "subcontractor_work_orders": ("issued", "in_progress", "completed", "cancelled"),
+    "subcontractor_invoices": (
+        "received",
+        "matched",
+        "disputed",
+        "approved",
+        "paid",
+        "rejected",
+    ),
+    "cross_hire_orders": (
+        "ordered",
+        "part_received",
+        "received",
+        "part_returned",
+        "returned",
+        "cancelled",
+    ),
 }
 
 
@@ -361,6 +381,77 @@ def _designs(conn: sqlite3.Connection) -> Row:
     )
 
 
+def _insurance(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM insurance_policies WHERE status = 'active'"
+        "   AND valid_from <= ? AND valid_to >= ?) AS policies_in_force,"
+        " (SELECT COUNT(DISTINCT p.kind) FROM insurance_policies p"
+        "   WHERE p.status = 'active' AND p.valid_to < ? AND NOT EXISTS ("
+        "     SELECT 1 FROM insurance_policies q WHERE q.kind = p.kind"
+        "     AND q.status = 'active' AND q.valid_from <= ? AND q.valid_to >= ?)"
+        " ) AS kinds_lapsed,"
+        " (SELECT COALESCE(SUM(amount_claimed_cents), 0) FROM insurance_claims"
+        "   WHERE status IN ('notified', 'assessed')) AS open_claimed_cents,"
+        " (SELECT COALESCE(SUM(amount_settled_cents), 0) FROM insurance_claims"
+        "   WHERE status IN ('settled', 'closed')) AS settled_cents",
+        (as_of.isoformat(),) * 5,
+    )
+    return _section(
+        _by_status(conn, "insurance_policies"),
+        claims_by_status=_by_status(conn, "insurance_claims"),
+        policies_in_force=int(row["policies_in_force"]),
+        kinds_lapsed=int(row["kinds_lapsed"]),
+        open_claimed_cents=int(row["open_claimed_cents"]),
+        settled_cents=int(row["settled_cents"]),
+    )
+
+
+def _subcontractors(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM subcontractors WHERE status = 'active'"
+        "   AND (insurance_expires_on IS NULL OR insurance_expires_on < ?))"
+        "   AS insurance_not_current,"
+        " (SELECT COALESCE(SUM(agreed_price_cents), 0)"
+        "   FROM subcontractor_work_orders"
+        "   WHERE status IN ('issued', 'in_progress')) AS open_committed_cents,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM subcontractor_invoices"
+        "   WHERE status = 'approved') AS approved_unpaid_cents,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM subcontractor_invoices"
+        "   WHERE status = 'disputed') AS disputed_cents",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "subcontractors"),
+        work_orders_by_status=_by_status(conn, "subcontractor_work_orders"),
+        invoices_by_status=_by_status(conn, "subcontractor_invoices"),
+        insurance_not_current=int(row["insurance_not_current"]),
+        open_committed_cents=int(row["open_committed_cents"]),
+        approved_unpaid_cents=int(row["approved_unpaid_cents"]),
+        disputed_cents=int(row["disputed_cents"]),
+    )
+
+
+def _cross_hire(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT COALESCE(SUM(received_quantity - returned_quantity"
+        "   - written_off_quantity), 0) AS units_on_hand,"
+        " COALESCE(SUM(CASE WHEN period_to < ?"
+        "   THEN received_quantity - returned_quantity - written_off_quantity"
+        "   ELSE 0 END), 0) AS units_overdue"
+        " FROM cross_hire_orders"
+        " WHERE status IN ('part_received', 'received', 'part_returned')",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "cross_hire_orders"),
+        units_on_hand=int(row["units_on_hand"]),
+        units_overdue=int(row["units_overdue"]),
+    )
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -387,5 +478,8 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "contracts": _contracts(conn, effective),
             "assets": _assets(conn),
             "designs": _designs(conn),
+            "insurance": _insurance(conn, effective),
+            "subcontractors": _subcontractors(conn, effective),
+            "cross_hire": _cross_hire(conn, effective),
             "audit": _audit(conn, effective),
         }
