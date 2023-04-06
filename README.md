@@ -245,6 +245,8 @@ unhealthy).
 - [Demand forecasting](docs/forecasting.md)
 - [Framework contracts and call-offs](docs/contracts.md)
 - [Fixed assets and depreciation](docs/assets.md)
+- [Insurance policies and claims](docs/insurance.md)
+- [Subcontractors and cross-hire](docs/subcontractors.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

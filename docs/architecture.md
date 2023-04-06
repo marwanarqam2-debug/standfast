@@ -36,6 +36,9 @@ cli_transfers.py transfer order and yard report commands
 cli_forecasting.py forecast and stock-out risk commands
 cli_contracts.py contract, rebate and call-off commands
 cli_assets.py   asset register and depreciation commands
+cli_insurance.py policy, claim and cover report commands
+cli_subcontractors.py firm, work order and sub-invoice commands
+cli_cross_hire.py cross-hire order and report commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -132,6 +135,18 @@ call_offs.py    call-off orders fulfilled into contract hires
 depreciation.py schedule arithmetic, exact cent allocation
 assets.py       asset register, monthly run, disposal, capitalisation
 asset_reports.py book value, register CSV, depreciation outlook, disposals
+insurance.py    policies: derived state, renewal, cancellation guard
+insurance_claims.py claims lifecycle, excess and settlement caps
+insurance_reports.py expiry, cover adequacy, claims ratio
+subcontractors.py firm register, insurance/certification gates
+subcontractor_work.py work orders, segregated completion sign-off
+subcontractor_invoices.py three-way match, approval, payment
+subcontractor_reports.py spend by firm, expiry watch
+cross_hire.py   borrowed kit lifecycle, return caps, conservation
+cross_hire_reports.py margin vs hire revenue, overdue, exposure
+schema_v17.py   migration 17 (insurance policies and claims)
+schema_v18.py   migration 18 (subcontractors, work orders, invoices)
+schema_v19.py   migration 19 (cross-hire, availability view rebuild)
 references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
 schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
 schema_v15.py   migration 15 (assets, depreciation entries)

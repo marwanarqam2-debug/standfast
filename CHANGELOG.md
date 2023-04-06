@@ -6,6 +6,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Insurance policies and claims (migration 17): derived
+  pending/active/expired state, renewal as a new period, claims
+  linked to incidents/hires/jobs with loss-inside-cover enforcement,
+  settlement capped by claim, limit and excess, cover-adequacy
+  checks for hires and jobs, claims-ratio report, 90/30/7-day and
+  lapsed expiry reminders, day-board and doctor warnings. See
+  docs/insurance.md.
+- Subcontractors (migration 18): firm register with
+  insurance/certification expiry gates on new work, work orders at
+  frozen agreed prices with segregated completion sign-off, their
+  invoices matched three ways (agreed, signed off, invoiced) with
+  recorded variance and segregated payment approval, spend and
+  expiry reports. See docs/subcontractors.md.
+- Cross-hire (migration 19): kit hired in from other firms joins
+  availability through a distinct `cross_hired` column while owned
+  pools and `owned_available` stay honest; returns capped at units
+  not covering committed hires, written-off units payable at
+  replacement cost, margin/overdue/exposure reports.
+- Export entities and metrics sections for insurance,
+  subcontractors and cross-hire.
+
+### Changed
+
+- CLI dispatch for assets, planner/board, forecasting and transfers
+  is now handler tables over one shared lookup; forecast reports
+  share one horizon-argument helper.
+
 ## [0.13.0] - 2023-12-24
 
 ### Added
