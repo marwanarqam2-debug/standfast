@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
 from standfast.call_offs import (
@@ -16,7 +15,7 @@ from standfast.call_offs import (
     place_call_off,
     remove_call_off_line,
 )
-from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
+from standfast.cli_args import Handler, date_or_today, make_dispatch, optional_date
 from standfast.contract_reports import (
     accrue_rebate,
     commitment_report,
@@ -41,7 +40,6 @@ from standfast.contracts import (
 )
 from standfast.errors import ValidationError
 from standfast.money import parse_money
-from standfast.store import Database
 from standfast.validate import parse_date
 
 
@@ -170,135 +168,123 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     report.add_parser("rebate-liability", help="accrued uncredited rebates owed")
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command == "contract":
-        if subcommand == "create":
-            return create_contract(
-                db,
-                actor=actor(args),
-                customer_id=args.customer_id,
-                title=args.title,
-                starts_on=parse_date(args.starts, field="start date"),
-                ends_on=parse_date(args.ends, field="end date"),
-                committed_min_spend_cents=parse_money(args.min_spend, field="minimum spend"),
-                committed_min_units=args.min_units,
-                price_list_id=args.price_list_id,
-                notes=args.notes,
-            )
-        if subcommand == "show":
-            return get_contract(db, args.contract_id, as_of=optional_date(args.as_of, "as-of"))
-        if subcommand == "list":
-            return list_contracts(
-                db,
-                customer_id=args.customer_id,
-                status=args.status,
-                as_of=optional_date(args.as_of, "as-of"),
-            )
-        if subcommand == "activate":
-            return activate_contract(db, actor=actor(args), contract_id=args.contract_id)
-        if subcommand == "terminate":
-            return terminate_contract(
-                db, actor=actor(args), contract_id=args.contract_id, reason=args.reason
-            )
-        if subcommand == "rebate-tier":
-            return set_rebate_tier(
-                db,
-                actor=actor(args),
-                contract_id=args.contract_id,
-                threshold_cents=parse_money(args.threshold, field="threshold"),
-                rebate_basis_points=args.rebate_bp,
-            )
-        if subcommand == "rebate-tier-remove":
-            return remove_rebate_tier(
-                db,
-                actor=actor(args),
-                contract_id=args.contract_id,
-                threshold_cents=parse_money(args.threshold, field="threshold"),
-            )
-        if subcommand == "accruals":
-            return list_accruals(db, contract_id=args.contract_id)
-        if subcommand in ("spend", "rebate-preview", "rebate-accrue"):
-            period = {
-                "contract_id": args.contract_id,
-                "period_start": parse_date(args.period_from, field="period start"),
-                "period_end": parse_date(args.period_to, field="period end"),
-            }
-            if subcommand == "spend":
-                return contract_spend(db, **period)
-            if subcommand == "rebate-preview":
-                return rebate_preview(db, **period)
-            return accrue_rebate(db, actor=actor(args), **period)
-        if subcommand == "spend-by-month":
-            return spend_by_month(db, contract_id=args.contract_id)
-        if subcommand == "commitment":
-            return commitment_report(
-                db, contract_id=args.contract_id, as_of=date_or_today(args.as_of, "as-of")
-            )
-        if subcommand == "shortfall-invoice":
-            return shortfall_invoice(
-                db,
-                actor=actor(args),
-                contract_id=args.contract_id,
-                as_of=date_or_today(args.as_of, "as-of"),
-            )
-        if subcommand == "renew":
-            return renew_contract(
-                db,
-                actor=actor(args),
-                contract_id=args.contract_id,
-                starts_on=parse_date(args.starts, field="start date"),
-                ends_on=parse_date(args.ends, field="end date"),
-                title=args.title,
-            )
-        if subcommand == "rebate-credit":
-            return credit_accrual(
-                db,
-                actor=actor(args),
-                accrual_id=args.accrual_id,
-                invoice_id=args.invoice_id,
-                issued_on=date_or_today(args.issued_on, "issued-on"),
-            )
-    if command == "call-off":
-        if subcommand == "create":
-            return create_call_off(
-                db,
-                actor=actor(args),
-                contract_id=args.contract_id,
-                required_from=parse_date(args.required_from, field="required from"),
-                required_to=parse_date(args.required_to, field="required to"),
-                lines=[_parse_line(value) for value in args.line],
-                site_id=args.site_id,
-                notes=args.notes,
-            )
-        if subcommand == "show":
-            return get_call_off(db, args.order_id)
-        if subcommand == "list":
-            return list_call_offs(db, contract_id=args.contract_id, status=args.status)
-        if subcommand == "place":
-            return place_call_off(db, actor=actor(args), order_id=args.order_id)
-        if subcommand == "fulfil":
-            return fulfil_call_off(db, actor=actor(args), order_id=args.order_id)
-        if subcommand == "add-line":
-            return add_call_off_line(
-                db,
-                actor=actor(args),
-                order_id=args.order_id,
-                sku=args.sku,
-                quantity=args.quantity,
-            )
-        if subcommand == "remove-line":
-            return remove_call_off_line(db, actor=actor(args), order_id=args.order_id, sku=args.sku)
-        if subcommand == "cancel":
-            return cancel_call_off(
-                db, actor=actor(args), order_id=args.order_id, reason=args.reason
-            )
-    if command == "report" and subcommand == "rebate-liability":
-        return rebate_liability_report(db)
-    if command == "report" and subcommand == "contract-expiry":
-        return expiry_report(
-            db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-        )
-    return NOT_HANDLED
+def _period(args: Any) -> dict[str, Any]:
+    return {
+        "contract_id": args.contract_id,
+        "period_start": parse_date(args.period_from, field="period start"),
+        "period_end": parse_date(args.period_to, field="period end"),
+    }
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("contract", "create"): lambda db, args, actor: create_contract(
+        db,
+        actor=actor(args),
+        customer_id=args.customer_id,
+        title=args.title,
+        starts_on=parse_date(args.starts, field="start date"),
+        ends_on=parse_date(args.ends, field="end date"),
+        committed_min_spend_cents=parse_money(args.min_spend, field="minimum spend"),
+        committed_min_units=args.min_units,
+        price_list_id=args.price_list_id,
+        notes=args.notes,
+    ),
+    ("contract", "show"): lambda db, args, actor: get_contract(
+        db, args.contract_id, as_of=optional_date(args.as_of, "as-of")
+    ),
+    ("contract", "list"): lambda db, args, actor: list_contracts(
+        db,
+        customer_id=args.customer_id,
+        status=args.status,
+        as_of=optional_date(args.as_of, "as-of"),
+    ),
+    ("contract", "activate"): lambda db, args, actor: activate_contract(
+        db, actor=actor(args), contract_id=args.contract_id
+    ),
+    ("contract", "terminate"): lambda db, args, actor: terminate_contract(
+        db, actor=actor(args), contract_id=args.contract_id, reason=args.reason
+    ),
+    ("contract", "rebate-tier"): lambda db, args, actor: set_rebate_tier(
+        db,
+        actor=actor(args),
+        contract_id=args.contract_id,
+        threshold_cents=parse_money(args.threshold, field="threshold"),
+        rebate_basis_points=args.rebate_bp,
+    ),
+    ("contract", "rebate-tier-remove"): lambda db, args, actor: remove_rebate_tier(
+        db,
+        actor=actor(args),
+        contract_id=args.contract_id,
+        threshold_cents=parse_money(args.threshold, field="threshold"),
+    ),
+    ("contract", "accruals"): lambda db, args, actor: list_accruals(
+        db, contract_id=args.contract_id
+    ),
+    ("contract", "spend"): lambda db, args, actor: contract_spend(db, **_period(args)),
+    ("contract", "rebate-preview"): lambda db, args, actor: rebate_preview(db, **_period(args)),
+    ("contract", "rebate-accrue"): lambda db, args, actor: accrue_rebate(
+        db, actor=actor(args), **_period(args)
+    ),
+    ("contract", "spend-by-month"): lambda db, args, actor: spend_by_month(
+        db, contract_id=args.contract_id
+    ),
+    ("contract", "commitment"): lambda db, args, actor: commitment_report(
+        db, contract_id=args.contract_id, as_of=date_or_today(args.as_of, "as-of")
+    ),
+    ("contract", "shortfall-invoice"): lambda db, args, actor: shortfall_invoice(
+        db,
+        actor=actor(args),
+        contract_id=args.contract_id,
+        as_of=date_or_today(args.as_of, "as-of"),
+    ),
+    ("contract", "renew"): lambda db, args, actor: renew_contract(
+        db,
+        actor=actor(args),
+        contract_id=args.contract_id,
+        starts_on=parse_date(args.starts, field="start date"),
+        ends_on=parse_date(args.ends, field="end date"),
+        title=args.title,
+    ),
+    ("contract", "rebate-credit"): lambda db, args, actor: credit_accrual(
+        db,
+        actor=actor(args),
+        accrual_id=args.accrual_id,
+        invoice_id=args.invoice_id,
+        issued_on=date_or_today(args.issued_on, "issued-on"),
+    ),
+    ("call-off", "create"): lambda db, args, actor: create_call_off(
+        db,
+        actor=actor(args),
+        contract_id=args.contract_id,
+        required_from=parse_date(args.required_from, field="required from"),
+        required_to=parse_date(args.required_to, field="required to"),
+        lines=[_parse_line(value) for value in args.line],
+        site_id=args.site_id,
+        notes=args.notes,
+    ),
+    ("call-off", "show"): lambda db, args, actor: get_call_off(db, args.order_id),
+    ("call-off", "list"): lambda db, args, actor: list_call_offs(
+        db, contract_id=args.contract_id, status=args.status
+    ),
+    ("call-off", "place"): lambda db, args, actor: place_call_off(
+        db, actor=actor(args), order_id=args.order_id
+    ),
+    ("call-off", "fulfil"): lambda db, args, actor: fulfil_call_off(
+        db, actor=actor(args), order_id=args.order_id
+    ),
+    ("call-off", "add-line"): lambda db, args, actor: add_call_off_line(
+        db, actor=actor(args), order_id=args.order_id, sku=args.sku, quantity=args.quantity
+    ),
+    ("call-off", "remove-line"): lambda db, args, actor: remove_call_off_line(
+        db, actor=actor(args), order_id=args.order_id, sku=args.sku
+    ),
+    ("call-off", "cancel"): lambda db, args, actor: cancel_call_off(
+        db, actor=actor(args), order_id=args.order_id, reason=args.reason
+    ),
+    ("report", "rebate-liability"): lambda db, args, actor: rebate_liability_report(db),
+    ("report", "contract-expiry"): lambda db, args, actor: expiry_report(
+        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
+    ),
+}
+
+dispatch = make_dispatch(_HANDLERS)
