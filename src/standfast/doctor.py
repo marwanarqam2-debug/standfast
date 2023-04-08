@@ -171,6 +171,25 @@ def _insurance_checks(conn: sqlite3.Connection) -> list[Row]:
     ]
 
 
+def _subcontractor_checks(conn: sqlite3.Connection) -> list[Row]:
+    uninsured_open = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM subcontractor_work_orders w"
+        " JOIN subcontractors s ON s.id = w.subcontractor_id"
+        " WHERE w.status IN ('issued', 'in_progress')"
+        " AND (s.insurance_expires_on IS NULL"
+        "      OR s.insurance_expires_on < w.scheduled_date)",
+    )
+    return [
+        _check(
+            "subcontractor_insurance_covers_work",
+            uninsured_open,
+            "every open work order is covered by the firm's insurance",
+            f"{uninsured_open} open work order(s) beyond the firm's insurance",
+        )
+    ]
+
+
 def _design_checks(conn: sqlite3.Connection) -> list[Row]:
     mismatched = 0
     rows = fetch_all(conn, "SELECT kind, spec_json, result_json FROM designs")
@@ -212,6 +231,7 @@ def doctor_report(db: Database) -> Row:
                 *_record_checks(conn),
                 *_design_checks(conn),
                 *_insurance_checks(conn),
+                *_subcontractor_checks(conn),
             ]
     except sqlite3.Error as exc:
         return {

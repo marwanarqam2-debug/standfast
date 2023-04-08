@@ -150,3 +150,48 @@ def test_board_and_doctor_warn_on_lapsed_cover(db: Database, actor: str) -> None
     report = doctor_report(db)
     check = next(c for c in report["checks"] if c["name"] == "insurance_cover_current")
     assert check["problems"] == 0
+
+
+def test_board_shows_cross_hire_and_subcontractor_warnings(db: Database, actor: str) -> None:
+    from standfast.board import day_board
+    from standfast.catalogue import create_component
+    from standfast.cross_hire import create_cross_hire, receive_cross_hire
+    from standfast.subcontractors import create_subcontractor
+
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-48",
+        name="Tube",
+        category="tube",
+        stock_total=5,
+        weekly_hire_rate_cents=1000,
+        replacement_cost_cents=5000,
+    )
+    order = create_cross_hire(
+        db,
+        actor=actor,
+        supplier_name="Rival",
+        sku="TUBE-48",
+        quantity=4,
+        weekly_rate_cents=600,
+        period_from=date(2026, 2, 2),
+        period_to=date(2026, 2, 16),
+    )
+    receive_cross_hire(
+        db,
+        actor=actor,
+        order_id=int(order["id"]),
+        quantity=4,
+        received_on=date(2026, 2, 2),
+    )
+    create_subcontractor(
+        db,
+        actor=actor,
+        name="Acme Scaffolds",
+        trade="erect",
+        insurance_expires_on=date(2026, 3, 1),
+    )
+    board = day_board(db, on_date=date(2026, 2, 20))
+    assert board["counts"]["cross_hire_overdue"] == 1
+    assert board["counts"]["subcontractor_expiry"] == 1

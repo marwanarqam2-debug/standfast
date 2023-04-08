@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.analytics.maintenance import maintenance_due
+from standfast.cross_hire_reports import cross_hire_overdue_report
 from standfast.deliveries import list_deliveries
 from standfast.diary import list_jobs
 from standfast.errors import ValidationError
@@ -20,6 +21,7 @@ from standfast.inspections import inspection_due
 from standfast.insurance_reports import expired_policies, policy_expiry_report
 from standfast.permits import permit_expiry_report
 from standfast.store import Database, Row, fetch_all
+from standfast.subcontractor_reports import subcontractor_expiry_report
 from standfast.timesheets import monday_of
 from standfast.transfer_reports import transfer_ageing
 
@@ -91,6 +93,8 @@ def day_board(db: Database, *, on_date: date) -> Row:
     policies = policies + [
         policy for policy in expired_policies(db, as_of=on_date) if int(policy["id"]) not in seen
     ]
+    cross_hire_overdue = cross_hire_overdue_report(db, as_of=on_date)
+    subcontractor_expiry = subcontractor_expiry_report(db, as_of=on_date, within_days=30)
     return {
         "date": on_date.isoformat(),
         "weekday": on_date.strftime("%A"),
@@ -102,6 +106,8 @@ def day_board(db: Database, *, on_date: date) -> Row:
         "crew_away": away,
         "transfers_in_transit": transfers,
         "policies_expiring": policies,
+        "cross_hire_overdue": cross_hire_overdue,
+        "subcontractor_expiry": subcontractor_expiry,
         "counts": {
             "jobs": len(jobs),
             "deliveries": len(deliveries),
@@ -111,6 +117,8 @@ def day_board(db: Database, *, on_date: date) -> Row:
             "crew_away": len(away),
             "transfers_in_transit": len(transfers),
             "policies_expiring": len(policies),
+            "cross_hire_overdue": len(cross_hire_overdue),
+            "subcontractor_expiry": len(subcontractor_expiry),
         },
     }
 
