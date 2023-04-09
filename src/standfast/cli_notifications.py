@@ -90,7 +90,10 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         "contract-reminders", help="queue 90/30/7-day contract expiry reminders (idempotent)"
     )
     contract_reminders.add_argument("--as-of", help="ISO date, default today")
-    ops = notify.add_parser("ops-reminders", help="queue stale timesheet/ageing transfer reminders")
+    ops = notify.add_parser(
+        "ops-reminders",
+        help="queue stale timesheet/transfer, subcontractor insurance and cross-hire reminders",
+    )
     ops.add_argument("--as-of", help="ISO date, default today")
     policy_reminders = notify.add_parser(
         "policy-reminders", help="queue 90/30/7-day policy expiry reminders (idempotent)"

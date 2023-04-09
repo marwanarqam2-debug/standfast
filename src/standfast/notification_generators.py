@@ -307,11 +307,16 @@ def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int
 
 
 def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
-    """Queue internal reminders: stale timesheets, ageing transfers.
+    """Queue internal reminders: stale timesheets, ageing transfers,
+    subcontractor insurance expiring within 30 days (or lapsed), and
+    cross-hire still on hand past its period end.
 
     A draft/rejected timesheet whose week has ended, and a submitted
     sheet awaiting approval for over three days, each queue once per
     status. Transfers in transit for over seven days queue once.
+    Subcontractor insurance queues once per expiry date, cross-hire
+    once per period end, so a renewal or extension re-arms the
+    reminder instead of being swallowed by the old dedupe key.
     Recipient is the company email setting; without one, reminders
     are counted as skipped, never queued to nowhere.
     """
@@ -324,6 +329,7 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     week_ended_before = (as_of - timedelta(days=7)).isoformat()
     submitted_before = (as_of - timedelta(days=3)).isoformat()
     dispatched_before = (as_of - timedelta(days=7)).isoformat()
+    insurance_horizon = (as_of + timedelta(days=30)).isoformat()
     with db.transaction() as conn:
         sheets = fetch_all(
             conn,
@@ -350,8 +356,34 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " GROUP BY o.id ORDER BY o.dispatched_at, o.id",
             (dispatched_before,),
         )
+        subcontractors = fetch_all(
+            conn,
+            "SELECT id, reference, name, trade, insurance_expires_on"
+            " FROM subcontractors WHERE status = 'active'"
+            " AND insurance_expires_on IS NOT NULL"
+            " AND insurance_expires_on <= ?"
+            " ORDER BY insurance_expires_on, id",
+            (insurance_horizon,),
+        )
+        cross_hires = fetch_all(
+            conn,
+            "SELECT o.id, o.reference, o.supplier_name, o.period_to,"
+            " c.sku AS sku,"
+            " o.received_quantity - o.returned_quantity"
+            "  - o.written_off_quantity AS units_on_hand"
+            " FROM cross_hire_orders o"
+            " JOIN components c ON c.id = o.component_id"
+            " WHERE o.status IN ('part_received', 'received', 'part_returned')"
+            " AND o.period_to < ?"
+            " AND o.received_quantity - o.returned_quantity"
+            "     - o.written_off_quantity > 0"
+            " ORDER BY o.period_to, o.id",
+            (as_of.isoformat(),),
+        )
         if recipient is None:
-            result["skipped_no_recipient"] += len(sheets) + len(transfers)
+            result["skipped_no_recipient"] += (
+                len(sheets) + len(transfers) + len(subcontractors) + len(cross_hires)
+            )
             return result
         for sheet in sheets:
             queued = queue_notification(
@@ -396,6 +428,51 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                 entity_type="transfer_order",
                 entity_id=int(transfer["id"]),
                 due_on=as_of.isoformat(),
+            )
+            _tally(result, queued)
+        for firm in subcontractors:
+            queued = queue_notification(
+                conn,
+                db,
+                actor=actor,
+                template_code="subcontractor_insurance_expiring",
+                customer_id=None,
+                recipient=recipient,
+                channel="email",
+                variables={
+                    "subcontractor_reference": firm["reference"],
+                    "subcontractor_name": firm["name"],
+                    "trade": firm["trade"],
+                    "insurance_expires_on": firm["insurance_expires_on"],
+                    "company_name": company,
+                },
+                dedupe_key=(f"subcontractor:{firm['id']}:insurance:{firm['insurance_expires_on']}"),
+                entity_type="subcontractor",
+                entity_id=int(firm["id"]),
+                due_on=str(firm["insurance_expires_on"]),
+            )
+            _tally(result, queued)
+        for order in cross_hires:
+            queued = queue_notification(
+                conn,
+                db,
+                actor=actor,
+                template_code="cross_hire_overdue",
+                customer_id=None,
+                recipient=recipient,
+                channel="email",
+                variables={
+                    "cross_hire_reference": order["reference"],
+                    "supplier_name": order["supplier_name"],
+                    "units_on_hand": order["units_on_hand"],
+                    "sku": order["sku"],
+                    "period_to": order["period_to"],
+                    "company_name": company,
+                },
+                dedupe_key=f"cross_hire:{order['id']}:overdue:{order['period_to']}",
+                entity_type="cross_hire_order",
+                entity_id=int(order["id"]),
+                due_on=str(order["period_to"]),
             )
             _tally(result, queued)
     return result

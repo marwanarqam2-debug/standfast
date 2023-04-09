@@ -43,10 +43,10 @@ def test_render_template_escaping_and_variable_checks() -> None:
 
 def test_templates_install_idempotent(db: Database, actor: str) -> None:
     first = install_default_templates(db, actor=actor)
-    assert len(first["installed"]) == 8
+    assert len(first["installed"]) == 11
     second = install_default_templates(db, actor=actor)
     assert second["installed"] == []
-    assert len(list_templates(db)) == 8
+    assert len(list_templates(db)) == 11
     with pytest.raises(ConflictError):
         create_template(db, actor=actor, code="invoice_issued", body="x")
     create_template(db, actor=actor, code="custom", channel="sms", body="Hi {name}")
@@ -267,3 +267,66 @@ def test_ops_reminders_transfer_ageing(db: Database) -> None:
     assert result["queued"] == 1
     again = run_ops_reminders(db, actor="sam", as_of=date.fromordinal(as_of))
     assert again["already_queued"] == 1
+
+
+def test_ops_reminders_subcontractor_and_cross_hire(db: Database) -> None:
+    from datetime import date
+
+    from standfast.catalogue import create_component
+    from standfast.cross_hire import create_cross_hire, receive_cross_hire
+    from standfast.notification_generators import run_ops_reminders
+    from standfast.settings import set_setting
+    from standfast.subcontractors import create_subcontractor
+
+    install_default_templates(db, actor="sam")
+    create_subcontractor(
+        db,
+        actor="sam",
+        name="Acme Scaffolds",
+        trade="erect",
+        insurance_expires_on=date(2026, 3, 1),
+    )
+    create_subcontractor(
+        db,
+        actor="sam",
+        name="Covered Co",
+        trade="dismantle",
+        insurance_expires_on=date(2027, 3, 1),
+    )
+    create_component(
+        db,
+        actor="sam",
+        sku="TUBE-48",
+        name="Tube",
+        category="tube",
+        stock_total=5,
+        weekly_hire_rate_cents=1000,
+        replacement_cost_cents=5000,
+    )
+    order = create_cross_hire(
+        db,
+        actor="sam",
+        supplier_name="Rival",
+        sku="TUBE-48",
+        quantity=4,
+        weekly_rate_cents=600,
+        period_from=date(2026, 2, 2),
+        period_to=date(2026, 2, 16),
+    )
+    receive_cross_hire(
+        db,
+        actor="sam",
+        order_id=int(order["id"]),
+        quantity=4,
+        received_on=date(2026, 2, 2),
+    )
+    # No company email: both counted, neither queued.
+    result = run_ops_reminders(db, actor="sam", as_of=date(2026, 2, 20))
+    assert result["queued"] == 0
+    assert result["skipped_no_recipient"] == 2
+    set_setting(db, actor="sam", key="company.email", value="ops@example.com")
+    result = run_ops_reminders(db, actor="sam", as_of=date(2026, 2, 20))
+    assert result["queued"] == 2
+    again = run_ops_reminders(db, actor="sam", as_of=date(2026, 2, 20))
+    assert again["queued"] == 0
+    assert again["already_queued"] == 2

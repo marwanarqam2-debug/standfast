@@ -80,6 +80,23 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "\n\n{company_name}",
     ),
     (
+        "subcontractor_insurance_expiring",
+        "email",
+        "Subcontractor {subcontractor_reference} insurance ends {insurance_expires_on}",
+        "{subcontractor_name} ({trade}) insurance ends on "
+        "{insurance_expires_on}. New work orders are blocked beyond "
+        "that date until renewed evidence is recorded.\n\n{company_name}",
+    ),
+    (
+        "cross_hire_overdue",
+        "email",
+        "Cross-hire {cross_hire_reference} overdue since {period_to}",
+        "Cross-hire {cross_hire_reference} from {supplier_name} still "
+        "has {units_on_hand} unit(s) of {sku} on hand past "
+        "{period_to}, accruing at the weekly rate. Return or extend "
+        "it.\n\n{company_name}",
+    ),
+    (
         "delivery_scheduled",
         "email",
         "{kind} {delivery_reference} scheduled {scheduled_date}",
