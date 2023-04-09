@@ -39,6 +39,8 @@ DOCUMENT_KINDS = (
     "statement",
     "transfer_note",
     "framework_contract",
+    "subcontractor_work_order",
+    "cross_hire_note",
 )
 
 _NUMBER_PREFIX = {
@@ -50,6 +52,8 @@ _NUMBER_PREFIX = {
     "statement": "STMT",
     "transfer_note": "TRN",
     "framework_contract": "FWC",
+    "subcontractor_work_order": "WOR",
+    "cross_hire_note": "XHN",
 }
 
 FORMATS = ("text", "html", "json")
