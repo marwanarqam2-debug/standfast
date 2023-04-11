@@ -9,7 +9,6 @@ docs/reporting.md; this module only parses and passes through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from datetime import date
 from typing import Any
 
@@ -31,8 +30,7 @@ from standfast.analytics.utilisation import (
     hire_utilisation_series,
     vehicle_utilisation,
 )
-from standfast.cli_args import NOT_HANDLED, optional_date
-from standfast.store import Database
+from standfast.cli_args import Handler, make_dispatch, optional_date
 
 _RANGE_REPORTS = (
     ("revenue-monthly", "issued revenue per month"),
@@ -84,38 +82,44 @@ def _range(args: argparse.Namespace) -> tuple[date, date]:
     )
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    del actor  # analytics are reads
-    if args.command != "report":
-        return NOT_HANDLED
-    subcommand = getattr(args, "subcommand", None)
-    if subcommand == "stock-value":
-        return stock_value_report(db)
-    handlers = {
-        "revenue-monthly": revenue_by_month,
-        "revenue-categories": revenue_by_category,
-        "cash-collection": cash_collection_by_month,
-        "utilisation-series": hire_utilisation_series,
-        "fleet-utilisation": fleet_utilisation,
-        "profitability": component_profitability,
-        "quote-funnel": quote_funnel_by_month,
-        "overdue-trends": overdue_trends,
-    }
-    if subcommand in handlers:
+def _ranged(handler: Any) -> Handler:
+    def run(db: Any, args: Any, actor: Any) -> Any:
+        del actor  # analytics are reads
         date_from, date_to = _range(args)
-        return handlers[subcommand](db, date_from=date_from, date_to=date_to)
-    if subcommand == "revenue-customers":
+        return handler(db, date_from=date_from, date_to=date_to)
+
+    return run
+
+
+def _capacity(handler: Any) -> Handler:
+    def run(db: Any, args: Any, actor: Any) -> Any:
+        del actor
         date_from, date_to = _range(args)
-        return revenue_by_customer(db, date_from=date_from, date_to=date_to, limit=args.limit)
-    if subcommand in ("crew-utilisation", "vehicle-utilisation"):
-        date_from, date_to = _range(args)
-        handler = crew_utilisation if subcommand == "crew-utilisation" else vehicle_utilisation
         return handler(
             db,
             date_from=date_from,
             date_to=date_to,
             minutes_per_day=args.minutes_per_day,
         )
-    return NOT_HANDLED
+
+    return run
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("report", "stock-value"): lambda db, args, actor: stock_value_report(db),
+    ("report", "revenue-monthly"): _ranged(revenue_by_month),
+    ("report", "revenue-categories"): _ranged(revenue_by_category),
+    ("report", "cash-collection"): _ranged(cash_collection_by_month),
+    ("report", "utilisation-series"): _ranged(hire_utilisation_series),
+    ("report", "fleet-utilisation"): _ranged(fleet_utilisation),
+    ("report", "profitability"): _ranged(component_profitability),
+    ("report", "quote-funnel"): _ranged(quote_funnel_by_month),
+    ("report", "overdue-trends"): _ranged(overdue_trends),
+    ("report", "revenue-customers"): lambda db, args, actor: revenue_by_customer(
+        db, date_from=_range(args)[0], date_to=_range(args)[1], limit=args.limit
+    ),
+    ("report", "crew-utilisation"): _capacity(crew_utilisation),
+    ("report", "vehicle-utilisation"): _capacity(vehicle_utilisation),
+}
+
+dispatch = make_dispatch(_HANDLERS)
