@@ -12,12 +12,11 @@ points) and passes them through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 from standfast.analytics.core import customer_exposure
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.hire_invoicing import create_invoice_from_hire
 from standfast.invoicing import (
     INVOICE_STATUSES,
@@ -38,7 +37,6 @@ from standfast.receivables import (
     overdue_invoices,
 )
 from standfast.settings import default_tax_rate_basis_points
-from standfast.store import Database
 
 
 def _tax_and_terms(parser: argparse.ArgumentParser) -> None:
@@ -122,119 +120,98 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     overdue.add_argument("--customer-id", type=int)
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
+def _tax_rate(db: Any, args: Any) -> int:
+    return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
 
-    if command == "invoice":
-        if subcommand == "create":
-            return create_invoice(
-                db,
-                actor=actor(args),
-                customer_id=args.customer_id,
-                hire_id=args.hire_id,
-                tax_rate_basis_points=(
-                    args.tax_rate_bp
-                    if args.tax_rate_bp is not None
-                    else default_tax_rate_basis_points(db)
-                ),
-                payment_terms_days=args.payment_terms_days,
-                notes=args.notes,
-                contract_id=args.contract_id,
-            )
-        if subcommand == "from-hire":
-            return create_invoice_from_hire(
-                db,
-                actor=actor(args),
-                hire_id=args.hire_id,
-                tax_rate_basis_points=(
-                    args.tax_rate_bp
-                    if args.tax_rate_bp is not None
-                    else default_tax_rate_basis_points(db)
-                ),
-                payment_terms_days=args.payment_terms_days,
-                apply_deposit=not args.no_deposit,
-                notes=args.notes,
-            )
-        if subcommand == "add-line":
-            return add_invoice_line(
-                db,
-                actor=actor(args),
-                invoice_id=args.invoice_id,
-                description=args.description,
-                quantity=args.quantity,
-                unit_price_cents=parse_money(args.unit_price, field="unit price"),
-                kind=args.kind,
-                weeks=args.weeks,
-            )
-        if subcommand == "remove-line":
-            return remove_invoice_line(
-                db, actor=actor(args), invoice_id=args.invoice_id, line_id=args.line_id
-            )
-        if subcommand == "show":
-            return get_invoice(db, args.invoice_id, as_of=optional_date(args.as_of, "as-of date"))
-        if subcommand == "list":
-            return list_invoices(
-                db,
-                customer_id=args.customer_id,
-                status=args.status,
-                as_of=optional_date(args.as_of, "as-of date"),
-            )
-        if subcommand == "issue":
-            return issue_invoice(
-                db,
-                actor=actor(args),
-                invoice_id=args.invoice_id,
-                issued_on=optional_date(args.date, "issue date"),
-            )
-        if subcommand == "void":
-            return void_invoice(
-                db,
-                actor=actor(args),
-                invoice_id=args.invoice_id,
-                reason=args.reason,
-                voided_on=optional_date(args.date, "void date"),
-            )
-        if subcommand == "pay":
-            return record_payment(
-                db,
-                actor=actor(args),
-                invoice_id=args.invoice_id,
-                amount_cents=parse_money(args.amount, field="payment amount"),
-                paid_on=optional_date(args.date, "payment date"),
-                method=args.method,
-                reference=args.reference,
-            )
-        if subcommand == "credit-note":
-            return issue_credit_note(
-                db,
-                actor=actor(args),
-                invoice_id=args.invoice_id,
-                amount_cents=parse_money(args.amount, field="credit note amount"),
-                reason=args.reason,
-                issued_on=optional_date(args.date, "credit note date"),
-            )
 
-    if command == "report":
-        if subcommand == "ageing":
-            return ageing_report(
-                db,
-                as_of=optional_date(args.as_of, "as-of date") or date.today(),
-                customer_id=args.customer_id,
-            )
-        if subcommand == "exposure":
-            return customer_exposure(db, as_of=optional_date(args.as_of, "as-of date"))
-        if subcommand == "overdue-invoices":
-            return overdue_invoices(
-                db,
-                as_of=optional_date(args.as_of, "as-of date") or date.today(),
-                customer_id=args.customer_id,
-            )
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("invoice", "create"): lambda db, args, actor: create_invoice(
+        db,
+        actor=actor(args),
+        customer_id=args.customer_id,
+        hire_id=args.hire_id,
+        tax_rate_basis_points=_tax_rate(db, args),
+        payment_terms_days=args.payment_terms_days,
+        notes=args.notes,
+        contract_id=args.contract_id,
+    ),
+    ("invoice", "from-hire"): lambda db, args, actor: create_invoice_from_hire(
+        db,
+        actor=actor(args),
+        hire_id=args.hire_id,
+        tax_rate_basis_points=_tax_rate(db, args),
+        payment_terms_days=args.payment_terms_days,
+        apply_deposit=not args.no_deposit,
+        notes=args.notes,
+    ),
+    ("invoice", "add-line"): lambda db, args, actor: add_invoice_line(
+        db,
+        actor=actor(args),
+        invoice_id=args.invoice_id,
+        description=args.description,
+        quantity=args.quantity,
+        unit_price_cents=parse_money(args.unit_price, field="unit price"),
+        kind=args.kind,
+        weeks=args.weeks,
+    ),
+    ("invoice", "remove-line"): lambda db, args, actor: remove_invoice_line(
+        db, actor=actor(args), invoice_id=args.invoice_id, line_id=args.line_id
+    ),
+    ("invoice", "show"): lambda db, args, actor: get_invoice(
+        db, args.invoice_id, as_of=optional_date(args.as_of, "as-of date")
+    ),
+    ("invoice", "list"): lambda db, args, actor: list_invoices(
+        db,
+        customer_id=args.customer_id,
+        status=args.status,
+        as_of=optional_date(args.as_of, "as-of date"),
+    ),
+    ("invoice", "issue"): lambda db, args, actor: issue_invoice(
+        db,
+        actor=actor(args),
+        invoice_id=args.invoice_id,
+        issued_on=optional_date(args.date, "issue date"),
+    ),
+    ("invoice", "void"): lambda db, args, actor: void_invoice(
+        db,
+        actor=actor(args),
+        invoice_id=args.invoice_id,
+        reason=args.reason,
+        voided_on=optional_date(args.date, "void date"),
+    ),
+    ("invoice", "pay"): lambda db, args, actor: record_payment(
+        db,
+        actor=actor(args),
+        invoice_id=args.invoice_id,
+        amount_cents=parse_money(args.amount, field="payment amount"),
+        paid_on=optional_date(args.date, "payment date"),
+        method=args.method,
+        reference=args.reference,
+    ),
+    ("invoice", "credit-note"): lambda db, args, actor: issue_credit_note(
+        db,
+        actor=actor(args),
+        invoice_id=args.invoice_id,
+        amount_cents=parse_money(args.amount, field="credit note amount"),
+        reason=args.reason,
+        issued_on=optional_date(args.date, "credit note date"),
+    ),
+    ("report", "ageing"): lambda db, args, actor: ageing_report(
+        db,
+        as_of=optional_date(args.as_of, "as-of date") or date.today(),
+        customer_id=args.customer_id,
+    ),
+    ("report", "exposure"): lambda db, args, actor: customer_exposure(
+        db, as_of=optional_date(args.as_of, "as-of date")
+    ),
+    ("report", "overdue-invoices"): lambda db, args, actor: overdue_invoices(
+        db,
+        as_of=optional_date(args.as_of, "as-of date") or date.today(),
+        customer_id=args.customer_id,
+    ),
+    ("customer", "statement"): lambda db, args, actor: customer_statement(
+        db, args.customer_id, as_of=optional_date(args.as_of, "as-of date")
+    ),
+}
 
-    if command == "customer" and subcommand == "statement":
-        return customer_statement(
-            db, args.customer_id, as_of=optional_date(args.as_of, "as-of date")
-        )
-
-    return NOT_HANDLED
+dispatch = make_dispatch(_HANDLERS)
