@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, date_or_today
+from standfast.cli_args import Handler, date_or_today, make_dispatch
 from standfast.errors import ValidationError
 from standfast.notification_generators import (
     queue_invoice_issued,
@@ -38,7 +37,6 @@ from standfast.notifications import (
     render_notification,
     set_contact_preferences,
 )
-from standfast.store import Database
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -109,97 +107,93 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     prefs.add_argument("--opt-in", dest="opt_out", action="store_false")
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    if args.command != "notify":
-        return NOT_HANDLED
-    if args.subcommand == "install-defaults":
-        return install_default_templates(db, actor=actor(args))
-    if args.subcommand == "templates":
-        return list_templates(db, status=args.status)
-    if args.subcommand == "template-create":
-        return create_template(
-            db,
-            actor=actor(args),
-            code=args.code,
-            channel=args.channel,
-            subject=args.subject,
-            body=args.body,
-        )
-    if args.subcommand == "template-retire":
-        return retire_template(db, actor=actor(args), code=args.code)
-    if args.subcommand == "summary":
-        return outbox_summary(db)
-    if args.subcommand == "list":
-        return list_notifications(db, status=args.status, customer_id=args.customer_id)
-    if args.subcommand == "show":
-        return get_notification(db, args.notification_id)
-    if args.subcommand == "render":
-        return render_notification(
-            db,
-            actor=actor(args),
-            notification_id=args.notification_id,
-            escape_html=args.escape_html,
-        )
-    if args.subcommand == "mark-sent":
-        return mark_sent(db, actor=actor(args), notification_id=args.notification_id)
-    if args.subcommand == "cancel":
-        return cancel_notification(
-            db, actor=actor(args), notification_id=args.notification_id, reason=args.reason
-        )
-    if args.subcommand == "template-update":
-        return update_template(
-            db,
-            actor=actor(args),
-            code=args.code,
-            subject=args.subject,
-            body=args.body,
-            channel=args.channel,
-        )
-    if args.subcommand == "queue":
-        try:
-            variables = json.loads(args.variables)
-        except json.JSONDecodeError as exc:
-            raise ValidationError(
-                f"--variables is not valid JSON: {exc}", code="variables_json_invalid"
-            ) from exc
-        if not isinstance(variables, dict):
-            raise ValidationError(
-                "--variables must be a JSON object", code="variables_json_invalid"
-            )
-        return queue_manual_notification(
-            db,
-            actor=actor(args),
-            template_code=args.template,
-            customer_id=args.customer_id,
-            variables=variables,
-        )
-    if args.subcommand == "invoice-issued":
-        return queue_invoice_issued(db, actor=actor(args), invoice_id=args.invoice_id)
-    if args.subcommand == "dunning":
-        return run_dunning(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
-    if args.subcommand == "contract-reminders":
-        return run_contract_reminders(
-            db, actor=actor(args), as_of=date_or_today(args.as_of, "as of")
-        )
-    if args.subcommand == "policy-reminders":
-        return run_policy_reminders(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
-    if args.subcommand == "ops-reminders":
-        return run_ops_reminders(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
-    if args.subcommand == "due-reminders":
-        return run_due_reminders(
-            db,
-            actor=actor(args),
-            as_of=date_or_today(args.as_of, "as of"),
-            within_days=args.within_days,
-        )
-    if args.subcommand == "preferences":
-        return set_contact_preferences(
-            db,
-            actor=actor(args),
-            customer_id=args.customer_id,
-            contact_channel=args.channel,
-            notifications_opt_out=args.opt_out,
-        )
-    return NOT_HANDLED
+def _queue(db: Any, args: Any, actor: Any) -> Any:
+    try:
+        variables = json.loads(args.variables)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(
+            f"--variables is not valid JSON: {exc}", code="variables_json_invalid"
+        ) from exc
+    if not isinstance(variables, dict):
+        raise ValidationError("--variables must be a JSON object", code="variables_json_invalid")
+    return queue_manual_notification(
+        db,
+        actor=actor(args),
+        template_code=args.template,
+        customer_id=args.customer_id,
+        variables=variables,
+    )
+
+
+def _reminders(fn: Any) -> Handler:
+    def run(db: Any, args: Any, actor: Any) -> Any:
+        return fn(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
+
+    return run
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("notify", "install-defaults"): lambda db, args, actor: install_default_templates(
+        db, actor=actor(args)
+    ),
+    ("notify", "templates"): lambda db, args, actor: list_templates(db, status=args.status),
+    ("notify", "template-create"): lambda db, args, actor: create_template(
+        db,
+        actor=actor(args),
+        code=args.code,
+        channel=args.channel,
+        subject=args.subject,
+        body=args.body,
+    ),
+    ("notify", "template-retire"): lambda db, args, actor: retire_template(
+        db, actor=actor(args), code=args.code
+    ),
+    ("notify", "template-update"): lambda db, args, actor: update_template(
+        db,
+        actor=actor(args),
+        code=args.code,
+        subject=args.subject,
+        body=args.body,
+        channel=args.channel,
+    ),
+    ("notify", "summary"): lambda db, args, actor: outbox_summary(db),
+    ("notify", "list"): lambda db, args, actor: list_notifications(
+        db, status=args.status, customer_id=args.customer_id
+    ),
+    ("notify", "show"): lambda db, args, actor: get_notification(db, args.notification_id),
+    ("notify", "render"): lambda db, args, actor: render_notification(
+        db,
+        actor=actor(args),
+        notification_id=args.notification_id,
+        escape_html=args.escape_html,
+    ),
+    ("notify", "mark-sent"): lambda db, args, actor: mark_sent(
+        db, actor=actor(args), notification_id=args.notification_id
+    ),
+    ("notify", "cancel"): lambda db, args, actor: cancel_notification(
+        db, actor=actor(args), notification_id=args.notification_id, reason=args.reason
+    ),
+    ("notify", "queue"): _queue,
+    ("notify", "invoice-issued"): lambda db, args, actor: queue_invoice_issued(
+        db, actor=actor(args), invoice_id=args.invoice_id
+    ),
+    ("notify", "dunning"): _reminders(run_dunning),
+    ("notify", "contract-reminders"): _reminders(run_contract_reminders),
+    ("notify", "policy-reminders"): _reminders(run_policy_reminders),
+    ("notify", "ops-reminders"): _reminders(run_ops_reminders),
+    ("notify", "due-reminders"): lambda db, args, actor: run_due_reminders(
+        db,
+        actor=actor(args),
+        as_of=date_or_today(args.as_of, "as of"),
+        within_days=args.within_days,
+    ),
+    ("notify", "preferences"): lambda db, args, actor: set_contact_preferences(
+        db,
+        actor=actor(args),
+        customer_id=args.customer_id,
+        contact_channel=args.channel,
+        notifications_opt_out=args.opt_out,
+    ),
+}
+
+dispatch = make_dispatch(_HANDLERS)
