@@ -352,3 +352,49 @@ def cancel_cross_hire(db: Database, *, actor: str, order_id: int, reason: str) -
             detail={"reference": order["reference"], "reason": clean_reason},
         )
         return _decorate(_order_row(conn, order_id), date.today())
+
+
+def extend_cross_hire(
+    db: Database, *, actor: str, order_id: int, new_period_to: date, reason: str
+) -> Row:
+    """Extend the agreed period with the owning firm.
+
+    Forward only, with a reason: the period drives cost and overdue
+    state, so shortening it would rewrite what was already owed.
+    Terminal orders cannot be extended -- a fresh order is the
+    honest record. Extending re-arms the overdue ops reminder,
+    whose dedupe key carries the period end.
+    """
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="extension reason")
+    with db.transaction() as conn:
+        order = _order_row(conn, order_id)
+        if order["status"] in ("returned", "cancelled"):
+            raise StateError(
+                f"{order['reference']} is {order['status']} and cannot be extended",
+                code="cross_hire_state_invalid",
+            )
+        if new_period_to.isoformat() <= str(order["period_to"]):
+            raise ValidationError(
+                f"new period end {new_period_to.isoformat()} must be after the"
+                f" current period end {order['period_to']}",
+                code="cross_hire_extension_invalid",
+            )
+        conn.execute(
+            "UPDATE cross_hire_orders SET period_to = ? WHERE id = ?",
+            (new_period_to.isoformat(), order_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="cross_hire.extend",
+            entity_type="cross_hire_order",
+            entity_id=order_id,
+            detail={
+                "reference": order["reference"],
+                "old_period_to": order["period_to"],
+                "new_period_to": new_period_to.isoformat(),
+                "reason": clean_reason,
+            },
+        )
+        return _decorate(_order_row(conn, order_id), date.today())

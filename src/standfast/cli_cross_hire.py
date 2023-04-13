@@ -9,6 +9,7 @@ from standfast.cross_hire import (
     CROSS_HIRE_STATUSES,
     cancel_cross_hire,
     create_cross_hire,
+    extend_cross_hire,
     get_cross_hire,
     list_cross_hire,
     receive_cross_hire,
@@ -53,6 +54,10 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     returning.add_argument("--quantity", type=int, required=True)
     returning.add_argument("--written-off", type=int, default=0)
     returning.add_argument("--returned", required=True, help="ISO YYYY-MM-DD")
+    extend = order.add_parser("extend", help="extend the period with the owning firm")
+    extend.add_argument("order_id", type=int)
+    extend.add_argument("--to", dest="period_to", required=True, help="ISO YYYY-MM-DD")
+    extend.add_argument("--reason", required=True)
     cancel = order.add_parser("cancel", help="cancel an order with nothing on hand")
     cancel.add_argument("order_id", type=int)
     cancel.add_argument("--reason", required=True)
@@ -101,6 +106,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         quantity=args.quantity,
         written_off_quantity=args.written_off,
         returned_on=parse_date(args.returned, field="returned date"),
+    ),
+    ("cross-hire", "extend"): lambda db, args, actor: extend_cross_hire(
+        db,
+        actor=actor(args),
+        order_id=args.order_id,
+        new_period_to=parse_date(args.period_to, field="period to"),
+        reason=args.reason,
     ),
     ("cross-hire", "cancel"): lambda db, args, actor: cancel_cross_hire(
         db, actor=actor(args), order_id=args.order_id, reason=args.reason

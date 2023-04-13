@@ -197,3 +197,47 @@ def test_margin_overdue_and_exposure_reports(db: Database, actor: str) -> None:
     exposure = cross_hire_exposure_report(db, as_of=date(2026, 2, 23))
     assert exposure[0]["on_hand_quantity"] == 10
     assert exposure[0]["overdue_orders"] == 1
+
+
+def test_extend_cross_hire_forward_only(db: Database, actor: str) -> None:
+    from standfast.cross_hire import extend_cross_hire
+    from standfast.errors import ValidationError
+
+    seed(db, actor)
+    order = _order(db, actor)
+    receive_cross_hire(
+        db, actor=actor, order_id=order["id"], quantity=10, received_on=date(2026, 2, 2)
+    )
+    with pytest.raises(ValidationError):
+        extend_cross_hire(
+            db,
+            actor=actor,
+            order_id=order["id"],
+            new_period_to=date(2026, 2, 16),
+            reason="same end",
+        )
+    extended = extend_cross_hire(
+        db,
+        actor=actor,
+        order_id=order["id"],
+        new_period_to=date(2026, 3, 2),
+        reason="hire overran",
+    )
+    assert extended["period_to"] == "2026-03-02"
+    # 2026-02-02 to 2026-03-02 is four chargeable weeks.
+    assert extended["chargeable_weeks"] == 4
+    assert extended["period_cost_cents"] == 10 * 600 * 4
+    from standfast.cross_hire_reports import cross_hire_overdue_report
+
+    assert cross_hire_overdue_report(db, as_of=date(2026, 2, 23)) == []
+    return_cross_hire(
+        db, actor=actor, order_id=order["id"], quantity=10, returned_on=date(2026, 3, 2)
+    )
+    with pytest.raises(StateError):
+        extend_cross_hire(
+            db,
+            actor=actor,
+            order_id=order["id"],
+            new_period_to=date(2026, 3, 16),
+            reason="too late",
+        )
