@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.0] - 2023-12-24
+
 ### Added
 
 - Insurance policies and claims (migration 17): derived
