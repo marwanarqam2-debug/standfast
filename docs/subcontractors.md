@@ -59,6 +59,9 @@ standfast cross-hire create --supplier "Rival Hire Co" --sku TUBE-48 \
 standfast cross-hire receive 1 --quantity 10 --received 2026-02-02
 standfast component show TUBE-48
 standfast cross-hire return 1 --quantity 9 --written-off 1 --returned 2026-02-16
+standfast cross-hire extend 1 --to 2026-03-02 --reason "hire overran"
+standfast document work-order 1
+standfast document cross-hire-note 1
 standfast report cross-hire-margin
 standfast report cross-hire-overdue
 standfast report cross-hire-exposure
@@ -87,3 +90,12 @@ reports cost with margin null otherwise, rather than inventing
 revenue. `report cross-hire-overdue` prices kit still on hand past
 its return date; `report cross-hire-exposure` totals what is owed
 to each lending firm.
+
+Work orders and cross-hire orders both render as documents
+(`document work-order`, `document cross-hire-note`) in text, HTML or
+JSON, numbered on save like every other document. The day board
+warns on overdue cross-hire and subcontractor insurance expiring
+within 30 days; `notify ops-reminders` queues the same warnings to
+the company email, once per expiry date or period end, so a renewal
+or extension re-arms the reminder. The doctor flags any open work
+order running beyond its firm's insurance.

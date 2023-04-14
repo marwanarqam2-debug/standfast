@@ -515,7 +515,7 @@ list > standard, then customer and duration discounts). See
 | `notify invoice-issued INVOICE_ID` | Queue the issued-invoice message |
 | `notify dunning [--as-of DATE]` | Queue 7/14/30-day overdue reminders (idempotent) |
 | `notify due-reminders [--as-of DATE] [--within-days N]` | Queue inspection/quote/delivery reminders |
-| `notify ops-reminders [--as-of DATE]` | Queue stale timesheet/ageing transfer reminders (company email) |
+| `notify ops-reminders [--as-of DATE]` | Queue stale timesheet/transfer, subcontractor-insurance and overdue cross-hire reminders (company email) |
 | `notify contract-reminders [--as-of DATE]` | Queue 90/30/7-day framework contract expiry reminders (idempotent) |
 | `notify preferences CUSTOMER_ID [--channel CHANNEL] [--opt-out\|--opt-in]` | Customer contact preferences |
 | `notify summary` | Outbox counts by status, pending by channel |
@@ -668,7 +668,10 @@ See [insurance.md](insurance.md).
 | `cross-hire show ID` / `list [--status STATUS] [--sku SKU]` | Orders with cost and overdue state |
 | `cross-hire receive ID --quantity N --received DATE` | Borrowed kit arrives |
 | `cross-hire return ID --quantity N [--written-off N] --returned DATE` | Return, capped at uncommitted units |
+| `cross-hire extend ID --to DATE --reason TEXT` | Extend the period with the owning firm (forward only) |
 | `cross-hire cancel ID --reason TEXT` | Cancel with nothing on hand |
+| `document work-order WORK_ORDER_ID [--format text\|html] [--output FILE]` | Subcontractor work order document |
+| `document cross-hire-note ORDER_ID [--format text\|html] [--output FILE]` | Cross-hire note to the owning firm |
 | `report cross-hire-margin` / `cross-hire-overdue` / `cross-hire-exposure` | Margin, overdue kit, owed by firm |
 
 See [subcontractors.md](subcontractors.md).

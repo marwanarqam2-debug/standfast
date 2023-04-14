@@ -28,12 +28,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   replacement cost, margin/overdue/exposure reports.
 - Export entities and metrics sections for insurance,
   subcontractors and cross-hire.
+- Work-order and cross-hire-note documents; cross-hire period
+  extension (forward only, reasoned); day-board sections and ops
+  reminders for overdue cross-hire and subcontractor insurance;
+  doctor check for open work beyond a firm's insurance.
 
 ### Changed
 
-- CLI dispatch for assets, planner/board, forecasting and transfers
-  is now handler tables over one shared lookup; forecast reports
-  share one horizon-argument helper.
+- CLI dispatch is now handler tables over one shared lookup in
+  every command module; the last if-chains (core, quotes,
+  notifications, deliveries, invoicing, analytics, design,
+  purchasing, contracts, labour, assets, planner, forecasting,
+  transfers) are deleted. Expiry notification generators live in
+  their own module.
 
 ## [0.13.0] - 2023-12-24
 
