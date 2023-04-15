@@ -11,11 +11,10 @@ amounts, tax as basis points) and passes them through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.money import parse_money
@@ -38,7 +37,6 @@ from standfast.quotes import (
     remove_quote_line,
 )
 from standfast.settings import default_tax_rate_basis_points
-from standfast.store import Database
 from standfast.validate import parse_date
 
 
@@ -178,112 +176,98 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     metrics.add_argument("--as-of", help="ISO date (default: today)")
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command == "quote":
-        if subcommand == "create":
-            return create_quote(
-                db,
-                actor=actor(args),
-                customer_id=args.customer_id,
-                site_id=args.site_id,
-                valid_until=parse_date(args.valid_until, field="valid-until date"),
-                hire_start_date=parse_date(args.start, field="hire start date"),
-                hire_end_date=parse_date(args.end, field="hire end date"),
-                deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=(
-                    args.tax_rate_bp
-                    if args.tax_rate_bp is not None
-                    else default_tax_rate_basis_points(db)
-                ),
-                notes=args.notes,
-                contract_id=args.contract_id,
-            )
-        if subcommand == "add-line":
-            return add_quote_line(
-                db,
-                actor=actor(args),
-                quote_id=args.quote_id,
-                kind=args.kind,
-                sku=args.sku,
-                description=args.description,
-                quantity=args.quantity,
-                weekly_rate_cents=(
-                    parse_money(args.weekly_rate, field="weekly rate")
-                    if args.weekly_rate is not None
-                    else None
-                ),
-                weeks=args.weeks,
-            )
-        if subcommand == "remove-line":
-            return remove_quote_line(
-                db, actor=actor(args), quote_id=args.quote_id, line_id=args.line_id
-            )
-        if subcommand == "show":
-            return get_quote(db, args.quote_id)
-        if subcommand == "list":
-            return list_quotes(db, status=args.status, customer_id=args.customer_id)
+def _tax_rate(db: Any, args: Any) -> int:
+    return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
 
-        if subcommand in ("send", "accept", "reject", "expire", "convert"):
-            on = optional_date(args.date, "date")
-            if subcommand == "send":
-                return send_quote(db, actor=actor(args), quote_id=args.quote_id, sent_on=on)
-            if subcommand == "accept":
-                return accept_quote(db, actor=actor(args), quote_id=args.quote_id, accepted_on=on)
-            if subcommand == "reject":
-                return reject_quote(db, actor=actor(args), quote_id=args.quote_id, rejected_on=on)
-            if subcommand == "expire":
-                return expire_quote(db, actor=actor(args), quote_id=args.quote_id, as_of=on)
-            return convert_quote(db, actor=actor(args), quote_id=args.quote_id, converted_on=on)
-        if subcommand == "expire-sweep":
-            on = optional_date(args.date, "date")
-            return expire_quotes(db, actor=actor(args), as_of=on)
 
-        if subcommand == "from-design":
-            mapping = _sku_mapping(args.sku_map)
-            return create_quote_from_design(
-                db,
-                actor=actor(args),
-                customer_id=args.customer_id,
-                site_id=args.site_id,
-                spec=_spec(args),
-                valid_until=parse_date(args.valid_until, field="valid-until date"),
-                hire_start_date=parse_date(args.start, field="hire start date"),
-                hire_end_date=parse_date(args.end, field="hire end date"),
-                deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=(
-                    args.tax_rate_bp
-                    if args.tax_rate_bp is not None
-                    else default_tax_rate_basis_points(db)
-                ),
-                notes=args.notes,
-                sku_mapping=mapping,
-            )
-        if subcommand == "from-saved-design":
-            return create_quote_from_saved_design(
-                db,
-                actor=actor(args),
-                design_id=args.design_id,
-                customer_id=args.customer_id,
-                site_id=args.site_id,
-                valid_until=parse_date(args.valid_until, field="valid-until date"),
-                hire_start_date=parse_date(args.start, field="hire start date"),
-                hire_end_date=parse_date(args.end, field="hire end date"),
-                deposit_cents=parse_money(args.deposit, field="deposit"),
-                tax_rate_basis_points=(
-                    args.tax_rate_bp
-                    if args.tax_rate_bp is not None
-                    else default_tax_rate_basis_points(db)
-                ),
-                notes=args.notes,
-                sku_mapping=_sku_mapping(args.sku_map),
-            )
-        if subcommand == "report":
-            return conversion_report(db)
+def _quote_dates(args: Any) -> dict[str, Any]:
+    return {
+        "valid_until": parse_date(args.valid_until, field="valid-until date"),
+        "hire_start_date": parse_date(args.start, field="hire start date"),
+        "hire_end_date": parse_date(args.end, field="hire end date"),
+        "deposit_cents": parse_money(args.deposit, field="deposit"),
+    }
 
-    if command == "metrics":
-        as_of = optional_date(args.as_of, "as-of date")
-        return collect_metrics(db, as_of=as_of)
-    return NOT_HANDLED
+
+def _lifecycle(fn: Any, field: str) -> Handler:
+    def run(db: Any, args: Any, actor: Any) -> Any:
+        return fn(
+            db,
+            actor=actor(args),
+            quote_id=args.quote_id,
+            **{field: optional_date(args.date, "date")},
+        )
+
+    return run
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("quote", "create"): lambda db, args, actor: create_quote(
+        db,
+        actor=actor(args),
+        customer_id=args.customer_id,
+        site_id=args.site_id,
+        **_quote_dates(args),
+        tax_rate_basis_points=_tax_rate(db, args),
+        notes=args.notes,
+        contract_id=args.contract_id,
+    ),
+    ("quote", "add-line"): lambda db, args, actor: add_quote_line(
+        db,
+        actor=actor(args),
+        quote_id=args.quote_id,
+        kind=args.kind,
+        sku=args.sku,
+        description=args.description,
+        quantity=args.quantity,
+        weekly_rate_cents=(
+            parse_money(args.weekly_rate, field="weekly rate")
+            if args.weekly_rate is not None
+            else None
+        ),
+        weeks=args.weeks,
+    ),
+    ("quote", "remove-line"): lambda db, args, actor: remove_quote_line(
+        db, actor=actor(args), quote_id=args.quote_id, line_id=args.line_id
+    ),
+    ("quote", "show"): lambda db, args, actor: get_quote(db, args.quote_id),
+    ("quote", "list"): lambda db, args, actor: list_quotes(
+        db, status=args.status, customer_id=args.customer_id
+    ),
+    ("quote", "send"): _lifecycle(send_quote, "sent_on"),
+    ("quote", "accept"): _lifecycle(accept_quote, "accepted_on"),
+    ("quote", "reject"): _lifecycle(reject_quote, "rejected_on"),
+    ("quote", "expire"): _lifecycle(expire_quote, "as_of"),
+    ("quote", "convert"): _lifecycle(convert_quote, "converted_on"),
+    ("quote", "expire-sweep"): lambda db, args, actor: expire_quotes(
+        db, actor=actor(args), as_of=optional_date(args.date, "date")
+    ),
+    ("quote", "from-design"): lambda db, args, actor: create_quote_from_design(
+        db,
+        actor=actor(args),
+        customer_id=args.customer_id,
+        site_id=args.site_id,
+        spec=_spec(args),
+        **_quote_dates(args),
+        tax_rate_basis_points=_tax_rate(db, args),
+        notes=args.notes,
+        sku_mapping=_sku_mapping(args.sku_map),
+    ),
+    ("quote", "from-saved-design"): lambda db, args, actor: create_quote_from_saved_design(
+        db,
+        actor=actor(args),
+        design_id=args.design_id,
+        customer_id=args.customer_id,
+        site_id=args.site_id,
+        **_quote_dates(args),
+        tax_rate_basis_points=_tax_rate(db, args),
+        notes=args.notes,
+        sku_mapping=_sku_mapping(args.sku_map),
+    ),
+    ("quote", "report"): lambda db, args, actor: conversion_report(db),
+    ("metrics", None): lambda db, args, actor: collect_metrics(
+        db, as_of=optional_date(args.as_of, "as-of date")
+    ),
+}
+
+dispatch = make_dispatch(_HANDLERS)

@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, date_or_today
+from standfast.cli_args import Handler, date_or_today, make_dispatch
 from standfast.forecast_reports import (
     backtest,
     forecast_summary,
@@ -14,7 +13,6 @@ from standfast.forecast_reports import (
     stock_out_risk,
 )
 from standfast.forecasting import demand_history, forecast_component
-from standfast.store import Database
 
 
 def _horizon_args(cmd: argparse.ArgumentParser) -> None:
@@ -54,55 +52,41 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     _horizon_args(purchases)
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command == "forecast":
-        as_of = date_or_today(args.as_of, "as-of")
-        if subcommand == "history":
-            return demand_history(db, sku=args.sku, as_of=as_of, weeks=args.weeks)
-        if subcommand == "component":
-            return forecast_component(
-                db,
-                sku=args.sku,
-                as_of=as_of,
-                horizon_weeks=args.horizon_weeks,
-                history_weeks=args.history_weeks,
-                window=args.window_weeks,
-            )
-        if subcommand == "backtest":
-            return backtest(
-                db,
-                sku=args.sku,
-                as_of=as_of,
-                holdout_weeks=args.holdout_weeks,
-                history_weeks=args.history_weeks,
-                window=args.window_weeks,
-            )
-    if command == "report":
-        if subcommand == "stock-out-risk":
-            return stock_out_risk(
-                db,
-                as_of=date_or_today(args.as_of, "as-of"),
-                horizon_weeks=args.horizon_weeks,
-                history_weeks=args.history_weeks,
-                window=args.window_weeks,
-            )
-        if subcommand == "forecast-summary":
-            return forecast_summary(
-                db,
-                as_of=date_or_today(args.as_of, "as-of"),
-                horizon_weeks=args.horizon_weeks,
-                history_weeks=args.history_weeks,
-                window=args.window_weeks,
-            )
-        if subcommand == "purchase-recommendations":
-            return purchase_recommendations(
-                db,
-                as_of=date_or_today(args.as_of, "as-of"),
-                horizon_weeks=args.horizon_weeks,
-                history_weeks=args.history_weeks,
-                window=args.window_weeks,
-            )
-    return NOT_HANDLED
+def _horizon(db: Any, args: Any, report: Any) -> Any:
+    return report(
+        db,
+        as_of=date_or_today(args.as_of, "as-of"),
+        horizon_weeks=args.horizon_weeks,
+        history_weeks=args.history_weeks,
+        window=args.window_weeks,
+    )
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("forecast", "history"): lambda db, args, actor: demand_history(
+        db, sku=args.sku, as_of=date_or_today(args.as_of, "as-of"), weeks=args.weeks
+    ),
+    ("forecast", "component"): lambda db, args, actor: forecast_component(
+        db,
+        sku=args.sku,
+        as_of=date_or_today(args.as_of, "as-of"),
+        horizon_weeks=args.horizon_weeks,
+        history_weeks=args.history_weeks,
+        window=args.window_weeks,
+    ),
+    ("forecast", "backtest"): lambda db, args, actor: backtest(
+        db,
+        sku=args.sku,
+        as_of=date_or_today(args.as_of, "as-of"),
+        holdout_weeks=args.holdout_weeks,
+        history_weeks=args.history_weeks,
+        window=args.window_weeks,
+    ),
+    ("report", "stock-out-risk"): lambda db, args, actor: _horizon(db, args, stock_out_risk),
+    ("report", "forecast-summary"): lambda db, args, actor: _horizon(db, args, forecast_summary),
+    ("report", "purchase-recommendations"): lambda db, args, actor: _horizon(
+        db, args, purchase_recommendations
+    ),
+}
+
+dispatch = make_dispatch(_HANDLERS)

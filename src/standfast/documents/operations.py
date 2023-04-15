@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.cross_hire import get_cross_hire
 from standfast.delivery_note import delivery_note
 from standfast.documents.builders import _party, _site_line
 from standfast.documents.core import new_document
 from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
 from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.subcontractor_work import get_work_order
 from standfast.transfers import get_transfer
 
 _TITLES = {
@@ -279,5 +281,92 @@ def transfer_note_document(db: Database, order_id: int, *, issued_on: date | Non
                 },
             }
         ],
+        notes=notes,
+    )
+
+
+def subcontractor_work_order_document(
+    db: Database, work_order_id: int, *, issued_on: date | None = None
+) -> Row:
+    """Work order as issued to the firm: agreed price frozen, sign-off
+    block shown once completed. The firm invoices against this."""
+    order = get_work_order(db, work_order_id)
+    meta = [
+        ("Status", str(order["status"])),
+        ("Scheduled", str(order["scheduled_date"])),
+        ("Issued by", str(order["issued_by"])),
+    ]
+    if order.get("job_reference"):
+        meta.append(("Job", str(order["job_reference"])))
+    if order.get("hire_reference"):
+        meta.append(("Hire", str(order["hire_reference"])))
+    if order.get("signed_off_by"):
+        meta.append(("Signed off by", str(order["signed_off_by"])))
+    notes = [str(order["description"])]
+    if order.get("cancel_reason"):
+        notes.append(f"Cancelled: {order['cancel_reason']}")
+    return new_document(
+        db,
+        kind="subcontractor_work_order",
+        title="Subcontractor Work Order",
+        reference=str(order["reference"]),
+        party_name=str(order["subcontractor_name"]),
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            {
+                "heading": "Work",
+                "lines": [str(order["description"])],
+            }
+        ],
+        totals=[("Agreed price", int(order["agreed_price_cents"]))],
+        notes=notes[1:],
+    )
+
+
+def cross_hire_note_document(db: Database, order_id: int, *, issued_on: date | None = None) -> Row:
+    """Cross-hire note to the owning firm: quantities borrowed,
+    returned and written off, with the period cost to date."""
+    order = get_cross_hire(db, order_id, as_of=issued_on)
+    meta = [
+        ("Status", str(order["status"])),
+        ("Component", f"{order['sku']} {order['component_name']}"),
+        ("Period", f"{order['period_from']} to {order['period_to']}"),
+        ("Weekly rate", format_money(int(order["weekly_rate_cents"]))),
+    ]
+    if order.get("supplier_reference"):
+        meta.append(("Supplier reference", str(order["supplier_reference"])))
+    rows = [
+        [
+            str(order["quantity"]),
+            str(order["received_quantity"]),
+            str(order["returned_quantity"]),
+            str(order["written_off_quantity"]),
+            str(order["on_hand_quantity"]),
+        ]
+    ]
+    notes = []
+    if order.get("overdue"):
+        notes.append(f"Overdue by {order['days_overdue']} day(s) at the weekly rate.")
+    if order.get("cancel_reason"):
+        notes.append(f"Cancelled: {order['cancel_reason']}")
+    return new_document(
+        db,
+        kind="cross_hire_note",
+        title="Cross-Hire Note",
+        reference=str(order["reference"]),
+        party_name=str(order["supplier_name"]),
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            {
+                "heading": "Quantities",
+                "table": {
+                    "headers": ["Ordered", "Received", "Returned", "Written off", "On hand"],
+                    "rows": rows,
+                },
+            }
+        ],
+        totals=[("Period cost", int(order["period_cost_cents"]))],
         notes=notes,
     )

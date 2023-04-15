@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
 from standfast.board import day_board, week_board
-from standfast.cli_args import NOT_HANDLED, date_or_today
+from standfast.cli_args import Handler, date_or_today, make_dispatch
 from standfast.planner import find_slot, suggest_crews
-from standfast.store import Database
 from standfast.validate import parse_date
 
 _KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
@@ -45,36 +42,33 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     week.add_argument("--week-start", required=True, help="Monday, ISO YYYY-MM-DD")
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command == "planner":
-        if subcommand == "slot":
-            return find_slot(
-                db,
-                kind=args.kind,
-                duration_minutes=args.duration_minutes,
-                window_from=parse_date(args.window_from, field="window start"),
-                window_to=parse_date(args.window_to, field="window end"),
-                crew_id=args.crew_id,
-                crew_size=args.crew_size,
-                vehicle_id=args.vehicle_id,
-                day_start=args.day_start,
-                day_end=args.day_end,
-            )
-        if subcommand == "suggest-crews":
-            return suggest_crews(
-                db,
-                kind=args.kind,
-                on_date=parse_date(args.date, field="job date"),
-                start_time=args.start,
-                end_time=args.end,
-                min_members=args.min_members,
-            )
-    if command == "board":
-        if subcommand == "day":
-            return day_board(db, on_date=date_or_today(args.date, "board date"))
-        if subcommand == "week":
-            return week_board(db, week_start=parse_date(args.week_start, field="week start"))
-    return NOT_HANDLED
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("planner", "slot"): lambda db, args, actor: find_slot(
+        db,
+        kind=args.kind,
+        duration_minutes=args.duration_minutes,
+        window_from=parse_date(args.window_from, field="window start"),
+        window_to=parse_date(args.window_to, field="window end"),
+        crew_id=args.crew_id,
+        crew_size=args.crew_size,
+        vehicle_id=args.vehicle_id,
+        day_start=args.day_start,
+        day_end=args.day_end,
+    ),
+    ("planner", "suggest-crews"): lambda db, args, actor: suggest_crews(
+        db,
+        kind=args.kind,
+        on_date=parse_date(args.date, field="job date"),
+        start_time=args.start,
+        end_time=args.end,
+        min_members=args.min_members,
+    ),
+    ("board", "day"): lambda db, args, actor: day_board(
+        db, on_date=date_or_today(args.date, "board date")
+    ),
+    ("board", "week"): lambda db, args, actor: week_board(
+        db, week_start=parse_date(args.week_start, field="week start")
+    ),
+}
+
+dispatch = make_dispatch(_HANDLERS)

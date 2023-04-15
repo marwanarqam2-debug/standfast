@@ -11,10 +11,9 @@ decimal distance/money at the edge) and passes them through.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import Handler, make_dispatch, optional_date
 from standfast.deliveries import get_delivery, list_deliveries, plan_delivery
 from standfast.delivery_amendments import cancel_delivery, fail_delivery, reschedule_delivery
 from standfast.delivery_lifecycle import (
@@ -198,104 +197,96 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     note.add_argument("delivery_id", type=int)
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command != "delivery":
-        return NOT_HANDLED
+def _note(db: Any, args: Any, actor: Any) -> Any:
+    del actor
+    note = delivery_note(db, args.delivery_id)
+    return note if args.json else render_text(delivery_note_document(db, args.delivery_id))
 
-    if subcommand == "plan":
-        return plan_delivery(
-            db,
-            actor=actor(args),
-            kind=args.kind,
-            scheduled_date=optional_date(args.date, "delivery date"),
-            window_start=args.window_start,
-            window_end=args.window_end,
-            hire_id=args.hire_id,
-            job_id=args.job_id,
-            vehicle_id=args.vehicle_id,
-            driver_member_id=args.driver_member_id,
-            from_yard_id=args.from_yard_id,
-            to_yard_id=args.to_yard_id,
-            distance_metres=parse_distance_km(args.distance_km),
-            waiting_minutes=args.waiting_minutes,
-            tariff=_tariff(db, args),
-            lines=_parse_lines(args.line),
-            notes=args.notes,
-        )
-    if subcommand == "list":
-        return list_deliveries(
-            db,
-            status=args.status,
-            kind=args.kind,
-            hire_id=args.hire_id,
-            vehicle_id=args.vehicle_id,
-            driver_member_id=args.driver_member_id,
-            date_from=optional_date(args.date_from, "from date"),
-            date_to=optional_date(args.date_to, "to date"),
-        )
-    if subcommand == "show":
-        return get_delivery(db, args.delivery_id)
-    if subcommand == "load-plan":
-        return load_plan(db, delivery_id=args.delivery_id, vehicle_id=args.vehicle_id)
-    if subcommand == "load":
-        return load_delivery(
-            db,
-            actor=actor(args),
-            delivery_id=args.delivery_id,
-            loaded_lines=_parse_lines(args.loaded_line, field="loaded line"),
-            vehicle_id=args.vehicle_id,
-            driver_member_id=args.driver_member_id,
-        )
-    if subcommand == "unload":
-        return unload_delivery(db, actor=actor(args), delivery_id=args.delivery_id)
-    if subcommand == "dispatch":
-        return dispatch_delivery(
-            db,
-            actor=actor(args),
-            delivery_id=args.delivery_id,
-            driver_member_id=args.driver_member_id,
-        )
-    if subcommand == "complete":
-        return complete_delivery(
-            db,
-            actor=actor(args),
-            delivery_id=args.delivery_id,
-            received_by=args.received_by,
-            delivered_lines=_parse_lines(args.delivered_line, field="delivered line"),
-            condition_notes=_parse_condition_notes(args.condition),
-            waiting_minutes=args.waiting_minutes,
-            delivered_at=args.delivered_at,
-            record_returns=args.record_returns,
-            damaged_lines=_parse_lines(args.damaged_line, field="damaged line") or (),
-        )
-    if subcommand == "fail":
-        return fail_delivery(
-            db,
-            actor=actor(args),
-            delivery_id=args.delivery_id,
-            reason=args.reason,
-            waiting_minutes=args.waiting_minutes,
-        )
-    if subcommand == "cancel":
-        return cancel_delivery(
-            db, actor=actor(args), delivery_id=args.delivery_id, reason=args.reason
-        )
-    if subcommand == "reschedule":
-        return reschedule_delivery(
-            db,
-            actor=actor(args),
-            delivery_id=args.delivery_id,
-            scheduled_date=parse_date(args.date, field="delivery date"),
-            window_start=args.window_start,
-            window_end=args.window_end,
-            vehicle_id=args.vehicle_id,
-            driver_member_id=args.driver_member_id,
-        )
-    if subcommand == "note":
-        note = delivery_note(db, args.delivery_id)
-        return note if args.json else render_text(delivery_note_document(db, args.delivery_id))
 
-    return NOT_HANDLED
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("delivery", "plan"): lambda db, args, actor: plan_delivery(
+        db,
+        actor=actor(args),
+        kind=args.kind,
+        scheduled_date=optional_date(args.date, "delivery date"),
+        window_start=args.window_start,
+        window_end=args.window_end,
+        hire_id=args.hire_id,
+        job_id=args.job_id,
+        vehicle_id=args.vehicle_id,
+        driver_member_id=args.driver_member_id,
+        from_yard_id=args.from_yard_id,
+        to_yard_id=args.to_yard_id,
+        distance_metres=parse_distance_km(args.distance_km),
+        waiting_minutes=args.waiting_minutes,
+        tariff=_tariff(db, args),
+        lines=_parse_lines(args.line),
+        notes=args.notes,
+    ),
+    ("delivery", "list"): lambda db, args, actor: list_deliveries(
+        db,
+        status=args.status,
+        kind=args.kind,
+        hire_id=args.hire_id,
+        vehicle_id=args.vehicle_id,
+        driver_member_id=args.driver_member_id,
+        date_from=optional_date(args.date_from, "from date"),
+        date_to=optional_date(args.date_to, "to date"),
+    ),
+    ("delivery", "show"): lambda db, args, actor: get_delivery(db, args.delivery_id),
+    ("delivery", "load-plan"): lambda db, args, actor: load_plan(
+        db, delivery_id=args.delivery_id, vehicle_id=args.vehicle_id
+    ),
+    ("delivery", "load"): lambda db, args, actor: load_delivery(
+        db,
+        actor=actor(args),
+        delivery_id=args.delivery_id,
+        loaded_lines=_parse_lines(args.loaded_line, field="loaded line"),
+        vehicle_id=args.vehicle_id,
+        driver_member_id=args.driver_member_id,
+    ),
+    ("delivery", "unload"): lambda db, args, actor: unload_delivery(
+        db, actor=actor(args), delivery_id=args.delivery_id
+    ),
+    ("delivery", "dispatch"): lambda db, args, actor: dispatch_delivery(
+        db,
+        actor=actor(args),
+        delivery_id=args.delivery_id,
+        driver_member_id=args.driver_member_id,
+    ),
+    ("delivery", "complete"): lambda db, args, actor: complete_delivery(
+        db,
+        actor=actor(args),
+        delivery_id=args.delivery_id,
+        received_by=args.received_by,
+        delivered_lines=_parse_lines(args.delivered_line, field="delivered line"),
+        condition_notes=_parse_condition_notes(args.condition),
+        waiting_minutes=args.waiting_minutes,
+        delivered_at=args.delivered_at,
+        record_returns=args.record_returns,
+        damaged_lines=_parse_lines(args.damaged_line, field="damaged line") or (),
+    ),
+    ("delivery", "fail"): lambda db, args, actor: fail_delivery(
+        db,
+        actor=actor(args),
+        delivery_id=args.delivery_id,
+        reason=args.reason,
+        waiting_minutes=args.waiting_minutes,
+    ),
+    ("delivery", "cancel"): lambda db, args, actor: cancel_delivery(
+        db, actor=actor(args), delivery_id=args.delivery_id, reason=args.reason
+    ),
+    ("delivery", "reschedule"): lambda db, args, actor: reschedule_delivery(
+        db,
+        actor=actor(args),
+        delivery_id=args.delivery_id,
+        scheduled_date=parse_date(args.date, field="delivery date"),
+        window_start=args.window_start,
+        window_end=args.window_end,
+        vehicle_id=args.vehicle_id,
+        driver_member_id=args.driver_member_id,
+    ),
+    ("delivery", "note"): _note,
+}
+
+dispatch = make_dispatch(_HANDLERS)

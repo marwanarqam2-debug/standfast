@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, date_or_today
+from standfast.cli_args import Handler, date_or_today, make_dispatch
 from standfast.errors import ValidationError
-from standfast.store import Database
 from standfast.transfer_reports import (
     create_fulfilment_transfers,
     hire_fulfilment_plan,
@@ -100,62 +97,51 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     fulfilment.add_argument("hire_id", type=int)
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    command, subcommand = args.command, getattr(args, "subcommand", None)
-    if command == "transfer":
-        if subcommand == "create":
-            return create_transfer(
-                db,
-                actor=actor(args),
-                from_yard_id=args.from_yard_id,
-                to_yard_id=args.to_yard_id,
-                lines=[_parse_line(value) for value in args.line],
-                notes=args.notes,
-            )
-        if subcommand == "dispatch":
-            return dispatch_transfer(db, actor=actor(args), order_id=args.order_id)
-        if subcommand == "show":
-            return get_transfer(db, args.order_id)
-        if subcommand == "receive":
-            return receive_transfer(
-                db,
-                actor=actor(args),
-                order_id=args.order_id,
-                line_id=args.line_id,
-                location_id=args.location_id,
-                quantity=args.quantity,
-            )
-        if subcommand == "variance":
-            return declare_transfer_variance(
-                db,
-                actor=actor(args),
-                order_id=args.order_id,
-                line_id=args.line_id,
-                quantity=args.quantity,
-                reason=args.reason,
-            )
-        if subcommand == "cancel":
-            return cancel_transfer(
-                db, actor=actor(args), order_id=args.order_id, reason=args.reason
-            )
-        if subcommand == "fulfil":
-            return create_fulfilment_transfers(
-                db, actor=actor(args), hire_id=args.hire_id, to_yard_id=args.to_yard_id
-            )
-        if subcommand == "list":
-            return list_transfers(
-                db,
-                status=args.status,
-                from_yard_id=args.from_yard_id,
-                to_yard_id=args.to_yard_id,
-            )
-    if command == "report":
-        if subcommand == "transfer-ageing":
-            return transfer_ageing(db, as_of=date_or_today(args.as_of, "as-of date"))
-        if subcommand == "yard-summary":
-            return yard_stock_summary(db)
-        if subcommand == "fulfilment":
-            return hire_fulfilment_plan(db, hire_id=args.hire_id)
-    return NOT_HANDLED
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("transfer", "create"): lambda db, args, actor: create_transfer(
+        db,
+        actor=actor(args),
+        from_yard_id=args.from_yard_id,
+        to_yard_id=args.to_yard_id,
+        lines=[_parse_line(value) for value in args.line],
+        notes=args.notes,
+    ),
+    ("transfer", "dispatch"): lambda db, args, actor: dispatch_transfer(
+        db, actor=actor(args), order_id=args.order_id
+    ),
+    ("transfer", "show"): lambda db, args, actor: get_transfer(db, args.order_id),
+    ("transfer", "receive"): lambda db, args, actor: receive_transfer(
+        db,
+        actor=actor(args),
+        order_id=args.order_id,
+        line_id=args.line_id,
+        location_id=args.location_id,
+        quantity=args.quantity,
+    ),
+    ("transfer", "variance"): lambda db, args, actor: declare_transfer_variance(
+        db,
+        actor=actor(args),
+        order_id=args.order_id,
+        line_id=args.line_id,
+        quantity=args.quantity,
+        reason=args.reason,
+    ),
+    ("transfer", "cancel"): lambda db, args, actor: cancel_transfer(
+        db, actor=actor(args), order_id=args.order_id, reason=args.reason
+    ),
+    ("transfer", "fulfil"): lambda db, args, actor: create_fulfilment_transfers(
+        db, actor=actor(args), hire_id=args.hire_id, to_yard_id=args.to_yard_id
+    ),
+    ("transfer", "list"): lambda db, args, actor: list_transfers(
+        db, status=args.status, from_yard_id=args.from_yard_id, to_yard_id=args.to_yard_id
+    ),
+    ("report", "transfer-ageing"): lambda db, args, actor: transfer_ageing(
+        db, as_of=date_or_today(args.as_of, "as-of date")
+    ),
+    ("report", "yard-summary"): lambda db, args, actor: yard_stock_summary(db),
+    ("report", "fulfilment"): lambda db, args, actor: hire_fulfilment_plan(
+        db, hire_id=args.hire_id
+    ),
+}
+
+dispatch = make_dispatch(_HANDLERS)

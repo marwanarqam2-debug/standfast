@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED
+from standfast.cli_args import Handler, make_dispatch
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, make_spec
 from standfast.design_kinds import compute_design, design_kinds
 from standfast.designs import (
@@ -27,7 +26,6 @@ from standfast.designs import (
     save_design,
 )
 from standfast.errors import ValidationError
-from standfast.store import Database
 from standfast.takeoff import takeoff
 
 #: kind -> (subcommand, [(flag, dest, required, type, default, choices)])
@@ -175,13 +173,9 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     trace.add_argument("design_id", type=int)
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    if args.command != "design":
-        return NOT_HANDLED
-    subcommand = args.subcommand
-    if subcommand in _SUBCOMMAND_KIND:
+def _takeoff(subcommand: str) -> Handler:
+    def run(db: Any, args: Any, actor: Any) -> Any:
+        del db, actor  # take-offs are pure arithmetic
         kind = _SUBCOMMAND_KIND[subcommand]
         spec = _spec_from_args(kind, args)
         if kind == "facade":
@@ -189,35 +183,39 @@ def dispatch(
             # saved designs store the unified variant shape.
             return takeoff(make_spec(**spec)).as_dict()
         return compute_design(kind, spec).as_dict()
-    if subcommand == "kinds":
-        return design_kinds()
-    if subcommand == "save":
-        return save_design(
-            db,
-            actor=actor(args),
-            name=args.name,
-            kind=args.kind,
-            spec=_spec_json(args.spec_json),
-            customer_id=args.customer_id,
-            site_id=args.site_id,
-            notes=args.notes,
-        )
-    if subcommand == "list":
-        return list_designs(db, status=args.status, kind=args.kind, customer_id=args.customer_id)
-    if subcommand == "show":
-        return get_design(db, args.design_id)
-    if subcommand == "revise":
-        return revise_design(
-            db,
-            actor=actor(args),
-            design_id=args.design_id,
-            spec=_spec_json(args.spec_json),
-            name=args.name,
-        )
-    if subcommand == "finalise":
-        return finalise_design(db, actor=actor(args), design_id=args.design_id)
-    if subcommand == "compare":
-        return compare_designs(db, args.left_id, args.right_id)
-    if subcommand == "trace":
-        return design_traceability(db, args.design_id)
-    return NOT_HANDLED
+
+    return run
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    **{("design", sub): _takeoff(sub) for sub in _SUBCOMMAND_KIND},
+    ("design", "kinds"): lambda db, args, actor: design_kinds(),
+    ("design", "save"): lambda db, args, actor: save_design(
+        db,
+        actor=actor(args),
+        name=args.name,
+        kind=args.kind,
+        spec=_spec_json(args.spec_json),
+        customer_id=args.customer_id,
+        site_id=args.site_id,
+        notes=args.notes,
+    ),
+    ("design", "list"): lambda db, args, actor: list_designs(
+        db, status=args.status, kind=args.kind, customer_id=args.customer_id
+    ),
+    ("design", "show"): lambda db, args, actor: get_design(db, args.design_id),
+    ("design", "revise"): lambda db, args, actor: revise_design(
+        db,
+        actor=actor(args),
+        design_id=args.design_id,
+        spec=_spec_json(args.spec_json),
+        name=args.name,
+    ),
+    ("design", "finalise"): lambda db, args, actor: finalise_design(
+        db, actor=actor(args), design_id=args.design_id
+    ),
+    ("design", "compare"): lambda db, args, actor: compare_designs(db, args.left_id, args.right_id),
+    ("design", "trace"): lambda db, args, actor: design_traceability(db, args.design_id),
+}
+
+dispatch = make_dispatch(_HANDLERS)

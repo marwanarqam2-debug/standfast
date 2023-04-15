@@ -23,7 +23,7 @@ def test_designs_schema_exists(db: Database) -> None:
             columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             assert "design_id" in columns
         version = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
-        assert version == MIGRATIONS[-1][0] == 16
+        assert version == MIGRATIONS[-1][0] >= 16
 
 
 def test_designs_constraints(db: Database) -> None:
@@ -42,6 +42,6 @@ def test_upgrade_from_v15_preserves_data(tmp_path) -> None:  # type: ignore[no-u
         conn.execute("INSERT INTO customers (name, created_at) VALUES ('Acme', '2026-01-01')")
     # Simulate a v15 database by dropping v16 objects is not possible
     # cleanly; instead verify re-initialise is idempotent at v16.
-    assert database.initialise() == 16
+    assert database.initialise() == MIGRATIONS[-1][0]
     with database.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 1

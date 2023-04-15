@@ -515,7 +515,7 @@ list > standard, then customer and duration discounts). See
 | `notify invoice-issued INVOICE_ID` | Queue the issued-invoice message |
 | `notify dunning [--as-of DATE]` | Queue 7/14/30-day overdue reminders (idempotent) |
 | `notify due-reminders [--as-of DATE] [--within-days N]` | Queue inspection/quote/delivery reminders |
-| `notify ops-reminders [--as-of DATE]` | Queue stale timesheet/ageing transfer reminders (company email) |
+| `notify ops-reminders [--as-of DATE]` | Queue stale timesheet/transfer, subcontractor-insurance and overdue cross-hire reminders (company email) |
 | `notify contract-reminders [--as-of DATE]` | Queue 90/30/7-day framework contract expiry reminders (idempotent) |
 | `notify preferences CUSTOMER_ID [--channel CHANNEL] [--opt-out\|--opt-in]` | Customer contact preferences |
 | `notify summary` | Outbox counts by status, pending by channel |
@@ -627,3 +627,51 @@ Hires, quotes and invoices accept `--contract-id`. See
 | `report disposals --year YYYY` | Disposals with proceeds and gain/loss |
 
 See [assets.md](assets.md).
+
+## Insurance
+
+| Command | Purpose |
+|---|---|
+| `policy create --kind KIND --insurer TEXT --policy-number TEXT --cover-limit AMOUNT --valid-from DATE --valid-to DATE [--excess AMOUNT] [--premium AMOUNT]` | Record a policy |
+| `policy show ID [--as-of DATE]` / `list [--kind KIND] [--state STATE] [--as-of DATE]` | Policy with claims; derived state |
+| `policy renew ID --valid-from DATE --valid-to DATE [--premium AMOUNT] [--cover-limit AMOUNT] [--excess AMOUNT]` | Next period as a new row |
+| `policy cancel ID --reason TEXT` | Cancel (refused with open claims) |
+| `claim notify --policy-id ID --occurred DATE --notified DATE --description TEXT --amount AMOUNT [--incident-id ID] [--hire-id ID] [--job-id ID]` | Notify a claim inside cover |
+| `claim show ID` / `list [--status STATUS] [--policy-id ID]` | Claims |
+| `claim assess ID` / `settle ID --settled-on DATE --amount AMOUNT [--excess AMOUNT]` | Assess; settle capped by claim/limit/excess |
+| `claim reject ID --reason TEXT` / `close ID --closed-on DATE` | Reject; close settled/rejected |
+| `report policy-expiry [--as-of DATE] [--within-days N]` | Expiring and lapsed policies |
+| `report claims-ratio --year YYYY` | Settled vs premium by kind (basis points) |
+| `report cover-check --kind KIND --value AMOUNT [--as-of DATE]` | Is a value covered |
+| `report hire-cover HIRE_ID` / `job-cover JOB_ID` | Plant cover vs kit out |
+| `notify policy-reminders [--as-of DATE]` | Queue 90/30/7-day and lapsed reminders |
+
+See [insurance.md](insurance.md).
+
+## Subcontractors and cross-hire
+
+| Command | Purpose |
+|---|---|
+| `subcontractor create --name TEXT --trade TEXT [--day-rate AMOUNT] [--insurance-expires DATE] [--certification TEXT] [--certification-expires DATE]` | Record a firm |
+| `subcontractor show ID` / `list [--status STATUS] [--trade TEXT]` | Firm with orders/invoices; expiry states |
+| `subcontractor update ID [--day-rate AMOUNT] [--insurance-expires DATE] ...` | Rates and expiry dates |
+| `subcontractor suspend ID --reason TEXT` | Suspend (refused with open orders) |
+| `work-order issue --subcontractor-id ID --description TEXT --agreed-price AMOUNT --scheduled DATE (--job-id ID \| --hire-id ID)` | Agree a price; insurance gate |
+| `work-order show ID` / `list [--status STATUS] [--subcontractor-id ID]` | Work orders |
+| `work-order start ID --started DATE` / `complete ID --completed DATE` / `cancel ID --reason TEXT` | Sign-off segregated from issuer |
+| `sub-invoice receive --work-order-id ID --their-reference TEXT --amount AMOUNT --received DATE --due DATE` | Record their invoice (one per order) |
+| `sub-invoice match ID [--tolerance AMOUNT]` | Three-way match; variance recorded |
+| `sub-invoice approve ID` / `pay ID --paid DATE` / `reject ID --reason TEXT` | Approval segregated from receipt |
+| `report subcontractor-spend --year YYYY` | Committed/invoiced/approved/disputed/paid |
+| `report subcontractor-expiry [--within-days N]` | Insurance/certification watch |
+| `cross-hire create --supplier TEXT --sku SKU --quantity N --weekly-rate AMOUNT --from DATE --to DATE [--hire-id ID]` | Order kit from another firm |
+| `cross-hire show ID` / `list [--status STATUS] [--sku SKU]` | Orders with cost and overdue state |
+| `cross-hire receive ID --quantity N --received DATE` | Borrowed kit arrives |
+| `cross-hire return ID --quantity N [--written-off N] --returned DATE` | Return, capped at uncommitted units |
+| `cross-hire extend ID --to DATE --reason TEXT` | Extend the period with the owning firm (forward only) |
+| `cross-hire cancel ID --reason TEXT` | Cancel with nothing on hand |
+| `document work-order WORK_ORDER_ID [--format text\|html] [--output FILE]` | Subcontractor work order document |
+| `document cross-hire-note ORDER_ID [--format text\|html] [--output FILE]` | Cross-hire note to the owning firm |
+| `report cross-hire-margin` / `cross-hire-overdue` / `cross-hire-exposure` | Margin, overdue kit, owed by firm |
+
+See [subcontractors.md](subcontractors.md).
