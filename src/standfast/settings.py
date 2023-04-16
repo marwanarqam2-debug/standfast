@@ -96,6 +96,24 @@ SETTINGS: tuple[Setting, ...] = (
         "maximum recorded minutes per member per week",
     ),
     Setting(
+        "dispatch.average_speed_kmh",
+        "int",
+        40,
+        "assumed average road speed for route arrival estimates",
+    ),
+    Setting(
+        "dispatch.stop_service_minutes",
+        "int",
+        30,
+        "minutes allowed at each delivery stop on a route",
+    ),
+    Setting(
+        "dispatch.daily_driving_cap_minutes",
+        "int",
+        540,
+        "maximum driving plus service minutes per driver per day",
+    ),
+    Setting(
         "defaults.transport_waiting_block_cents",
         "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
@@ -110,6 +128,9 @@ _INT_BOUNDS: dict[str, tuple[int, int | None]] = {
     "labour.overtime_threshold_minutes": (60, 720),
     "labour.daily_cap_minutes": (480, 1440),
     "labour.weekly_cap_minutes": (480, 10080),
+    "dispatch.average_speed_kmh": (5, 120),
+    "dispatch.stop_service_minutes": (0, 480),
+    "dispatch.daily_driving_cap_minutes": (60, 1440),
 }
 
 
