@@ -19,6 +19,7 @@ from standfast import (
     cli_data,
     cli_deliveries,
     cli_design,
+    cli_dispatch,
     cli_documents,
     cli_forecasting,
     cli_incidents,
@@ -34,6 +35,7 @@ from standfast import (
     cli_purchasing,
     cli_quotes,
     cli_settings,
+    cli_sites,
     cli_stocktake,
     cli_subcontractors,
     cli_system,
@@ -74,4 +76,6 @@ CLI_MODULES = (
     cli_insurance,
     cli_subcontractors,
     cli_cross_hire,
+    cli_dispatch,
+    cli_sites,
 )
