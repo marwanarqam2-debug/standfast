@@ -11,6 +11,7 @@ is safe; values are never interpolated at all.
 from __future__ import annotations
 
 from standfast.export_registry_commercial import COMMERCIAL_ENTITY_COLUMNS
+from standfast.export_registry_operations import OPERATIONS_ENTITY_COLUMNS
 
 # entity -> (table, columns in export order). Identifiers come only
 # from this fixed registry, never from input, so interpolating them
@@ -38,7 +39,16 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
     ),
     "sites": (
         "sites",
-        ("id", "customer_id", "name", "address", "access_notes", "created_at"),
+        (
+            "id",
+            "customer_id",
+            "name",
+            "address",
+            "access_notes",
+            "grid_x_metres",
+            "grid_y_metres",
+            "created_at",
+        ),
     ),
     "components": (
         "components",
@@ -323,7 +333,19 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
             "created_at",
         ),
     ),
-    "yards": ("yards", ("id", "name", "address", "status", "notes", "created_at")),
+    "yards": (
+        "yards",
+        (
+            "id",
+            "name",
+            "address",
+            "status",
+            "notes",
+            "grid_x_metres",
+            "grid_y_metres",
+            "created_at",
+        ),
+    ),
     "yard_locations": (
         "yard_locations",
         ("id", "yard_id", "code", "kind", "capacity_units", "status", "notes", "created_at"),
@@ -381,6 +403,7 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
     ),
 }
 ENTITY_COLUMNS.update(COMMERCIAL_ENTITY_COLUMNS)
+ENTITY_COLUMNS.update(OPERATIONS_ENTITY_COLUMNS)
 
 EXPORT_ENTITIES: tuple[str, ...] = tuple(ENTITY_COLUMNS)
 
@@ -398,6 +421,8 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "assets": ("depreciation_entries", "asset_id", "entries"),
     "insurance_policies": ("insurance_claims", "policy_id", "claims"),
     "subcontractors": ("subcontractor_work_orders", "subcontractor_id", "work_orders"),
+    "route_plans": ("route_stops", "route_plan_id", "stops"),
+    "toolbox_talks": ("toolbox_attendees", "talk_id", "attendees"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
