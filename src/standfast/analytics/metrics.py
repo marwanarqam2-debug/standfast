@@ -70,6 +70,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
         "returned",
         "cancelled",
     ),
+    "route_plans": ("draft", "confirmed", "completed", "cancelled"),
+    "snags": ("open", "in_progress", "rectified", "verified", "rejected"),
 }
 
 
@@ -452,6 +454,60 @@ def _cross_hire(conn: sqlite3.Connection, as_of: date) -> Row:
     )
 
 
+def _dispatch(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM route_plans WHERE plan_date = ?"
+        "   AND status IN ('confirmed', 'completed')) AS routes_today,"
+        " (SELECT COALESCE(SUM(total_distance_metres), 0) FROM route_plans"
+        "   WHERE status IN ('confirmed', 'completed')) AS planned_distance_metres,"
+        " (SELECT COALESCE(SUM(cost_cents), 0) FROM fuel_logs) AS fuel_cost_cents,"
+        " (SELECT COALESCE(SUM(litres_millilitres), 0) FROM fuel_logs)"
+        "   AS fuel_litres_millilitres,"
+        " (SELECT COUNT(*) FROM deliveries d WHERE d.scheduled_date = ?"
+        "   AND d.status IN ('planned', 'loaded')"
+        "   AND NOT EXISTS (SELECT 1 FROM route_stops s"
+        "     WHERE s.delivery_id = d.id)) AS unrouted_today",
+        (as_of.isoformat(), as_of.isoformat()),
+    )
+    return _section(
+        _by_status(conn, "route_plans"),
+        routes_today=int(row["routes_today"]),
+        planned_distance_metres=int(row["planned_distance_metres"]),
+        fuel_cost_cents=int(row["fuel_cost_cents"]),
+        fuel_litres_millilitres=int(row["fuel_litres_millilitres"]),
+        unrouted_today=int(row["unrouted_today"]),
+    )
+
+
+def _sites(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM site_inductions WHERE revoked_on IS NULL"
+        "   AND inducted_on <= ? AND expires_on >= ?) AS inductions_valid,"
+        " (SELECT COUNT(*) FROM site_inductions WHERE revoked_on IS NULL"
+        "   AND expires_on < ?) AS inductions_expired,"
+        " (SELECT COUNT(*) FROM site_access_items WHERE holder_member_id IS NOT NULL"
+        "   AND returned_on IS NULL AND lost_on IS NULL"
+        "   AND due_back_on IS NOT NULL AND due_back_on < ?) AS access_overdue,"
+        " (SELECT COUNT(*) FROM site_access_items WHERE lost_on IS NOT NULL)"
+        "   AS access_lost,"
+        " (SELECT COUNT(*) FROM toolbox_talks) AS toolbox_talks,"
+        " (SELECT COALESCE(SUM(lost_minutes), 0) FROM weather_delays)"
+        "   AS weather_lost_minutes",
+        (as_of.isoformat(),) * 4,
+    )
+    return _section(
+        _by_status(conn, "snags"),
+        inductions_valid=int(row["inductions_valid"]),
+        inductions_expired=int(row["inductions_expired"]),
+        access_overdue=int(row["access_overdue"]),
+        access_lost=int(row["access_lost"]),
+        toolbox_talks=int(row["toolbox_talks"]),
+        weather_lost_minutes=int(row["weather_lost_minutes"]),
+    )
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
@@ -481,5 +537,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "insurance": _insurance(conn, effective),
             "subcontractors": _subcontractors(conn, effective),
             "cross_hire": _cross_hire(conn, effective),
+            "dispatch": _dispatch(conn, effective),
+            "sites": _sites(conn, effective),
             "audit": _audit(conn, effective),
         }
