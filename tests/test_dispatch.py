@@ -236,3 +236,40 @@ def test_dispatch_board_unrouted(db: Database, actor: str) -> None:
     )
     board = dispatch_board(db, on_date=DAY)
     assert board["counts"] == {"routes": 1, "unrouted_deliveries": 1}
+
+
+def test_confirm_refuses_vehicle_booked_elsewhere(db: Database, actor: str) -> None:
+    ids = seed(db, actor)
+    route = plan_route(
+        db,
+        actor=actor,
+        plan_date=DAY,
+        yard_id=ids["yard_id"],
+        delivery_ids=ids["deliveries"],
+        vehicle_id=ids["vehicle_id"],
+    )
+    # The route deliveries carry no vehicle until confirmation, so an
+    # overlapping trip can still be planned against the vehicle; the
+    # confirm step is where the double-booking must be refused.
+    plan_delivery(
+        db,
+        actor=actor,
+        kind="delivery",
+        hire_id=_hire_for_site(db, ids["sites"][0]),
+        scheduled_date=DAY,
+        window_start="09:00",
+        window_end="11:00",
+        vehicle_id=ids["vehicle_id"],
+    )
+    with pytest.raises(ConflictError) as caught:
+        confirm_route(db, actor=actor, route_id=int(route["id"]))
+    assert caught.value.code == "vehicle_conflict"
+
+
+def _hire_for_site(db: Database, site_id: int) -> int:
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT id FROM hires WHERE site_id = ? ORDER BY id LIMIT 1", (site_id,)
+        ).fetchone()
+    assert row is not None
+    return int(row[0])

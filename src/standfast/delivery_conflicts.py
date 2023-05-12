@@ -27,6 +27,7 @@ def check_delivery_conflicts(
     driver_member_id: int | None,
     exclude_delivery_id: int | None = None,
     linked_job_id: int | None = None,
+    exclude_delivery_ids: tuple[int, ...] = (),
 ) -> None:
     """Refuse overlapping promises for the same vehicle or driver.
 
@@ -44,6 +45,13 @@ def check_delivery_conflicts(
     not overlap, matching the diary rule.
     """
     if vehicle_id is not None or driver_member_id is not None:
+        excluded = tuple(
+            dict.fromkeys(
+                ([exclude_delivery_id] if exclude_delivery_id is not None else [])
+                + list(exclude_delivery_ids)
+            )
+        )
+        # Exclusions filter the small clash list in Python, not the SQL text.
         clashes = fetch_all(
             conn,
             "SELECT id, reference, window_start, window_end, vehicle_id,"
@@ -53,7 +61,7 @@ def check_delivery_conflicts(
             " AND window_start < ? AND ? < window_end"
             " AND ((? IS NOT NULL AND vehicle_id = ?)"
             "      OR (? IS NOT NULL AND driver_member_id = ?))"
-            " AND (? IS NULL OR id != ?) ORDER BY window_start, id",
+            " ORDER BY window_start, id",
             (
                 scheduled_date.isoformat(),
                 window_end,
@@ -62,10 +70,9 @@ def check_delivery_conflicts(
                 vehicle_id,
                 driver_member_id,
                 driver_member_id,
-                exclude_delivery_id,
-                exclude_delivery_id,
             ),
         )
+        clashes = [c for c in clashes if int(c["id"]) not in excluded]
         for clash in clashes:
             if vehicle_id is not None and clash["vehicle_id"] == vehicle_id:
                 label, code = "vehicle", "vehicle_conflict"

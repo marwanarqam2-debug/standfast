@@ -15,6 +15,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.references import assign_reference
@@ -433,6 +434,22 @@ def _transition(
                 raise ConflictError(
                     f"route needs {total} driving/service minutes, over the daily cap of {cap}",
                     code="route_over_driving_cap",
+                )
+            # The vehicle/driver must also be free in the diary: every
+            # stop is checked against deliveries off this route and
+            # against jobs, with route siblings excluded (sharing the
+            # vehicle is the point of a route).
+            for stop in row["stops"]:
+                check_delivery_conflicts(
+                    conn,
+                    scheduled_date=date.fromisoformat(str(row["plan_date"])),
+                    window_start=str(stop["window_start"]),
+                    window_end=str(stop["window_end"]),
+                    vehicle_id=int(row["vehicle_id"]) if row["vehicle_id"] else None,
+                    driver_member_id=(
+                        int(row["driver_member_id"]) if row["driver_member_id"] else None
+                    ),
+                    exclude_delivery_ids=tuple(delivery_ids),
                 )
             # Confirming stamps vehicle/driver onto the deliveries so
             # the diary and load checks see the dispatched assignment.
