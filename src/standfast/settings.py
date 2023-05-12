@@ -114,6 +114,12 @@ SETTINGS: tuple[Setting, ...] = (
         "maximum driving plus service minutes per driver per day",
     ),
     Setting(
+        "sites.require_inductions",
+        "int",
+        0,
+        "1 refuses scheduling a crew whose members lack a site induction",
+    ),
+    Setting(
         "defaults.transport_waiting_block_cents",
         "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
@@ -131,6 +137,7 @@ _INT_BOUNDS: dict[str, tuple[int, int | None]] = {
     "dispatch.average_speed_kmh": (5, 120),
     "dispatch.stop_service_minutes": (0, 480),
     "dispatch.daily_driving_cap_minutes": (60, 1440),
+    "sites.require_inductions": (0, 1),
 }
 
 

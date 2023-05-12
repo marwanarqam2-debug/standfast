@@ -28,6 +28,10 @@ rules that keep the diary honest:
   flagged ``rams_required`` needs an approved risk assessment (see
   :mod:`standfast.risk_assessments`); unflagged jobs, including all
   pre-migration bookings, start as before.
+* With ``sites.require_inductions`` switched on, scheduling or
+  rescheduling refuses a crew whose active members lack a valid
+  induction for the job's site on that date; off by default, so
+  existing diaries are grandfathered (see :mod:`standfast.site_ops`).
 
 Completing an ``inspect`` job may record the inspection in the same
 transaction (see :mod:`standfast.inspections`), so the diary and the
@@ -42,7 +46,10 @@ from datetime import date
 
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.job_checks import check_crew_vehicle, check_diary_conflicts
+from standfast.permits import check_job_permit
 from standfast.references import assign_reference
+from standfast.risk_assessments import check_job_rams
+from standfast.site_ops import check_job_induction
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import (
     optional_text,
@@ -197,6 +204,7 @@ def schedule_job(
             crew_id=crew_id,
             vehicle_id=vehicle_id,
         )
+        check_job_induction(conn, site_id=site_id, crew_id=crew_id, on_date=scheduled_date)
         cursor = conn.execute(
             "INSERT INTO jobs (reference, kind, hire_id, customer_id, site_id, crew_id,"
             " vehicle_id, scheduled_date, start_time, end_time, permit_required,"
@@ -288,6 +296,12 @@ def reschedule_job(
             vehicle_id=new_vehicle,
             exclude_job_id=job_id,
         )
+        check_job_induction(
+            conn,
+            site_id=int(job["site_id"]) if job["site_id"] else None,
+            crew_id=int(new_crew) if new_crew else None,
+            on_date=scheduled_date,
+        )
         conn.execute(
             "UPDATE jobs SET scheduled_date = ?, start_time = ?, end_time = ?,"
             " crew_id = ?, vehicle_id = ? WHERE id = ?",
@@ -321,9 +335,6 @@ def start_job(db: Database, *, actor: str, job_id: int) -> Row:
     with db.transaction() as conn:
         job = _job_row(conn, job_id)
         _check_job_transition(job, "in_progress")
-        from standfast.permits import check_job_permit
-        from standfast.risk_assessments import check_job_rams
-
         check_job_permit(conn, job)
         check_job_rams(conn, job)
         conn.execute(

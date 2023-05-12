@@ -249,3 +249,41 @@ def induction_expiry_report(db: Database, *, as_of: date, within_days: int = 30)
         for row in rows
         if row["state"] == "valid" and str(row["expires_on"]) <= horizon.isoformat()
     ]
+
+
+def check_job_induction(
+    conn: sqlite3.Connection,
+    *,
+    site_id: int | None,
+    crew_id: int | None,
+    on_date: date,
+) -> None:
+    """Opt-in scheduling gate: refuse uninducted crew when enabled.
+
+    Off by default (``sites.require_inductions`` = 0) so existing
+    diaries are grandfathered exactly as certification requirements
+    are; switching it on makes new and moved work comply, naming
+    every member without a valid induction for the site that day.
+    """
+    if site_id is None or crew_id is None:
+        return
+    setting = fetch_one(conn, "SELECT value FROM settings WHERE key = 'sites.require_inductions'")
+    if setting is None or str(setting["value"]) != "1":
+        return
+    members = fetch_all(
+        conn,
+        "SELECT m.id, m.name FROM crew_members m WHERE m.crew_id = ?"
+        " AND m.active = 1 AND NOT EXISTS ("
+        "  SELECT 1 FROM site_inductions i WHERE i.site_id = ?"
+        "  AND i.member_id = m.id AND i.revoked_on IS NULL"
+        "  AND i.inducted_on <= ? AND i.expires_on >= ?)"
+        " ORDER BY m.name",
+        (crew_id, site_id, on_date.isoformat(), on_date.isoformat()),
+    )
+    if members:
+        names = ", ".join(str(m["name"]) for m in members)
+        raise ConflictError(
+            f"crew members without a valid induction for site {site_id}"
+            f" on {on_date.isoformat()}: {names}",
+            code="induction_required",
+        )
