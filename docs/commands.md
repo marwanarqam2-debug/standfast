@@ -675,3 +675,48 @@ See [insurance.md](insurance.md).
 | `report cross-hire-margin` / `cross-hire-overdue` / `cross-hire-exposure` | Margin, overdue kit, owed by firm |
 
 See [subcontractors.md](subcontractors.md).
+
+## Dispatch and routes
+
+| Command | Purpose |
+|---|---|
+| `grid set site\|yard ID --x METRES --y METRES` | Grid coordinates for routing (straight-line estimate) |
+| `route plan --date DATE --yard-id ID --deliveries ID,ID [--vehicle-id ID] [--driver-id ID] [--start HH:MM]` | Draft route: nearest-neighbour + 2-opt sequence, load/window/hours checks |
+| `route optimise --date DATE --yard-id ID --deliveries ID,ID --vehicles ID,ID [--start HH:MM]` | Exact best vehicle assignment (read-only, bounded search) |
+| `route show ID` / `list [--date DATE] [--status STATUS]` | Route plans with stops and estimates |
+| `route confirm ID` / `complete ID` / `cancel ID --reason TEXT` | Confirm refuses overload, missed windows, over-cap hours and diary clashes |
+| `route board [--date DATE]` | Routes plus unrouted deliveries for the day |
+| `fuel log --vehicle-id ID --date DATE --odometer-km N --litres DECIMAL --cost AMOUNT [--full-tank] [--notes TEXT]` | Record a fill; odometer rollback refused |
+| `fuel list [--vehicle-id ID]` | Fuel fills |
+| `report driver-hours [--date DATE]` | Driving plus service minutes vs the daily cap |
+| `report fuel [--vehicle-id ID]` | Full-tank consumption and cost per km |
+
+See [dispatch.md](dispatch.md).
+
+## Site operations
+
+| Command | Purpose |
+|---|---|
+| `induction record --site-id ID --member-id ID --inducted DATE --expires DATE --by NAME [--reference TEXT]` | Record a site induction |
+| `induction show ID [--as-of DATE]` / `list [--site-id ID] [--member-id ID] [--as-of DATE]` | Inductions with derived state |
+| `induction revoke ID --on DATE --reason TEXT` | Revoke an induction |
+| `induction check-crew --site-id ID --crew-id ID [--date DATE]` | Crew gaps for a site |
+| `access register --site-id ID --kind key\|fob\|permit\|pass\|other --label TEXT` | Register a key/fob/pass |
+| `access show ID` / `list [--site-id ID]` | Access items |
+| `access issue ID --member-id ID --on DATE [--due-back DATE]` / `return ID --on DATE` / `lost ID --on DATE --reason TEXT` | Issue, return, report lost |
+| `toolbox record --topic TEXT --presenter NAME --date DATE --attendees ID,ID [--site-id ID] [--job-id ID]` | Toolbox talk record |
+| `toolbox show ID` / `list [--site-id ID] [--member-id ID]` | Talks with attendees |
+| `diary add --site-id ID --date DATE --category CATEGORY --entry TEXT [--hire-id ID] [--job-id ID]` | Site diary entry |
+| `diary list [--site-id ID] [--hire-id ID] [--category CATEGORY]` | Diary entries |
+| `weather record --job-id ID --date DATE --condition CONDITION --lost-minutes N` | Weather delay with reschedule suggestion |
+| `weather list [--job-id ID]` | Weather delays |
+| `snag raise --hire-id ID --title TEXT --on DATE [--severity minor\|major\|critical] [--due DATE] [--assigned-to TEXT]` | Raise a snag |
+| `snag show ID` / `list [--hire-id ID] [--status STATUS]` | Snagging list |
+| `snag start ID --on DATE` / `rectify ID --on DATE` / `verify ID --on DATE` / `reopen ID --on DATE` / `reject ID --on DATE --reason TEXT` | Rectification lifecycle; verifier differs from rectifier |
+| `report induction-expiry [--as-of DATE] [--within-days N]` | Inductions expiring soon |
+| `report access-overdue [--as-of DATE]` | Access items past due back |
+| `report weather-delays --from DATE --to DATE` | Lost time by condition |
+| `report snags [--as-of DATE]` | Snags by status/severity, overdue, oldest open |
+| `document customer-pack CUSTOMER_ID [--date DATE] [--format text\|html] [--output FILE]` | Customer data pack (record only, never sent) |
+
+See [sites.md](sites.md).
