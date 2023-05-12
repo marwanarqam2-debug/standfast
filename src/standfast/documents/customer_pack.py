@@ -1,7 +1,8 @@
 """Customer data pack: one document with everything current.
 
 Active hires, inspections due, open snags, invoices and account
-balance, framework contracts and site inductions -- assembled from
+balance, framework contracts, site inductions and the current crew
+certifications of inducted members -- assembled from
 the same records the CLI shows. It is a document to hand over or
 file; Standfast never sends it anywhere.
 """
@@ -67,6 +68,27 @@ def customer_pack_document(db: Database, customer_id: int, *, as_of: date | None
             " AND i.inducted_on <= ? AND i.expires_on >= ?"
             " ORDER BY s.name, m.name",
             (customer_id, effective.isoformat(), effective.isoformat()),
+        )
+        certifications = fetch_all(
+            conn,
+            "SELECT DISTINCT m.name AS member_name, t.name AS cert_name,"
+            " c.expires_on FROM crew_certifications c"
+            " JOIN crew_members m ON m.id = c.member_id"
+            " JOIN certification_types t ON t.id = c.certification_type_id"
+            " JOIN site_inductions i ON i.member_id = m.id"
+            " JOIN sites s ON s.id = i.site_id"
+            " WHERE s.customer_id = ? AND i.revoked_on IS NULL"
+            " AND i.inducted_on <= ? AND i.expires_on >= ?"
+            " AND c.revoked_on IS NULL AND c.issued_on <= ?"
+            " AND (c.expires_on IS NULL OR c.expires_on >= ?)"
+            " ORDER BY m.name, t.name",
+            (
+                customer_id,
+                effective.isoformat(),
+                effective.isoformat(),
+                effective.isoformat(),
+                effective.isoformat(),
+            ),
         )
         snags = fetch_all(
             conn,
@@ -176,6 +198,20 @@ def customer_pack_document(db: Database, customer_id: int, *, as_of: date | None
                         str(row["expires_on"]),
                     ]
                     for row in inductions
+                ],
+            },
+        },
+        {
+            "heading": "Crew certifications current",
+            "table": {
+                "headers": ["Crew member", "Certification", "Expires"],
+                "rows": [
+                    [
+                        str(row["member_name"]),
+                        str(row["cert_name"]),
+                        str(row["expires_on"] or "no expiry"),
+                    ]
+                    for row in certifications
                 ],
             },
         },
