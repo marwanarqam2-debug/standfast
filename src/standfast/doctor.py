@@ -126,6 +126,8 @@ def _record_checks(conn: sqlite3.Connection) -> list[Row]:
         "jobs",
         "insurance_policies",
         "insurance_claims",
+        "route_plans",
+        "snags",
     ):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")
@@ -212,6 +214,96 @@ def _design_checks(conn: sqlite3.Connection) -> list[Row]:
     ]
 
 
+def _dispatch_checks(conn: sqlite3.Connection) -> list[Row]:
+    double_routed = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM ("
+        " SELECT s.delivery_id FROM route_stops s"
+        " JOIN route_plans r ON r.id = s.route_plan_id"
+        " WHERE r.status IN ('draft', 'confirmed')"
+        " GROUP BY s.delivery_id HAVING COUNT(*) > 1)",
+    )
+    wrong_date = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM route_stops s"
+        " JOIN route_plans r ON r.id = s.route_plan_id"
+        " JOIN deliveries d ON d.id = s.delivery_id"
+        " WHERE r.status IN ('draft', 'confirmed')"
+        " AND d.scheduled_date != r.plan_date",
+    )
+    gaps = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM route_plans r"
+        " WHERE r.status != 'cancelled' AND EXISTS ("
+        "  SELECT 1 FROM route_stops s WHERE s.route_plan_id = r.id)"
+        " AND (SELECT MAX(sequence) FROM route_stops WHERE route_plan_id = r.id)"
+        "     != (SELECT COUNT(*) FROM route_stops WHERE route_plan_id = r.id)",
+    )
+    return [
+        _check(
+            "deliveries_routed_once",
+            double_routed,
+            "no delivery sits on two live routes",
+            f"{double_routed} deliver(ies) on more than one live route",
+        ),
+        _check(
+            "route_stops_on_plan_date",
+            wrong_date,
+            "every live route stop is scheduled on the plan date",
+            f"{wrong_date} route stop(s) scheduled on a different date",
+        ),
+        _check(
+            "route_sequences_contiguous",
+            gaps,
+            "route stop sequences run 1..n without gaps",
+            f"{gaps} route(s) with a gapped stop sequence",
+        ),
+    ]
+
+
+def _site_checks(conn: sqlite3.Connection) -> list[Row]:
+    snag_site = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM snags s JOIN hires h ON h.id = s.hire_id"
+        " WHERE s.site_id != h.site_id",
+    )
+    overlaps = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM site_inductions a"
+        " JOIN site_inductions b ON b.site_id = a.site_id"
+        "  AND b.member_id = a.member_id AND b.id > a.id"
+        " WHERE a.revoked_on IS NULL AND b.revoked_on IS NULL"
+        " AND a.inducted_on <= b.expires_on AND b.inducted_on <= a.expires_on",
+    )
+    fuel_rollback = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM fuel_logs f"
+        " WHERE EXISTS (SELECT 1 FROM fuel_logs g"
+        "  WHERE g.vehicle_id = f.vehicle_id AND g.id < f.id"
+        "  AND g.odometer_km > f.odometer_km)",
+    )
+    return [
+        _check(
+            "snags_on_hire_site",
+            snag_site,
+            "every snag sits on its hire's site",
+            f"{snag_site} snag(s) recorded against the wrong site",
+        ),
+        _check(
+            "inductions_do_not_overlap",
+            overlaps,
+            "no member holds overlapping inductions for one site",
+            f"{overlaps} overlapping induction pair(s)",
+        ),
+        _check(
+            "fuel_odometers_monotonic",
+            fuel_rollback,
+            "fuel-log odometers never run backwards",
+            f"{fuel_rollback} fuel log(s) below an earlier odometer reading",
+        ),
+    ]
+
+
 def doctor_report(db: Database) -> Row:
     """Run every deep check; ``exit_code`` 0 clean, 1 problems, 2 unusable."""
     health = health_check(db)
@@ -232,6 +324,8 @@ def doctor_report(db: Database) -> Row:
                 *_design_checks(conn),
                 *_insurance_checks(conn),
                 *_subcontractor_checks(conn),
+                *_dispatch_checks(conn),
+                *_site_checks(conn),
             ]
     except sqlite3.Error as exc:
         return {
