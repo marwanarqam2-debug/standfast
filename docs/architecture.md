@@ -39,6 +39,8 @@ cli_assets.py   asset register and depreciation commands
 cli_insurance.py policy, claim and cover report commands
 cli_subcontractors.py firm, work order and sub-invoice commands
 cli_cross_hire.py cross-hire order and report commands
+cli_dispatch.py grid, route and fuel commands
+cli_sites.py    induction, access, toolbox, diary, weather, snag commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -144,9 +146,19 @@ subcontractor_invoices.py three-way match, approval, payment
 subcontractor_reports.py spend by firm, expiry watch
 cross_hire.py   borrowed kit lifecycle, return caps, conservation
 cross_hire_reports.py margin vs hire revenue, overdue, exposure
+routing.py      grid distances, nearest-neighbour + 2-opt ordering
+dispatch.py     route plans: sequencing, load/window/hours gates
+dispatch_optimise.py exact vehicle assignment, board, driver hours
+fuel.py         fuel log, full-tank consumption, cost per km
+site_ops.py     site inductions, expiry, opt-in scheduling gate
+site_access.py  keys/fobs/passes register, issue/return/lost
+site_talks.py   toolbox talks and site diary
+site_snags.py   weather delays and the snagging list
+documents/customer_pack.py per-customer data pack document
 schema_v17.py   migration 17 (insurance policies and claims)
 schema_v18.py   migration 18 (subcontractors, work orders, invoices)
 schema_v19.py   migration 19 (cross-hire, availability view rebuild)
+schema_v20.py   migration 20 (grid, routes, fuel, site operations)
 references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
 schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
 schema_v15.py   migration 15 (assets, depreciation entries)
