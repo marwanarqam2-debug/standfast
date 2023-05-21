@@ -13,7 +13,10 @@ availability blocking the diary, a scheduling planner and day/week
 boards, yard-to-yard transfer orders with an in-transit pool, demand
 forecasting with stock-out risk and purchase recommendations,
 framework contracts with rebate tiers and call-off orders, a fixed
-asset register with depreciation, and export/import/backup/restore, all
+asset register with depreciation, dispatch route planning with
+vehicle assignment and driver-hours checks, site inductions, access
+keys, toolbox talks, weather delays and snagging, and
+export/import/backup/restore, all
 in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -247,6 +250,8 @@ unhealthy).
 - [Fixed assets and depreciation](docs/assets.md)
 - [Insurance policies and claims](docs/insurance.md)
 - [Subcontractors and cross-hire](docs/subcontractors.md)
+- [Dispatch, routes and fuel](docs/dispatch.md)
+- [Site operations](docs/sites.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
