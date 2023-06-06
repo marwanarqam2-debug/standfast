@@ -197,3 +197,7 @@ destination stays put) and refuses whole on any shortfall, so
 partial transfers never strand stock. `document transfer-note
 ORDER_ID` renders the note the receiving yard signs against, with
 received, variance and in-transit columns per line.
+
+Route planning over a day's deliveries — sequencing, vehicle
+assignment, driver hours and fuel — is covered in
+[dispatch.md](dispatch.md).
