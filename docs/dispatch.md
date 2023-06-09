@@ -69,3 +69,15 @@ confirmed and completed routes against the daily cap. Fuel fills
 never move an odometer backwards; consumption (litres/100 km and
 cost/km) is measured full-tank to full-tank and reported as
 unmeasurable until two full fills exist.
+
+## Settings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `dispatch.average_speed_kmh` | 40 | Assumed average speed for arrival estimates (5–120) |
+| `dispatch.stop_service_minutes` | 30 | Minutes allowed at each stop (0–480) |
+| `dispatch.daily_driving_cap_minutes` | 540 | Driving plus service cap per driver per day (60–1440) |
+
+Estimates are only as honest as these inputs: a yard that knows its
+urban average is 25 km/h should set it, rather than discovering
+missed windows after confirmation.
