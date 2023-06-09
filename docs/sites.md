@@ -85,5 +85,14 @@ standfast document customer-pack 2 --output pack.html --format html
 
 One document with the customer's active hires, inspections due within
 14 days, open snags, open invoices and balance, framework contracts
-and current crew inductions on their sites. It is generated to hand
+current crew inductions on their sites and those members' current
+certifications. It is generated to hand
 over or file; Standfast never sends it.
+
+## Settings
+
+`sites.require_inductions` (default `0`) switches on the scheduling
+gate: with it set to `1`, scheduling or rescheduling a job refuses a
+crew whose active members lack a valid induction for the job's site
+on that date, naming every gap. Off by default so existing diaries
+are grandfathered; only new or moved work must comply.
