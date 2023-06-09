@@ -13,6 +13,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.jobs import reschedule_job
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
@@ -401,3 +402,26 @@ def snag_report(db: Database, *, as_of: date) -> Row:
             (row for row in rows if row["status"] in ("open", "in_progress")), None
         ),
     }
+
+
+def apply_weather_reschedule(db: Database, *, actor: str, delay_id: int) -> Row:
+    """Act on a delay's suggestion: move the job by the lost time.
+
+    Explicit, never automatic. The move goes through the normal
+    reschedule path, so diary conflicts, hire state and the
+    induction gate are all re-checked; a clash refuses the move
+    and leaves the job where it was.
+    """
+    actor = require_actor(actor)
+    with db.read() as conn:
+        row = _delay_row(conn, delay_id)
+    suggestion = _with_suggestion(row)["reschedule_suggestion"]
+    job = reschedule_job(
+        db,
+        actor=actor,
+        job_id=int(row["job_id"]),
+        scheduled_date=date.fromisoformat(str(suggestion["date"])),
+        start_time=str(suggestion["start_time"]),
+        end_time=str(suggestion["end_time"]),
+    )
+    return {"delay_id": delay_id, "suggestion": suggestion, "job": job}
