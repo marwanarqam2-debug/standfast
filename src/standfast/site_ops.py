@@ -10,7 +10,7 @@ lost key is a record, not a rumour.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -287,3 +287,42 @@ def check_job_induction(
             f" on {on_date.isoformat()}: {names}",
             code="induction_required",
         )
+
+
+def renew_induction(
+    db: Database,
+    *,
+    actor: str,
+    induction_id: int,
+    expires_on: date,
+    inducted_by: str,
+) -> Row:
+    """Renew an induction from the day after it expires.
+
+    Renewing early never shortens cover: the new period starts the
+    day after the current expiry (or today, if it already lapsed),
+    so there is no gap and no overlap for the overlap rule to refuse.
+    """
+    actor = require_actor(actor)
+    current = get_induction(db, induction_id)
+    if current["revoked_on"]:
+        raise StateError("a revoked induction cannot be renewed", code="induction_revoked")
+    start = max(
+        date.fromisoformat(str(current["expires_on"])) + timedelta(days=1),
+        date.today(),
+    )
+    if expires_on < start:
+        raise ValidationError(
+            f"renewal expiry {expires_on.isoformat()} is before the new"
+            f" period starts {start.isoformat()}",
+            code="induction_renewal_date",
+        )
+    return record_induction(
+        db,
+        actor=actor,
+        site_id=int(current["site_id"]),
+        member_id=int(current["member_id"]),
+        inducted_on=start,
+        expires_on=expires_on,
+        inducted_by=inducted_by,
+    )
