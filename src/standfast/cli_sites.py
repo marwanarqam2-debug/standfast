@@ -22,12 +22,14 @@ from standfast.site_ops import (
     induction_expiry_report,
     list_inductions,
     record_induction,
+    renew_induction,
     revoke_induction,
 )
 from standfast.site_snags import (
     SNAG_SEVERITIES,
     SNAG_STATUSES,
     WEATHER_CONDITIONS,
+    apply_weather_reschedule,
     get_snag,
     list_snags,
     list_weather_delays,
@@ -48,6 +50,7 @@ from standfast.site_talks import (
     list_diary_entries,
     list_toolbox_talks,
     record_toolbox_talk,
+    toolbox_attendance_report,
 )
 from standfast.validate import parse_date
 
@@ -74,6 +77,10 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     revoke.add_argument("induction_id", type=int)
     revoke.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
     revoke.add_argument("--reason", required=True)
+    renew = induction.add_parser("renew", help="renew an induction without a gap")
+    renew.add_argument("induction_id", type=int)
+    renew.add_argument("--expires", required=True, help="ISO YYYY-MM-DD")
+    renew.add_argument("--by", required=True, help="who gave the induction")
     check = induction.add_parser("check-crew", help="is a crew inducted for a site?")
     check.add_argument("--site-id", type=int, required=True)
     check.add_argument("--crew-id", type=int, required=True)
@@ -149,6 +156,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     delay.add_argument("--notes")
     weather_list = weather.add_parser("list", help="list weather delays")
     weather_list.add_argument("--job-id", type=int)
+    apply_cmd = weather.add_parser("apply", help="move the job by the lost time")
+    apply_cmd.add_argument("delay_id", type=int)
 
     snag = sub.add_parser("snag", help="snagging / punch list").add_subparsers(
         dest="subcommand", required=True
@@ -193,6 +202,9 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     weather = report.add_parser("weather-delays", help="time lost to weather")
     weather.add_argument("--from", dest="date_from", required=True, help="ISO YYYY-MM-DD")
     weather.add_argument("--to", dest="date_to", required=True, help="ISO YYYY-MM-DD")
+    attendance = report.add_parser("toolbox-attendance", help="talks attended per crew member")
+    attendance.add_argument("--from", dest="date_from", required=True, help="ISO YYYY-MM-DD")
+    attendance.add_argument("--to", dest="date_to", required=True, help="ISO YYYY-MM-DD")
     snags = report.add_parser("snags", help="snag counts and overdue list")
     snags.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
 
@@ -223,6 +235,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         induction_id=args.induction_id,
         revoked_on=parse_date(args.on, field="revoke date"),
         reason=args.reason,
+    ),
+    ("induction", "renew"): lambda db, args, actor: renew_induction(
+        db,
+        actor=actor(args),
+        induction_id=args.induction_id,
+        expires_on=parse_date(args.expires, field="expiry date"),
+        inducted_by=args.by,
     ),
     ("induction", "check-crew"): lambda db, args, actor: check_crew_inducted(
         db,
@@ -302,6 +321,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         notes=args.notes,
     ),
     ("weather", "list"): lambda db, args, actor: list_weather_delays(db, job_id=args.job_id),
+    ("weather", "apply"): lambda db, args, actor: apply_weather_reschedule(
+        db, actor=actor(args), delay_id=args.delay_id
+    ),
     ("snag", "raise"): lambda db, args, actor: raise_snag(
         db,
         actor=actor(args),
@@ -350,6 +372,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         db, as_of=date_or_today(args.as_of, "as-of")
     ),
     ("report", "weather-delays"): lambda db, args, actor: weather_delay_report(
+        db,
+        date_from=parse_date(args.date_from, field="from date"),
+        date_to=parse_date(args.date_to, field="to date"),
+    ),
+    ("report", "toolbox-attendance"): lambda db, args, actor: toolbox_attendance_report(
         db,
         date_from=parse_date(args.date_from, field="from date"),
         date_to=parse_date(args.date_to, field="to date"),
