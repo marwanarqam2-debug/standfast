@@ -207,3 +207,28 @@ def list_diary_entries(
             " ORDER BY d.entry_date DESC, d.id DESC",
             (site_id, site_id, hire_id, hire_id, category, category),
         )
+
+
+def toolbox_attendance_report(db: Database, *, date_from: date, date_to: date) -> list[Row]:
+    """Talks attended per active crew member in a period.
+
+    Members with no attendance are included with zero: the point of
+    the report is finding who has not been at a talk.
+    """
+    if date_to < date_from:
+        raise ValidationError("report end is before its start", code="toolbox_report_range")
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT m.id AS member_id, m.name AS member_name,"
+            " COUNT(a.talk_id) AS talks_attended,"
+            " MAX(t.held_on) AS last_talk_on"
+            " FROM crew_members m"
+            " LEFT JOIN toolbox_attendees a ON a.member_id = m.id"
+            " LEFT JOIN toolbox_talks t ON t.id = a.talk_id"
+            "   AND t.held_on BETWEEN ? AND ?"
+            " WHERE m.active = 1"
+            " GROUP BY m.id, m.name"
+            " ORDER BY talks_attended, m.name",
+            (date_from.isoformat(), date_to.isoformat()),
+        )
