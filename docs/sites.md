@@ -8,6 +8,7 @@ standfast induction record --site-id 4 --member-id 5 \
 standfast induction list --site-id 4
 standfast induction check-crew --site-id 4 --crew-id 2 --date 2026-03-02
 standfast induction revoke 1 --on 2026-03-03 --reason "left site"
+standfast induction renew 2 --expires 2027-03-02 --by "Site manager"
 standfast report induction-expiry --within-days 30
 ```
 

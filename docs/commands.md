@@ -700,6 +700,7 @@ See [dispatch.md](dispatch.md).
 | `induction record --site-id ID --member-id ID --inducted DATE --expires DATE --by NAME [--reference TEXT]` | Record a site induction |
 | `induction show ID [--as-of DATE]` / `list [--site-id ID] [--member-id ID] [--as-of DATE]` | Inductions with derived state |
 | `induction revoke ID --on DATE --reason TEXT` | Revoke an induction |
+| `induction renew ID --expires DATE --by NAME` | Renew from the day after expiry, no gap |
 | `induction check-crew --site-id ID --crew-id ID [--date DATE]` | Crew gaps for a site |
 | `access register --site-id ID --kind key\|fob\|permit\|pass\|other --label TEXT` | Register a key/fob/pass |
 | `access show ID` / `list [--site-id ID]` | Access items |
@@ -710,6 +711,7 @@ See [dispatch.md](dispatch.md).
 | `diary list [--site-id ID] [--hire-id ID] [--category CATEGORY]` | Diary entries |
 | `weather record --job-id ID --date DATE --condition CONDITION --lost-minutes N` | Weather delay with reschedule suggestion |
 | `weather list [--job-id ID]` | Weather delays |
+| `weather apply ID` | Move the job by the lost time (conflicts re-checked) |
 | `snag raise --hire-id ID --title TEXT --on DATE [--severity minor\|major\|critical] [--due DATE] [--assigned-to TEXT]` | Raise a snag |
 | `snag show ID` / `list [--hire-id ID] [--status STATUS]` | Snagging list |
 | `snag start ID --on DATE` / `rectify ID --on DATE` / `verify ID --on DATE` / `reopen ID --on DATE` / `reject ID --on DATE --reason TEXT` | Rectification lifecycle; verifier differs from rectifier |
@@ -717,6 +719,7 @@ See [dispatch.md](dispatch.md).
 | `report access-overdue [--as-of DATE]` | Access items past due back |
 | `report weather-delays --from DATE --to DATE` | Lost time by condition |
 | `report snags [--as-of DATE]` | Snags by status/severity, overdue, oldest open |
+| `report toolbox-attendance --from DATE --to DATE` | Talks per member, absent first |
 | `document customer-pack CUSTOMER_ID [--date DATE] [--format text\|html] [--output FILE]` | Customer data pack (record only, never sent) |
 
 See [sites.md](sites.md).
