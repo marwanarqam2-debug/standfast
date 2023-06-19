@@ -5,7 +5,14 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch, optional_date
+from standfast.cli_args import (
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+    optional_date,
+)
 from standfast.site_access import (
     ACCESS_KINDS,
     access_overdue_report,
@@ -56,157 +63,281 @@ from standfast.validate import parse_date
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    induction = sub.add_parser("induction", help="site inductions for crew members").add_subparsers(
-        dest="subcommand", required=True
+    i = {"type": int}
+    ir = {"type": int, "required": True}
+    r = {"required": True}
+    d = {"required": True, "help": "ISO YYYY-MM-DD"}
+    as_of = {"help": "ISO YYYY-MM-DD (default: today)"}
+    on = ("--on", d)
+    reason = ("--reason", r)
+    add_group(
+        sub,
+        "induction",
+        "site inductions for crew members",
+        (
+            (
+                "record",
+                "record a site induction",
+                (
+                    ("--site-id", ir),
+                    ("--member-id", ir),
+                    ("--inducted", d),
+                    ("--expires", d),
+                    ("--by", {"required": True, "help": "who gave the induction"}),
+                    ("--reference", {}),
+                ),
+            ),
+            ("show", "show an induction", (("induction_id", i), ("--as-of", as_of))),
+            (
+                "list",
+                "list inductions",
+                (("--site-id", i), ("--member-id", i), ("--as-of", as_of)),
+            ),
+            ("revoke", "revoke an induction", (("induction_id", i), on, reason)),
+            (
+                "renew",
+                "renew an induction without a gap",
+                (
+                    ("induction_id", i),
+                    ("--expires", d),
+                    ("--by", {"required": True, "help": "who gave the induction"}),
+                ),
+            ),
+            (
+                "check-crew",
+                "is a crew inducted for a site?",
+                (("--site-id", ir), ("--crew-id", ir), ("--date", as_of)),
+            ),
+        ),
     )
-    record = induction.add_parser("record", help="record a site induction")
-    record.add_argument("--site-id", type=int, required=True)
-    record.add_argument("--member-id", type=int, required=True)
-    record.add_argument("--inducted", required=True, help="ISO YYYY-MM-DD")
-    record.add_argument("--expires", required=True, help="ISO YYYY-MM-DD")
-    record.add_argument("--by", required=True, help="who gave the induction")
-    record.add_argument("--reference")
-    show = induction.add_parser("show", help="show an induction")
-    show.add_argument("induction_id", type=int)
-    show.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    listing = induction.add_parser("list", help="list inductions")
-    listing.add_argument("--site-id", type=int)
-    listing.add_argument("--member-id", type=int)
-    listing.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    revoke = induction.add_parser("revoke", help="revoke an induction")
-    revoke.add_argument("induction_id", type=int)
-    revoke.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-    revoke.add_argument("--reason", required=True)
-    renew = induction.add_parser("renew", help="renew an induction without a gap")
-    renew.add_argument("induction_id", type=int)
-    renew.add_argument("--expires", required=True, help="ISO YYYY-MM-DD")
-    renew.add_argument("--by", required=True, help="who gave the induction")
-    check = induction.add_parser("check-crew", help="is a crew inducted for a site?")
-    check.add_argument("--site-id", type=int, required=True)
-    check.add_argument("--crew-id", type=int, required=True)
-    check.add_argument("--date", help="ISO YYYY-MM-DD (default: today)")
-
-    access = sub.add_parser("access", help="site keys, fobs and passes").add_subparsers(
-        dest="subcommand", required=True
+    add_group(
+        sub,
+        "access",
+        "site keys, fobs and passes",
+        (
+            (
+                "register",
+                "register an access item",
+                (
+                    ("--site-id", ir),
+                    ("--kind", {"choices": list(ACCESS_KINDS), "required": True}),
+                    ("--label", r),
+                    ("--reference", {}),
+                    ("--notes", {}),
+                ),
+            ),
+            ("show", "show an access item", (("item_id", i),)),
+            (
+                "list",
+                "list access items",
+                (("--site-id", i), ("--as-of", as_of)),
+            ),
+            (
+                "issue",
+                "issue an item to a crew member",
+                (
+                    ("item_id", i),
+                    ("--member-id", ir),
+                    on,
+                    ("--due-back", {"help": "ISO YYYY-MM-DD"}),
+                ),
+            ),
+            ("return", "record an item returned", (("item_id", i), on)),
+            ("lost", "record an item lost", (("item_id", i), on, reason)),
+        ),
     )
-    register_cmd = access.add_parser("register", help="register an access item")
-    register_cmd.add_argument("--site-id", type=int, required=True)
-    register_cmd.add_argument("--kind", choices=list(ACCESS_KINDS), required=True)
-    register_cmd.add_argument("--label", required=True)
-    register_cmd.add_argument("--reference")
-    register_cmd.add_argument("--notes")
-    access_show = access.add_parser("show", help="show an access item")
-    access_show.add_argument("item_id", type=int)
-    access_list = access.add_parser("list", help="list access items")
-    access_list.add_argument("--site-id", type=int)
-    access_list.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    issue = access.add_parser("issue", help="issue an item to a crew member")
-    issue.add_argument("item_id", type=int)
-    issue.add_argument("--member-id", type=int, required=True)
-    issue.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-    issue.add_argument("--due-back", help="ISO YYYY-MM-DD")
-    returned = access.add_parser("return", help="record an item returned")
-    returned.add_argument("item_id", type=int)
-    returned.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-    lost = access.add_parser("lost", help="record an item lost")
-    lost.add_argument("item_id", type=int)
-    lost.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-    lost.add_argument("--reason", required=True)
-
-    toolbox = sub.add_parser("toolbox", help="toolbox talks").add_subparsers(
-        dest="subcommand", required=True
+    add_group(
+        sub,
+        "toolbox",
+        "toolbox talks",
+        (
+            (
+                "record",
+                "record a toolbox talk",
+                (
+                    ("--date", d),
+                    ("--topic", r),
+                    ("--presenter", r),
+                    (
+                        "--attendees",
+                        {"required": True, "help": "comma-separated member ids"},
+                    ),
+                    ("--site-id", i),
+                    ("--job-id", i),
+                    ("--notes", {}),
+                ),
+            ),
+            ("show", "show a toolbox talk", (("talk_id", i),)),
+            (
+                "list",
+                "list toolbox talks",
+                (("--site-id", i), ("--member-id", i)),
+            ),
+        ),
     )
-    talk = toolbox.add_parser("record", help="record a toolbox talk")
-    talk.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    talk.add_argument("--topic", required=True)
-    talk.add_argument("--presenter", required=True)
-    talk.add_argument("--attendees", required=True, help="comma-separated member ids")
-    talk.add_argument("--site-id", type=int)
-    talk.add_argument("--job-id", type=int)
-    talk.add_argument("--notes")
-    talk_show = toolbox.add_parser("show", help="show a toolbox talk")
-    talk_show.add_argument("talk_id", type=int)
-    talk_list = toolbox.add_parser("list", help="list toolbox talks")
-    talk_list.add_argument("--site-id", type=int)
-    talk_list.add_argument("--member-id", type=int)
-
-    diary = sub.add_parser("diary", help="site diary entries").add_subparsers(
-        dest="subcommand", required=True
+    add_group(
+        sub,
+        "diary",
+        "site diary entries",
+        (
+            (
+                "add",
+                "add a diary entry",
+                (
+                    ("--site-id", ir),
+                    ("--date", d),
+                    ("--entry", r),
+                    (
+                        "--category",
+                        {"choices": list(DIARY_CATEGORIES), "default": "general"},
+                    ),
+                    ("--hire-id", i),
+                    ("--job-id", i),
+                ),
+            ),
+            (
+                "list",
+                "list diary entries",
+                (
+                    ("--site-id", i),
+                    ("--hire-id", i),
+                    ("--category", {"choices": list(DIARY_CATEGORIES)}),
+                ),
+            ),
+        ),
     )
-    add = diary.add_parser("add", help="add a diary entry")
-    add.add_argument("--site-id", type=int, required=True)
-    add.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    add.add_argument("--entry", required=True)
-    add.add_argument("--category", choices=list(DIARY_CATEGORIES), default="general")
-    add.add_argument("--hire-id", type=int)
-    add.add_argument("--job-id", type=int)
-    diary_list = diary.add_parser("list", help="list diary entries")
-    diary_list.add_argument("--site-id", type=int)
-    diary_list.add_argument("--hire-id", type=int)
-    diary_list.add_argument("--category", choices=list(DIARY_CATEGORIES))
-
-    weather = sub.add_parser("weather", help="weather delays").add_subparsers(
-        dest="subcommand", required=True
+    add_group(
+        sub,
+        "weather",
+        "weather delays",
+        (
+            (
+                "record",
+                "record time lost to weather",
+                (
+                    ("--job-id", ir),
+                    ("--date", d),
+                    (
+                        "--condition",
+                        {"choices": list(WEATHER_CONDITIONS), "required": True},
+                    ),
+                    ("--lost-minutes", ir),
+                    ("--notes", {}),
+                ),
+            ),
+            ("list", "list weather delays", (("--job-id", i),)),
+            ("apply", "move the job by the lost time", (("delay_id", i),)),
+        ),
     )
-    delay = weather.add_parser("record", help="record time lost to weather")
-    delay.add_argument("--job-id", type=int, required=True)
-    delay.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    delay.add_argument("--condition", choices=list(WEATHER_CONDITIONS), required=True)
-    delay.add_argument("--lost-minutes", type=int, required=True)
-    delay.add_argument("--notes")
-    weather_list = weather.add_parser("list", help="list weather delays")
-    weather_list.add_argument("--job-id", type=int)
-    apply_cmd = weather.add_parser("apply", help="move the job by the lost time")
-    apply_cmd.add_argument("delay_id", type=int)
-
-    snag = sub.add_parser("snag", help="snagging / punch list").add_subparsers(
-        dest="subcommand", required=True
+    snag_transition = (("snag_id", i), on)
+    add_group(
+        sub,
+        "snag",
+        "snagging / punch list",
+        (
+            (
+                "raise",
+                "raise a snag on a hire",
+                (
+                    ("--hire-id", ir),
+                    ("--title", r),
+                    on,
+                    (
+                        "--severity",
+                        {"choices": list(SNAG_SEVERITIES), "default": "minor"},
+                    ),
+                    ("--description", {}),
+                    ("--due", {"help": "ISO YYYY-MM-DD"}),
+                    ("--assigned-to", {}),
+                ),
+            ),
+            ("show", "show a snag", (("snag_id", i),)),
+            (
+                "list",
+                "list snags",
+                (
+                    ("--hire-id", i),
+                    ("--status", {"choices": list(SNAG_STATUSES)}),
+                    ("--as-of", as_of),
+                ),
+            ),
+            ("start", "start rectifying a snag", snag_transition),
+            (
+                "rectify",
+                "mark a snag rectified",
+                (*snag_transition, ("--notes", {})),
+            ),
+            (
+                "verify",
+                "verify a rectified snag (not the rectifier)",
+                snag_transition,
+            ),
+            ("reopen", "reopen a snag", snag_transition),
+            ("reject", "reject a snag with a reason", (*snag_transition, reason)),
+        ),
     )
-    raise_cmd = snag.add_parser("raise", help="raise a snag on a hire")
-    raise_cmd.add_argument("--hire-id", type=int, required=True)
-    raise_cmd.add_argument("--title", required=True)
-    raise_cmd.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-    raise_cmd.add_argument("--severity", choices=list(SNAG_SEVERITIES), default="minor")
-    raise_cmd.add_argument("--description")
-    raise_cmd.add_argument("--due", help="ISO YYYY-MM-DD")
-    raise_cmd.add_argument("--assigned-to")
-    snag_show = snag.add_parser("show", help="show a snag")
-    snag_show.add_argument("snag_id", type=int)
-    snag_list = snag.add_parser("list", help="list snags")
-    snag_list.add_argument("--hire-id", type=int)
-    snag_list.add_argument("--status", choices=list(SNAG_STATUSES))
-    snag_list.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    for name, help_text in (
-        ("start", "start rectifying a snag"),
-        ("rectify", "mark a snag rectified"),
-        ("verify", "verify a rectified snag (not the rectifier)"),
-        ("reopen", "reopen a snag"),
-    ):
-        cmd = snag.add_parser(name, help=help_text)
-        cmd.add_argument("snag_id", type=int)
-        cmd.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-        if name == "rectify":
-            cmd.add_argument("--notes")
-    reject = snag.add_parser("reject", help="reject a snag with a reason")
-    reject.add_argument("snag_id", type=int)
-    reject.add_argument("--on", required=True, help="ISO YYYY-MM-DD")
-    reject.add_argument("--reason", required=True)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    expiry = report.add_parser("induction-expiry", help="inductions expiring soon")
-    expiry.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    expiry.add_argument("--within-days", type=int, default=30)
-    overdue = report.add_parser("access-overdue", help="access items overdue back")
-    overdue.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    weather = report.add_parser("weather-delays", help="time lost to weather")
-    weather.add_argument("--from", dest="date_from", required=True, help="ISO YYYY-MM-DD")
-    weather.add_argument("--to", dest="date_to", required=True, help="ISO YYYY-MM-DD")
-    attendance = report.add_parser("toolbox-attendance", help="talks attended per crew member")
-    attendance.add_argument("--from", dest="date_from", required=True, help="ISO YYYY-MM-DD")
-    attendance.add_argument("--to", dest="date_to", required=True, help="ISO YYYY-MM-DD")
-    snags = report.add_parser("snags", help="snag counts and overdue list")
-    snags.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
+    add_reports(
+        report,
+        (
+            (
+                "induction-expiry",
+                "inductions expiring soon",
+                (
+                    ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+                    ("--within-days", {"type": int, "default": 30}),
+                ),
+            ),
+            (
+                "access-overdue",
+                "access items overdue back",
+                (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+            ),
+            (
+                "weather-delays",
+                "time lost to weather",
+                (
+                    (
+                        "--from",
+                        {
+                            "dest": "date_from",
+                            "required": True,
+                            "help": "ISO YYYY-MM-DD",
+                        },
+                    ),
+                    (
+                        "--to",
+                        {"dest": "date_to", "required": True, "help": "ISO YYYY-MM-DD"},
+                    ),
+                ),
+            ),
+            (
+                "toolbox-attendance",
+                "talks attended per crew member",
+                (
+                    (
+                        "--from",
+                        {
+                            "dest": "date_from",
+                            "required": True,
+                            "help": "ISO YYYY-MM-DD",
+                        },
+                    ),
+                    (
+                        "--to",
+                        {"dest": "date_to", "required": True, "help": "ISO YYYY-MM-DD"},
+                    ),
+                ),
+            ),
+            (
+                "snags",
+                "snag counts and overdue list",
+                (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+            ),
+        ),
+    )
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
