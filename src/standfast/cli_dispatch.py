@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import Handler, add_group, add_reports, date_or_today, make_dispatch
 from standfast.dispatch import (
     ROUTE_STATUSES,
     cancel_route,
@@ -30,68 +30,131 @@ def _ids(text: str) -> list[int]:
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    grid = sub.add_parser("grid", help="grid coordinates for routing").add_subparsers(
-        dest="subcommand", required=True
+    date_arg = {"required": True, "help": "ISO YYYY-MM-DD"}
+    add_group(
+        sub,
+        "grid",
+        "grid coordinates for routing",
+        (
+            (
+                "set",
+                "set site/yard grid coordinates (metres)",
+                (
+                    ("kind", {"choices": ["site", "yard"]}),
+                    ("record_id", {"type": int}),
+                    ("--x", {"type": int, "required": True, "help": "metres east of origin"}),
+                    ("--y", {"type": int, "required": True, "help": "metres north of origin"}),
+                ),
+            ),
+        ),
     )
-    set_cmd = grid.add_parser("set", help="set site/yard grid coordinates (metres)")
-    set_cmd.add_argument("kind", choices=["site", "yard"])
-    set_cmd.add_argument("record_id", type=int)
-    set_cmd.add_argument("--x", type=int, required=True, help="metres east of origin")
-    set_cmd.add_argument("--y", type=int, required=True, help="metres north of origin")
-
-    route = sub.add_parser("route", help="dispatch route plans").add_subparsers(
-        dest="subcommand", required=True
+    add_group(
+        sub,
+        "route",
+        "dispatch route plans",
+        (
+            (
+                "plan",
+                "sequence deliveries into a draft route",
+                (
+                    ("--date", date_arg),
+                    ("--yard-id", {"type": int, "required": True}),
+                    (
+                        "--deliveries",
+                        {"required": True, "help": "comma-separated delivery ids"},
+                    ),
+                    ("--vehicle-id", {"type": int}),
+                    ("--driver-id", {"type": int}),
+                    ("--start", {"default": "07:00", "help": "HH:MM departure"}),
+                ),
+            ),
+            (
+                "optimise",
+                "best vehicle assignment for a day (read-only)",
+                (
+                    ("--date", date_arg),
+                    ("--yard-id", {"type": int, "required": True}),
+                    (
+                        "--deliveries",
+                        {"required": True, "help": "comma-separated delivery ids"},
+                    ),
+                    (
+                        "--vehicles",
+                        {"required": True, "help": "comma-separated vehicle ids"},
+                    ),
+                    ("--start", {"default": "07:00", "help": "HH:MM departure"}),
+                ),
+            ),
+            ("show", "show a route plan", (("route_id", {"type": int}),)),
+            (
+                "list",
+                "list route plans",
+                (
+                    ("--date", {"help": "ISO YYYY-MM-DD"}),
+                    ("--status", {"choices": list(ROUTE_STATUSES)}),
+                ),
+            ),
+            (
+                "confirm",
+                "confirm a route (checks load, windows, driving cap)",
+                (("route_id", {"type": int}),),
+            ),
+            (
+                "complete",
+                "mark a confirmed route completed",
+                (("route_id", {"type": int}),),
+            ),
+            (
+                "cancel",
+                "cancel a route, freeing its deliveries",
+                (("route_id", {"type": int}), ("--reason", {"required": True})),
+            ),
+            (
+                "board",
+                "routes plus unrouted deliveries for a date",
+                (("--date", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+            ),
+        ),
     )
-    plan = route.add_parser("plan", help="sequence deliveries into a draft route")
-    plan.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    plan.add_argument("--yard-id", type=int, required=True)
-    plan.add_argument("--deliveries", required=True, help="comma-separated delivery ids")
-    plan.add_argument("--vehicle-id", type=int)
-    plan.add_argument("--driver-id", type=int)
-    plan.add_argument("--start", default="07:00", help="HH:MM departure")
-    optimise = route.add_parser("optimise", help="best vehicle assignment for a day (read-only)")
-    optimise.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    optimise.add_argument("--yard-id", type=int, required=True)
-    optimise.add_argument("--deliveries", required=True, help="comma-separated delivery ids")
-    optimise.add_argument("--vehicles", required=True, help="comma-separated vehicle ids")
-    optimise.add_argument("--start", default="07:00", help="HH:MM departure")
-    show = route.add_parser("show", help="show a route plan")
-    show.add_argument("route_id", type=int)
-    listing = route.add_parser("list", help="list route plans")
-    listing.add_argument("--date", help="ISO YYYY-MM-DD")
-    listing.add_argument("--status", choices=list(ROUTE_STATUSES))
-    for name, help_text in (
-        ("confirm", "confirm a route (checks load, windows, driving cap)"),
-        ("complete", "mark a confirmed route completed"),
-    ):
-        cmd = route.add_parser(name, help=help_text)
-        cmd.add_argument("route_id", type=int)
-    cancel = route.add_parser("cancel", help="cancel a route, freeing its deliveries")
-    cancel.add_argument("route_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    board = route.add_parser("board", help="routes plus unrouted deliveries for a date")
-    board.add_argument("--date", help="ISO YYYY-MM-DD (default: today)")
-
-    fuel = sub.add_parser("fuel", help="fuel and mileage log").add_subparsers(
-        dest="subcommand", required=True
+    add_group(
+        sub,
+        "fuel",
+        "fuel and mileage log",
+        (
+            (
+                "log",
+                "record a fuel fill",
+                (
+                    ("--vehicle-id", {"type": int, "required": True}),
+                    ("--date", date_arg),
+                    ("--odometer-km", {"type": int, "required": True}),
+                    ("--litres", {"required": True, "help": "decimal litres, e.g. 42.5"}),
+                    ("--cost", {"required": True, "help": "decimal amount"}),
+                    ("--full-tank", {"action": "store_true", "help": "filled to full"}),
+                    ("--notes", {}),
+                ),
+            ),
+            ("list", "list fuel fills", (("--vehicle-id", {"type": int}),)),
+        ),
     )
-    log = fuel.add_parser("log", help="record a fuel fill")
-    log.add_argument("--vehicle-id", type=int, required=True)
-    log.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    log.add_argument("--odometer-km", type=int, required=True)
-    log.add_argument("--litres", required=True, help="decimal litres, e.g. 42.5")
-    log.add_argument("--cost", required=True, help="decimal amount")
-    log.add_argument("--full-tank", action="store_true", help="filled to full")
-    log.add_argument("--notes")
-    fuel_list = fuel.add_parser("list", help="list fuel fills")
-    fuel_list.add_argument("--vehicle-id", type=int)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    hours = report.add_parser("driver-hours", help="driving minutes vs daily cap")
-    hours.add_argument("--date", help="ISO YYYY-MM-DD (default: today)")
-    fuel = report.add_parser("fuel", help="fuel cost and consumption per vehicle")
-    fuel.add_argument("--vehicle-id", type=int)
+    add_reports(
+        report,
+        (
+            (
+                "driver-hours",
+                "driving minutes vs daily cap",
+                (("--date", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+            ),
+            (
+                "fuel",
+                "fuel cost and consumption per vehicle",
+                (("--vehicle-id", {"type": int}),),
+            ),
+        ),
+    )
 
 
 def _litres_millilitres(text: str) -> int:

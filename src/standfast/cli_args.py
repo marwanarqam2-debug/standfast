@@ -66,3 +66,29 @@ def make_dispatch(
         return dispatch_table(table, db, args, actor)
 
     return dispatch
+
+
+# Declarative command registration: a group is data, not a page of
+# add_parser/add_argument calls. Each command is
+# ``(name, help, ((argument, kwargs), ...))``.
+CommandSpec = tuple[str, str, tuple[tuple[str, dict[str, Any]], ...]]
+
+
+def _add_command(parent: Any, spec: CommandSpec) -> None:
+    name, help_text, arguments = spec
+    parser = parent.add_parser(name, help=help_text)
+    for argument, kwargs in arguments:
+        parser.add_argument(argument, **kwargs)
+
+
+def add_group(sub: Any, group: str, help_text: str, commands: tuple[CommandSpec, ...]) -> None:
+    """Register one command group from its declarative spec."""
+    parent = sub.add_parser(group, help=help_text).add_subparsers(dest="subcommand", required=True)
+    for spec in commands:
+        _add_command(parent, spec)
+
+
+def add_reports(report: Any, commands: tuple[CommandSpec, ...]) -> None:
+    """Register report subcommands from declarative specs."""
+    for spec in commands:
+        _add_command(report, spec)
