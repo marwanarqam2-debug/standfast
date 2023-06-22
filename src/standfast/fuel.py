@@ -157,3 +157,37 @@ def fuel_report(db: Database, *, vehicle_id: int | None = None) -> list[Row]:
             }
         )
     return report
+
+
+def fuel_monthly_report(db: Database, *, year: int) -> list[Row]:
+    """Fuel cost and volume by calendar month for one year.
+
+    Months with no fills are included at zero so a chart or a
+    budget comparison never has to guess whether a gap means
+    "nothing bought" or "not recorded".
+    """
+    if year < 2000 or year > 2100:
+        raise ValidationError(f"year {year} is out of range", code="fuel_year")
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT substr(logged_on, 6, 2) AS month, COUNT(*) AS fills,"
+            " COALESCE(SUM(litres_millilitres), 0) AS litres_millilitres,"
+            " COALESCE(SUM(cost_cents), 0) AS cost_cents"
+            " FROM fuel_logs WHERE substr(logged_on, 1, 4) = ?"
+            " GROUP BY month",
+            (str(year),),
+        )
+    by_month = {int(row["month"]): row for row in rows}
+    return [
+        {
+            "year": year,
+            "month": month,
+            "fills": int(by_month[month]["fills"]) if month in by_month else 0,
+            "litres_millilitres": (
+                int(by_month[month]["litres_millilitres"]) if month in by_month else 0
+            ),
+            "cost_cents": int(by_month[month]["cost_cents"]) if month in by_month else 0,
+        }
+        for month in range(1, 13)
+    ]

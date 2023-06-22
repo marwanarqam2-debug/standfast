@@ -60,3 +60,26 @@ def test_fuel_log_and_consumption(db: Database, actor: str) -> None:
             litres_millilitres=0,
             cost_cents=0,
         )
+
+
+def test_fuel_monthly_report(db: Database, actor: str) -> None:
+    from standfast.fuel import fuel_monthly_report
+
+    ids = seed(db, actor)
+    log_fuel(
+        db,
+        actor=actor,
+        vehicle_id=ids["vehicle_id"],
+        logged_on=date(2026, 3, 2),
+        odometer_km=1000,
+        litres_millilitres=40000,
+        cost_cents=6000,
+        full_tank=True,
+    )
+    rows = fuel_monthly_report(db, year=2026)
+    assert len(rows) == 12
+    march = rows[2]
+    assert march["fills"] == 1 and march["cost_cents"] == 6000
+    assert rows[0]["fills"] == 0 and rows[0]["cost_cents"] == 0
+    with pytest.raises(ValidationError):
+        fuel_monthly_report(db, year=1999)

@@ -20,7 +20,7 @@ from standfast.dispatch_optimise import (
     driver_hours_report,
     optimise_assignments,
 )
-from standfast.fuel import fuel_report, list_fuel_logs, log_fuel
+from standfast.fuel import fuel_monthly_report, fuel_report, list_fuel_logs, log_fuel
 from standfast.money import parse_money
 from standfast.validate import parse_date
 
@@ -153,6 +153,11 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
                 "fuel cost and consumption per vehicle",
                 (("--vehicle-id", {"type": int}),),
             ),
+            (
+                "fuel-monthly",
+                "fuel cost by month for a year",
+                (("--year", {"type": int, "required": True}),),
+            ),
         ),
     )
 
@@ -223,6 +228,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         db, on_date=date_or_today(args.date, "date")
     ),
     ("report", "fuel"): lambda db, args, actor: fuel_report(db, vehicle_id=args.vehicle_id),
+    ("report", "fuel-monthly"): lambda db, args, actor: fuel_monthly_report(db, year=args.year),
 }
 
 dispatch = make_dispatch(_HANDLERS)
