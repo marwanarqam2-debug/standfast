@@ -9,7 +9,7 @@ from tests.test_site_ops import DAY, seed
 
 from standfast.errors import StateError, ValidationError
 from standfast.site_ops import record_induction, renew_induction, revoke_induction
-from standfast.site_snags import apply_weather_reschedule, record_weather_delay
+from standfast.site_snags import apply_weather_reschedule, raise_snag, record_weather_delay
 from standfast.site_talks import record_toolbox_talk, toolbox_attendance_report
 from standfast.store import Database
 
@@ -88,3 +88,13 @@ def test_toolbox_attendance_includes_absent(db: Database, actor: str) -> None:
     assert rows[0]["member_name"] == "Sam"  # absent first: the point of the report
     with pytest.raises(ValidationError):
         toolbox_attendance_report(db, date_from=date(2026, 3, 31), date_to=date(2026, 3, 1))
+
+
+def test_snag_ageing_buckets(db: Database, actor: str) -> None:
+    from standfast.site_snags import snag_report
+
+    ids = seed(db, actor)
+    raise_snag(db, actor=actor, hire_id=ids["hire_id"], title="Old", raised_on=date(2026, 1, 1))
+    raise_snag(db, actor=actor, hire_id=ids["hire_id"], title="New", raised_on=DAY)
+    report = snag_report(db, as_of=DAY)
+    assert report["open_ageing"] == {"0_7_days": 1, "8_30_days": 0, "over_30_days": 1}

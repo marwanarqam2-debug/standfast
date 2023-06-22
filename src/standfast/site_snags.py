@@ -393,10 +393,17 @@ def snag_report(db: Database, *, as_of: date) -> Row:
         by_status[str(row["status"])] += 1
         if row["status"] in ("open", "in_progress", "rectified"):
             by_severity[str(row["severity"])] += 1
+    ageing = {"0_7_days": 0, "8_30_days": 0, "over_30_days": 0}
+    for row in rows:
+        if row["status"] in ("open", "in_progress"):
+            age = int(row["age_days"])
+            bucket = "0_7_days" if age <= 7 else "8_30_days" if age <= 30 else "over_30_days"
+            ageing[bucket] += 1
     return {
         "as_of": as_of.isoformat(),
         "by_status": by_status,
         "open_by_severity": by_severity,
+        "open_ageing": ageing,
         "overdue": [row for row in rows if row["overdue"]],
         "oldest_open": next(
             (row for row in rows if row["status"] in ("open", "in_progress")), None
