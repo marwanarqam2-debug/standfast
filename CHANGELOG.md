@@ -24,6 +24,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Customer data pack document: active hires, inspections due, open
   snags and invoices, framework contracts, current inductions and
   crew certifications. Record only; never sent.
+- Induction renewal without a cover gap, applying a weather-delay
+  reschedule suggestion through the normal diary checks, toolbox
+  attendance report (absent members first), snag ageing buckets,
+  and a monthly fuel cost report.
 - Day-board sections for routes, overdue snags, expiring inductions
   and overdue access items; doctor checks for routed deliveries,
   snag sites, induction overlaps and fuel odometers; export
@@ -33,6 +37,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The day board is table-driven, so its payload and counts are
   derived from one section list and cannot drift apart.
+- Dispatch and site CLI registration is declarative command specs
+  over one shared registrar, instead of per-command parser code.
 
 ## [0.14.0] - 2023-12-24
 
