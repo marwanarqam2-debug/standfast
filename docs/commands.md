@@ -690,6 +690,7 @@ See [subcontractors.md](subcontractors.md).
 | `fuel list [--vehicle-id ID]` | Fuel fills |
 | `report driver-hours [--date DATE]` | Driving plus service minutes vs the daily cap |
 | `report fuel [--vehicle-id ID]` | Full-tank consumption and cost per km |
+| `report fuel-monthly --year YYYY` | Fuel fills, volume and cost by month |
 
 See [dispatch.md](dispatch.md).
 

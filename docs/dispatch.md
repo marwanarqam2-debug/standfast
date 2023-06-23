@@ -62,6 +62,7 @@ standfast fuel log --vehicle-id 2 --date 2026-03-02 --odometer-km 10420 \
     --litres 55.5 --cost 82.40 --full-tank
 standfast fuel list --vehicle-id 2
 standfast report fuel
+standfast report fuel-monthly --year 2026
 ```
 
 Driver hours total estimated driving plus service minutes from
