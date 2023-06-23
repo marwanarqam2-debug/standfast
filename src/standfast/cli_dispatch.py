@@ -13,6 +13,7 @@ from standfast.dispatch import (
     get_route,
     list_routes,
     plan_route,
+    replan_route,
     set_grid,
 )
 from standfast.dispatch_optimise import (
@@ -108,6 +109,17 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "cancel",
                 "cancel a route, freeing its deliveries",
                 (("route_id", {"type": int}), ("--reason", {"required": True})),
+            ),
+            (
+                "replan",
+                "cancel and re-sequence a route as a fresh draft",
+                (
+                    ("route_id", {"type": int}),
+                    ("--reason", {"required": True}),
+                    ("--vehicle-id", {"type": int}),
+                    ("--driver-id", {"type": int}),
+                    ("--start", {"help": "HH:MM departure"}),
+                ),
             ),
             (
                 "board",
@@ -208,6 +220,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("route", "cancel"): lambda db, args, actor: cancel_route(
         db, actor=actor(args), route_id=args.route_id, reason=args.reason
+    ),
+    ("route", "replan"): lambda db, args, actor: replan_route(
+        db,
+        actor=actor(args),
+        route_id=args.route_id,
+        reason=args.reason,
+        vehicle_id=args.vehicle_id,
+        driver_member_id=args.driver_id,
+        start_time=args.start,
     ),
     ("route", "board"): lambda db, args, actor: dispatch_board(
         db, on_date=date_or_today(args.date, "date")

@@ -162,3 +162,26 @@ def test_fuel_validation_and_empty_report(db: Database, actor: str) -> None:
             cost_cents=-5,
         )
     assert StateError  # imported for state assertions elsewhere
+
+
+def test_replan_route(db: Database, actor: str) -> None:
+    from standfast.dispatch import get_route, replan_route
+
+    ids = seed(db, actor)
+    route = plan_route(
+        db,
+        actor=actor,
+        plan_date=DAY,
+        yard_id=ids["yard_id"],
+        delivery_ids=ids["deliveries"],
+        vehicle_id=ids["vehicle_id"],
+    )
+    replanned = replan_route(
+        db, actor=actor, route_id=int(route["id"]), reason="vehicle swap", start_time="08:00"
+    )
+    assert replanned["reference"] != route["reference"]
+    assert replanned["status"] == "draft"
+    assert replanned["start_time"] == "08:00"
+    assert get_route(db, int(route["id"]))["status"] == "cancelled"
+    with pytest.raises(StateError):
+        replan_route(db, actor=actor, route_id=int(route["id"]), reason="again")
