@@ -147,7 +147,8 @@ subcontractor_reports.py spend by firm, expiry watch
 cross_hire.py   borrowed kit lifecycle, return caps, conservation
 cross_hire_reports.py margin vs hire revenue, overdue, exposure
 routing.py      grid distances, nearest-neighbour + 2-opt ordering
-dispatch.py     route plans: sequencing, load/window/hours gates
+dispatch_planning.py route sequencing, load/window/hours estimates
+dispatch.py     route lifecycle: confirm/complete/cancel/replan
 dispatch_optimise.py exact vehicle assignment, board, driver hours
 fuel.py         fuel log, full-tank consumption, cost per km
 site_ops.py     site inductions, expiry, opt-in scheduling gate

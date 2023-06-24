@@ -685,6 +685,7 @@ See [subcontractors.md](subcontractors.md).
 | `route optimise --date DATE --yard-id ID --deliveries ID,ID --vehicles ID,ID [--start HH:MM]` | Exact best vehicle assignment (read-only, bounded search) |
 | `route show ID` / `list [--date DATE] [--status STATUS]` | Route plans with stops and estimates |
 | `route confirm ID` / `complete ID` / `cancel ID --reason TEXT` | Confirm refuses overload, missed windows, over-cap hours and diary clashes |
+| `route replan ID --reason TEXT [--vehicle-id ID] [--driver-id ID] [--start HH:MM]` | Cancel and re-sequence as a fresh draft |
 | `route board [--date DATE]` | Routes plus unrouted deliveries for the day |
 | `fuel log --vehicle-id ID --date DATE --odometer-km N --litres DECIMAL --cost AMOUNT [--full-tank] [--notes TEXT]` | Record a fill; odometer rollback refused |
 | `fuel list [--vehicle-id ID]` | Fuel fills |
