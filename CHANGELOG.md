@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.0] - 2023-12-24
+
 ### Added
 
 - Dispatch and route planning (migration 20): grid coordinates for
