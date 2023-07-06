@@ -35,6 +35,8 @@ _TABLES = frozenset(
         "quotes",
         "repair_orders",
         "risk_assessments",
+        "route_plans",
+        "snags",
         "stocktakes",
         "subcontractor_invoices",
         "subcontractor_work_orders",

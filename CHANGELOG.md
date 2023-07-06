@@ -6,6 +6,42 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.0] - 2023-12-24
+
+### Added
+
+- Dispatch and route planning (migration 20): grid coordinates for
+  sites and yards (straight-line estimates, labelled as such),
+  multi-stop route sequencing by nearest-neighbour plus 2-opt,
+  combined payload/volume load checks, delivery-window and
+  daily-driving-cap gates on confirmation, diary conflict checks,
+  exact bounded vehicle-assignment optimisation, dispatch board,
+  driver-hours report, and a fuel/mileage log with full-tank
+  consumption and cost-per-km. See docs/dispatch.md.
+- Site operations (migration 20): site inductions with expiry and
+  an opt-in scheduling gate, access permits/keys register, toolbox
+  talks, site diary, weather delays with reschedule suggestions,
+  and a snagging list per hire with segregated verification. See
+  docs/sites.md.
+- Customer data pack document: active hires, inspections due, open
+  snags and invoices, framework contracts, current inductions and
+  crew certifications. Record only; never sent.
+- Induction renewal without a cover gap, applying a weather-delay
+  reschedule suggestion through the normal diary checks, toolbox
+  attendance report (absent members first), snag ageing buckets,
+  and a monthly fuel cost report.
+- Day-board sections for routes, overdue snags, expiring inductions
+  and overdue access items; doctor checks for routed deliveries,
+  snag sites, induction overlaps and fuel odometers; export
+  entities and metrics sections for dispatch and sites.
+
+### Changed
+
+- The day board is table-driven, so its payload and counts are
+  derived from one section list and cannot drift apart.
+- Dispatch and site CLI registration is declarative command specs
+  over one shared registrar, instead of per-command parser code.
+
 ## [0.14.0] - 2023-12-24
 
 ### Added

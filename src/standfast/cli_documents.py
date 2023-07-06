@@ -22,6 +22,7 @@ from standfast.documents.builders import (
     statement_document,
 )
 from standfast.documents.core import render_document, save_document
+from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.operations import (
     cross_hire_note_document,
     delivery_note_document,
@@ -41,6 +42,7 @@ _KINDS = (
     ("framework-contract", "contract_id", "framework contract summary"),
     ("work-order", "work_order_id", "subcontractor work order"),
     ("cross-hire-note", "order_id", "cross-hire note to the owning firm"),
+    ("customer-pack", "customer_id", "customer data pack"),
 )
 
 
@@ -90,6 +92,7 @@ def dispatch(
             db, args.work_order_id, issued_on=issued_on
         ),
         "cross-hire-note": lambda: cross_hire_note_document(db, args.order_id, issued_on=issued_on),
+        "customer-pack": lambda: customer_pack_document(db, args.customer_id, as_of=issued_on),
         "handover": lambda: handover_certificate_document(
             db,
             inspection_id=args.inspection_id,

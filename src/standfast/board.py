@@ -2,7 +2,8 @@
 
 A board composes existing read models -- diary jobs, deliveries,
 inspections due, permits expiring, maintenance due, crew away,
-transfers in transit, policies expiring -- for
+transfers in transit, policies expiring, routes, overdue snags,
+inductions expiring and access items overdue -- for
 one date (or a Monday week of dates). It computes nothing new and
 writes nothing; each section is exactly what its own report returns,
 so the board can never disagree with the underlying reports.
@@ -20,6 +21,9 @@ from standfast.errors import ValidationError
 from standfast.inspections import inspection_due
 from standfast.insurance_reports import expired_policies, policy_expiry_report
 from standfast.permits import permit_expiry_report
+from standfast.site_access import access_overdue_report
+from standfast.site_ops import induction_expiry_report
+from standfast.site_snags import list_snags
 from standfast.store import Database, Row, fetch_all
 from standfast.subcontractor_reports import subcontractor_expiry_report
 from standfast.timesheets import monday_of
@@ -95,32 +99,46 @@ def day_board(db: Database, *, on_date: date) -> Row:
     ]
     cross_hire_overdue = cross_hire_overdue_report(db, as_of=on_date)
     subcontractor_expiry = subcontractor_expiry_report(db, as_of=on_date, within_days=30)
-    return {
+    with db.read() as conn:
+        routes = fetch_all(
+            conn,
+            "SELECT r.id, r.reference, r.status, r.start_time,"
+            " r.total_distance_metres, v.registration AS vehicle_registration,"
+            " m.name AS driver_name,"
+            " (SELECT COUNT(*) FROM route_stops s WHERE s.route_plan_id = r.id)"
+            " AS stop_count FROM route_plans r"
+            " LEFT JOIN vehicles v ON v.id = r.vehicle_id"
+            " LEFT JOIN crew_members m ON m.id = r.driver_member_id"
+            " WHERE r.plan_date = ? AND r.status IN ('draft', 'confirmed', 'completed')"
+            " ORDER BY r.start_time, r.id",
+            (on_date.isoformat(),),
+        )
+    snags_overdue = [row for row in list_snags(db, as_of=on_date) if row["overdue"]]
+    # Table-driven sections: one list drives both the payload and its
+    # counts, so a new section can never drift from its count.
+    sections: list[tuple[str, list[Row]]] = [
+        ("jobs", jobs),
+        ("deliveries", deliveries),
+        ("inspections_due", inspections),
+        ("permits_expiring", permits),
+        ("maintenance_due", maintenance),
+        ("crew_away", away),
+        ("transfers_in_transit", transfers),
+        ("policies_expiring", policies),
+        ("cross_hire_overdue", cross_hire_overdue),
+        ("subcontractor_expiry", subcontractor_expiry),
+        ("routes", routes),
+        ("snags_overdue", snags_overdue),
+        ("inductions_expiring", induction_expiry_report(db, as_of=on_date, within_days=14)),
+        ("access_overdue", access_overdue_report(db, as_of=on_date)),
+    ]
+    board: Row = {
         "date": on_date.isoformat(),
         "weekday": on_date.strftime("%A"),
-        "jobs": jobs,
-        "deliveries": deliveries,
-        "inspections_due": inspections,
-        "permits_expiring": permits,
-        "maintenance_due": maintenance,
-        "crew_away": away,
-        "transfers_in_transit": transfers,
-        "policies_expiring": policies,
-        "cross_hire_overdue": cross_hire_overdue,
-        "subcontractor_expiry": subcontractor_expiry,
-        "counts": {
-            "jobs": len(jobs),
-            "deliveries": len(deliveries),
-            "inspections_due": len(inspections),
-            "permits_expiring": len(permits),
-            "maintenance_due": len(maintenance),
-            "crew_away": len(away),
-            "transfers_in_transit": len(transfers),
-            "policies_expiring": len(policies),
-            "cross_hire_overdue": len(cross_hire_overdue),
-            "subcontractor_expiry": len(subcontractor_expiry),
-        },
+        "counts": {key: len(rows) for key, rows in sections},
     }
+    board.update(sections)
+    return board
 
 
 def week_board(db: Database, *, week_start: date) -> Row:

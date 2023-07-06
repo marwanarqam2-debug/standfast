@@ -75,7 +75,10 @@ def _entity_rows(conn: sqlite3.Connection, entity: str) -> list[Row]:
             " JOIN components c ON c.id = hl.component_id ORDER BY hl.id",
         )
     column_list = ", ".join(columns)
-    return fetch_all(conn, f"SELECT {column_list} FROM {table} ORDER BY id")  # noqa: S608
+    # Join tables (toolbox attendees) have no id; order by their key
+    # columns so exports stay deterministic for every entity.
+    order = "id" if "id" in columns else ", ".join(columns)
+    return fetch_all(conn, f"SELECT {column_list} FROM {table} ORDER BY {order}")  # noqa: S608
 
 
 def _schema_version(conn: sqlite3.Connection) -> int:

@@ -2,8 +2,10 @@
 
 Standfast generates customer-facing documents from the records:
 hire contract summary, quote, invoice, delivery/collection/transfer
-note, handover certificate (from an inspection) and statement of
-account. A document is derived every time it is rendered, so it can
+note, handover certificate (from an inspection), statement of
+account and the customer data pack (active hires, inspections due,
+open snags and invoices, framework contracts, current inductions
+and crew certifications — see [sites.md](sites.md)). A document is derived every time it is rendered, so it can
 never disagree with the system of record.
 
 ```sh
@@ -13,6 +15,7 @@ standfast --json document invoice 12               # structured data
 standfast document invoice 12 --format html --output invoice-12.html
 standfast document handover --hire-id 7            # latest inspection
 standfast document statement 3 --date 2026-03-31   # as of a date
+standfast document customer-pack 3                 # everything current
 ```
 
 ## Rendering
@@ -32,7 +35,7 @@ standfast document statement 3 --date 2026-03-31   # as of a date
 Previewing burns no number: the document shows the entity reference
 (invoice/quote/hire/delivery reference). **Saving** with `--output`
 allocates the next number for that document kind (`INV-000001`,
-`QUO-…`, `HIRE-…`, `DEL-…`, `HOC-…`, `STMT-…`) inside the audit
+`QUO-…`, `HIRE-…`, `DEL-…`, `HOC-…`, `STMT-…`, `PACK-…`) inside the audit
 transaction, renders with that number, and writes the file
 atomically with `0600` permissions, refusing to replace an existing
 file unless `--overwrite` is explicit. A refused overwrite is

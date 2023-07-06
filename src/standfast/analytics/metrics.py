@@ -25,69 +25,20 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, timedelta
-from typing import Any
 
 from standfast import __version__
-from standfast.hires import HIRE_STATUSES
+from standfast.analytics.metrics_operations import (
+    _by_status,
+    _one,
+    _section,
+    dispatch_section,
+    sites_section,
+)
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
 from standfast.migrations import MIGRATIONS
 from standfast.quote_conversion import conversion_report
-from standfast.store import Database, Row, fetch_all, fetch_one
-
-# Fixed literal table names chosen by this module, never input.
-_STATUS_TABLES: dict[str, tuple[str, ...]] = {
-    "hires": HIRE_STATUSES,
-    "customers": ("active", "on_hold", "closed"),
-    "crews": ("active", "inactive"),
-    "vehicles": ("active", "maintenance", "retired"),
-    "jobs": ("scheduled", "in_progress", "completed", "cancelled"),
-    "timesheets": ("draft", "submitted", "approved", "rejected", "paid"),
-    "transfer_orders": ("draft", "dispatched", "part_received", "received", "cancelled"),
-    "price_lists": ("draft", "active", "archived"),
-    "notifications": ("queued", "rendered", "sent", "cancelled"),
-    "contracts": ("draft", "active", "terminated"),
-    "call_off_orders": ("draft", "placed", "fulfilled", "cancelled"),
-    "assets": ("in_service", "disposed"),
-    "designs": ("draft", "final", "superseded"),
-    "insurance_policies": ("active", "cancelled"),
-    "insurance_claims": ("notified", "assessed", "settled", "rejected", "closed"),
-    "subcontractors": ("active", "suspended"),
-    "subcontractor_work_orders": ("issued", "in_progress", "completed", "cancelled"),
-    "subcontractor_invoices": (
-        "received",
-        "matched",
-        "disputed",
-        "approved",
-        "paid",
-        "rejected",
-    ),
-    "cross_hire_orders": (
-        "ordered",
-        "part_received",
-        "received",
-        "part_returned",
-        "returned",
-        "cancelled",
-    ),
-}
-
-
-def _one(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> Row:
-    row = fetch_one(conn, sql, params)
-    assert row is not None  # aggregate without GROUP BY always returns a row
-    return row
-
-
-def _by_status(conn: sqlite3.Connection, table: str) -> dict[str, int]:
-    counts = {status: 0 for status in _STATUS_TABLES[table]}
-    for row in fetch_all(conn, f"SELECT status, COUNT(*) AS n FROM {table} GROUP BY status"):  # noqa: S608
-        counts[str(row["status"])] = int(row["n"])
-    return counts
-
-
-def _section(counts: dict[str, int], **extra: Any) -> Row:
-    return {"by_status": counts, "total": sum(counts.values()), **extra}
+from standfast.store import Database, Row, fetch_all
 
 
 def _hires(conn: sqlite3.Connection, as_of: date) -> Row:
@@ -481,5 +432,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "insurance": _insurance(conn, effective),
             "subcontractors": _subcontractors(conn, effective),
             "cross_hire": _cross_hire(conn, effective),
+            "dispatch": dispatch_section(conn, effective),
+            "sites": sites_section(conn, effective),
             "audit": _audit(conn, effective),
         }
