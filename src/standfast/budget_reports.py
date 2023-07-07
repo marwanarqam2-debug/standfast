@@ -61,7 +61,7 @@ _ACTUAL_QUERIES: tuple[tuple[str, str], ...] = (
     (
         "transport_revenue",
         "SELECT substr(scheduled_date, 1, 7) AS month, SUM(charge_cents) AS cents"
-        " FROM deliveries WHERE status = 'completed'"
+        " FROM deliveries WHERE status = 'delivered'"
         " AND substr(scheduled_date, 1, 7) BETWEEN ? AND ? GROUP BY month",
     ),
     (
