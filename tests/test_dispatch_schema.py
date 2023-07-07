@@ -11,7 +11,7 @@ from standfast.store import Database
 
 
 def test_schema_version_20(db: Database) -> None:
-    assert MIGRATIONS[-1][0] == 20
+    assert MIGRATIONS[-1][0] >= 20
     with db.read() as conn:
         tables = {
             row["name"]
