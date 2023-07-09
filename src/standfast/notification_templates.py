@@ -104,6 +104,14 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "scheduled for {scheduled_date} between {window_start} and "
         "{window_end}.\n\n{company_name}",
     ),
+    (
+        "tender_deadline",
+        "email",
+        "Tender {tender_reference} deadline {deadline_date}",
+        "Tender {tender_reference} ({tender_title}) for {customer_name} "
+        "is {status} with a deadline of {deadline_date}. Submit, decide "
+        "or withdraw it before the deadline passes.\n\n{company_name}",
+    ),
 )
 
 

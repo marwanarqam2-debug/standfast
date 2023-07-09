@@ -483,6 +483,7 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
 from standfast.notification_expiry import (  # noqa: E402
     run_contract_reminders,
     run_policy_reminders,
+    run_tender_reminders,
 )
 
-__all__ = ["run_contract_reminders", "run_policy_reminders"]
+__all__ = ["run_contract_reminders", "run_policy_reminders", "run_tender_reminders"]

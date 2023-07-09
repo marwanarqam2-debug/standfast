@@ -22,6 +22,7 @@ from standfast.validate import require_actor
 
 CONTRACT_REMINDER_STAGES_DAYS = (90, 30, 7)
 POLICY_REMINDER_STAGES_DAYS = (90, 30, 7)
+TENDER_REMINDER_STAGES_DAYS = (14, 7, 1)
 
 
 def _stages_due(days_remaining: int, stages: tuple[int, ...]) -> list[int]:
@@ -163,4 +164,67 @@ def run_policy_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                 due_on=str(policy["valid_to"]),
             )
             _tally(result, queued)
+    return result
+
+
+def run_tender_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Queue internal tender-deadline reminders at 14/7/1 days out.
+
+    Open (draft/submitted) tenders only; an open tender already past
+    its deadline queues one overdue reminder instead of the stages it
+    missed. Recipient is the company email setting; without one,
+    reminders are counted as skipped, never queued to nowhere.
+    Record only -- nothing is sent.
+    """
+    actor = require_actor(actor)
+    profile = company_profile(db)
+    company = str(profile["name"])
+    recipient = str(profile["email"] or "") or None
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    horizon = (as_of + timedelta(days=max(TENDER_REMINDER_STAGES_DAYS))).isoformat()
+    with db.transaction() as conn:
+        tenders = fetch_all(
+            conn,
+            "SELECT t.*, c.name AS customer_name FROM tenders t"
+            " JOIN customers c ON c.id = t.customer_id"
+            " WHERE t.status IN ('draft', 'submitted') AND t.deadline_date <= ?"
+            " ORDER BY t.deadline_date, t.id",
+            (horizon,),
+        )
+        if recipient is None:
+            result["skipped_no_recipient"] += len(tenders)
+            return result
+        for tender in tenders:
+            days_remaining = (date.fromisoformat(str(tender["deadline_date"])) - as_of).days
+            stages: list[str] = (
+                ["overdue"]
+                if days_remaining < 0
+                else [
+                    str(stage) for stage in _stages_due(days_remaining, TENDER_REMINDER_STAGES_DAYS)
+                ]
+            )
+            for stage in stages:
+                queued = queue_notification(
+                    conn,
+                    db,
+                    actor=actor,
+                    template_code="tender_deadline",
+                    customer_id=None,
+                    recipient=recipient,
+                    channel="email",
+                    variables={
+                        "tender_reference": tender["reference"],
+                        "tender_title": tender["title"],
+                        "customer_name": tender["customer_name"],
+                        "status": tender["status"],
+                        "deadline_date": tender["deadline_date"],
+                        "company_name": company,
+                    },
+                    dedupe_key=f"tender:{tender['id']}:deadline:{stage}",
+                    entity_type="tender",
+                    entity_id=int(tender["id"]),
+                    due_on=str(tender["deadline_date"]),
+                )
+                _tally(result, queued)
     return result
