@@ -31,8 +31,10 @@ from standfast.analytics.metrics_operations import (
     _by_status,
     _one,
     _section,
+    budgets_section,
     dispatch_section,
     sites_section,
+    tenders_section,
 )
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
@@ -434,5 +436,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "cross_hire": _cross_hire(conn, effective),
             "dispatch": dispatch_section(conn, effective),
             "sites": sites_section(conn, effective),
+            "budgets": budgets_section(conn, effective),
+            "tenders": tenders_section(conn, effective),
             "audit": _audit(conn, effective),
         }

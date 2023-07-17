@@ -423,6 +423,8 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "subcontractors": ("subcontractor_work_orders", "subcontractor_id", "work_orders"),
     "route_plans": ("route_stops", "route_plan_id", "stops"),
     "toolbox_talks": ("toolbox_attendees", "talk_id", "attendees"),
+    "budgets": ("budget_lines", "budget_id", "lines"),
+    "tenders": ("tender_checklist_items", "tender_id", "checklist"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
