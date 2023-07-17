@@ -304,6 +304,60 @@ def _site_checks(conn: sqlite3.Connection) -> list[Row]:
     ]
 
 
+def _commercial_checks(conn: sqlite3.Connection) -> list[Row]:
+    over_allocated = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM ("
+        " SELECT budget_id FROM budget_allocations"
+        " GROUP BY budget_id HAVING SUM(allocation_bp) > 10000)",
+    )
+    lines_outside = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM budget_lines bl"
+        " JOIN budgets b ON b.id = bl.budget_id"
+        " WHERE bl.month < b.start_month"
+        " OR bl.month > strftime('%Y-%m', b.start_month || '-01',"
+        "     '+' || (b.months - 1) || ' months')",
+    )
+    active_without_lines = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM budgets b WHERE b.status = 'active'"
+        " AND NOT EXISTS (SELECT 1 FROM budget_lines bl WHERE bl.budget_id = b.id)",
+    )
+    quote_mismatch = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM tenders t"
+        " JOIN quotes q ON q.id = t.converted_quote_id"
+        " WHERE q.customer_id != t.customer_id",
+    )
+    return [
+        _check(
+            "budget_allocations_within_100_percent",
+            over_allocated,
+            "no budget allocates more than 100% across yards",
+            f"{over_allocated} budget(s) allocated beyond 100%",
+        ),
+        _check(
+            "budget_lines_within_period",
+            lines_outside,
+            "every budget line falls inside its budget period",
+            f"{lines_outside} budget line(s) outside the budget period",
+        ),
+        _check(
+            "active_budgets_have_lines",
+            active_without_lines,
+            "every active budget carries at least one line",
+            f"{active_without_lines} active budget(s) without lines",
+        ),
+        _check(
+            "tender_quotes_match_customer",
+            quote_mismatch,
+            "every converted tender quote belongs to the tender customer",
+            f"{quote_mismatch} tender quote(s) for a different customer",
+        ),
+    ]
+
+
 def doctor_report(db: Database) -> Row:
     """Run every deep check; ``exit_code`` 0 clean, 1 problems, 2 unusable."""
     health = health_check(db)
@@ -326,6 +380,7 @@ def doctor_report(db: Database) -> Row:
                 *_subcontractor_checks(conn),
                 *_dispatch_checks(conn),
                 *_site_checks(conn),
+                *_commercial_checks(conn),
             ]
     except sqlite3.Error as exc:
         return {
