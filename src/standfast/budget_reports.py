@@ -34,6 +34,7 @@ from fractions import Fraction
 
 from standfast.billing import chargeable_weeks
 from standfast.budgets import BUDGET_CATEGORIES, category_kind, get_budget, month_of
+from standfast.money import round_half_up
 from standfast.store import Database, Row, fetch_all
 
 _MEASURED = frozenset(
@@ -99,10 +100,6 @@ _ACTUAL_QUERIES: tuple[tuple[str, str], ...] = (
 )
 
 
-def _half_up(value: Fraction) -> int:
-    return (value.numerator * 2 + value.denominator) // (2 * value.denominator)
-
-
 def _cross_hire_actuals(conn: sqlite3.Connection, months: list[str]) -> dict[str, int]:
     totals: dict[str, int] = {}
     rows = fetch_all(
@@ -125,7 +122,7 @@ def _cross_hire_actuals(conn: sqlite3.Connection, months: list[str]) -> dict[str
             )
             overlap = (min(end, month_end) - max(start, month_start)).days
             if overlap > 0:
-                share = _half_up(Fraction(period_cost * overlap, span_days))
+                share = round_half_up(Fraction(period_cost * overlap, span_days))
                 totals[month] = totals.get(month, 0) + share
     return totals
 
@@ -191,7 +188,7 @@ def variance_report(db: Database, budget_id: int) -> Row:
                     "variance_bp": (
                         None
                         if variance is None or budget_cents == 0
-                        else _half_up(Fraction(variance * 10000, budget_cents))
+                        else round_half_up(Fraction(variance * 10000, budget_cents))
                     ),
                     "favourable": (
                         None
@@ -251,7 +248,7 @@ def forecast_report(db: Database, budget_id: int, *, as_of: date) -> Row:
                 "run_rate_forecast_cents": (
                     None
                     if not elapsed
-                    else _half_up(Fraction(actual_elapsed * len(months), len(elapsed)))
+                    else round_half_up(Fraction(actual_elapsed * len(months), len(elapsed)))
                 ),
             }
         )
@@ -292,7 +289,7 @@ def allocation_report(db: Database, budget_id: int) -> Row:
         exact = [Fraction(total * int(row["allocation_bp"]), 10000) for row in rows]
         shares = [value.numerator // value.denominator for value in exact]
         allocated_bp = sum(int(row["allocation_bp"]) for row in rows)
-        target = _half_up(Fraction(total * allocated_bp, 10000)) if rows else 0
+        target = round_half_up(Fraction(total * allocated_bp, 10000)) if rows else 0
         leftover = target - sum(shares)
         order = sorted(
             range(len(rows)),

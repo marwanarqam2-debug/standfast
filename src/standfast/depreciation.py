@@ -12,8 +12,10 @@ and the final month charges whatever remains down to residual.
 from __future__ import annotations
 
 from datetime import date
+from fractions import Fraction
 
 from standfast.errors import ValidationError
+from standfast.money import round_half_up
 
 
 def month_label(day: date) -> str:
@@ -35,10 +37,6 @@ def parse_period(text: str) -> date:
         return date(int(parts[0]), int(parts[1]), 1)
     except ValueError:
         raise ValidationError(f"period must be YYYY-MM: {text!r}", code="period_invalid") from None
-
-
-def _half_up(numerator: int, denominator: int) -> int:
-    return (2 * numerator + denominator) // (2 * denominator)
 
 
 def schedule(
@@ -63,12 +61,12 @@ def schedule(
         if index == life_months:
             amount = book - residual_cents
         elif method == "straight_line":
-            amount = _half_up(depreciable, life_months)
+            amount = round_half_up(Fraction(depreciable, life_months))
             amount = min(amount, book - residual_cents)
         elif method == "reducing_balance":
             if reducing_balance_bp is None:
                 raise ValidationError("reducing balance needs a rate", code="asset_rate_required")
-            amount = _half_up(book * reducing_balance_bp, 120_000)
+            amount = round_half_up(Fraction(book * reducing_balance_bp, 120_000))
             amount = min(amount, book - residual_cents)
         else:
             raise ValidationError(f"unknown depreciation method: {method!r}", code="asset_method")

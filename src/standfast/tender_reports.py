@@ -14,8 +14,9 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from standfast.errors import ValidationError
+from standfast.money import round_half_up
 from standfast.store import Database, Row
-from standfast.tenders import OPEN_STATUSES, TENDER_STATUSES, _half_up, list_tenders
+from standfast.tenders import OPEN_STATUSES, TENDER_STATUSES, list_tenders
 
 
 def pipeline_report(db: Database, *, as_of: date) -> Row:
@@ -79,7 +80,7 @@ def win_loss_report(db: Database) -> Row:
         if not subset:
             return None
         total = sum(int(r["win_probability_bp"]) for r in subset)
-        return _half_up(Fraction(total, len(subset)))
+        return round_half_up(Fraction(total, len(subset)))
 
     reasons: dict[str, int] = {}
     for row in lost:
@@ -88,7 +89,7 @@ def win_loss_report(db: Database) -> Row:
     return {
         "by_status": by_status,
         "decided_count": decided,
-        "win_rate_bp": None if decided == 0 else _half_up(Fraction(len(won) * 10000, decided)),
+        "win_rate_bp": None if decided == 0 else round_half_up(Fraction(len(won) * 10000, decided)),
         "won_value_cents": sum(int(r["estimated_value_cents"]) for r in won),
         "lost_value_cents": sum(int(r["estimated_value_cents"]) for r in lost),
         "average_probability_won_bp": average_probability(won),

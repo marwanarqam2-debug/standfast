@@ -32,15 +32,11 @@ from fractions import Fraction
 
 from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, ValidationError
-from standfast.money import require_non_negative_cents
+from standfast.money import require_non_negative_cents, round_half_up
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor
 
 ELEMENTS = ("labour", "transport", "cross_hire", "subcontract", "damage")
-
-
-def _half_up(value: Fraction) -> int:
-    return (value.numerator * 2 + value.denominator) // (2 * value.denominator)
 
 
 def set_cost_estimate(
@@ -301,7 +297,7 @@ def hire_costing(db: Database, hire_id: int) -> Row:
         "revenue_basis": basis,
         **comparison,
         "margin_cents": margin,
-        "margin_bp": None if revenue == 0 else _half_up(Fraction(margin * 10000, revenue)),
+        "margin_bp": None if revenue == 0 else round_half_up(Fraction(margin * 10000, revenue)),
     }
 
 

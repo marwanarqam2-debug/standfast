@@ -26,7 +26,7 @@ from datetime import date
 from fractions import Fraction
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.money import require_non_negative_cents
+from standfast.money import require_non_negative_cents, round_half_up
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import optional_text, require_actor, require_choice, require_text
@@ -47,13 +47,9 @@ DEFAULT_CHECKLIST: tuple[tuple[str, int], ...] = (
 )
 
 
-def _half_up(value: Fraction) -> int:
-    return (value.numerator * 2 + value.denominator) // (2 * value.denominator)
-
-
 def weighted_value_cents(estimated_value_cents: int, win_probability_bp: int) -> int:
     """Estimated value weighted by win probability, half-up cents."""
-    return _half_up(Fraction(estimated_value_cents * win_probability_bp, 10000))
+    return round_half_up(Fraction(estimated_value_cents * win_probability_bp, 10000))
 
 
 def _require_probability(win_probability_bp: int) -> None:
@@ -95,7 +91,7 @@ def bid_assessment(items: list[Row]) -> Row:
     score_bp: int | None = None
     if scored_weight:
         earned = sum(int(item["weight"]) * int(item["score"]) for item in scored)
-        score_bp = _half_up(Fraction(earned * 10000, scored_weight * 5))
+        score_bp = round_half_up(Fraction(earned * 10000, scored_weight * 5))
     complete = bool(items) and len(scored) == len(items)
     recommendation: str | None = None
     if complete and score_bp is not None:

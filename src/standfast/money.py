@@ -10,6 +10,7 @@ disputes start.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from standfast.errors import ValidationError
 
@@ -54,3 +55,13 @@ def require_non_negative_cents(cents: int, *, field: str) -> int:
     if cents < 0:
         raise ValidationError(f"{field} must not be negative", code="money_negative")
     return cents
+
+
+def round_half_up(value: Fraction) -> int:
+    """Round an exact fraction to the nearest integer, halves up.
+
+    The one rounding rule for derived cents and basis points across
+    budgeting, costing, tenders and depreciation, so a half cent is
+    treated the same way everywhere it appears.
+    """
+    return (value.numerator * 2 + value.denominator) // (2 * value.denominator)
