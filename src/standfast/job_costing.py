@@ -10,7 +10,7 @@ Actual cost elements, each traceable to records:
 
 * labour -- approved/paid timesheet entries on the hire's jobs
   (or the job itself);
-* transport -- completed deliveries for the hire/job at their
+* transport -- delivered deliveries for the hire/job at their
   snapped tariff charge, used as the internal cost of moving kit
   (it is also what the customer is charged; margin readers should
   know it is a transfer price, not a fuel bill);

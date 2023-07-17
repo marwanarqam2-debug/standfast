@@ -6,6 +6,36 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Budgeting and job costing (migration 21): monthly budgets by
+  revenue/cost category with exact-cent spreading, yard cost-centre
+  allocations, actuals traced to operational records (unmeasured
+  categories reported as such, never as zero), variance and rolling
+  forecast reports, per-hire/job cost estimates against actual
+  labour/transport/cross-hire/subcontract/damage elements, and a
+  worst-first hire margin report. See docs/budgeting.md.
+- Tender management (migration 22): bid opportunities with deadline,
+  estimated value and win probability; weighted bid/no-bid checklist
+  scoring with documented bid/marginal/no-bid thresholds and no
+  verdict from an incomplete checklist; submit/decide/withdraw
+  lifecycle with mandatory decision dates and loss reasons;
+  probability-weighted pipeline, deadline and win/loss reports;
+  one-time conversion to a draft quote; 14/7/1-day deadline
+  reminders through the notification outbox (record only). See
+  docs/tenders.md.
+- Export and metrics cover budgets, budget lines/allocations, cost
+  estimates, tenders and checklist items.
+
+### Changed
+
+- Test suite speed: shared session template database copied per test
+  instead of re-running every migration, one shared CLI fixture, and
+  migrations applied in a single transaction on initialise. A
+  chunked gate (`tools/chunked_gate.py`) runs the suite in balanced
+  test-file chunks with combined coverage; CI shards the test matrix
+  four ways and enforces the coverage floor in a dedicated job.
+
 ## [0.15.0] - 2023-12-24
 
 ### Added

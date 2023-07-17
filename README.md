@@ -252,6 +252,8 @@ unhealthy).
 - [Subcontractors and cross-hire](docs/subcontractors.md)
 - [Dispatch, routes and fuel](docs/dispatch.md)
 - [Site operations](docs/sites.md)
+- [Budgeting and job costing](docs/budgeting.md)
+- [Tenders and bid/no-bid scoring](docs/tenders.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

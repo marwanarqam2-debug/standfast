@@ -6,7 +6,7 @@ source so the number can be traced back to records.
 * ``hire_revenue`` -- issued invoices by issued month, subtotal
   (ex-tax, deposit is not revenue), less credit notes by their
   issued month. Draft and void invoices never count.
-* ``transport_revenue`` -- completed deliveries by scheduled month
+* ``transport_revenue`` -- delivered deliveries by scheduled month
   at their snapped tariff charge. If transport is also invoiced as
   a manual line this double-counts; budget one or the other.
 * ``labour`` -- approved/paid timesheet entries by entry month at

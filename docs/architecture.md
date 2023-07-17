@@ -41,6 +41,8 @@ cli_subcontractors.py firm, work order and sub-invoice commands
 cli_cross_hire.py cross-hire order and report commands
 cli_dispatch.py grid, route and fuel commands
 cli_sites.py    induction, access, toolbox, diary, weather, snag commands
+cli_budgets.py  budget, costing and variance/margin report commands
+cli_tenders.py  tender, checklist and pipeline report commands
 cli_registry.py the command-group table the parser registers/dispatches
 cli_format.py   text/JSON output formatting
 catalogue.py    customers and sites (re-exports components)
@@ -160,6 +162,14 @@ schema_v17.py   migration 17 (insurance policies and claims)
 schema_v18.py   migration 18 (subcontractors, work orders, invoices)
 schema_v19.py   migration 19 (cross-hire, availability view rebuild)
 schema_v20.py   migration 20 (grid, routes, fuel, site operations)
+budgets.py      budget lifecycle, lines, yard cost-centre shares
+budget_reports.py actuals by category, variance, forecast, allocations
+job_costing.py  cost estimates vs actual elements, hire margin report
+tenders.py      tender lifecycle, bid/no-bid checklist scoring
+tender_reports.py pipeline, deadlines, win/loss analysis
+tender_conversion.py tender to draft quote, once only
+schema_v21.py   migration 21 (budgets, allocations, cost estimates)
+schema_v22.py   migration 22 (tenders, checklist items)
 references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
 schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
 schema_v15.py   migration 15 (assets, depreciation entries)
