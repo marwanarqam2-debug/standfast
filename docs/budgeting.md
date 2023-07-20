@@ -90,3 +90,6 @@ deducted) when one exists, otherwise the hire lines priced over the
 chargeable weeks — labelled `revenue_basis` either way, because an
 estimate and an invoice are not the same kind of number. The margin
 report ranks hires worst-first, which is where money leaks.
+
+`document budget-variance ID` renders the variance and forecast as a
+numbered internal document (text/HTML/JSON, record only).

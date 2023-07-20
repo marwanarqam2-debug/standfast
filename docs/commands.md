@@ -742,6 +742,7 @@ See [sites.md](sites.md).
 | `report budget-forecast ID [--as-of DATE]` | Rolling forecast: elapsed actuals + remaining budget |
 | `report budget-allocations ID` | Budget totals split across yard cost centres |
 | `report costing-margin [--limit N]` | Hire margins, worst first |
+| `document budget-variance ID [--date DATE] [--format text\|html] [--output FILE]` | Budget variance document (record only) |
 
 See [budgeting.md](budgeting.md).
 
@@ -763,5 +764,6 @@ See [budgeting.md](budgeting.md).
 | `report tender-pipeline [--as-of DATE]` | Open tenders, gross and probability-weighted |
 | `report tender-deadlines [--as-of DATE] [--within-days N]` | Open tenders due soon or overdue |
 | `report tender-win-loss` | Win rate, calibration, loss reasons |
+| `document tender-bid ID [--date DATE] [--format text\|html] [--output FILE]` | Tender bid summary document (record only) |
 
 See [tenders.md](tenders.md).

@@ -75,3 +75,7 @@ win probability recorded for won vs lost tenders (calibration: if
 lost tenders averaged 8000 bp, the probabilities are optimism, not
 estimates), and loss reasons counted. With no decided tenders the
 win rate is `null`, not zero.
+
+`document tender-bid ID` renders the checklist, assessment and
+weighted value as a numbered internal document for the tender file
+(text/HTML/JSON, record only).
