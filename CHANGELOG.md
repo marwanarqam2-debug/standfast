@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.16.0] - 2023-12-24
+
 ### Added
 
 - Budgeting and job costing (migration 21): monthly budgets by
