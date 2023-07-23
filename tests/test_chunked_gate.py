@@ -70,3 +70,12 @@ def test_plan_only_and_shard_validation(capsys: pytest.CaptureFixture[str]) -> N
         gate.main(["--shard", "5/4", "--plan-only"])
     with pytest.raises(SystemExit):
         gate.main(["--shard", "nope", "--plan-only"])
+
+
+def test_chunk_command_defers_coverage_floor() -> None:
+    bucket = gate.test_files()[:2]
+    command = gate.chunk_command(bucket, "basetemp-dir")
+    assert "--cov-fail-under=0" in command
+    assert "--cov-append" in command
+    assert "--basetemp=basetemp-dir" in command
+    assert command[-2:] == [str(path.relative_to(gate.ROOT)) for path in bucket]

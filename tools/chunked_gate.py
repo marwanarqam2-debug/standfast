@@ -50,6 +50,30 @@ def test_files() -> list[Path]:
     return sorted(TESTS.glob("test_*.py"))
 
 
+def chunk_command(bucket: list[Path], basetemp: str | None) -> list[str]:
+    """Pytest argv for one chunk.
+
+    ``--cov-fail-under=0`` is essential: pyproject's coverage floor
+    applies to the whole suite, and a single chunk legitimately
+    covers only part of it. The floor is enforced once, on the
+    combined data, by the final ``coverage report``.
+    """
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "--cov=standfast",
+        "--cov-append",
+        "--cov-report=",
+        "--cov-fail-under=0",
+    ]
+    if basetemp:
+        command.append(f"--basetemp={basetemp}")
+    command += [str(path.relative_to(ROOT)) for path in bucket]
+    return command
+
+
 def _run(command: list[str], env: dict[str, str]) -> int:
     print("+", " ".join(command), flush=True)
     # Fixed argv built above from sys.executable and repo test paths only.
@@ -94,20 +118,13 @@ def main(argv: list[str] | None = None) -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT / "src")
     env["COVERAGE_FILE"] = str(ROOT / ".coverage.chunked")
+    if shard_index is None:
+        # A full gate starts from empty coverage data; appending to a
+        # previous run's file would let stale coverage mask gaps.
+        (ROOT / ".coverage.chunked").unlink(missing_ok=True)
     selected = buckets if shard_index is None else [buckets[shard_index - 1]]
     for number, bucket in enumerate(selected, start=1):
-        command = [
-            sys.executable,
-            "-m",
-            "pytest",
-            "-q",
-            "--cov=standfast",
-            "--cov-append",
-            "--cov-report=",
-        ]
-        if args.basetemp:
-            command.append(f"--basetemp={args.basetemp}")
-        command += [str(path.relative_to(ROOT)) for path in bucket]
+        command = chunk_command(bucket, args.basetemp)
         print(f"--- chunk {number}/{len(selected)} ---", flush=True)
         code = _run(command, env)
         if code != 0:
