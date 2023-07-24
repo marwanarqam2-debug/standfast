@@ -51,6 +51,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     ),
     "route_plans": ("draft", "confirmed", "completed", "cancelled"),
     "snags": ("open", "in_progress", "rectified", "verified", "rejected"),
+    "budgets": ("draft", "active", "closed"),
+    "tenders": ("draft", "submitted", "won", "lost", "withdrawn"),
 }
 
 
@@ -122,4 +124,66 @@ def sites_section(conn: sqlite3.Connection, as_of: date) -> Row:
         access_lost=int(row["access_lost"]),
         toolbox_talks=int(row["toolbox_talks"]),
         weather_lost_minutes=int(row["weather_lost_minutes"]),
+    )
+
+
+def budgets_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    month = as_of.isoformat()[:7]
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM budgets WHERE status = 'active'"
+        "   AND start_month <= ?"
+        "   AND strftime('%Y-%m', start_month || '-01',"
+        "       '+' || (months - 1) || ' months') >= ?) AS active_covering_month,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM budget_lines bl"
+        "   JOIN budgets b ON b.id = bl.budget_id"
+        "   WHERE b.status = 'active' AND bl.month = ?"
+        "   AND bl.category IN ('hire_revenue', 'transport_revenue', 'other_revenue'))"
+        "   AS active_revenue_budget_month_cents,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM budget_lines bl"
+        "   JOIN budgets b ON b.id = bl.budget_id"
+        "   WHERE b.status = 'active' AND bl.month = ?"
+        "   AND bl.category NOT IN ('hire_revenue', 'transport_revenue', 'other_revenue'))"
+        "   AS active_cost_budget_month_cents,"
+        " (SELECT COUNT(*) FROM job_cost_estimates) AS cost_estimates",
+        (month, month, month, month),
+    )
+    return _section(
+        _by_status(conn, "budgets"),
+        active_covering_month=int(row["active_covering_month"]),
+        active_revenue_budget_month_cents=int(row["active_revenue_budget_month_cents"]),
+        active_cost_budget_month_cents=int(row["active_cost_budget_month_cents"]),
+        cost_estimates=int(row["cost_estimates"]),
+    )
+
+
+def tenders_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT COALESCE(SUM(CASE WHEN status IN ('draft', 'submitted')"
+        "   THEN estimated_value_cents ELSE 0 END), 0) AS open_value_cents,"
+        " COALESCE(SUM(CASE WHEN status IN ('draft', 'submitted')"
+        "   THEN (estimated_value_cents * win_probability_bp + 5000) / 10000"
+        "   ELSE 0 END), 0) AS open_weighted_value_cents,"
+        " COALESCE(SUM(CASE WHEN status IN ('draft', 'submitted')"
+        "   AND deadline_date < ? THEN 1 ELSE 0 END), 0) AS open_overdue,"
+        " COALESCE(SUM(CASE WHEN status = 'won' THEN estimated_value_cents"
+        "   ELSE 0 END), 0) AS won_value_cents,"
+        " COALESCE(SUM(CASE WHEN status = 'lost' THEN estimated_value_cents"
+        "   ELSE 0 END), 0) AS lost_value_cents"
+        " FROM tenders",
+        (as_of.isoformat(),),
+    )
+    counts = _by_status(conn, "tenders")
+    decided = counts["won"] + counts["lost"]
+    return _section(
+        counts,
+        open_value_cents=int(row["open_value_cents"]),
+        open_weighted_value_cents=int(row["open_weighted_value_cents"]),
+        open_overdue=int(row["open_overdue"]),
+        won_value_cents=int(row["won_value_cents"]),
+        lost_value_cents=int(row["lost_value_cents"]),
+        win_rate_bp=None
+        if decided == 0
+        else (counts["won"] * 10000 * 2 + decided) // (2 * decided),
     )

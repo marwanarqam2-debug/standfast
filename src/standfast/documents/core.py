@@ -42,6 +42,8 @@ DOCUMENT_KINDS = (
     "subcontractor_work_order",
     "cross_hire_note",
     "customer_pack",
+    "tender_bid",
+    "budget_variance",
 )
 
 _NUMBER_PREFIX = {
@@ -56,6 +58,8 @@ _NUMBER_PREFIX = {
     "subcontractor_work_order": "WOR",
     "cross_hire_note": "XHN",
     "customer_pack": "PACK",
+    "tender_bid": "BID",
+    "budget_variance": "BVAR",
 }
 
 FORMATS = ("text", "html", "json")

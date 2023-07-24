@@ -2,27 +2,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
-from standfast.cli import main
-
-
-@pytest.fixture
-def cli(tmp_path, capsys):
-    db_path = str(tmp_path / "yard.db")
-
-    def run(*argv: str, actor: str | None = "sam", as_json: bool = False):
-        args = ["--db", db_path]
-        if actor is not None:
-            args += ["--actor", actor]
-        if as_json:
-            args.append("--json")
-        code = main([*args, *argv])
-        captured = capsys.readouterr()
-        return code, captured.out, captured.err
-
-    return run
-
 
 def test_cli_asset_flow(cli, tmp_path) -> None:
     assert cli("init")[0] == 0

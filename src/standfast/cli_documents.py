@@ -21,6 +21,7 @@ from standfast.documents.builders import (
     quote_document,
     statement_document,
 )
+from standfast.documents.commercial import budget_variance_document, tender_bid_document
 from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.operations import (
@@ -43,6 +44,8 @@ _KINDS = (
     ("work-order", "work_order_id", "subcontractor work order"),
     ("cross-hire-note", "order_id", "cross-hire note to the owning firm"),
     ("customer-pack", "customer_id", "customer data pack"),
+    ("tender-bid", "tender_id", "tender bid summary"),
+    ("budget-variance", "budget_id", "budget variance report"),
 )
 
 
@@ -93,6 +96,10 @@ def dispatch(
         ),
         "cross-hire-note": lambda: cross_hire_note_document(db, args.order_id, issued_on=issued_on),
         "customer-pack": lambda: customer_pack_document(db, args.customer_id, as_of=issued_on),
+        "tender-bid": lambda: tender_bid_document(db, args.tender_id, issued_on=issued_on),
+        "budget-variance": lambda: budget_variance_document(
+            db, args.budget_id, issued_on=issued_on
+        ),
         "handover": lambda: handover_certificate_document(
             db,
             inspection_id=args.inspection_id,

@@ -88,17 +88,23 @@ class Database:
                     f"database migrations are not contiguous: {sorted(applied)}",
                     code="schema_not_contiguous",
                 )
-            for version, script in MIGRATIONS:
-                if version in applied:
-                    continue
+            pending = [(v, s) for v, s in MIGRATIONS if v not in applied]
+            if pending:
+                # All pending migrations in one transaction: a fresh
+                # database no longer pays a WAL commit per migration
+                # (22 and counting), and an upgrade is all-or-nothing
+                # rather than stopping halfway. The failing version
+                # is still named.
                 conn.execute("BEGIN IMMEDIATE")
+                version = pending[0][0]
                 try:
-                    for statement in _split_statements(script):
-                        conn.execute(statement)
-                    conn.execute(
-                        "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                        (version, self.now_iso()),
-                    )
+                    for version, script in pending:
+                        for statement in _split_statements(script):
+                            conn.execute(statement)
+                        conn.execute(
+                            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                            (version, self.now_iso()),
+                        )
                     conn.execute("COMMIT")
                 except sqlite3.Error as exc:
                     conn.execute("ROLLBACK")

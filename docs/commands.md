@@ -725,3 +725,45 @@ See [dispatch.md](dispatch.md).
 | `document customer-pack CUSTOMER_ID [--date DATE] [--format text\|html] [--output FILE]` | Customer data pack (record only, never sent) |
 
 See [sites.md](sites.md).
+
+## Budgeting and job costing
+
+| Command | Purpose |
+|---|---|
+| `budget create --name TEXT --start-month YYYY-MM [--months N] [--notes TEXT]` | Draft budget over whole months |
+| `budget show ID` / `list [--status draft\|active\|closed]` | Budget with lines, allocations and totals |
+| `budget line ID --category CATEGORY --month YYYY-MM --amount AMOUNT` | Set one category/month amount (draft only) |
+| `budget spread ID --category CATEGORY --total AMOUNT` | Spread a total evenly, exact cents |
+| `budget allocate ID --yard-id ID --bp N` | Yard cost-centre share (0 removes; total ≤ 10000) |
+| `budget activate ID` / `close ID` | Activate freezes lines/allocations; close ends the period |
+| `costing estimate (--hire-id ID \| --job-id ID) [--labour AMOUNT] [--transport AMOUNT] [--materials AMOUNT] [--other AMOUNT]` | Expected cost by element |
+| `costing hire ID` / `costing job ID` | Estimated vs actual cost; hire margin with revenue basis |
+| `report budget-variance ID` | Actuals vs budget per category/month, favourable flags |
+| `report budget-forecast ID [--as-of DATE]` | Rolling forecast: elapsed actuals + remaining budget |
+| `report budget-allocations ID` | Budget totals split across yard cost centres |
+| `report costing-margin [--limit N]` | Hire margins, worst first |
+| `document budget-variance ID [--date DATE] [--format text\|html] [--output FILE]` | Budget variance document (record only) |
+
+See [budgeting.md](budgeting.md).
+
+## Tenders
+
+| Command | Purpose |
+|---|---|
+| `tender create --customer-id ID --title TEXT --deadline DATE [--estimated-value AMOUNT] [--win-probability-bp N] [--site-id ID]` | Record a bid opportunity |
+| `tender show ID` / `list [--status STATUS] [--customer-id ID]` | Tender with checklist and bid assessment |
+| `tender revise ID [--estimated-value AMOUNT] [--win-probability-bp N] [--deadline DATE]` | Revise estimate while live |
+| `tender checklist-add ID --criterion TEXT --weight N` | Bid/no-bid criterion (weight 1–10) |
+| `tender checklist-defaults ID` | Install standard criteria (idempotent) |
+| `tender checklist-score ID --criterion TEXT --score N` | Score a criterion 0–5 |
+| `tender submit ID [--submitted-on DATE]` | Mark submitted (not after deadline) |
+| `tender decide ID --outcome won\|lost [--decided-on DATE] [--loss-reason TEXT]` | Record outcome; lost needs a reason |
+| `tender withdraw ID` | Withdraw a live tender |
+| `tender convert ID --valid-until DATE --hire-start DATE --hire-end DATE` | Create the draft quote pricing it (once) |
+| `notify tender-reminders [--as-of DATE]` | Queue 14/7/1-day deadline reminders (record only) |
+| `report tender-pipeline [--as-of DATE]` | Open tenders, gross and probability-weighted |
+| `report tender-deadlines [--as-of DATE] [--within-days N]` | Open tenders due soon or overdue |
+| `report tender-win-loss` | Win rate, calibration, loss reasons |
+| `document tender-bid ID [--date DATE] [--format text\|html] [--output FILE]` | Tender bid summary document (record only) |
+
+See [tenders.md](tenders.md).
