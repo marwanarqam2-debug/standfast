@@ -21,7 +21,7 @@ import sqlite3
 from datetime import date
 
 from standfast.billing import chargeable_weeks, quote_hire
-from standfast.contracts import contract_row, require_live_contract
+from standfast.contracts import contract_price_list_id, require_live_contract
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
@@ -192,12 +192,7 @@ def add_line(
                 f"{quantity} requested",
                 code="insufficient_stock",
             )
-        contract_list_id = None
-        if hire["contract_id"] is not None:
-            contract = contract_row(conn, int(hire["contract_id"]))
-            contract_list_id = (
-                int(contract["price_list_id"]) if contract["price_list_id"] is not None else None
-            )
+        contract_list_id = contract_price_list_id(conn, hire["contract_id"])
         pricing = resolve_rate(
             conn,
             customer_id=int(hire["customer_id"]),
