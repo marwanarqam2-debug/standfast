@@ -120,6 +120,18 @@ SETTINGS: tuple[Setting, ...] = (
         "1 refuses scheduling a crew whose members lack a site induction",
     ),
     Setting(
+        "credit.block_poor_score",
+        "int",
+        0,
+        "1 refuses reserving hires for customers in the poor credit band",
+    ),
+    Setting(
+        "credit.watch_score",
+        "int",
+        600,
+        "scores below this put a customer on the credit watchlist",
+    ),
+    Setting(
         "defaults.transport_waiting_block_cents",
         "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
@@ -138,6 +150,8 @@ _INT_BOUNDS: dict[str, tuple[int, int | None]] = {
     "dispatch.stop_service_minutes": (0, 480),
     "dispatch.daily_driving_cap_minutes": (60, 1440),
     "sites.require_inductions": (0, 1),
+    "credit.block_poor_score": (0, 1),
+    "credit.watch_score": (0, 1000),
 }
 
 
