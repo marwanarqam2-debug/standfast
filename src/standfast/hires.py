@@ -22,12 +22,14 @@ from datetime import date
 
 from standfast.billing import chargeable_weeks, quote_hire
 from standfast.contracts import contract_price_list_id, require_live_contract
+from standfast.credit import credit_advisory
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.references import assign_reference
+from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -326,6 +328,21 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                     f"limit {credit_limit} cents",
                     code="credit_limit_exceeded",
                 )
+        advisory = credit_advisory(
+            conn,
+            int(hire["customer_id"]),
+            as_of=date.fromisoformat(str(hire["start_date"])),
+        )
+        if (
+            advisory is not None
+            and advisory["band"] == "poor"
+            and int(setting_value(db, "credit.block_poor_score")) == 1
+        ):
+            raise ConflictError(
+                f"customer credit band is poor (score {advisory['score']}) and "
+                "credit.block_poor_score is on; refusing to reserve",
+                code="credit_score_poor",
+            )
         conn.execute("UPDATE hires SET status = 'reserved' WHERE id = ?", (hire_id,))
         db.audit(
             conn,
@@ -333,9 +350,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
             action="hire.reserve",
             entity_type="hire",
             entity_id=hire_id,
-            detail={"reference": hire["reference"]},
+            detail={"reference": hire["reference"], "credit_advisory": advisory},
         )
-        return _hire_row(conn, hire_id)
+        reserved = _hire_row(conn, hire_id)
+        reserved["credit_advisory"] = advisory
+        return reserved
 
 
 def _transition(db: Database, *, actor: str, hire_id: int, target: str, action: str) -> Row:

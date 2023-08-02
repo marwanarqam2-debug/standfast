@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from standfast.catalogue import create_customer
+from standfast.components import create_component
 from standfast.credit import (
     band_for_score,
     credit_history,
@@ -12,6 +15,9 @@ from standfast.credit import (
     score_customer,
     snapshot_credit,
 )
+from standfast.errors import ConflictError
+from standfast.hires import add_line, create_hire, reserve_hire
+from standfast.settings import set_setting
 from standfast.store import Database
 
 
@@ -132,3 +138,49 @@ def test_watchlist_reasons(db: Database, actor: str) -> None:
     assert "overdue_now" in rows[0]["reasons"]
     assert "utilisation_over_90_percent" in rows[0]["reasons"]
     assert "score_below_watch" in rows[0]["reasons"]
+
+
+def test_reserve_advisory_and_block(db: Database, actor: str) -> None:
+    customer_id = _customer(db, actor, created="2026-12-01T00:00:00+00:00")
+    _invoice(
+        db,
+        customer_id,
+        reference="INV-1",
+        issued="2026-12-01",
+        due="2026-12-31",
+        total=10000,
+        paid_on="2027-01-30",
+    )
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-3",
+        name="Tube",
+        category="tube",
+        stock_total=10,
+        weekly_hire_rate_cents=100,
+    )
+    hire = create_hire(
+        db,
+        actor=actor,
+        customer_id=customer_id,
+        start_date=date(2027, 2, 1),
+        expected_end_date=date(2027, 2, 15),
+    )
+    add_line(db, actor=actor, hire_id=hire["id"], sku="TUBE-3", quantity=2)
+    reserved = reserve_hire(db, actor=actor, hire_id=hire["id"])
+    assert reserved["status"] == "reserved"
+    assert reserved["credit_advisory"]["band"] == "poor"
+
+    set_setting(db, actor=actor, key="credit.block_poor_score", value=1)
+    hire2 = create_hire(
+        db,
+        actor=actor,
+        customer_id=customer_id,
+        start_date=date(2027, 3, 1),
+        expected_end_date=date(2027, 3, 15),
+    )
+    add_line(db, actor=actor, hire_id=hire2["id"], sku="TUBE-3", quantity=1)
+    with pytest.raises(ConflictError) as raised:
+        reserve_hire(db, actor=actor, hire_id=hire2["id"])
+    assert raised.value.code == "credit_score_poor"
