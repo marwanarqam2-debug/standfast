@@ -32,8 +32,11 @@ from standfast.analytics.metrics_operations import (
     _one,
     _section,
     budgets_section,
+    credit_section,
     dispatch_section,
+    kits_section,
     sites_section,
+    tagged_section,
     tenders_section,
 )
 from standfast.inspections import inspection_due
@@ -438,5 +441,8 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "sites": sites_section(conn, effective),
             "budgets": budgets_section(conn, effective),
             "tenders": tenders_section(conn, effective),
+            "kits": kits_section(conn, effective),
+            "tagged_units": tagged_section(conn, effective),
+            "credit": credit_section(conn, effective),
             "audit": _audit(conn, effective),
         }
