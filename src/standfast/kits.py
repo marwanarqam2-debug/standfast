@@ -278,3 +278,42 @@ def remove_kit_item(db: Database, *, actor: str, kit_id: int, sku: str) -> Row:
             detail={"code": kit["code"], "sku": clean_sku},
         )
         return _enrich(conn, kit_row(conn, kit_id))
+
+
+def duplicate_kit(
+    db: Database, *, actor: str, kit_id: int, code: str, name: str | None = None
+) -> Row:
+    """Copy a kit recipe under a new code; the copy starts active."""
+    actor = require_actor(actor)
+    clean_code = require_sku(code)
+    with db.transaction() as conn:
+        source = kit_row(conn, kit_id)
+        if fetch_one(conn, "SELECT id FROM kits WHERE code = ?", (clean_code,)):
+            raise ConflictError(f"kit code {clean_code} is already used", code="kit_code_taken")
+        cursor = conn.execute(
+            "INSERT INTO kits (code, name, description, discount_bp, status,"
+            " created_by, created_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+            (
+                clean_code,
+                require_text(name, field="kit name") if name else source["name"],
+                source["description"],
+                source["discount_bp"],
+                actor,
+                db.now_iso(),
+            ),
+        )
+        new_id = int(cursor.lastrowid or 0)
+        conn.execute(
+            "INSERT INTO kit_items (kit_id, component_id, quantity, created_by, created_at)"
+            " SELECT ?, component_id, quantity, ?, ? FROM kit_items WHERE kit_id = ?",
+            (new_id, actor, db.now_iso(), kit_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="kit.duplicate",
+            entity_type="kit",
+            entity_id=new_id,
+            detail={"code": clean_code, "source_code": source["code"]},
+        )
+        return _enrich(conn, kit_row(conn, new_id))

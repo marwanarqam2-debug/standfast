@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import CommandSpec, Handler, add_group, add_reports, make_dispatch
-from standfast.kit_apply import apply_kit_to_hire, apply_kit_to_quote, kit_return_completeness
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+)
+from standfast.kit_apply import (
+    apply_kit_to_hire,
+    apply_kit_to_quote,
+    kit_price_preview,
+    kit_return_completeness,
+    kit_usage,
+)
 from standfast.kit_reports import kit_availability, kit_pick_list
 from standfast.kits import (
     KIT_STATUSES,
     create_kit,
+    duplicate_kit,
     get_kit,
     list_kits,
     remove_kit_item,
@@ -84,6 +98,22 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         ),
     ),
     (
+        "duplicate",
+        "copy a kit recipe under a new code",
+        (("kit_id", {"type": int}), ("--code", {"required": True}), ("--name", {})),
+    ),
+    (
+        "price-preview",
+        "what a kit would cost a customer, without applying it",
+        (
+            ("kit_id", {"type": int}),
+            ("--customer-id", {"type": int, "required": True}),
+            ("--weeks", {"type": int, "default": 1}),
+            ("--quantity", {"type": int, "default": 1}),
+            ("--on-date", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
         "apply-quote",
         "explode kits onto a draft quote at the kit discount",
         (
@@ -95,6 +125,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
+    ("kit-usage", "how often each kit has been applied", ()),
     (
         "kit-returns",
         "kit return completeness for a hire",
@@ -153,6 +184,18 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         kit_id=args.kit_id,
         kit_quantity=args.quantity,
     ),
+    ("kit", "duplicate"): lambda db, args, actor: duplicate_kit(
+        db, actor=actor(args), kit_id=args.kit_id, code=args.code, name=args.name
+    ),
+    ("kit", "price-preview"): lambda db, args, actor: kit_price_preview(
+        db,
+        kit_id=args.kit_id,
+        customer_id=args.customer_id,
+        on_date=date_or_today(args.on_date, "on-date"),
+        weeks=args.weeks,
+        kit_quantity=args.quantity,
+    ),
+    ("report", "kit-usage"): lambda db, args, actor: kit_usage(db),
     ("report", "kit-returns"): lambda db, args, actor: kit_return_completeness(db, args.hire_id),
 }
 

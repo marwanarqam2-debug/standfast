@@ -9,6 +9,7 @@ from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.kit_reports import kit_availability, kit_pick_list
 from standfast.kits import (
     create_kit,
+    duplicate_kit,
     get_kit,
     get_kit_by_code,
     list_kits,
@@ -116,3 +117,13 @@ def test_kit_pick_list_shortfalls(db: Database, actor: str) -> None:
     assert rows["CPLR-RA"]["shortfall"] == 8
     assert pick["fulfillable"] is False
     assert kit_pick_list(db, kit_id, kit_quantity=2)["fulfillable"] is True
+
+
+def test_duplicate_kit(db: Database, actor: str) -> None:
+    kit_id = _seed(db, actor)
+    copy = duplicate_kit(db, actor=actor, kit_id=kit_id, code="TOWER-6B")
+    assert copy["code"] == "TOWER-6B"
+    assert copy["discount_bp"] == 1000
+    assert copy["item_count"] == 3
+    with pytest.raises(ConflictError):
+        duplicate_kit(db, actor=actor, kit_id=kit_id, code="TOWER-6B")
