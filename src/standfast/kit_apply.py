@@ -16,6 +16,7 @@ from datetime import date
 
 from standfast.billing import chargeable_weeks
 from standfast.contracts import contract_price_list_id
+from standfast.errors import NotFoundError
 from standfast.hires import _hire_row, _lines, add_line, get_hire
 from standfast.kits import kit_items, require_active_kit
 from standfast.pricing import apply_discount_bp
@@ -229,3 +230,84 @@ def kit_return_completeness(db: Database, hire_id: int) -> Row:
         "lost_units": sum(int(item["lost"]) for item in items),
         "complete": all(int(item["outstanding"]) == 0 for item in items),
     }
+
+
+def kit_price_preview(
+    db: Database,
+    *,
+    kit_id: int,
+    customer_id: int,
+    on_date: date,
+    weeks: int,
+    kit_quantity: int = 1,
+) -> Row:
+    """What a kit would cost this customer, without applying it.
+
+    Uses the same resolution and discount order as applying the kit,
+    so the preview cannot promise a price the application would not
+    charge. ``saving_cents`` compares against the undiscounted
+    resolved rates for the same components.
+    """
+    require_positive_int(weeks, field="weeks")
+    require_positive_int(kit_quantity, field="kit quantity")
+    with db.read() as conn:
+        kit = require_active_kit(conn, kit_id)
+        if not fetch_one(conn, "SELECT id FROM customers WHERE id = ?", (customer_id,)):
+            raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
+        lines: list[Row] = []
+        total = 0
+        undiscounted = 0
+        for item in kit_items(conn, kit_id):
+            component = fetch_one(
+                conn, "SELECT * FROM components WHERE id = ?", (item["component_id"],)
+            )
+            assert component is not None
+            pricing = resolve_rate(
+                conn,
+                customer_id=customer_id,
+                component=component,
+                on_date=on_date,
+                weeks=weeks,
+            )
+            base_rate = int(pricing["weekly_rate_cents"])
+            rate = apply_discount_bp(base_rate, int(kit["discount_bp"]))
+            quantity = int(item["quantity"]) * kit_quantity
+            lines.append(
+                {
+                    "sku": item["sku"],
+                    "quantity": quantity,
+                    "base_weekly_rate_cents": base_rate,
+                    "weekly_rate_cents": rate,
+                    "amount_cents": rate * quantity * weeks,
+                }
+            )
+            total += rate * quantity * weeks
+            undiscounted += base_rate * quantity * weeks
+    return {
+        "kit_id": kit_id,
+        "code": kit["code"],
+        "customer_id": customer_id,
+        "on_date": on_date.isoformat(),
+        "weeks": weeks,
+        "kit_quantity": kit_quantity,
+        "discount_bp": kit["discount_bp"],
+        "lines": lines,
+        "total_cents": total,
+        "undiscounted_cents": undiscounted,
+        "saving_cents": undiscounted - total,
+    }
+
+
+def kit_usage(db: Database) -> list[Row]:
+    """How often each kit has been applied, hires and quotes apart."""
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT k.id AS kit_id, k.code, k.status,"
+            " COALESCE((SELECT SUM(kit_quantity) FROM hire_kit_applications h"
+            "           WHERE h.kit_id = k.id), 0) AS hire_kits,"
+            " COALESCE((SELECT SUM(kit_quantity) FROM quote_kit_applications q"
+            "           WHERE q.kit_id = k.id), 0) AS quote_kits,"
+            " (SELECT COUNT(*) FROM kit_items ki WHERE ki.kit_id = k.id) AS item_count"
+            " FROM kits k ORDER BY hire_kits DESC, quote_kits DESC, k.code",
+        )

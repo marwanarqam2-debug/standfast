@@ -8,7 +8,13 @@ from tests.test_kits import _seed
 
 from standfast.catalogue import create_customer
 from standfast.hires import create_hire, reserve_hire
-from standfast.kit_apply import apply_kit_to_hire, apply_kit_to_quote, kit_return_completeness
+from standfast.kit_apply import (
+    apply_kit_to_hire,
+    apply_kit_to_quote,
+    kit_price_preview,
+    kit_return_completeness,
+    kit_usage,
+)
 from standfast.kit_reports import kit_availability
 from standfast.quotes import create_quote
 from standfast.store import Database
@@ -82,3 +88,23 @@ def test_kit_return_completeness(db: Database, actor: str) -> None:
     assert after["complete"] is True
     assert after["damaged_units"] == 1
     assert after["lost_units"] == 1
+
+
+def test_kit_price_preview_and_usage(db: Database, actor: str) -> None:
+    kit_id = _seed(db, actor)
+    customer_id = create_customer(db, actor=actor, name="Acme")["id"]
+    preview = kit_price_preview(
+        db,
+        kit_id=kit_id,
+        customer_id=customer_id,
+        on_date=date(2027, 1, 4),
+        weeks=2,
+        kit_quantity=1,
+    )
+    # 10% kit discount on TUBE 8x100, CPLR 16x50, BD 6x80 per week.
+    assert preview["undiscounted_cents"] == (800 + 800 + 480) * 2
+    assert preview["total_cents"] == (720 + 720 + 432) * 2
+    assert preview["saving_cents"] == 416
+    usage = kit_usage(db)
+    assert usage[0]["code"] == "TOWER-6"
+    assert usage[0]["hire_kits"] == 0
