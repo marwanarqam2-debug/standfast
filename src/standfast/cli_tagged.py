@@ -16,6 +16,7 @@ from standfast.tagged_reports import (
     missing_tagged_units,
     scan_history,
     stale_tagged_units,
+    tagged_labels,
     tagged_summary,
 )
 from standfast.tagged_units import (
@@ -23,6 +24,7 @@ from standfast.tagged_units import (
     TAGGED_STATUSES,
     get_tagged_unit,
     list_tagged_units,
+    register_tagged_range,
     register_tagged_unit,
     rename_tagged_unit,
     scan_tagged_unit,
@@ -38,6 +40,17 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--serial", {}),
             ("--location-id", {"type": int}),
             ("--notes", {}),
+        ),
+    ),
+    (
+        "register-range",
+        "register a numbered run of tags atomically",
+        (
+            ("--code-prefix", {"required": True, "help": "e.g. TAG-"}),
+            ("--start", {"type": int, "default": 1}),
+            ("--count", {"type": int, "required": True}),
+            ("--sku", {"required": True}),
+            ("--location-id", {"type": int}),
         ),
     ),
     ("show", "show a tagged unit with scan history", (("unit_id", {"type": int}),)),
@@ -87,6 +100,11 @@ _REPORTS: tuple[CommandSpec, ...] = (
         ),
     ),
     ("tagged-summary", "tag counts and pool reconciliation", ()),
+    (
+        "tagged-labels",
+        "label sheet rows for tagged units",
+        (("--status", {"choices": list(TAGGED_STATUSES), "default": "in_yard"}),),
+    ),
 )
 
 
@@ -107,6 +125,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         serial=args.serial,
         yard_location_id=args.location_id,
         notes=args.notes,
+    ),
+    ("tag", "register-range"): lambda db, args, actor: register_tagged_range(
+        db,
+        actor=actor(args),
+        code_prefix=args.code_prefix,
+        start=args.start,
+        count=args.count,
+        sku=args.sku,
+        yard_location_id=args.location_id,
     ),
     ("tag", "show"): lambda db, args, actor: get_tagged_unit(db, args.unit_id),
     ("tag", "list"): lambda db, args, actor: list_tagged_units(
@@ -132,6 +159,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         db, as_of=date_or_today(args.as_of, "as-of"), stale_days=args.stale_days
     ),
     ("report", "tagged-summary"): lambda db, args, actor: tagged_summary(db),
+    ("report", "tagged-labels"): lambda db, args, actor: tagged_labels(db, status=args.status),
 }
 
 dispatch = make_dispatch(_HANDLERS)

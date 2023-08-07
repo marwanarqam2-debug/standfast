@@ -104,3 +104,15 @@ def scan_history(db: Database, *, code: str | None = None, limit: int = 100) -> 
             " WHERE (? IS NULL OR t.code = ?) ORDER BY e.id DESC LIMIT ?",
             (code.upper() if code else None, code.upper() if code else None, limit),
         )
+
+
+def tagged_labels(db: Database, *, status: str = "in_yard") -> list[Row]:
+    """Label sheet rows for the printer: code, serial, component."""
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT t.code, t.serial, c.sku, c.name AS component_name, t.status"
+            " FROM tagged_units t JOIN components c ON c.id = t.component_id"
+            " WHERE t.status = ? ORDER BY t.code",
+            (status,),
+        )

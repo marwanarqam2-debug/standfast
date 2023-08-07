@@ -55,3 +55,43 @@ def test_cli_tag_flow(cli) -> None:  # type: ignore[no-untyped-def]
     assert code == 0 and "TAG-001" in out
     assert cli("tag", "show", "999")[0] == 1
     assert cli("tag", "scan", unit_id, "found")[0] == 1
+
+
+def test_cli_tag_range_and_labels(cli) -> None:  # type: ignore[no-untyped-def]
+    assert cli("init")[0] == 0
+    assert (
+        cli(
+            "component",
+            "add",
+            "--sku",
+            "HOIST-1",
+            "--name",
+            "Hoist",
+            "--category",
+            "access",
+            "--stock",
+            "5",
+            "--weekly-rate",
+            "5.00",
+        )[0]
+        == 0
+    )
+    code, out, _ = cli(
+        "tag",
+        "register-range",
+        "--code-prefix",
+        "TAG-",
+        "--count",
+        "3",
+        "--sku",
+        "HOIST-1",
+        as_json=True,
+    )
+    assert code == 0
+    assert [unit["code"] for unit in json.loads(out)] == ["TAG-001", "TAG-002", "TAG-003"]
+    code, out, _ = cli("report", "tagged-labels", as_json=True)
+    assert code == 0 and len(json.loads(out)) == 3
+    assert (
+        cli("tag", "register-range", "--code-prefix", "TAG-", "--count", "3", "--sku", "HOIST-1")[0]
+        == 1
+    )
