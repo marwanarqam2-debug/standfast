@@ -352,3 +352,88 @@ def rename_tagged_unit(db: Database, *, actor: str, unit_id: int, notes: str) ->
             detail={"code": unit["code"]},
         )
         return unit_row(conn, unit_id)
+
+
+def register_tagged_range(
+    db: Database,
+    *,
+    actor: str,
+    code_prefix: str,
+    start: int,
+    count: int,
+    sku: str,
+    yard_location_id: int | None = None,
+) -> list[Row]:
+    """Register a numbered run of tags atomically (TAG-001..TAG-050).
+
+    All-or-nothing: one taken code or a pool too small refuses the
+    whole run, so a half-labelled batch never reaches the yard.
+    """
+    actor = require_actor(actor)
+    prefix = require_text(code_prefix, field="code prefix", max_length=40).upper()
+    if start < 0:
+        raise ValidationError("start must not be negative", code="int_negative")
+    if count <= 0 or count > 500:
+        raise ValidationError("count must be between 1 and 500", code="count_out_of_range")
+    codes = [f"{prefix}{start + offset:03d}" for offset in range(count)]
+    with db.transaction() as conn:
+        component = fetch_one(
+            conn, "SELECT * FROM component_availability WHERE sku = ?", (require_sku(sku),)
+        )
+        if component is None:
+            raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
+        named = fetch_one(
+            conn,
+            "SELECT COUNT(*) AS n FROM tagged_units"
+            " WHERE component_id = ? AND status NOT IN ('lost', 'retired')",
+            (component["id"],),
+        )
+        assert named is not None
+        pool = int(component["stock_total"]) - int(component["stock_lost"])
+        if int(named["n"]) + count > pool:
+            raise ConflictError(
+                f"registering {count} tags would name {int(named['n']) + count} of "
+                f"{pool} pooled unit(s) of {sku}",
+                code="tag_exceeds_pool",
+            )
+        wanted = set(codes)
+        taken = sorted(
+            str(row["code"])
+            for row in fetch_all(
+                conn,
+                "SELECT code FROM tagged_units WHERE substr(code, 1, ?) = ?",
+                (len(prefix), prefix),
+            )
+            if str(row["code"]) in wanted
+        )
+        if taken:
+            raise ConflictError(
+                f"tag code(s) already used: {', '.join(taken)}", code="tag_code_taken"
+            )
+        units: list[Row] = []
+        for code in codes:
+            cursor = conn.execute(
+                "INSERT INTO tagged_units"
+                " (code, component_id, yard_location_id, created_by, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (code, component["id"], yard_location_id, actor, db.now_iso()),
+            )
+            unit_id = int(cursor.lastrowid or 0)
+            _record_event(
+                db,
+                conn,
+                actor=actor,
+                unit_id=unit_id,
+                event="register",
+                yard_location_id=yard_location_id,
+            )
+            units.append(unit_row(conn, unit_id))
+        db.audit(
+            conn,
+            actor=actor,
+            action="tagged_unit.register_range",
+            entity_type="component",
+            entity_id=int(component["id"]),
+            detail={"sku": sku, "codes": [codes[0], codes[-1]], "count": count},
+        )
+        return units

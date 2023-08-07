@@ -20,6 +20,7 @@ from standfast.tagged_reports import (
 from standfast.tagged_units import (
     get_tagged_unit,
     list_tagged_units,
+    register_tagged_range,
     register_tagged_unit,
     scan_tagged_unit,
 )
@@ -125,3 +126,18 @@ def test_scan_condition_moves_pool_counters(db: Database, actor: str) -> None:
     assert summary["by_status"] == {"retired": 1}
     assert summary["reconciles"] is True
     assert stale_tagged_units(db, as_of=date(2027, 1, 1), stale_days=0) == []
+
+
+def test_register_range_atomic(db: Database, actor: str) -> None:
+    _seed(db, actor, stock=5)
+    units = register_tagged_range(
+        db, actor=actor, code_prefix="TAG-", start=1, count=3, sku="HOIST-1"
+    )
+    assert [unit["code"] for unit in units] == ["TAG-001", "TAG-002", "TAG-003"]
+    with pytest.raises(ConflictError) as raised:
+        register_tagged_range(db, actor=actor, code_prefix="TAG-", start=3, count=2, sku="HOIST-1")
+    assert raised.value.code == "tag_code_taken"
+    assert len(list_tagged_units(db)) == 3  # nothing half-registered
+    with pytest.raises(ConflictError) as raised:
+        register_tagged_range(db, actor=actor, code_prefix="TAG-", start=10, count=3, sku="HOIST-1")
+    assert raised.value.code == "tag_exceeds_pool"
