@@ -30,7 +30,7 @@ import sqlite3
 from datetime import date, timedelta
 from fractions import Fraction
 
-from standfast.errors import NotFoundError
+from standfast.errors import ConflictError, NotFoundError
 from standfast.receivables import outstanding_balance_cents
 from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -289,3 +289,70 @@ def credit_advisory(conn: sqlite3.Connection, customer_id: int, *, as_of: date) 
             f"{result['recommended_limit_cents']} cents"
         ),
     }
+
+
+def apply_recommended_limit(db: Database, *, actor: str, customer_id: int, as_of: date) -> Row:
+    """Set the customer's limit to the recommended one, audited.
+
+    Refuses on insufficient history: no evidence, no change. The
+    snapshot is taken in the same transaction so the limit change
+    always has its justification on record.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        result = compute_credit(conn, customer_id, as_of=as_of)
+        if result["score"] is None:
+            raise ConflictError(
+                "insufficient payment history to recommend a limit change",
+                code="credit_insufficient_history",
+            )
+        old_limit = int(result["credit_limit_cents"])
+        new_limit = int(result["recommended_limit_cents"])
+        conn.execute(
+            "UPDATE customers SET credit_limit_cents = ? WHERE id = ?",
+            (new_limit, customer_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="credit.apply_recommended_limit",
+            entity_type="customer",
+            entity_id=customer_id,
+            detail={
+                "old_limit_cents": old_limit,
+                "new_limit_cents": new_limit,
+                "score": result["score"],
+                "band": result["band"],
+                "as_of": as_of.isoformat(),
+            },
+        )
+    snapshot = snapshot_credit(db, actor=actor, customer_id=customer_id, as_of=as_of)
+    return {**result, "applied_limit_cents": new_limit, "snapshot_id": snapshot["id"]}
+
+
+def snapshot_all_customers(db: Database, *, actor: str, as_of: date) -> list[Row]:
+    """Snapshot every active customer; the monthly credit review run."""
+    actor = require_actor(actor)
+    with db.read() as conn:
+        customer_ids = [
+            int(row["id"])
+            for row in fetch_all(
+                conn, "SELECT id FROM customers WHERE status = 'active' ORDER BY id"
+            )
+        ]
+    return [
+        snapshot_credit(db, actor=actor, customer_id=customer_id, as_of=as_of)
+        for customer_id in customer_ids
+    ]
+
+
+def credit_trend(db: Database, customer_id: int) -> list[Row]:
+    """Snapshot history with score movement since the previous snapshot."""
+    rows = credit_history(db, customer_id)
+    previous: int | None = None
+    for row in rows:
+        score = row["score"]
+        row["score_delta"] = None if score is None or previous is None else int(score) - previous
+        if score is not None:
+            previous = int(score)
+    return rows

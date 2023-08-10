@@ -9,10 +9,13 @@ import pytest
 from standfast.catalogue import create_customer
 from standfast.components import create_component
 from standfast.credit import (
+    apply_recommended_limit,
     band_for_score,
     credit_history,
+    credit_trend,
     credit_watchlist,
     score_customer,
+    snapshot_all_customers,
     snapshot_credit,
 )
 from standfast.errors import ConflictError
@@ -184,3 +187,30 @@ def test_reserve_advisory_and_block(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as raised:
         reserve_hire(db, actor=actor, hire_id=hire2["id"])
     assert raised.value.code == "credit_score_poor"
+
+
+def test_apply_recommended_and_snapshot_all(db: Database, actor: str) -> None:
+    customer_id = _customer(db, actor, created="2026-12-01T00:00:00+00:00", limit=99999)
+    _invoice(
+        db,
+        customer_id,
+        reference="INV-1",
+        issued="2026-12-01",
+        due="2026-12-31",
+        total=10000,
+        paid_on="2027-01-30",
+    )
+    result = apply_recommended_limit(
+        db, actor=actor, customer_id=customer_id, as_of=date(2027, 1, 30)
+    )
+    assert result["applied_limit_cents"] == 833
+    snapshots = snapshot_all_customers(db, actor=actor, as_of=date(2027, 1, 30))
+    assert len(snapshots) == 1
+    trend = credit_trend(db, customer_id)
+    assert len(trend) == 2
+    assert trend[0]["score_delta"] is None
+    assert trend[1]["score_delta"] == 0
+    other_id = _customer(db, actor, created="2027-01-01T00:00:00+00:00")
+    with pytest.raises(ConflictError) as raised:
+        apply_recommended_limit(db, actor=actor, customer_id=other_id, as_of=date(2027, 1, 30))
+    assert raised.value.code == "credit_insufficient_history"
