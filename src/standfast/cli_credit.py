@@ -13,9 +13,12 @@ from standfast.cli_args import (
     make_dispatch,
 )
 from standfast.credit import (
+    apply_recommended_limit,
     credit_history,
+    credit_trend,
     credit_watchlist,
     score_customer,
+    snapshot_all_customers,
     snapshot_credit,
 )
 
@@ -29,6 +32,17 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (("customer_id", {"type": int}), _AS_OF),
     ),
     ("history", "score snapshot history", (("customer_id", {"type": int}),)),
+    ("trend", "snapshot history with score movement", (("customer_id", {"type": int}),)),
+    (
+        "apply-recommended",
+        "set the credit limit to the recommended limit, audited",
+        (("customer_id", {"type": int}), _AS_OF),
+    ),
+    (
+        "snapshot-all",
+        "snapshot every active customer (monthly review)",
+        (_AS_OF,),
+    ),
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
@@ -55,6 +69,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         as_of=date_or_today(args.as_of, "as-of"),
     ),
     ("credit", "history"): lambda db, args, actor: credit_history(db, args.customer_id),
+    ("credit", "trend"): lambda db, args, actor: credit_trend(db, args.customer_id),
+    ("credit", "apply-recommended"): lambda db, args, actor: apply_recommended_limit(
+        db,
+        actor=actor(args),
+        customer_id=args.customer_id,
+        as_of=date_or_today(args.as_of, "as-of"),
+    ),
+    ("credit", "snapshot-all"): lambda db, args, actor: snapshot_all_customers(
+        db, actor=actor(args), as_of=date_or_today(args.as_of, "as-of")
+    ),
     ("report", "credit-watchlist"): lambda db, args, actor: credit_watchlist(
         db, as_of=date_or_today(args.as_of, "as-of")
     ),
