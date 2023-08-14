@@ -112,6 +112,23 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "is {status} with a deadline of {deadline_date}. Submit, decide "
         "or withdraw it before the deadline passes.\n\n{company_name}",
     ),
+    (
+        "credit_watchlist",
+        "email",
+        "Credit watch: {customer_name} score {score} ({band})",
+        "{customer_name} is on the credit watchlist ({reasons}). "
+        "Score {score} ({band}), outstanding {outstanding}, "
+        "recommended limit {recommended_limit}. Review before "
+        "reserving further hires.\n\n{company_name}",
+    ),
+    (
+        "tagged_missing",
+        "email",
+        "Tagged unit {tag_code} missing from hire {hire_reference}",
+        "Tagged unit {tag_code} ({sku}) was scanned out on hire "
+        "{hire_reference}, expected back {expected_end_date}, and is "
+        "still out. Chase the return or record the loss.\n\n{company_name}",
+    ),
 )
 
 

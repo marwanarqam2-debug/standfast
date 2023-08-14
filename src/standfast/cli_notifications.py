@@ -15,6 +15,7 @@ from standfast.errors import ValidationError
 from standfast.notification_generators import (
     queue_invoice_issued,
     run_contract_reminders,
+    run_credit_reminders,
     run_due_reminders,
     run_dunning,
     run_ops_reminders,
@@ -94,6 +95,11 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         help="queue stale timesheet/transfer, subcontractor insurance and cross-hire reminders",
     )
     ops.add_argument("--as-of", help="ISO date, default today")
+    credit_reminders = notify.add_parser(
+        "credit-reminders",
+        help="queue credit-watchlist and missing-tag reminders (idempotent)",
+    )
+    credit_reminders.add_argument("--as-of", help="ISO date, default today")
     policy_reminders = notify.add_parser(
         "policy-reminders", help="queue 90/30/7-day policy expiry reminders (idempotent)"
     )
@@ -187,6 +193,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "policy-reminders"): _reminders(run_policy_reminders),
     ("notify", "tender-reminders"): _reminders(run_tender_reminders),
     ("notify", "ops-reminders"): _reminders(run_ops_reminders),
+    ("notify", "credit-reminders"): _reminders(run_credit_reminders),
     ("notify", "due-reminders"): lambda db, args, actor: run_due_reminders(
         db,
         actor=actor(args),
