@@ -95,7 +95,6 @@ schema_v7.py    migration 7 (workshop, purchasing, maintenance)
 schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
 schema_v9.py    migration 9 (stocktakes and count lines)
 export_registry.py export entity/column/nesting registry (the contract)
-export_registry_commercial.py contract/call-off/asset export entities
 data_export.py  JSON/CSV export rendering and formula guard
 import_fields.py import field specs, CSV/JSON parsing and coercion
 data_import.py  import engine: one transaction, savepoint per row
