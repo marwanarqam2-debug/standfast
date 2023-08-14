@@ -19,7 +19,6 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
-from standfast.credit import credit_watchlist
 from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
 from standfast.notifications import (
@@ -28,7 +27,6 @@ from standfast.notifications import (
 )
 from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.tagged_reports import missing_tagged_units
 from standfast.validate import require_actor, require_non_negative_int
 
 DUNNING_STAGES_DAYS = (7, 14, 30)
@@ -480,84 +478,18 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     return result
 
 
-def run_credit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
-    """Queue internal credit-watch and missing-tag reminders.
-
-    Watchlist reminders dedupe per customer per calendar month, so
-    the monthly review queues once and a customer still on the list
-    next month queues again. Missing tagged units dedupe per unit
-    per hire expected-end, so extending the hire re-arms the chase.
-    Recipient is the company email setting; without one, reminders
-    are counted as skipped, never queued to nowhere.
-    """
-    actor = require_actor(actor)
-    profile = company_profile(db)
-    company = str(profile["name"])
-    recipient = str(profile["email"] or "") or None
-    result = _result()
-    result["as_of"] = as_of.isoformat()
-    watchlist = credit_watchlist(db, as_of=as_of)
-    missing = missing_tagged_units(db, as_of=as_of)
-    if recipient is None:
-        result["skipped_no_recipient"] += len(watchlist) + len(missing)
-        return result
-    month = as_of.isoformat()[:7]
-    with db.transaction() as conn:
-        for row in watchlist:
-            queued = queue_notification(
-                conn,
-                db,
-                actor=actor,
-                template_code="credit_watchlist",
-                customer_id=None,
-                recipient=recipient,
-                channel="email",
-                variables={
-                    "customer_name": row["customer_name"],
-                    "score": row["score"],
-                    "band": row["band"],
-                    "reasons": ", ".join(row["reasons"]),
-                    "outstanding": format_money(int(row["outstanding_cents"])),
-                    "recommended_limit": format_money(int(row["recommended_limit_cents"])),
-                    "company_name": company,
-                },
-                dedupe_key=f"credit:{row['customer_id']}:watch:{month}",
-                entity_type="customer",
-                entity_id=int(row["customer_id"]),
-                due_on=as_of.isoformat(),
-            )
-            _tally(result, queued)
-        for unit in missing:
-            queued = queue_notification(
-                conn,
-                db,
-                actor=actor,
-                template_code="tagged_missing",
-                customer_id=None,
-                recipient=recipient,
-                channel="email",
-                variables={
-                    "tag_code": unit["code"],
-                    "sku": unit["sku"],
-                    "hire_reference": unit["hire_reference"],
-                    "expected_end_date": unit["expected_end_date"],
-                    "company_name": company,
-                },
-                dedupe_key=(f"tagged:{unit['id']}:missing:{unit['expected_end_date']}"),
-                entity_type="tagged_unit",
-                entity_id=int(unit["id"]),
-                due_on=str(unit["expected_end_date"]),
-            )
-            _tally(result, queued)
-    return result
-
-
 # Expiry generators live in notification_expiry; re-exported here so
 # existing imports keep working.
+from standfast.notification_credit import run_credit_reminders  # noqa: E402
 from standfast.notification_expiry import (  # noqa: E402
     run_contract_reminders,
     run_policy_reminders,
     run_tender_reminders,
 )
 
-__all__ = ["run_contract_reminders", "run_policy_reminders", "run_tender_reminders"]
+__all__ = [
+    "run_contract_reminders",
+    "run_credit_reminders",
+    "run_policy_reminders",
+    "run_tender_reminders",
+]
