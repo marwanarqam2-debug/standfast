@@ -170,6 +170,18 @@ tender_reports.py pipeline, deadlines, win/loss analysis
 tender_conversion.py tender to draft quote, once only
 schema_v21.py   migration 21 (budgets, allocations, cost estimates)
 schema_v22.py   migration 22 (tenders, checklist items)
+kits.py         kit recipes, items, duplicate
+kit_apply.py    explode kits onto hires/quotes, price preview, usage
+kit_reports.py  kit availability, pick lists, return completeness
+tagged_units.py tagged units, scan transitions, pool conservation
+tagged_reports.py missing/stale/labels, pool reconciliation
+credit.py       payment-behaviour score, snapshots, watchlist, advisory
+cli_kits.py     kit commands and kit reports
+cli_tagged.py   tag commands and tagged reports
+cli_credit.py   credit commands and watchlist report
+schema_v23.py   migration 23 (kits, items, applications)
+schema_v24.py   migration 24 (tagged units, scan events)
+schema_v25.py   migration 25 (credit score snapshots)
 references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
 schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
 schema_v15.py   migration 15 (assets, depreciation entries)

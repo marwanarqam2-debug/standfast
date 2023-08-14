@@ -254,6 +254,8 @@ unhealthy).
 - [Site operations](docs/sites.md)
 - [Budgeting and job costing](docs/budgeting.md)
 - [Tenders and bid/no-bid scoring](docs/tenders.md)
+- [Kits and tagged units](docs/kits.md)
+- [Customer credit scoring](docs/credit.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
