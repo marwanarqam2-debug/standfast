@@ -6,7 +6,7 @@ import pytest
 
 from standfast.components import create_component
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.kit_reports import kit_availability, kit_pick_list
+from standfast.kit_reports import kit_availability, kit_availability_by_yard, kit_pick_list
 from standfast.kits import (
     create_kit,
     duplicate_kit,
@@ -19,6 +19,8 @@ from standfast.kits import (
     update_kit,
 )
 from standfast.store import Database
+from standfast.yard_stock import put_away
+from standfast.yards import create_location, create_yard
 
 
 def _seed(db: Database, actor: str) -> int:
@@ -127,3 +129,16 @@ def test_duplicate_kit(db: Database, actor: str) -> None:
     assert copy["item_count"] == 3
     with pytest.raises(ConflictError):
         duplicate_kit(db, actor=actor, kit_id=kit_id, code="TOWER-6B")
+
+
+def test_kit_availability_by_yard(db: Database, actor: str) -> None:
+    kit_id = _seed(db, actor)
+    yard = create_yard(db, actor=actor, name="North")
+    location = create_location(db, actor=actor, yard_id=yard["id"], code="A1")
+    put_away(db, actor=actor, sku="TUBE-3", location_id=location["id"], quantity=16)
+    put_away(db, actor=actor, sku="CPLR-RA", location_id=location["id"], quantity=16)
+    put_away(db, actor=actor, sku="BD-13", location_id=location["id"], quantity=6)
+    rows = kit_availability_by_yard(db, kit_id)
+    assert len(rows) == 1
+    assert rows[0]["available_kits"] == 1
+    assert rows[0]["limiting_skus"] == ["BD-13", "CPLR-RA"]

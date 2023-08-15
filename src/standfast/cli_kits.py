@@ -19,7 +19,7 @@ from standfast.kit_apply import (
     kit_return_completeness,
     kit_usage,
 )
-from standfast.kit_reports import kit_availability, kit_pick_list
+from standfast.kit_reports import kit_availability, kit_availability_by_yard, kit_pick_list
 from standfast.kits import (
     KIT_STATUSES,
     create_kit,
@@ -127,6 +127,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 _REPORTS: tuple[CommandSpec, ...] = (
     ("kit-usage", "how often each kit has been applied", ()),
     (
+        "kit-availability-yards",
+        "whole kits buildable per yard from located stock",
+        (("--kit-id", {"type": int, "required": True}),),
+    ),
+    (
         "kit-returns",
         "kit return completeness for a hire",
         (("--hire-id", {"type": int, "required": True}),),
@@ -196,6 +201,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         kit_quantity=args.quantity,
     ),
     ("report", "kit-usage"): lambda db, args, actor: kit_usage(db),
+    ("report", "kit-availability-yards"): lambda db, args, actor: kit_availability_by_yard(
+        db, args.kit_id
+    ),
     ("report", "kit-returns"): lambda db, args, actor: kit_return_completeness(db, args.hire_id),
 }
 

@@ -90,3 +90,49 @@ def kit_pick_list(db: Database, kit_id: int, *, kit_quantity: int) -> Row:
         "fulfillable": all(item["shortfall"] == 0 for item in items),
         "items": items,
     }
+
+
+def kit_availability_by_yard(db: Database, kit_id: int) -> list[Row]:
+    """Whole kits buildable per yard from located serviceable stock.
+
+    A kit that is available in aggregate may still need a transfer:
+    this shows where complete kits can actually be picked today.
+    """
+    with db.read() as conn:
+        kit_row(conn, kit_id)
+        rows = fetch_all(
+            conn,
+            "SELECT y.id AS yard_id, y.name AS yard_name, c.sku,"
+            " ki.quantity AS quantity_per_kit,"
+            " COALESCE(SUM(cl.quantity), 0) AS located_serviceable"
+            " FROM kits k"
+            " JOIN kit_items ki ON ki.kit_id = k.id"
+            " JOIN components c ON c.id = ki.component_id"
+            " CROSS JOIN yards y"
+            " LEFT JOIN yard_locations yl ON yl.yard_id = y.id"
+            " LEFT JOIN component_locations cl"
+            "   ON cl.location_id = yl.id AND cl.component_id = c.id"
+            "  AND cl.condition_pool = 'serviceable'"
+            " WHERE k.id = ? AND y.status = 'active'"
+            " GROUP BY y.id, c.id ORDER BY y.name, c.sku",
+            (kit_id,),
+        )
+    yards: dict[int, Row] = {}
+    for row in rows:
+        yard = yards.setdefault(
+            int(row["yard_id"]),
+            {"yard_id": row["yard_id"], "yard_name": row["yard_name"], "items": []},
+        )
+        row["kits_supported"] = int(row["located_serviceable"]) // int(row["quantity_per_kit"])
+        yard["items"].append(row)
+    result = []
+    for yard in yards.values():
+        items = yard["items"]
+        available = min((int(item["kits_supported"]) for item in items), default=0)
+        yard["available_kits"] = available
+        yard["limiting_skus"] = [
+            item["sku"] for item in items if int(item["kits_supported"]) == available
+        ]
+        result.append(yard)
+    result.sort(key=lambda yard: (-int(yard["available_kits"]), str(yard["yard_name"])))
+    return result
