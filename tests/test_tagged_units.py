@@ -15,6 +15,7 @@ from standfast.tagged_reports import (
     missing_tagged_units,
     scan_history,
     stale_tagged_units,
+    tagged_by_yard,
     tagged_summary,
 )
 from standfast.tagged_units import (
@@ -24,6 +25,7 @@ from standfast.tagged_units import (
     register_tagged_unit,
     scan_tagged_unit,
 )
+from standfast.yards import create_location, create_yard
 
 
 def _seed(db: Database, actor: str, stock: int = 3) -> None:
@@ -141,3 +143,22 @@ def test_register_range_atomic(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as raised:
         register_tagged_range(db, actor=actor, code_prefix="TAG-", start=10, count=3, sku="HOIST-1")
     assert raised.value.code == "tag_exceeds_pool"
+
+
+def test_relocate_scan_and_by_yard(db: Database, actor: str) -> None:
+    _seed(db, actor)
+    unit = register_tagged_unit(db, actor=actor, code="TAG-001", sku="HOIST-1")
+    yard = create_yard(db, actor=actor, name="North")
+    location = create_location(db, actor=actor, yard_id=yard["id"], code="B2")
+    moved = scan_tagged_unit(
+        db,
+        actor=actor,
+        unit_id=unit["id"],
+        event="in",
+        yard_location_id=location["id"],
+    )
+    assert moved["status"] == "in_yard"
+    assert moved["yard_location_id"] == location["id"]
+    rows = tagged_by_yard(db)
+    north = next(row for row in rows if row["yard_name"] == "North")
+    assert north["in_yard_units"] == 1

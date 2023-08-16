@@ -31,7 +31,7 @@ SCAN_EVENTS = ("register", "out", "in", "inspection", "damage", "lost", "found",
 # event -> statuses it may start from
 _ALLOWED: dict[str, tuple[str, ...]] = {
     "out": ("in_yard",),
-    "in": ("on_hire", "damaged"),
+    "in": ("on_hire", "damaged", "in_yard"),
     "inspection": ("in_yard", "on_hire", "damaged"),
     "damage": ("in_yard",),
     "lost": ("in_yard", "damaged"),
@@ -280,6 +280,15 @@ def scan_tagged_unit(
                 )
             new_status, new_hire, new_location = "on_hire", hire_id, None
         elif clean_event == "in":
+            # From in_yard this is a relocation scan: same status,
+            # new location, diary entry. From damaged it is the
+            # repaired return; from on_hire the ordinary return.
+            if unit["status"] == "in_yard" and yard_location_id is None:
+                raise StateError(
+                    f"unit {unit['code']} is already in the yard; "
+                    "a relocation scan needs a location",
+                    code="scan_transition_invalid",
+                )
             if unit["status"] == "damaged":
                 _adjust_pool(conn, component_id, damaged=-1)
             new_status, new_hire = "in_yard", None

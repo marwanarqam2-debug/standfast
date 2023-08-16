@@ -116,3 +116,26 @@ def tagged_labels(db: Database, *, status: str = "in_yard") -> list[Row]:
             " WHERE t.status = ? ORDER BY t.code",
             (status,),
         )
+
+
+def tagged_by_yard(db: Database) -> list[Row]:
+    """In-yard tagged units per yard (unlocated shown, not hidden)."""
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT y.id AS yard_id, y.name AS yard_name,"
+            " COUNT(t.id) AS in_yard_units,"
+            " SUM(CASE WHEN t.status = 'damaged' THEN 1 ELSE 0 END) AS damaged_units"
+            " FROM yards y"
+            " LEFT JOIN yard_locations yl ON yl.yard_id = y.id"
+            " LEFT JOIN tagged_units t ON t.yard_location_id = yl.id"
+            "   AND t.status IN ('in_yard', 'damaged')"
+            " GROUP BY y.id ORDER BY y.name",
+        ) + fetch_all(
+            conn,
+            "SELECT NULL AS yard_id, '(unlocated)' AS yard_name,"
+            " COUNT(*) AS in_yard_units,"
+            " SUM(CASE WHEN status = 'damaged' THEN 1 ELSE 0 END) AS damaged_units"
+            " FROM tagged_units"
+            " WHERE yard_location_id IS NULL AND status IN ('in_yard', 'damaged')",
+        )

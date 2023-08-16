@@ -16,6 +16,7 @@ from standfast.tagged_reports import (
     missing_tagged_units,
     scan_history,
     stale_tagged_units,
+    tagged_by_yard,
     tagged_labels,
     tagged_summary,
 )
@@ -100,6 +101,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
         ),
     ),
     ("tagged-summary", "tag counts and pool reconciliation", ()),
+    ("tagged-yards", "in-yard tagged units per yard", ()),
     (
         "tagged-labels",
         "label sheet rows for tagged units",
@@ -159,6 +161,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         db, as_of=date_or_today(args.as_of, "as-of"), stale_days=args.stale_days
     ),
     ("report", "tagged-summary"): lambda db, args, actor: tagged_summary(db),
+    ("report", "tagged-yards"): lambda db, args, actor: tagged_by_yard(db),
     ("report", "tagged-labels"): lambda db, args, actor: tagged_labels(db, status=args.status),
 }
 
