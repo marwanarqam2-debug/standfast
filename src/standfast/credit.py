@@ -356,3 +356,22 @@ def credit_trend(db: Database, customer_id: int) -> list[Row]:
         if score is not None:
             previous = int(score)
     return rows
+
+
+def credit_band_distribution(db: Database) -> list[Row]:
+    """Latest snapshot per customer, counted by band with exposure."""
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT s.band, COUNT(*) AS customers,"
+            " SUM(s.outstanding_cents) AS outstanding_cents,"
+            " SUM(s.credit_limit_cents) AS credit_limit_cents,"
+            " SUM(s.recommended_limit_cents) AS recommended_limit_cents"
+            " FROM credit_score_snapshots s"
+            " WHERE s.id = (SELECT MAX(s2.id) FROM credit_score_snapshots s2"
+            "               WHERE s2.customer_id = s.customer_id)"
+            " GROUP BY s.band",
+        )
+    order = {"strong": 0, "good": 1, "watch": 2, "poor": 3, "insufficient_history": 4}
+    rows.sort(key=lambda row: order[str(row["band"])])
+    return rows

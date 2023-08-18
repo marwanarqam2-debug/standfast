@@ -14,6 +14,7 @@ from standfast.cli_args import (
 )
 from standfast.credit import (
     apply_recommended_limit,
+    credit_band_distribution,
     credit_history,
     credit_trend,
     credit_watchlist,
@@ -47,6 +48,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 
 _REPORTS: tuple[CommandSpec, ...] = (
     ("credit-watchlist", "customers to watch: low score, overdue, near limit", (_AS_OF,)),
+    ("credit-bands", "latest snapshot per customer counted by band", ()),
 )
 
 
@@ -79,6 +81,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("credit", "snapshot-all"): lambda db, args, actor: snapshot_all_customers(
         db, actor=actor(args), as_of=date_or_today(args.as_of, "as-of")
     ),
+    ("report", "credit-bands"): lambda db, args, actor: credit_band_distribution(db),
     ("report", "credit-watchlist"): lambda db, args, actor: credit_watchlist(
         db, as_of=date_or_today(args.as_of, "as-of")
     ),

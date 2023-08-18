@@ -11,6 +11,7 @@ from standfast.components import create_component
 from standfast.credit import (
     apply_recommended_limit,
     band_for_score,
+    credit_band_distribution,
     credit_history,
     credit_trend,
     credit_watchlist,
@@ -214,3 +215,24 @@ def test_apply_recommended_and_snapshot_all(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as raised:
         apply_recommended_limit(db, actor=actor, customer_id=other_id, as_of=date(2027, 1, 30))
     assert raised.value.code == "credit_insufficient_history"
+
+
+def test_credit_band_distribution(db: Database, actor: str) -> None:
+    customer_id = _customer(db, actor, created="2026-12-01T00:00:00+00:00")
+    _invoice(
+        db,
+        customer_id,
+        reference="INV-1",
+        issued="2026-12-01",
+        due="2026-12-31",
+        total=10000,
+        paid_on="2027-01-30",
+    )
+    snapshot_credit(db, actor=actor, customer_id=customer_id, as_of=date(2027, 1, 30))
+    other_id = _customer(db, actor, created="2027-01-01T00:00:00+00:00")
+    snapshot_credit(db, actor=actor, customer_id=other_id, as_of=date(2027, 1, 30))
+    rows = credit_band_distribution(db)
+    assert [(row["band"], row["customers"]) for row in rows] == [
+        ("poor", 1),
+        ("insufficient_history", 1),
+    ]
