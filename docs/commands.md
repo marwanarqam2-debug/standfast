@@ -785,6 +785,8 @@ See [tenders.md](tenders.md).
 | `kit price-preview ID --customer-id C [--weeks N] [--quantity N] [--on-date DATE]` | Kit cost for a customer, saving shown |
 | `report kit-returns --hire-id H` | Kit return completeness for a hire |
 | `report kit-usage` | Kit applications, hires and quotes apart |
+| `kit remove-hire --hire-id H --application-id A` | Undo one kit application on a draft hire |
+| `report kit-availability-yards --kit-id ID` | Whole kits buildable per yard |
 | `tag register --code CODE --sku SKU [--serial TEXT] [--location-id ID] [--notes TEXT]` | Name one pooled unit |
 | `tag register-range --code-prefix TEXT [--start N] --count N --sku SKU` | Register a numbered run atomically |
 | `tag show ID` / `list [--status STATUS] [--sku SKU]` | Unit with scan history / list units |
@@ -795,6 +797,7 @@ See [tenders.md](tenders.md).
 | `report tagged-stale [--as-of DATE] [--stale-days N]` | In-yard units not scanned recently |
 | `report tagged-summary` | Tag counts and pool reconciliation |
 | `report tagged-labels [--status STATUS]` | Label-sheet rows |
+| `report tagged-yards` | In-yard tagged units per yard |
 
 See [kits.md](kits.md).
 
@@ -808,6 +811,7 @@ See [kits.md](kits.md).
 | `credit history CUSTOMER_ID` / `trend CUSTOMER_ID` | Snapshot history / with score movement |
 | `credit apply-recommended CUSTOMER_ID [--as-of DATE]` | Set limit to the recommended limit, audited |
 | `report credit-watchlist [--as-of DATE]` | Low score, overdue now, or near limit |
+| `report credit-bands` | Latest snapshot per customer counted by band |
 | `notify credit-reminders [--as-of DATE]` | Queue watchlist and missing-tag reminders (record only) |
 
 See [credit.md](credit.md).
