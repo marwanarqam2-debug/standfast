@@ -16,7 +16,7 @@ from datetime import date
 
 from standfast.billing import chargeable_weeks
 from standfast.contracts import contract_price_list_id
-from standfast.errors import NotFoundError
+from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.hires import _hire_row, _lines, add_line, get_hire
 from standfast.kits import kit_items, require_active_kit
 from standfast.pricing import apply_discount_bp
@@ -311,3 +311,72 @@ def kit_usage(db: Database) -> list[Row]:
             " (SELECT COUNT(*) FROM kit_items ki WHERE ki.kit_id = k.id) AS item_count"
             " FROM kits k ORDER BY hire_kits DESC, quote_kits DESC, k.code",
         )
+
+
+def remove_kit_from_hire(db: Database, *, actor: str, hire_id: int, application_id: int) -> Row:
+    """Undo one kit application on a draft hire.
+
+    Ingredient lines are decremented by exactly what the application
+    added; if a line has since been reduced below that, the removal
+    is refused rather than guessing which units were the kit's.
+    Reserved hires are refused: uncommitting stock is a cancellation
+    decision, not an edit.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        hire = _hire_row(conn, hire_id)
+        if hire["status"] != "draft":
+            raise StateError(
+                f"hire {hire['reference']} is {hire['status']}; kit applications "
+                "can only be removed while draft",
+                code="kit_application_locked",
+            )
+        application = fetch_one(
+            conn,
+            "SELECT * FROM hire_kit_applications WHERE id = ? AND hire_id = ?",
+            (application_id, hire_id),
+        )
+        if application is None:
+            raise NotFoundError(
+                f"hire {hire['reference']} has no kit application {application_id}",
+                code="kit_application_not_found",
+            )
+        kit = fetch_one(conn, "SELECT * FROM kits WHERE id = ?", (application["kit_id"],))
+        assert kit is not None
+        for item in kit_items(conn, int(application["kit_id"])):
+            needed = int(item["quantity"]) * int(application["kit_quantity"])
+            line = fetch_one(
+                conn,
+                "SELECT * FROM hire_lines WHERE hire_id = ? AND component_id = ?",
+                (hire_id, item["component_id"]),
+            )
+            if line is None or int(line["quantity"]) < needed:
+                raise ConflictError(
+                    f"line for {item['sku']} no longer holds the {needed} unit(s) "
+                    "the kit added; remove lines manually",
+                    code="kit_application_lines_changed",
+                )
+            if int(line["quantity"]) == needed:
+                conn.execute("DELETE FROM hire_lines WHERE id = ?", (line["id"],))
+            else:
+                conn.execute(
+                    "UPDATE hire_lines SET quantity = quantity - ? WHERE id = ?",
+                    (needed, line["id"]),
+                )
+        conn.execute("DELETE FROM hire_kit_applications WHERE id = ?", (application_id,))
+        db.audit(
+            conn,
+            actor=actor,
+            action="kit.remove_hire",
+            entity_type="hire",
+            entity_id=hire_id,
+            detail={
+                "kit_code": kit["code"],
+                "kit_quantity": application["kit_quantity"],
+                "application_id": application_id,
+            },
+        )
+    result = get_hire(db, hire_id)
+    with db.read() as conn:
+        result["kit_applications"] = hire_kit_applications(conn, hire_id)
+    return result

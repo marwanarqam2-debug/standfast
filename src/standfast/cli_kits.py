@@ -18,6 +18,7 @@ from standfast.kit_apply import (
     kit_price_preview,
     kit_return_completeness,
     kit_usage,
+    remove_kit_from_hire,
 )
 from standfast.kit_reports import kit_availability, kit_availability_by_yard, kit_pick_list
 from standfast.kits import (
@@ -114,6 +115,14 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         ),
     ),
     (
+        "remove-hire",
+        "undo one kit application on a draft hire",
+        (
+            ("--hire-id", {"type": int, "required": True}),
+            ("--application-id", {"type": int, "required": True}),
+        ),
+    ),
+    (
         "apply-quote",
         "explode kits onto a draft quote at the kit discount",
         (
@@ -199,6 +208,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         on_date=date_or_today(args.on_date, "on-date"),
         weeks=args.weeks,
         kit_quantity=args.quantity,
+    ),
+    ("kit", "remove-hire"): lambda db, args, actor: remove_kit_from_hire(
+        db, actor=actor(args), hire_id=args.hire_id, application_id=args.application_id
     ),
     ("report", "kit-usage"): lambda db, args, actor: kit_usage(db),
     ("report", "kit-availability-yards"): lambda db, args, actor: kit_availability_by_yard(

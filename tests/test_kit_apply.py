@@ -14,6 +14,7 @@ from standfast.kit_apply import (
     kit_price_preview,
     kit_return_completeness,
     kit_usage,
+    remove_kit_from_hire,
 )
 from standfast.kit_reports import kit_availability
 from standfast.quotes import create_quote
@@ -108,3 +109,13 @@ def test_kit_price_preview_and_usage(db: Database, actor: str) -> None:
     usage = kit_usage(db)
     assert usage[0]["code"] == "TOWER-6"
     assert usage[0]["hire_kits"] == 0
+
+
+def test_remove_kit_from_draft_hire(db: Database, actor: str) -> None:
+    kit_id = _seed(db, actor)
+    hire_id = _hire(db, actor)
+    applied = apply_kit_to_hire(db, actor=actor, hire_id=hire_id, kit_id=kit_id, kit_quantity=2)
+    application_id = applied["kit_applications"][0]["id"]
+    result = remove_kit_from_hire(db, actor=actor, hire_id=hire_id, application_id=application_id)
+    assert result["lines"] == []
+    assert result["kit_applications"] == []
