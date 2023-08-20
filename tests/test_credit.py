@@ -19,6 +19,7 @@ from standfast.credit import (
     snapshot_all_customers,
     snapshot_credit,
 )
+from standfast.customers import get_customer
 from standfast.errors import ConflictError
 from standfast.hires import add_line, create_hire, reserve_hire
 from standfast.settings import set_setting
@@ -236,3 +237,11 @@ def test_credit_band_distribution(db: Database, actor: str) -> None:
         ("poor", 1),
         ("insufficient_history", 1),
     ]
+
+
+def test_customer_show_includes_latest_snapshot(db: Database, actor: str) -> None:
+    customer_id = _customer(db, actor, created="2027-01-01T00:00:00+00:00")
+    assert get_customer(db, customer_id)["latest_credit_snapshot"] is None
+    snapshot_credit(db, actor=actor, customer_id=customer_id, as_of=date(2027, 1, 1))
+    shown = get_customer(db, customer_id)
+    assert shown["latest_credit_snapshot"]["band"] == "insufficient_history"
