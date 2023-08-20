@@ -17,7 +17,7 @@ from standfast.kit_apply import (
     remove_kit_from_hire,
 )
 from standfast.kit_reports import kit_availability
-from standfast.quotes import create_quote
+from standfast.quotes import create_quote, get_quote
 from standfast.store import Database
 
 
@@ -127,4 +127,20 @@ def test_hire_show_lists_kit_applications(db: Database, actor: str) -> None:
     assert get_hire(db, hire_id)["kit_applications"] == []
     apply_kit_to_hire(db, actor=actor, hire_id=hire_id, kit_id=kit_id, kit_quantity=1)
     shown = get_hire(db, hire_id)
+    assert shown["kit_applications"][0]["kit_code"] == "TOWER-6"
+
+
+def test_quote_show_lists_kit_applications(db: Database, actor: str) -> None:
+    kit_id = _seed(db, actor)
+    customer = create_customer(db, actor=actor, name="Acme")
+    quote = create_quote(
+        db,
+        actor=actor,
+        customer_id=customer["id"],
+        valid_until=date(2027, 2, 1),
+        hire_start_date=date(2027, 2, 8),
+        hire_end_date=date(2027, 2, 22),
+    )
+    apply_kit_to_quote(db, actor=actor, quote_id=quote["id"], kit_id=kit_id, kit_quantity=1)
+    shown = get_quote(db, quote["id"])
     assert shown["kit_applications"][0]["kit_code"] == "TOWER-6"

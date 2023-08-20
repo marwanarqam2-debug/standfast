@@ -90,6 +90,12 @@ def load_quote(conn: sqlite3.Connection, quote_id: int) -> Row:
     """One quote with its lines; shared with quote-from-design."""
     quote = _quote_row(conn, quote_id)
     quote["lines"] = quote_lines(conn, quote_id)
+    quote["kit_applications"] = fetch_all(
+        conn,
+        "SELECT a.*, k.code AS kit_code FROM quote_kit_applications a"
+        " JOIN kits k ON k.id = a.kit_id WHERE a.quote_id = ? ORDER BY a.id",
+        (quote_id,),
+    )
     return quote
 
 
