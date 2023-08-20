@@ -162,3 +162,12 @@ def test_relocate_scan_and_by_yard(db: Database, actor: str) -> None:
     rows = tagged_by_yard(db)
     north = next(row for row in rows if row["yard_name"] == "North")
     assert north["in_yard_units"] == 1
+
+
+def test_component_show_tagged_counts(db: Database, actor: str) -> None:
+    _seed(db, actor, stock=5)
+    register_tagged_unit(db, actor=actor, code="TAG-001", sku="HOIST-1")
+    shown = get_component(db, "HOIST-1")
+    assert shown["tagged_units"] == 1
+    assert shown["tagged_in_yard"] == 1
+    assert shown["untagged_pool"] == 4
