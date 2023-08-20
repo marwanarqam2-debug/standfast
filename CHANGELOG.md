@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.0] - 2023-12-25
+
 ### Added
 
 - Kits/bundles (migration 23): named component recipes with a
