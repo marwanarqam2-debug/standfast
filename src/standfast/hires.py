@@ -410,6 +410,12 @@ def get_hire(db: Database, hire_id: int) -> Row:
             conn, "SELECT name FROM customers WHERE id = ?", (hire["customer_id"],)
         )
         hire["customer_name"] = customer["name"] if customer else None
+        hire["kit_applications"] = fetch_all(
+            conn,
+            "SELECT a.*, k.code AS kit_code FROM hire_kit_applications a"
+            " JOIN kits k ON k.id = a.kit_id WHERE a.hire_id = ? ORDER BY a.id",
+            (hire_id,),
+        )
     return hire
 
 

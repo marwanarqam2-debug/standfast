@@ -7,7 +7,7 @@ from datetime import date
 from tests.test_kits import _seed
 
 from standfast.catalogue import create_customer
-from standfast.hires import create_hire, reserve_hire
+from standfast.hires import create_hire, get_hire, reserve_hire
 from standfast.kit_apply import (
     apply_kit_to_hire,
     apply_kit_to_quote,
@@ -119,3 +119,12 @@ def test_remove_kit_from_draft_hire(db: Database, actor: str) -> None:
     result = remove_kit_from_hire(db, actor=actor, hire_id=hire_id, application_id=application_id)
     assert result["lines"] == []
     assert result["kit_applications"] == []
+
+
+def test_hire_show_lists_kit_applications(db: Database, actor: str) -> None:
+    kit_id = _seed(db, actor)
+    hire_id = _hire(db, actor)
+    assert get_hire(db, hire_id)["kit_applications"] == []
+    apply_kit_to_hire(db, actor=actor, hire_id=hire_id, kit_id=kit_id, kit_quantity=1)
+    shown = get_hire(db, hire_id)
+    assert shown["kit_applications"][0]["kit_code"] == "TOWER-6"
