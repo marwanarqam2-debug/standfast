@@ -6,6 +6,37 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.0] - 2023-12-25
+
+### Added
+
+- Kits/bundles (migration 23): named component recipes with a
+  discount in basis points, availability as the scarcest ingredient,
+  pick lists with explicit shortfalls, explosion onto hires/quotes
+  through ordinary lines at resolved rates with the kit discount
+  applied last and snapshotted, price preview, duplicate, usage and
+  return-completeness reports. See docs/kits.md.
+- Tagged units (migration 24): serial/barcode/RFID units as a named
+  subset of pooled stock — registration refused beyond the pool,
+  scan out/in/inspection/damage/lost/found/retire transitions moving
+  pooled counters in the same transaction, atomic numbered range
+  registration, missing/stale/label reports and pool reconciliation.
+- Customer credit scoring (migration 25): documented 0-1000
+  payment-behaviour score (timeliness, overdue frequency,
+  utilisation, tenure, volume; exact arithmetic), bands, recommended
+  limit, snapshots/trend, watchlist, apply-recommended, and a reserve
+  advisory that only blocks when `credit.block_poor_score` is on.
+  See docs/credit.md.
+- Credit-watchlist and missing-tag notification generators (14
+  default templates, record only); export, metrics and doctor cover
+  kits, tagged units and credit snapshots.
+
+### Changed
+
+- CLI nested-list labels are derived from the key instead of a
+  hand-kept table; contract price-list lookup is shared by hires and
+  quotes; credit reminders split out of the notification generators.
+
 ## [0.16.0] - 2023-12-24
 
 ### Added

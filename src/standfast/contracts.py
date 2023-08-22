@@ -47,6 +47,14 @@ def contract_row(conn: sqlite3.Connection, contract_id: int) -> Row:
     return row
 
 
+def contract_price_list_id(conn: sqlite3.Connection, contract_id: int | None) -> int | None:
+    """The rate-card override a contract imposes, if any."""
+    if contract_id is None:
+        return None
+    contract = contract_row(conn, contract_id)
+    return int(contract["price_list_id"]) if contract["price_list_id"] is not None else None
+
+
 def _enrich(conn: sqlite3.Connection, row: Row, as_of: date) -> Row:
     row = dict(row)
     row["derived_status"] = derived_status(row, as_of)

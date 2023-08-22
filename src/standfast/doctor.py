@@ -358,6 +358,88 @@ def _commercial_checks(conn: sqlite3.Connection) -> list[Row]:
     ]
 
 
+def _kit_tag_credit_checks(conn: sqlite3.Connection) -> list[Row]:
+    retired_in_kit = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM kit_items ki"
+        " JOIN kits k ON k.id = ki.kit_id"
+        " JOIN components c ON c.id = ki.component_id"
+        " WHERE k.status = 'active' AND c.status != 'active'",
+    )
+    empty_active = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM kits k WHERE k.status = 'active'"
+        " AND NOT EXISTS (SELECT 1 FROM kit_items ki WHERE ki.kit_id = k.id)",
+    )
+    tags_over_pool = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM ("
+        " SELECT c.id FROM components c"
+        " JOIN tagged_units t ON t.component_id = c.id"
+        "   AND t.status NOT IN ('lost', 'retired')"
+        " GROUP BY c.id"
+        " HAVING COUNT(*) > c.stock_total - c.stock_lost)",
+    )
+    damaged_over_pool = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM ("
+        " SELECT c.id FROM components c"
+        " JOIN tagged_units t ON t.component_id = c.id AND t.status = 'damaged'"
+        " GROUP BY c.id HAVING COUNT(*) > c.stock_damaged)",
+    )
+    out_without_line = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM tagged_units t"
+        " WHERE t.status = 'on_hire' AND NOT EXISTS ("
+        "   SELECT 1 FROM hire_lines hl"
+        "   WHERE hl.hire_id = t.hire_id AND hl.component_id = t.component_id)",
+    )
+    snapshot_mismatch = _count(
+        conn,
+        "SELECT COUNT(*) AS n FROM credit_score_snapshots"
+        " WHERE score IS NOT NULL AND score != timeliness_points + overdue_points"
+        "   + utilisation_points + tenure_points + volume_points",
+    )
+    return [
+        _check(
+            "active_kits_use_active_components",
+            retired_in_kit,
+            "no active kit contains a retired component",
+            f"{retired_in_kit} kit item(s) reference a retired component",
+        ),
+        _check(
+            "active_kits_have_items",
+            empty_active,
+            "every active kit has at least one item",
+            f"{empty_active} active kit(s) are empty",
+        ),
+        _check(
+            "tagged_units_within_pool",
+            tags_over_pool,
+            "tagged units never exceed the pool they name",
+            f"{tags_over_pool} component(s) have more tags than pooled units",
+        ),
+        _check(
+            "tagged_damaged_within_pool",
+            damaged_over_pool,
+            "damaged tagged units never exceed the damaged pool",
+            f"{damaged_over_pool} component(s) have more damaged tags than damaged stock",
+        ),
+        _check(
+            "tagged_out_matches_hire_lines",
+            out_without_line,
+            "every unit scanned out matches a hire line",
+            f"{out_without_line} unit(s) scanned out without a hire line",
+        ),
+        _check(
+            "credit_snapshots_sum_to_score",
+            snapshot_mismatch,
+            "every credit snapshot's components sum to its score",
+            f"{snapshot_mismatch} credit snapshot(s) do not sum to their score",
+        ),
+    ]
+
+
 def doctor_report(db: Database) -> Row:
     """Run every deep check; ``exit_code`` 0 clean, 1 problems, 2 unusable."""
     health = health_check(db)
@@ -381,6 +463,7 @@ def doctor_report(db: Database) -> Row:
                 *_dispatch_checks(conn),
                 *_site_checks(conn),
                 *_commercial_checks(conn),
+                *_kit_tag_credit_checks(conn),
             ]
     except sqlite3.Error as exc:
         return {

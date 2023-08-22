@@ -480,10 +480,16 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
 
 # Expiry generators live in notification_expiry; re-exported here so
 # existing imports keep working.
+from standfast.notification_credit import run_credit_reminders  # noqa: E402
 from standfast.notification_expiry import (  # noqa: E402
     run_contract_reminders,
     run_policy_reminders,
     run_tender_reminders,
 )
 
-__all__ = ["run_contract_reminders", "run_policy_reminders", "run_tender_reminders"]
+__all__ = [
+    "run_contract_reminders",
+    "run_credit_reminders",
+    "run_policy_reminders",
+    "run_tender_reminders",
+]

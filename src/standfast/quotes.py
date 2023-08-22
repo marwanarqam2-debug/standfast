@@ -38,7 +38,7 @@ from datetime import date
 from typing import Any
 
 from standfast.billing import chargeable_weeks, tax_cents
-from standfast.contracts import contract_row, require_live_contract
+from standfast.contracts import contract_price_list_id, require_live_contract
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
@@ -90,6 +90,12 @@ def load_quote(conn: sqlite3.Connection, quote_id: int) -> Row:
     """One quote with its lines; shared with quote-from-design."""
     quote = _quote_row(conn, quote_id)
     quote["lines"] = quote_lines(conn, quote_id)
+    quote["kit_applications"] = fetch_all(
+        conn,
+        "SELECT a.*, k.code AS kit_code FROM quote_kit_applications a"
+        " JOIN kits k ON k.id = a.kit_id WHERE a.quote_id = ? ORDER BY a.id",
+        (quote_id,),
+    )
     return quote
 
 
@@ -304,14 +310,7 @@ def add_quote_line(
                 )
             component_id = int(component["id"])
             line_weeks = weeks if weeks is not None else int(quote["hire_weeks"])
-            contract_list_id = None
-            if quote["contract_id"] is not None:
-                contract = contract_row(conn, int(quote["contract_id"]))
-                contract_list_id = (
-                    int(contract["price_list_id"])
-                    if contract["price_list_id"] is not None
-                    else None
-                )
+            contract_list_id = contract_price_list_id(conn, quote["contract_id"])
             pricing = resolve_rate(
                 conn,
                 customer_id=int(quote["customer_id"]),

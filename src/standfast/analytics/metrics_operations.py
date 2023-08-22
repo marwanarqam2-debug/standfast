@@ -53,6 +53,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "snags": ("open", "in_progress", "rectified", "verified", "rejected"),
     "budgets": ("draft", "active", "closed"),
     "tenders": ("draft", "submitted", "won", "lost", "withdrawn"),
+    "kits": ("active", "retired"),
+    "tagged_units": ("in_yard", "on_hire", "damaged", "lost", "retired"),
 }
 
 
@@ -187,3 +189,68 @@ def tenders_section(conn: sqlite3.Connection, as_of: date) -> Row:
         if decided == 0
         else (counts["won"] * 10000 * 2 + decided) // (2 * decided),
     )
+
+
+def kits_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM kit_items) AS kit_items,"
+        " (SELECT COALESCE(SUM(kit_quantity), 0) FROM hire_kit_applications)"
+        "   AS hire_kit_applications,"
+        " (SELECT COALESCE(SUM(kit_quantity), 0) FROM quote_kit_applications)"
+        "   AS quote_kit_applications,"
+        " (SELECT COUNT(*) FROM kits k WHERE k.status = 'active'"
+        "   AND NOT EXISTS (SELECT 1 FROM kit_items ki WHERE ki.kit_id = k.id))"
+        "   AS active_empty_kits",
+    )
+    return _section(
+        _by_status(conn, "kits"),
+        kit_items=int(row["kit_items"]),
+        hire_kits_applied=int(row["hire_kit_applications"]),
+        quote_kits_applied=int(row["quote_kit_applications"]),
+        active_empty_kits=int(row["active_empty_kits"]),
+    )
+
+
+def tagged_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM scan_events) AS scan_events,"
+        " (SELECT COUNT(*) FROM tagged_units t JOIN hires h ON h.id = t.hire_id"
+        "   WHERE t.status = 'on_hire'"
+        "     AND (h.status NOT IN ('reserved', 'on_hire')"
+        "          OR h.expected_end_date < ?)) AS missing_units,"
+        " (SELECT COUNT(*) FROM tagged_units"
+        "   WHERE serial IS NOT NULL AND status != 'retired') AS serialised_units",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "tagged_units"),
+        scan_events=int(row["scan_events"]),
+        missing_units=int(row["missing_units"]),
+        serialised_units=int(row["serialised_units"]),
+    )
+
+
+def credit_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    bands = {band: 0 for band in ("strong", "good", "watch", "poor", "insufficient_history")}
+    for row in fetch_all(
+        conn,
+        "SELECT band, COUNT(*) AS n FROM credit_score_snapshots s"
+        " WHERE s.id = (SELECT MAX(s2.id) FROM credit_score_snapshots s2"
+        "               WHERE s2.customer_id = s.customer_id)"
+        " GROUP BY band",
+    ):
+        bands[str(row["band"])] = int(row["n"])
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM credit_score_snapshots) AS snapshots,"
+        " (SELECT COUNT(DISTINCT customer_id) FROM credit_score_snapshots)"
+        "   AS customers_scored",
+    )
+    return {
+        "by_band": bands,
+        "total": sum(bands.values()),
+        "snapshots": int(row["snapshots"]),
+        "customers_scored": int(row["customers_scored"]),
+    }

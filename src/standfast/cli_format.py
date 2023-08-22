@@ -30,50 +30,33 @@ def emit(payload: Any, *, as_json: bool) -> None:
         print(payload)
 
 
-_NESTED_LABELS = {
-    "members": "member",
-    "defects": "defect",
-    "lines": "line",
-    "payments": "payment",
-    "credit_notes": "credit_note",
-    "entries": "entry",
-    "buckets": "bucket",
-    "invoices": "invoice",
-    "items": "item",
+# Nested-list labels are derived from the key (``lines`` -> ``line``,
+# ``categories`` -> ``category``, ``diary_clashes`` -> ``diary_clash``,
+# ``inspections_due`` -> ``inspection_due``); only genuinely irregular
+# names are listed here. A new nested record needs no formatter change.
+_LABEL_EXCEPTIONS = {
     "stock": "stock",
-    "allocations": "allocation",
-    "trips": "trip",
-    "returns": "return",
-    "hazards": "hazard",
-    "actions": "action",
-    "gaps": "gap",
-    "rows": "row",
-    "errors": "error",
-    "adjustments": "adjustment",
-    "problems": "problem",
-    "warnings": "warning",
-    "months": "month",
-    "days": "day",
-    "customers": "customer",
-    "categories": "category",
-    "components": "component",
-    "crews": "crew",
-    "vehicles": "vehicle",
-    "locations": "location",
     "located": "pool",
     "suggested": "suggested_crew",
     "rejected": "rejected_crew",
-    "suggested_crews": "suggested_crew",
-    "blocked_days": "blocked_day",
-    "jobs": "job",
-    "deliveries": "delivery",
-    "inspections_due": "inspection_due",
-    "permits_expiring": "permit_expiring",
-    "maintenance_due": "maintenance_due",
     "crew_away": "away",
     "unavailable": "unavailable",
-    "diary_clashes": "diary_clash",
+    "maintenance_due": "maintenance_due",
 }
+
+
+def _nested_label(key: str) -> str:
+    if key in _LABEL_EXCEPTIONS:
+        return _LABEL_EXCEPTIONS[key]
+    if key.endswith("ies"):
+        return key[:-3] + "y"
+    if key.endswith(("ses", "ches", "shes", "xes", "zes")):
+        return key[:-2]
+    if "s_" in key:
+        return key.replace("s_", "_", 1)
+    if key.endswith("s"):
+        return key[:-1]
+    return key
 
 
 def format_row(row: Row) -> str:
@@ -108,7 +91,7 @@ def format_row(row: Row) -> str:
         elif isinstance(value, list) and value and not isinstance(value[0], dict):
             parts.append(f"{key}=" + "; ".join(str(item) for item in value))
         elif isinstance(value, list) and value and isinstance(value[0], dict):
-            label = _NESTED_LABELS.get(key, key)
+            label = _nested_label(key)
             for item in value:
                 parts.append(f"\n  {label} {format_row(item)}")
         elif isinstance(value, dict):

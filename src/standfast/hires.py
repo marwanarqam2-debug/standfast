@@ -21,13 +21,15 @@ import sqlite3
 from datetime import date
 
 from standfast.billing import chargeable_weeks, quote_hire
-from standfast.contracts import contract_row, require_live_contract
+from standfast.contracts import contract_price_list_id, require_live_contract
+from standfast.credit import credit_advisory
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.references import assign_reference
+from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
@@ -192,12 +194,7 @@ def add_line(
                 f"{quantity} requested",
                 code="insufficient_stock",
             )
-        contract_list_id = None
-        if hire["contract_id"] is not None:
-            contract = contract_row(conn, int(hire["contract_id"]))
-            contract_list_id = (
-                int(contract["price_list_id"]) if contract["price_list_id"] is not None else None
-            )
+        contract_list_id = contract_price_list_id(conn, hire["contract_id"])
         pricing = resolve_rate(
             conn,
             customer_id=int(hire["customer_id"]),
@@ -331,6 +328,21 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                     f"limit {credit_limit} cents",
                     code="credit_limit_exceeded",
                 )
+        advisory = credit_advisory(
+            conn,
+            int(hire["customer_id"]),
+            as_of=date.fromisoformat(str(hire["start_date"])),
+        )
+        if (
+            advisory is not None
+            and advisory["band"] == "poor"
+            and int(setting_value(db, "credit.block_poor_score")) == 1
+        ):
+            raise ConflictError(
+                f"customer credit band is poor (score {advisory['score']}) and "
+                "credit.block_poor_score is on; refusing to reserve",
+                code="credit_score_poor",
+            )
         conn.execute("UPDATE hires SET status = 'reserved' WHERE id = ?", (hire_id,))
         db.audit(
             conn,
@@ -338,9 +350,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
             action="hire.reserve",
             entity_type="hire",
             entity_id=hire_id,
-            detail={"reference": hire["reference"]},
+            detail={"reference": hire["reference"], "credit_advisory": advisory},
         )
-        return _hire_row(conn, hire_id)
+        reserved = _hire_row(conn, hire_id)
+        reserved["credit_advisory"] = advisory
+        return reserved
 
 
 def _transition(db: Database, *, actor: str, hire_id: int, target: str, action: str) -> Row:
@@ -396,6 +410,12 @@ def get_hire(db: Database, hire_id: int) -> Row:
             conn, "SELECT name FROM customers WHERE id = ?", (hire["customer_id"],)
         )
         hire["customer_name"] = customer["name"] if customer else None
+        hire["kit_applications"] = fetch_all(
+            conn,
+            "SELECT a.*, k.code AS kit_code FROM hire_kit_applications a"
+            " JOIN kits k ON k.id = a.kit_id WHERE a.hire_id = ? ORDER BY a.id",
+            (hire_id,),
+        )
     return hire
 
 

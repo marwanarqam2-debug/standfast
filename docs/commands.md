@@ -767,3 +767,51 @@ See [budgeting.md](budgeting.md).
 | `document tender-bid ID [--date DATE] [--format text\|html] [--output FILE]` | Tender bid summary document (record only) |
 
 See [tenders.md](tenders.md).
+
+## Kits and tagged units
+
+| Command | Purpose |
+|---|---|
+| `kit create --code CODE --name TEXT [--description TEXT] [--discount-bp N]` | Define a kit (bundle) |
+| `kit show ID` / `list [--status active\|retired]` | Kit with items, weight and replacement value |
+| `kit update ID [--name TEXT] [--description TEXT] [--discount-bp N]` | Revise a kit (code never changes) |
+| `kit status ID active\|retired` | Retire or reactivate |
+| `kit item-set ID --sku SKU --quantity N` / `item-remove ID --sku SKU` | Set/remove one ingredient |
+| `kit availability ID` | Whole kits buildable now, limiting SKUs named |
+| `kit pick-list ID [--quantity N]` | What to pick, located stock and shortfalls |
+| `kit apply-hire ID --hire-id H [--quantity N]` | Explode kits onto a hire at the kit discount |
+| `kit apply-quote ID --quote-id Q [--quantity N]` | Explode kits onto a draft quote |
+| `kit duplicate ID --code CODE [--name TEXT]` | Copy a recipe under a new code |
+| `kit price-preview ID --customer-id C [--weeks N] [--quantity N] [--on-date DATE]` | Kit cost for a customer, saving shown |
+| `report kit-returns --hire-id H` | Kit return completeness for a hire |
+| `report kit-usage` | Kit applications, hires and quotes apart |
+| `kit remove-hire --hire-id H --application-id A` | Undo one kit application on a draft hire |
+| `report kit-availability-yards --kit-id ID` | Whole kits buildable per yard |
+| `tag register --code CODE --sku SKU [--serial TEXT] [--location-id ID] [--notes TEXT]` | Name one pooled unit |
+| `tag register-range --code-prefix TEXT [--start N] --count N --sku SKU` | Register a numbered run atomically |
+| `tag show ID` / `list [--status STATUS] [--sku SKU]` | Unit with scan history / list units |
+| `tag scan ID out\|in\|inspection\|damage\|lost\|found\|retire [--hire-id H] [--location-id L]` | Record a scan |
+| `tag notes ID --notes TEXT` | Replace a unit's notes |
+| `tag history [--code CODE] [--limit N]` | Recent scan events |
+| `report tagged-missing [--as-of DATE]` | Units out past their hire's expected end |
+| `report tagged-stale [--as-of DATE] [--stale-days N]` | In-yard units not scanned recently |
+| `report tagged-summary` | Tag counts and pool reconciliation |
+| `report tagged-labels [--status STATUS]` | Label-sheet rows |
+| `report tagged-yards` | In-yard tagged units per yard |
+
+See [kits.md](kits.md).
+
+## Credit scoring
+
+| Command | Purpose |
+|---|---|
+| `credit score CUSTOMER_ID [--as-of DATE]` | Payment-behaviour score with components |
+| `credit snapshot CUSTOMER_ID [--as-of DATE]` | Persist a score snapshot |
+| `credit snapshot-all [--as-of DATE]` | Snapshot every active customer |
+| `credit history CUSTOMER_ID` / `trend CUSTOMER_ID` | Snapshot history / with score movement |
+| `credit apply-recommended CUSTOMER_ID [--as-of DATE]` | Set limit to the recommended limit, audited |
+| `report credit-watchlist [--as-of DATE]` | Low score, overdue now, or near limit |
+| `report credit-bands` | Latest snapshot per customer counted by band |
+| `notify credit-reminders [--as-of DATE]` | Queue watchlist and missing-tag reminders (record only) |
+
+See [credit.md](credit.md).

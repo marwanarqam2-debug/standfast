@@ -22,5 +22,13 @@ def customer_row(conn: sqlite3.Connection, customer_id: int) -> Row:
 
 
 def get_customer(db: Database, customer_id: int) -> Row:
+    """Customer with their latest credit snapshot, if one exists."""
     with db.read() as conn:
-        return customer_row(conn, customer_id)
+        row = customer_row(conn, customer_id)
+        row["latest_credit_snapshot"] = fetch_one(
+            conn,
+            "SELECT * FROM credit_score_snapshots WHERE customer_id = ?"
+            " ORDER BY as_of DESC, id DESC LIMIT 1",
+            (customer_id,),
+        )
+        return row

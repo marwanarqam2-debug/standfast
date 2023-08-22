@@ -129,8 +129,24 @@ def get_component(db: Database, sku: str) -> Row:
     clean_sku = require_sku(sku)
     with db.read() as conn:
         row = _component_by_sku(conn, clean_sku)
-    if row is None:
-        raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        if row is None:
+            raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
+        tagged = fetch_one(
+            conn,
+            "SELECT COUNT(*) AS total,"
+            " SUM(CASE WHEN status = 'in_yard' THEN 1 ELSE 0 END) AS in_yard,"
+            " SUM(CASE WHEN status = 'on_hire' THEN 1 ELSE 0 END) AS on_hire"
+            " FROM tagged_units WHERE component_id = ?"
+            "   AND status NOT IN ('lost', 'retired')",
+            (row["id"],),
+        )
+        assert tagged is not None
+        row["tagged_units"] = int(tagged["total"])
+        row["tagged_in_yard"] = int(tagged["in_yard"] or 0)
+        row["tagged_on_hire"] = int(tagged["on_hire"] or 0)
+        row["untagged_pool"] = (
+            int(row["stock_total"]) - int(row["stock_lost"]) - int(tagged["total"])
+        )
     return row
 
 
