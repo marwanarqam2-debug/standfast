@@ -14,29 +14,9 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction
 
+from standfast.dates import add_month_starts, month_label
 from standfast.errors import ValidationError
 from standfast.money import round_half_up
-
-
-def month_label(day: date) -> str:
-    return f"{day.year:04d}-{day.month:02d}"
-
-
-def add_months(day: date, months: int) -> date:
-    """First of the month ``months`` after ``day``'s month."""
-    total = day.year * 12 + (day.month - 1) + months
-    return date(total // 12, total % 12 + 1, 1)
-
-
-def parse_period(text: str) -> date:
-    """Parse a ``YYYY-MM`` period into its first day, refusing junk."""
-    parts = text.strip().split("-")
-    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
-        raise ValidationError(f"period must be YYYY-MM: {text!r}", code="period_invalid")
-    try:
-        return date(int(parts[0]), int(parts[1]), 1)
-    except ValueError:
-        raise ValidationError(f"period must be YYYY-MM: {text!r}", code="period_invalid") from None
 
 
 def schedule(
@@ -57,7 +37,7 @@ def schedule(
     rows: list[dict[str, int | str]] = []
     book = cost_cents
     for index in range(1, life_months + 1):
-        period = add_months(acquired_on, index)
+        period = add_month_starts(acquired_on, index)
         if index == life_months:
             amount = book - residual_cents
         elif method == "straight_line":

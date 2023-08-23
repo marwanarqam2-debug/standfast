@@ -8,7 +8,6 @@ import pytest
 
 from standfast.certification_types import set_certification_type_status
 from standfast.certifications import (
-    add_months,
     derived_status,
     expiry_for,
     get_certification,
@@ -17,6 +16,7 @@ from standfast.certifications import (
     renew_certification,
     revoke_certification,
 )
+from standfast.dates import add_months
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.store import Database
 from standfast.workforce import create_crew

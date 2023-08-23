@@ -7,7 +7,8 @@ import io
 from datetime import date
 
 from standfast.data_export import guard_formula_cell
-from standfast.depreciation import add_months, month_label, parse_period, schedule
+from standfast.dates import add_month_starts, month_label, parse_period
+from standfast.depreciation import schedule
 from standfast.errors import ValidationError
 from standfast.files import write_private_file
 from standfast.store import Database, Row, fetch_all
@@ -147,7 +148,7 @@ def depreciation_forecast(db: Database, *, from_period: str, months: int = 12) -
     if months > 60:
         raise ValidationError("depreciation forecast is at most 60 months", code="forecast_wide")
     start = parse_period(from_period)
-    labels = [month_label(add_months(start, offset - 1)) for offset in range(1, months + 1)]
+    labels = [month_label(add_month_starts(start, offset - 1)) for offset in range(1, months + 1)]
     totals = dict.fromkeys(labels, 0)
     with db.read() as conn:
         assets = fetch_all(conn, "SELECT * FROM assets WHERE status = 'in_service' ORDER BY id")
