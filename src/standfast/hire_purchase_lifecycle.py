@@ -234,3 +234,108 @@ def record_payment(
             },
         )
     return get_agreement(db, agreement_id, as_of=paid_on)
+
+
+def arrears_detail(conn: sqlite3.Connection, agreement: Row, *, as_of: date) -> Row:
+    """Overdue instalments, oldest age and ageing bucket as of a date."""
+    overdue = [
+        row
+        for row in _schedule(conn, int(agreement["id"]))
+        if date.fromisoformat(str(row["due_on"])) <= as_of
+        and int(row["paid_cents"]) < int(row["amount_cents"])
+    ]
+    arrears = sum(int(row["amount_cents"]) - int(row["paid_cents"]) for row in overdue)
+    oldest_days = (as_of - date.fromisoformat(str(overdue[0]["due_on"]))).days if overdue else 0
+    if arrears == 0:
+        bucket = "current"
+    elif oldest_days <= 30:
+        bucket = "1-30"
+    elif oldest_days <= 60:
+        bucket = "31-60"
+    elif oldest_days <= 90:
+        bucket = "61-90"
+    else:
+        bucket = "90+"
+    return {
+        "arrears_cents": arrears,
+        "overdue_instalments": len(overdue),
+        "oldest_overdue_days": oldest_days,
+        "ageing_bucket": bucket,
+    }
+
+
+def mark_defaulted(
+    db: Database,
+    *,
+    actor: str,
+    agreement_id: int,
+    as_of: date,
+    reason: str,
+    grace_days: int = 0,
+) -> Row:
+    """Active -> defaulted, only when genuinely in arrears past grace."""
+    actor = require_actor(actor)
+    reason = require_text(reason, field="default reason")
+    if grace_days < 0:
+        raise ValidationError("grace days must not be negative", code="hp_grace_invalid")
+    with db.transaction() as conn:
+        agreement = agreement_row(conn, agreement_id)
+        if agreement["status"] != "active":
+            raise StateError(
+                f"only an active agreement can default (this is {agreement['status']})",
+                code="hp_not_active",
+            )
+        detail = arrears_detail(conn, agreement, as_of=as_of)
+        if detail["arrears_cents"] == 0 or int(detail["oldest_overdue_days"]) <= grace_days:
+            raise ConflictError(
+                "agreement is not in arrears beyond the grace period",
+                code="hp_not_in_arrears",
+            )
+        conn.execute(
+            "UPDATE hp_agreements SET status = 'defaulted', defaulted_on = ?,"
+            " default_reason = ? WHERE id = ?",
+            (as_of.isoformat(), reason, agreement_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="hp.default",
+            entity_type="hp_agreement",
+            entity_id=agreement_id,
+            detail={"reason": reason, **detail},
+        )
+    return get_agreement(db, agreement_id, as_of=as_of)
+
+
+def reinstate_agreement(db: Database, *, actor: str, agreement_id: int, as_of: date) -> Row:
+    """Defaulted -> active once arrears are fully cleared."""
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        agreement = agreement_row(conn, agreement_id)
+        if agreement["status"] != "defaulted":
+            raise StateError(
+                f"only a defaulted agreement can reinstate (this is {agreement['status']})",
+                code="hp_not_defaulted",
+            )
+        detail = arrears_detail(conn, agreement, as_of=as_of)
+        if detail["arrears_cents"] > 0:
+            raise ConflictError(
+                f"arrears of {detail['arrears_cents']} cents remain; "
+                "reinstatement needs them cleared",
+                code="hp_arrears_outstanding",
+            )
+        # defaulted_on/reason stay as the last default's record; the
+        # audit trail holds the full sequence.
+        conn.execute(
+            "UPDATE hp_agreements SET status = 'active' WHERE id = ?",
+            (agreement_id,),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="hp.reinstate",
+            entity_type="hp_agreement",
+            entity_id=agreement_id,
+            detail={"as_of": as_of.isoformat()},
+        )
+    return get_agreement(db, agreement_id, as_of=as_of)
