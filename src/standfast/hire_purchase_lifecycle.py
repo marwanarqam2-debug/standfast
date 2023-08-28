@@ -27,6 +27,7 @@ from standfast.hire_purchase import (
     derived_balances,
     get_agreement,
 )
+from standfast.hire_purchase_math import settlement_figure
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
@@ -339,3 +340,140 @@ def reinstate_agreement(db: Database, *, actor: str, agreement_id: int, as_of: d
             detail={"as_of": as_of.isoformat()},
         )
     return get_agreement(db, agreement_id, as_of=as_of)
+
+
+def settlement_quote(db: Database, agreement_id: int, *, as_of: date) -> Row:
+    """Early-settlement figure without changing anything."""
+    with db.read() as conn:
+        agreement = agreement_row(conn, agreement_id)
+        if agreement["status"] not in ("active", "defaulted"):
+            raise StateError(
+                f"settlement needs an active agreement (this is {agreement['status']})",
+                code="hp_not_active",
+            )
+        figure = settlement_figure(_schedule(conn, agreement_id), as_of=as_of)
+        return {
+            "agreement_id": agreement_id,
+            "reference": agreement["reference"],
+            "status": agreement["status"],
+            "as_of": as_of.isoformat(),
+            **figure,
+        }
+
+
+def settle_agreement(
+    db: Database,
+    *,
+    actor: str,
+    agreement_id: int,
+    settled_on: date,
+    method: str = "bank",
+) -> Row:
+    """Pay the settlement figure, rebate unearned interest, transfer title."""
+    actor = require_actor(actor)
+    method = require_choice(method, PAYMENT_METHODS, field="payment method")
+    with db.transaction() as conn:
+        agreement = agreement_row(conn, agreement_id)
+        if agreement["status"] not in ("active", "defaulted"):
+            raise StateError(
+                f"settlement needs an active agreement (this is {agreement['status']})",
+                code="hp_not_active",
+            )
+        figure = settlement_figure(_schedule(conn, agreement_id), as_of=settled_on)
+        amount = int(figure["settlement_cents"])
+        if amount > 0:
+            conn.execute(
+                "INSERT INTO hp_payments (agreement_id, kind, paid_on, amount_cents,"
+                " method, created_by, created_at) VALUES (?, 'settlement', ?, ?, ?, ?, ?)",
+                (agreement_id, settled_on.isoformat(), amount, method, actor, db.now_iso()),
+            )
+        transfer_ownership(conn, agreement_id)
+        # No rebate left means every instalment was due: that is
+        # completion by payment, not an early settlement.
+        if int(figure["rebate_cents"]) > 0:
+            conn.execute(
+                "UPDATE hp_agreements SET status = 'settled', settled_on = ?,"
+                " settlement_cents = ?, rebate_cents = ? WHERE id = ?",
+                (settled_on.isoformat(), amount, figure["rebate_cents"], agreement_id),
+            )
+            action = "hp.settle"
+        else:
+            conn.execute(
+                "UPDATE hp_agreements SET status = 'completed', completed_on = ? WHERE id = ?",
+                (settled_on.isoformat(), agreement_id),
+            )
+            action = "hp.complete"
+        db.audit(
+            conn,
+            actor=actor,
+            action=action,
+            entity_type="hp_agreement",
+            entity_id=agreement_id,
+            detail=figure,
+        )
+    return get_agreement(db, agreement_id, as_of=settled_on)
+
+
+def repossess_agreement(
+    db: Database,
+    *,
+    actor: str,
+    agreement_id: int,
+    repossessed_on: date,
+    reason: str,
+    damaged: dict[str, int] | None = None,
+) -> Row:
+    """Take the units back: serviceable to pool, damaged to damaged pool.
+
+    Only from ``defaulted`` -- repossession follows a marked default,
+    never a quiet active agreement. Payments made stay made; any
+    shortfall argument is outside the stock record.
+    """
+    actor = require_actor(actor)
+    reason = require_text(reason, field="repossession reason")
+    damaged = damaged or {}
+    with db.transaction() as conn:
+        agreement = agreement_row(conn, agreement_id)
+        if agreement["status"] != "defaulted":
+            raise StateError(
+                f"repossession needs a defaulted agreement (this is {agreement['status']})",
+                code="hp_not_defaulted",
+            )
+        lines = _lines(conn, agreement_id)
+        known = {str(line["sku"]) for line in lines}
+        unknown = sorted(set(damaged) - known)
+        if unknown:
+            raise ValidationError(
+                f"damaged units named for components not on the agreement: {unknown}",
+                code="hp_damaged_unknown_sku",
+            )
+        for line in lines:
+            hurt = damaged.get(str(line["sku"]), 0)
+            if hurt < 0 or hurt > int(line["quantity"]):
+                raise ValidationError(
+                    f"damaged quantity for {line['sku']} must be 0-{line['quantity']}",
+                    code="hp_damaged_invalid",
+                )
+            if hurt:
+                conn.execute(
+                    "UPDATE components SET stock_damaged = stock_damaged + ? WHERE id = ?",
+                    (hurt, line["component_id"]),
+                )
+                conn.execute(
+                    "UPDATE hp_lines SET damaged_on_repossession = ? WHERE id = ?",
+                    (hurt, line["id"]),
+                )
+        conn.execute(
+            "UPDATE hp_agreements SET status = 'repossessed', repossessed_on = ?,"
+            " repossession_reason = ? WHERE id = ?",
+            (repossessed_on.isoformat(), reason, agreement_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="hp.repossess",
+            entity_type="hp_agreement",
+            entity_id=agreement_id,
+            detail={"reason": reason, "damaged": damaged},
+        )
+    return get_agreement(db, agreement_id, as_of=repossessed_on)
