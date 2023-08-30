@@ -1,4 +1,4 @@
-"""Commercial documents: tender bid summary and budget variance.
+"""Commercial documents: tender bid, budget variance, HP statement.
 
 Both are internal decision documents assembled from the same records
 the reports show -- the bid summary is what goes in the tender file
@@ -13,6 +13,7 @@ from datetime import date
 from standfast.budget_reports import forecast_report, variance_report
 from standfast.documents.builders import _party
 from standfast.documents.core import new_document
+from standfast.hire_purchase import get_agreement
 from standfast.money import format_money
 from standfast.store import Database, Row
 from standfast.tenders import get_tender
@@ -156,5 +157,92 @@ def budget_variance_document(db: Database, budget_id: int, *, issued_on: date | 
         notes=[
             "Actuals are operational records, not accounting entries; "
             "unmeasured categories say so rather than showing zero."
+        ],
+    )
+
+
+def hp_statement_document(db: Database, agreement_id: int, *, issued_on: date | None = None) -> Row:
+    """Hire-purchase statement: lines, schedule, payments, balance."""
+    agreement = get_agreement(db, agreement_id, as_of=issued_on)
+    name, lines = _party(db, int(agreement["customer_id"]))
+    line_rows = [
+        [
+            str(line["sku"]),
+            str(line["component_name"]),
+            str(line["quantity"]),
+            format_money(int(line["unit_price_cents"])),
+            format_money(int(line["line_total_cents"])),
+        ]
+        for line in agreement["lines"]
+    ]
+    schedule_rows = [
+        [
+            str(row["instalment_no"]),
+            str(row["due_on"]),
+            format_money(int(row["amount_cents"])),
+            format_money(int(row["principal_cents"])),
+            format_money(int(row["interest_cents"])),
+            format_money(int(row["paid_cents"])),
+            format_money(int(row["balance_after_cents"])),
+        ]
+        for row in agreement["schedule"]
+    ]
+    payment_rows = [
+        [
+            str(payment["paid_on"]),
+            str(payment["kind"]),
+            str(payment["method"]),
+            format_money(int(payment["amount_cents"])),
+        ]
+        for payment in agreement["payments"]
+    ]
+    return new_document(
+        db,
+        kind="hp_statement",
+        title="Hire-Purchase Statement",
+        reference=str(agreement["reference"]),
+        party_name=name,
+        party_lines=lines,
+        issued_on=issued_on,
+        meta=[
+            ("Status", str(agreement["status"])),
+            ("Start", str(agreement["start_on"])),
+            ("Term (months)", str(agreement["term_months"])),
+            ("Annual interest", _bp_text(int(agreement["interest_rate_bp"]))),
+            ("Arrears", format_money(int(agreement["arrears_cents"]))),
+        ],
+        sections=[
+            {
+                "heading": "Components",
+                "table": {
+                    "headers": ["SKU", "Component", "Qty", "Unit price", "Line total"],
+                    "rows": line_rows,
+                },
+            },
+            {
+                "heading": "Instalment schedule",
+                "table": {
+                    "headers": ["No", "Due", "Amount", "Principal", "Interest", "Paid", "Balance"],
+                    "rows": schedule_rows,
+                },
+            },
+            {
+                "heading": "Payments",
+                "table": {
+                    "headers": ["Date", "Kind", "Method", "Amount"],
+                    "rows": payment_rows,
+                },
+            },
+        ],
+        totals=[
+            ("Cash price", int(agreement["cash_price_cents"])),
+            ("Deposit", -int(agreement["deposit_cents"])),
+            ("Total interest", int(agreement["total_interest_cents"])),
+            ("Remaining on schedule", int(agreement["remaining_cents"])),
+        ],
+        notes=[
+            "Ownership transfers when the schedule is paid in full or "
+            "the agreement is settled early; early settlement rebates "
+            "unearned interest."
         ],
     )

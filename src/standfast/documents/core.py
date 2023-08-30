@@ -44,6 +44,7 @@ DOCUMENT_KINDS = (
     "customer_pack",
     "tender_bid",
     "budget_variance",
+    "hp_statement",
 )
 
 _NUMBER_PREFIX = {
@@ -60,6 +61,7 @@ _NUMBER_PREFIX = {
     "customer_pack": "PACK",
     "tender_bid": "BID",
     "budget_variance": "BVAR",
+    "hp_statement": "HPS",
 }
 
 FORMATS = ("text", "html", "json")
