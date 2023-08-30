@@ -45,6 +45,7 @@ _TABLES = frozenset(
         "subcontractors",
         "tenders",
         "transfer_orders",
+        "waste_consignments",
     }
 )
 
