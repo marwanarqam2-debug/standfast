@@ -486,10 +486,12 @@ from standfast.notification_expiry import (  # noqa: E402
     run_policy_reminders,
     run_tender_reminders,
 )
+from standfast.notification_hp import run_hp_reminders  # noqa: E402
 
 __all__ = [
     "run_contract_reminders",
     "run_credit_reminders",
+    "run_hp_reminders",
     "run_policy_reminders",
     "run_tender_reminders",
 ]

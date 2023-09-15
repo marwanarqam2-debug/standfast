@@ -122,6 +122,15 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "reserving further hires.\n\n{company_name}",
     ),
     (
+        "hp_arrears",
+        "email",
+        "Hire-purchase {agreement_reference}: instalments overdue",
+        "Dear {customer_name},\n\nHire-purchase agreement "
+        "{agreement_reference} has {overdue_instalments} overdue "
+        "instalment(s) totalling {arrears}. Please arrange payment "
+        "or contact us.\n\n{company_name}",
+    ),
+    (
         "tagged_missing",
         "email",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
