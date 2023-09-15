@@ -34,6 +34,9 @@ from standfast.analytics.metrics_operations import (
     budgets_section,
     credit_section,
     dispatch_section,
+    environment_section,
+    gate_section,
+    hire_purchase_section,
     kits_section,
     sites_section,
     tagged_section,
@@ -444,5 +447,8 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "kits": kits_section(conn, effective),
             "tagged_units": tagged_section(conn, effective),
             "credit": credit_section(conn, effective),
+            "hire_purchase": hire_purchase_section(conn, effective),
+            "environment": environment_section(conn, effective),
+            "gate": gate_section(conn, effective),
             "audit": _audit(conn, effective),
         }
