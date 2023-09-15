@@ -235,6 +235,39 @@ _ENTITY_SPEC: dict[str, str] = {
         "settled_invoices overdue_invoices outstanding_cents credit_limit_cents "
         "recommended_limit_cents created_by created_at"
     ),
+    "hp_agreements": (
+        "id reference customer_id status start_on term_months deposit_cents "
+        "cash_price_cents financed_cents interest_rate_bp total_interest_cents "
+        "total_payable_cents instalment_cents notes activated_on completed_on "
+        "settled_on settlement_cents rebate_cents defaulted_on default_reason "
+        "repossessed_on repossession_reason cancelled_on cancel_reason "
+        "created_by created_at"
+    ),
+    "hp_lines": (
+        "id agreement_id component_id quantity unit_price_cents "
+        "line_total_cents damaged_on_repossession created_by created_at"
+    ),
+    "hp_schedule": (
+        "id agreement_id instalment_no due_on amount_cents principal_cents "
+        "interest_cents balance_after_cents paid_cents"
+    ),
+    "hp_payments": (
+        "id agreement_id kind paid_on amount_cents method reference_text "
+        "notes created_by created_at"
+    ),
+    "waste_streams": (
+        "id code name category hazardous recyclable status notes created_by created_at"
+    ),
+    "waste_consignments": (
+        "id reference stream_id yard_id incident_id carrier_name carrier_licence "
+        "destination destination_type weight_grams consigned_on transfer_note_ref "
+        "cost_cents status void_reason voided_on notes created_by created_at"
+    ),
+    "gate_movements": (
+        "id yard_id kind subject_name company vehicle_id member_id delivery_id "
+        "job_id site_id purpose host_name entered_at exited_at notes "
+        "created_by created_at"
+    ),
 }
 
 # entity -> (table, columns in export order)
@@ -264,6 +297,8 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "tenders": ("tender_checklist_items", "tender_id", "checklist"),
     "kits": ("kit_items", "kit_id", "items"),
     "tagged_units": ("scan_events", "tagged_unit_id", "scan_events"),
+    "hp_agreements": ("hp_lines", "agreement_id", "lines"),
+    "waste_streams": ("waste_consignments", "stream_id", "consignments"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
