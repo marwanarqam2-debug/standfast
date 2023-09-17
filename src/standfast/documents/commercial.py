@@ -12,7 +12,7 @@ from datetime import date
 
 from standfast.budget_reports import forecast_report, variance_report
 from standfast.documents.builders import _party
-from standfast.documents.core import new_document
+from standfast.documents.core import lines_section, new_document, table_section
 from standfast.hire_purchase import get_agreement
 from standfast.money import format_money
 from standfast.store import Database, Row
@@ -28,24 +28,22 @@ def tender_bid_document(db: Database, tender_id: int, *, issued_on: date | None 
     name, lines = _party(db, int(tender["customer_id"]))
     assessment = tender["assessment"]
     sections: list[Row] = [
-        {
-            "heading": "Bid/no-bid checklist",
-            "table": {
-                "headers": ["Criterion", "Weight", "Score", "Notes"],
-                "rows": [
-                    [
-                        str(item["criterion"]),
-                        str(item["weight"]),
-                        "unscored" if item["score"] is None else str(item["score"]),
-                        str(item["notes"] or ""),
-                    ]
-                    for item in tender["checklist"]
-                ],
-            },
-        },
-        {
-            "heading": "Assessment",
-            "lines": [
+        table_section(
+            "Bid/no-bid checklist",
+            ["Criterion", "Weight", "Score", "Notes"],
+            [
+                [
+                    str(item["criterion"]),
+                    str(item["weight"]),
+                    "unscored" if item["score"] is None else str(item["score"]),
+                    str(item["notes"] or ""),
+                ]
+                for item in tender["checklist"]
+            ],
+        ),
+        lines_section(
+            "Assessment",
+            [
                 f"Weighted score: {_bp_text(assessment['score_bp'])} "
                 f"({assessment['scored_count']} of {assessment['item_count']} criteria scored).",
                 "Recommendation: "
@@ -57,7 +55,7 @@ def tender_bid_document(db: Database, tender_id: int, *, issued_on: date | None 
                 + f" (bid at {_bp_text(assessment['bid_threshold_bp'])}, "
                 f"marginal at {_bp_text(assessment['marginal_threshold_bp'])}).",
             ],
-        },
+        ),
     ]
     return new_document(
         db,
@@ -128,27 +126,23 @@ def budget_variance_document(db: Database, budget_id: int, *, issued_on: date | 
             ("As of", effective.isoformat()),
         ],
         sections=[
-            {
-                "heading": "Variance by category and month",
-                "table": {
-                    "headers": [
-                        "Category",
-                        "Month",
-                        "Budget",
-                        "Actual",
-                        "Variance",
-                        "Favourable",
-                    ],
-                    "rows": rows,
-                },
-            },
-            {
-                "heading": "Rolling forecast",
-                "table": {
-                    "headers": ["Category", "Budget", "Actual elapsed", "Forecast", "Run-rate"],
-                    "rows": forecast_rows,
-                },
-            },
+            table_section(
+                "Variance by category and month",
+                [
+                    "Category",
+                    "Month",
+                    "Budget",
+                    "Actual",
+                    "Variance",
+                    "Favourable",
+                ],
+                rows,
+            ),
+            table_section(
+                "Rolling forecast",
+                ["Category", "Budget", "Actual elapsed", "Forecast", "Run-rate"],
+                forecast_rows,
+            ),
         ],
         totals=[
             ("Budget surplus", int(variance["budget_surplus_cents"])),
@@ -212,27 +206,15 @@ def hp_statement_document(db: Database, agreement_id: int, *, issued_on: date | 
             ("Arrears", format_money(int(agreement["arrears_cents"]))),
         ],
         sections=[
-            {
-                "heading": "Components",
-                "table": {
-                    "headers": ["SKU", "Component", "Qty", "Unit price", "Line total"],
-                    "rows": line_rows,
-                },
-            },
-            {
-                "heading": "Instalment schedule",
-                "table": {
-                    "headers": ["No", "Due", "Amount", "Principal", "Interest", "Paid", "Balance"],
-                    "rows": schedule_rows,
-                },
-            },
-            {
-                "heading": "Payments",
-                "table": {
-                    "headers": ["Date", "Kind", "Method", "Amount"],
-                    "rows": payment_rows,
-                },
-            },
+            table_section(
+                "Components", ["SKU", "Component", "Qty", "Unit price", "Line total"], line_rows
+            ),
+            table_section(
+                "Instalment schedule",
+                ["No", "Due", "Amount", "Principal", "Interest", "Paid", "Balance"],
+                schedule_rows,
+            ),
+            table_section("Payments", ["Date", "Kind", "Method", "Amount"], payment_rows),
         ],
         totals=[
             ("Cash price", int(agreement["cash_price_cents"])),

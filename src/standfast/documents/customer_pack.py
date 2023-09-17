@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.documents.builders import _party
-from standfast.documents.core import new_document
+from standfast.documents.core import new_document, table_section
 from standfast.errors import NotFoundError
 from standfast.inspections import inspection_due
 from standfast.money import format_money
@@ -107,114 +107,100 @@ def customer_pack_document(db: Database, customer_id: int, *, as_of: date | None
     ]
     statement = customer_statement(db, customer_id, as_of=effective)
     sections: list[Row] = [
-        {
-            "heading": "Active hires",
-            "table": {
-                "headers": ["Reference", "Status", "Site", "Start", "Expected end", "Units out"],
-                "rows": [
-                    [
-                        str(hire["reference"]),
-                        str(hire["status"]),
-                        str(hire["site_name"] or "-"),
-                        str(hire["start_date"]),
-                        str(hire["expected_end_date"]),
-                        str(hire["units_outstanding"]),
-                    ]
-                    for hire in hires
-                ],
-            },
-        },
-        {
-            "heading": "Inspections due within 14 days",
-            "table": {
-                "headers": ["Hire", "Next due", "Days overdue", "Open defects"],
-                "rows": [
-                    [
-                        str(row["hire_reference"]),
-                        str(row["next_due_date"]),
-                        str(row["days_overdue"]),
-                        str(row["open_defects"]),
-                    ]
-                    for row in due
-                ],
-            },
-        },
-        {
-            "heading": "Open snags",
-            "table": {
-                "headers": ["Reference", "Hire", "Title", "Severity", "Status", "Due"],
-                "rows": [
-                    [
-                        str(snag["reference"]),
-                        str(snag["hire_reference"]),
-                        str(snag["title"]),
-                        str(snag["severity"]),
-                        str(snag["status"]),
-                        str(snag["due_on"] or "-"),
-                    ]
-                    for snag in snags
-                ],
-            },
-        },
-        {
-            "heading": "Open invoices",
-            "table": {
-                "headers": ["Reference", "Issued", "Due", "Total", "Balance"],
-                "rows": [
-                    [
-                        str(invoice["reference"]),
-                        str(invoice["issued_on"] or "-"),
-                        str(invoice["due_on"] or "-"),
-                        format_money(int(invoice["total_cents"])),
-                        format_money(int(invoice["balance_cents"])),
-                    ]
-                    for invoice in open_invoices
-                ],
-            },
-        },
-        {
-            "heading": "Framework contracts",
-            "table": {
-                "headers": ["Reference", "Title", "Starts", "Ends"],
-                "rows": [
-                    [
-                        str(contract["reference"]),
-                        str(contract["title"]),
-                        str(contract["starts_on"]),
-                        str(contract["ends_on"]),
-                    ]
-                    for contract in contracts
-                ],
-            },
-        },
-        {
-            "heading": "Crew inductions current on your sites",
-            "table": {
-                "headers": ["Site", "Crew member", "Induction expires"],
-                "rows": [
-                    [
-                        str(row["site_name"]),
-                        str(row["member_name"]),
-                        str(row["expires_on"]),
-                    ]
-                    for row in inductions
-                ],
-            },
-        },
-        {
-            "heading": "Crew certifications current",
-            "table": {
-                "headers": ["Crew member", "Certification", "Expires"],
-                "rows": [
-                    [
-                        str(row["member_name"]),
-                        str(row["cert_name"]),
-                        str(row["expires_on"] or "no expiry"),
-                    ]
-                    for row in certifications
-                ],
-            },
-        },
+        table_section(
+            "Active hires",
+            ["Reference", "Status", "Site", "Start", "Expected end", "Units out"],
+            [
+                [
+                    str(hire["reference"]),
+                    str(hire["status"]),
+                    str(hire["site_name"] or "-"),
+                    str(hire["start_date"]),
+                    str(hire["expected_end_date"]),
+                    str(hire["units_outstanding"]),
+                ]
+                for hire in hires
+            ],
+        ),
+        table_section(
+            "Inspections due within 14 days",
+            ["Hire", "Next due", "Days overdue", "Open defects"],
+            [
+                [
+                    str(row["hire_reference"]),
+                    str(row["next_due_date"]),
+                    str(row["days_overdue"]),
+                    str(row["open_defects"]),
+                ]
+                for row in due
+            ],
+        ),
+        table_section(
+            "Open snags",
+            ["Reference", "Hire", "Title", "Severity", "Status", "Due"],
+            [
+                [
+                    str(snag["reference"]),
+                    str(snag["hire_reference"]),
+                    str(snag["title"]),
+                    str(snag["severity"]),
+                    str(snag["status"]),
+                    str(snag["due_on"] or "-"),
+                ]
+                for snag in snags
+            ],
+        ),
+        table_section(
+            "Open invoices",
+            ["Reference", "Issued", "Due", "Total", "Balance"],
+            [
+                [
+                    str(invoice["reference"]),
+                    str(invoice["issued_on"] or "-"),
+                    str(invoice["due_on"] or "-"),
+                    format_money(int(invoice["total_cents"])),
+                    format_money(int(invoice["balance_cents"])),
+                ]
+                for invoice in open_invoices
+            ],
+        ),
+        table_section(
+            "Framework contracts",
+            ["Reference", "Title", "Starts", "Ends"],
+            [
+                [
+                    str(contract["reference"]),
+                    str(contract["title"]),
+                    str(contract["starts_on"]),
+                    str(contract["ends_on"]),
+                ]
+                for contract in contracts
+            ],
+        ),
+        table_section(
+            "Crew inductions current on your sites",
+            ["Site", "Crew member", "Induction expires"],
+            [
+                [
+                    str(row["site_name"]),
+                    str(row["member_name"]),
+                    str(row["expires_on"]),
+                ]
+                for row in inductions
+            ],
+        ),
+        table_section(
+            "Crew certifications current",
+            ["Crew member", "Certification", "Expires"],
+            [
+                [
+                    str(row["member_name"]),
+                    str(row["cert_name"]),
+                    str(row["expires_on"] or "no expiry"),
+                ]
+                for row in certifications
+            ],
+        ),
     ]
     return new_document(
         db,

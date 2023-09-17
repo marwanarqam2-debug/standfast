@@ -13,7 +13,7 @@ from datetime import date
 from standfast.billing import chargeable_weeks
 from standfast.contract_reports import commitment_report
 from standfast.contracts import get_contract
-from standfast.documents.core import new_document
+from standfast.documents.core import new_document, table_section
 from standfast.errors import NotFoundError
 from standfast.hires import get_hire
 from standfast.money import format_money
@@ -93,13 +93,9 @@ def hire_contract_document(db: Database, hire_id: int, *, issued_on: date | None
         issued_on=issued_on,
         meta=meta,
         sections=[
-            {
-                "heading": "Components",
-                "table": {
-                    "headers": ["SKU", "Description", "Qty", "Weekly rate", "Weeks", "Amount"],
-                    "rows": rows,
-                },
-            }
+            table_section(
+                "Components", ["SKU", "Description", "Qty", "Weekly rate", "Weeks", "Amount"], rows
+            )
         ],
         totals=[
             ("Hire total (expected period, ex-tax)", hire_total),
@@ -150,13 +146,7 @@ def quote_document(db: Database, quote_id: int, *, issued_on: date | None = None
         issued_on=issued_on,
         meta=meta,
         sections=[
-            {
-                "heading": "Lines",
-                "table": {
-                    "headers": ["Item", "Description", "Qty", "Rate", "Weeks", "Amount"],
-                    "rows": rows,
-                },
-            }
+            table_section("Lines", ["Item", "Description", "Qty", "Rate", "Weeks", "Amount"], rows)
         ],
         totals=[
             ("Subtotal", int(quote["subtotal_cents"])),
@@ -193,49 +183,41 @@ def invoice_document(db: Database, invoice_id: int, *, issued_on: date | None = 
     if invoice["hire_reference"]:
         meta.append(("Hire", str(invoice["hire_reference"])))
     sections: list[Row] = [
-        {
-            "heading": "Lines",
-            "table": {
-                "headers": ["Kind", "Description", "Qty", "Unit price", "Weeks", "Amount"],
-                "rows": rows,
-            },
-        }
+        table_section(
+            "Lines", ["Kind", "Description", "Qty", "Unit price", "Weeks", "Amount"], rows
+        )
     ]
     if invoice["payments"]:
         sections.append(
-            {
-                "heading": "Payments received",
-                "table": {
-                    "headers": ["Date", "Method", "Reference", "Amount"],
-                    "rows": [
-                        [
-                            str(p["paid_on"]),
-                            str(p["method"]),
-                            str(p["reference"] or "-"),
-                            format_money(int(p["amount_cents"])),
-                        ]
-                        for p in invoice["payments"]
-                    ],
-                },
-            }
+            table_section(
+                "Payments received",
+                ["Date", "Method", "Reference", "Amount"],
+                [
+                    [
+                        str(p["paid_on"]),
+                        str(p["method"]),
+                        str(p["reference"] or "-"),
+                        format_money(int(p["amount_cents"])),
+                    ]
+                    for p in invoice["payments"]
+                ],
+            )
         )
     if invoice["credit_notes"]:
         sections.append(
-            {
-                "heading": "Credit notes",
-                "table": {
-                    "headers": ["Reference", "Date", "Reason", "Amount"],
-                    "rows": [
-                        [
-                            str(c["reference"]),
-                            str(c["issued_on"]),
-                            str(c["reason"]),
-                            format_money(int(c["amount_cents"])),
-                        ]
-                        for c in invoice["credit_notes"]
-                    ],
-                },
-            }
+            table_section(
+                "Credit notes",
+                ["Reference", "Date", "Reason", "Amount"],
+                [
+                    [
+                        str(c["reference"]),
+                        str(c["issued_on"]),
+                        str(c["reason"]),
+                        format_money(int(c["amount_cents"])),
+                    ]
+                    for c in invoice["credit_notes"]
+                ],
+            )
         )
     totals = [
         ("Subtotal", int(invoice["subtotal_cents"])),
@@ -293,13 +275,9 @@ def statement_document(db: Database, customer_id: int, *, as_of: date | None = N
             ("Open invoices", str(statement["open_invoice_count"])),
         ],
         sections=[
-            {
-                "heading": "Entries",
-                "table": {
-                    "headers": ["Date", "Kind", "Reference", "Debit", "Credit", "Balance"],
-                    "rows": rows,
-                },
-            }
+            table_section(
+                "Entries", ["Date", "Kind", "Reference", "Debit", "Credit", "Balance"], rows
+            )
         ],
         totals=[
             ("Total invoiced", int(statement["total_invoiced_cents"])),
@@ -346,15 +324,7 @@ def framework_contract_document(
         party_lines=lines,
         issued_on=issued_on,
         meta=meta,
-        sections=[
-            {
-                "heading": "Rebate tiers",
-                "table": {
-                    "headers": ["Spend threshold", "Rebate"],
-                    "rows": tier_rows,
-                },
-            }
-        ],
+        sections=[table_section("Rebate tiers", ["Spend threshold", "Rebate"], tier_rows)],
         totals=[
             ("Net spend to date (ex-tax)", int(commitment["net_spend_cents"])),
             ("Spend remaining to commitment", int(commitment["spend_remaining_cents"])),

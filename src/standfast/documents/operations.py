@@ -13,7 +13,7 @@ from datetime import date
 from standfast.cross_hire import get_cross_hire
 from standfast.delivery_note import delivery_note
 from standfast.documents.builders import _party, _site_line
-from standfast.documents.core import new_document
+from standfast.documents.core import lines_section, new_document, table_section
 from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -84,21 +84,19 @@ def delivery_note_document(db: Database, delivery_id: int, *, issued_on: date | 
         issued_on=issued_on,
         meta=meta,
         sections=[
-            {
-                "heading": "Lines",
-                "table": {
-                    "headers": [
-                        "SKU",
-                        "Description",
-                        "Qty",
-                        "Loaded",
-                        "Delivered",
-                        "Weight kg",
-                        "Condition",
-                    ],
-                    "rows": rows,
-                },
-            }
+            table_section(
+                "Lines",
+                [
+                    "SKU",
+                    "Description",
+                    "Qty",
+                    "Loaded",
+                    "Delivered",
+                    "Weight kg",
+                    "Condition",
+                ],
+                rows,
+            )
         ],
         totals=[("Charge total", int(charge["total_cents"]))],
         notes=notes,
@@ -178,24 +176,22 @@ def handover_certificate_document(
     sections: list[Row] = []
     if defects:
         sections.append(
-            {
-                "heading": "Defects",
-                "table": {
-                    "headers": ["Severity", "Description", "Status", "Resolution"],
-                    "rows": [
-                        [
-                            str(d["severity"]),
-                            str(d["description"]),
-                            str(d["status"]),
-                            str(d["resolution_note"] or "-"),
-                        ]
-                        for d in defects
-                    ],
-                },
-            }
+            table_section(
+                "Defects",
+                ["Severity", "Description", "Status", "Resolution"],
+                [
+                    [
+                        str(d["severity"]),
+                        str(d["description"]),
+                        str(d["status"]),
+                        str(d["resolution_note"] or "-"),
+                    ]
+                    for d in defects
+                ],
+            )
         )
     else:
-        sections.append({"heading": "Defects", "lines": ["No defects recorded."]})
+        sections.append(lines_section("Defects", ["No defects recorded."]))
     notes = [
         "The scaffold was inspected on the date shown with the result "
         "stated. The next statutory inspection is due on the date "
@@ -264,22 +260,20 @@ def transfer_note_document(db: Database, order_id: int, *, issued_on: date | Non
         issued_on=issued_on,
         meta=meta,
         sections=[
-            {
-                "heading": "Lines",
-                "table": {
-                    "headers": [
-                        "SKU",
-                        "Description",
-                        "Source",
-                        "Pool",
-                        "Qty",
-                        "Received",
-                        "Variance",
-                        "In transit",
-                    ],
-                    "rows": rows,
-                },
-            }
+            table_section(
+                "Lines",
+                [
+                    "SKU",
+                    "Description",
+                    "Source",
+                    "Pool",
+                    "Qty",
+                    "Received",
+                    "Variance",
+                    "In transit",
+                ],
+                rows,
+            )
         ],
         notes=notes,
     )
@@ -313,12 +307,7 @@ def subcontractor_work_order_document(
         party_name=str(order["subcontractor_name"]),
         issued_on=issued_on,
         meta=meta,
-        sections=[
-            {
-                "heading": "Work",
-                "lines": [str(order["description"])],
-            }
-        ],
+        sections=[lines_section("Work", [str(order["description"])])],
         totals=[("Agreed price", int(order["agreed_price_cents"]))],
         notes=notes[1:],
     )
@@ -359,13 +348,9 @@ def cross_hire_note_document(db: Database, order_id: int, *, issued_on: date | N
         issued_on=issued_on,
         meta=meta,
         sections=[
-            {
-                "heading": "Quantities",
-                "table": {
-                    "headers": ["Ordered", "Received", "Returned", "Written off", "On hand"],
-                    "rows": rows,
-                },
-            }
+            table_section(
+                "Quantities", ["Ordered", "Received", "Returned", "Written off", "On hand"], rows
+            )
         ],
         totals=[("Period cost", int(order["period_cost_cents"]))],
         notes=notes,

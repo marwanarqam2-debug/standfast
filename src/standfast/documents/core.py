@@ -99,6 +99,16 @@ def new_document(
     }
 
 
+def table_section(heading: str, headers: list[str], rows: list[list[str]]) -> Row:
+    """A document section with a table; the one shape builders use."""
+    return {"heading": heading, "table": {"headers": headers, "rows": rows}}
+
+
+def lines_section(heading: str, lines: list[str]) -> Row:
+    """A document section of plain lines."""
+    return {"heading": heading, "lines": lines}
+
+
 def _money(document: Row, cents: int) -> str:
     code = str(document["company"].get("currency_code") or "")
     return f"{code} {format_money(cents)}" if code else format_money(cents)
