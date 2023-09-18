@@ -11,8 +11,7 @@ from datetime import date
 
 from standfast.credit import credit_watchlist
 from standfast.money import format_money
-from standfast.notification_generators import _result, _tally
-from standfast.notifications import queue_notification
+from standfast.notification_generators import _queue_internal, _result
 from standfast.settings import company_profile
 from standfast.store import Database, Row
 from standfast.tagged_reports import missing_tagged_units
@@ -43,14 +42,12 @@ def run_credit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     month = as_of.isoformat()[:7]
     with db.transaction() as conn:
         for row in watchlist:
-            queued = queue_notification(
+            _queue_internal(
                 conn,
                 db,
                 actor=actor,
-                template_code="credit_watchlist",
-                customer_id=None,
                 recipient=recipient,
-                channel="email",
+                template_code="credit_watchlist",
                 variables={
                     "customer_name": row["customer_name"],
                     "score": row["score"],
@@ -64,17 +61,15 @@ def run_credit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                 entity_type="customer",
                 entity_id=int(row["customer_id"]),
                 due_on=as_of.isoformat(),
+                result=result,
             )
-            _tally(result, queued)
         for unit in missing:
-            queued = queue_notification(
+            _queue_internal(
                 conn,
                 db,
                 actor=actor,
-                template_code="tagged_missing",
-                customer_id=None,
                 recipient=recipient,
-                channel="email",
+                template_code="tagged_missing",
                 variables={
                     "tag_code": unit["code"],
                     "sku": unit["sku"],
@@ -82,10 +77,10 @@ def run_credit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                     "expected_end_date": unit["expected_end_date"],
                     "company_name": company,
                 },
-                dedupe_key=(f"tagged:{unit['id']}:missing:{unit['expected_end_date']}"),
+                dedupe_key=f"tagged:{unit['id']}:missing:{unit['expected_end_date']}",
                 entity_type="tagged_unit",
                 entity_id=int(unit["id"]),
                 due_on=str(unit["expected_end_date"]),
+                result=result,
             )
-            _tally(result, queued)
     return result

@@ -79,6 +79,38 @@ def _tally(result: Row, queued: Row | None) -> None:
         result["notification_ids"].append(int(queued["id"]))
 
 
+def _queue_internal(
+    conn: sqlite3.Connection,
+    db: Database,
+    *,
+    actor: str,
+    recipient: str,
+    template_code: str,
+    variables: dict[str, Any],
+    dedupe_key: str,
+    entity_type: str,
+    entity_id: int,
+    due_on: str | None,
+    result: Row,
+) -> None:
+    """Queue one internal (company-email) reminder and tally it."""
+    queued = queue_notification(
+        conn,
+        db,
+        actor=actor,
+        template_code=template_code,
+        customer_id=None,
+        recipient=recipient,
+        channel="email",
+        variables=variables,
+        dedupe_key=dedupe_key,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        due_on=due_on,
+    )
+    _tally(result, queued)
+
+
 def _customer_map(conn: sqlite3.Connection, customer_ids: set[int]) -> dict[int, Row]:
     """Customers by id in one query -- generators never fetch per row."""
     if not customer_ids:

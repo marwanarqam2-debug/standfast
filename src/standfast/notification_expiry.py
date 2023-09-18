@@ -12,10 +12,9 @@ from datetime import date, timedelta
 from standfast.notification_generators import (
     _customer_map,
     _queue_for_customer,
+    _queue_internal,
     _result,
-    _tally,
 )
-from standfast.notifications import queue_notification
 from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_all
 from standfast.validate import require_actor
@@ -121,14 +120,12 @@ def run_policy_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         for policy in policies:
             days_remaining = (date.fromisoformat(str(policy["valid_to"])) - as_of).days
             for stage in _stages_due(days_remaining, POLICY_REMINDER_STAGES_DAYS):
-                queued = queue_notification(
+                _queue_internal(
                     conn,
                     db,
                     actor=actor,
-                    template_code="policy_expiring",
-                    customer_id=None,
                     recipient=recipient,
-                    channel="email",
+                    template_code="policy_expiring",
                     variables={
                         "policy_reference": policy["reference"],
                         "policy_kind": policy["kind"],
@@ -140,17 +137,15 @@ def run_policy_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                     entity_type="insurance_policy",
                     entity_id=int(policy["id"]),
                     due_on=str(policy["valid_to"]),
+                    result=result,
                 )
-                _tally(result, queued)
         for policy in latest_lapsed.values():
-            queued = queue_notification(
+            _queue_internal(
                 conn,
                 db,
                 actor=actor,
-                template_code="policy_expiring",
-                customer_id=None,
                 recipient=recipient,
-                channel="email",
+                template_code="policy_expiring",
                 variables={
                     "policy_reference": policy["reference"],
                     "policy_kind": policy["kind"],
@@ -162,8 +157,8 @@ def run_policy_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                 entity_type="insurance_policy",
                 entity_id=int(policy["id"]),
                 due_on=str(policy["valid_to"]),
+                result=result,
             )
-            _tally(result, queued)
     return result
 
 
@@ -205,14 +200,12 @@ def run_tender_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                 ]
             )
             for stage in stages:
-                queued = queue_notification(
+                _queue_internal(
                     conn,
                     db,
                     actor=actor,
-                    template_code="tender_deadline",
-                    customer_id=None,
                     recipient=recipient,
-                    channel="email",
+                    template_code="tender_deadline",
                     variables={
                         "tender_reference": tender["reference"],
                         "tender_title": tender["title"],
@@ -225,6 +218,6 @@ def run_tender_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                     entity_type="tender",
                     entity_id=int(tender["id"]),
                     due_on=str(tender["deadline_date"]),
+                    result=result,
                 )
-                _tally(result, queued)
     return result
