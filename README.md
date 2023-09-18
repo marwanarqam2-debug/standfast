@@ -15,8 +15,10 @@ forecasting with stock-out risk and purchase recommendations,
 framework contracts with rebate tiers and call-off orders, a fixed
 asset register with depreciation, dispatch route planning with
 vehicle assignment and driver-hours checks, site inductions, access
-keys, toolbox talks, weather delays and snagging, and
-export/import/backup/restore, all
+keys, toolbox talks, weather delays and snagging,
+hire-purchase (rent-to-own) agreements with amortisation and
+settlement rebates, waste consignments with diversion and carbon
+reporting, a yard gate log, and export/import/backup/restore, all
 in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
