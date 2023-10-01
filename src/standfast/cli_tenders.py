@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+)
 from standfast.money import parse_money
 from standfast.tender_conversion import convert_tender_to_quote
 from standfast.tender_reports import deadline_report, pipeline_report, win_loss_report
@@ -23,71 +30,118 @@ from standfast.tenders import (
 )
 from standfast.validate import parse_date
 
+_TENDER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "record a bid opportunity",
+        (
+            ("--customer-id", {"type": int, "required": True}),
+            ("--title", {"required": True}),
+            ("--deadline", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--estimated-value", {"default": "0", "help": "decimal amount"}),
+            ("--win-probability-bp", {"type": int, "default": 0}),
+            ("--site-id", {"type": int}),
+            ("--description", {}),
+            ("--notes", {}),
+        ),
+    ),
+    ("show", "show a tender with checklist and assessment", (("tender_id", {"type": int}),)),
+    (
+        "list",
+        "list tenders by deadline",
+        (("--status", {"choices": list(TENDER_STATUSES)}), ("--customer-id", {"type": int})),
+    ),
+    (
+        "revise",
+        "revise value/probability/deadline while live",
+        (
+            ("tender_id", {"type": int}),
+            ("--estimated-value", {"help": "decimal amount"}),
+            ("--win-probability-bp", {"type": int}),
+            ("--deadline", {"help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+    (
+        "checklist-add",
+        "add a bid/no-bid criterion",
+        (
+            ("tender_id", {"type": int}),
+            ("--criterion", {"required": True}),
+            ("--weight", {"type": int, "required": True, "help": "1 to 10"}),
+        ),
+    ),
+    (
+        "checklist-defaults",
+        "install the standard bid/no-bid criteria (idempotent)",
+        (("tender_id", {"type": int}),),
+    ),
+    (
+        "checklist-score",
+        "score a criterion 0 to 5",
+        (
+            ("tender_id", {"type": int}),
+            ("--criterion", {"required": True}),
+            ("--score", {"type": int, "required": True}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "submit",
+        "mark submitted (not after the deadline)",
+        (
+            ("tender_id", {"type": int}),
+            ("--submitted-on", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "decide",
+        "record won/lost (lost needs a reason)",
+        (
+            ("tender_id", {"type": int}),
+            ("--outcome", {"required": True, "choices": ["won", "lost"]}),
+            ("--decided-on", {"help": "ISO YYYY-MM-DD (default: today)"}),
+            ("--loss-reason", {}),
+        ),
+    ),
+    ("withdraw", "withdraw a live tender", (("tender_id", {"type": int}),)),
+    (
+        "convert",
+        "create the draft quote pricing this tender",
+        (
+            ("tender_id", {"type": int}),
+            ("--valid-until", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--hire-start", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--hire-end", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--deposit", {"default": "0", "help": "decimal amount"}),
+            ("--tax-rate-bp", {"type": int, "default": 0}),
+        ),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "tender-pipeline",
+        "open tenders, gross and probability-weighted",
+        (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+    ),
+    (
+        "tender-deadlines",
+        "open tenders due soon or overdue",
+        (
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+            ("--within-days", {"type": int, "default": 14}),
+        ),
+    ),
+    ("tender-win-loss", "win rate, calibration and loss reasons", ()),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    tender = sub.add_parser("tender", help="tenders and bid/no-bid scoring").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = tender.add_parser("create", help="record a bid opportunity")
-    create.add_argument("--customer-id", type=int, required=True)
-    create.add_argument("--title", required=True)
-    create.add_argument("--deadline", required=True, help="ISO YYYY-MM-DD")
-    create.add_argument("--estimated-value", default="0", help="decimal amount")
-    create.add_argument("--win-probability-bp", type=int, default=0)
-    create.add_argument("--site-id", type=int)
-    create.add_argument("--description")
-    create.add_argument("--notes")
-    show = tender.add_parser("show", help="show a tender with checklist and assessment")
-    show.add_argument("tender_id", type=int)
-    listing = tender.add_parser("list", help="list tenders by deadline")
-    listing.add_argument("--status", choices=list(TENDER_STATUSES))
-    listing.add_argument("--customer-id", type=int)
-    revise = tender.add_parser("revise", help="revise value/probability/deadline while live")
-    revise.add_argument("tender_id", type=int)
-    revise.add_argument("--estimated-value", help="decimal amount")
-    revise.add_argument("--win-probability-bp", type=int)
-    revise.add_argument("--deadline", help="ISO YYYY-MM-DD")
-    checklist = tender.add_parser("checklist-add", help="add a bid/no-bid criterion")
-    checklist.add_argument("tender_id", type=int)
-    checklist.add_argument("--criterion", required=True)
-    checklist.add_argument("--weight", type=int, required=True, help="1 to 10")
-    defaults = tender.add_parser(
-        "checklist-defaults", help="install the standard bid/no-bid criteria (idempotent)"
-    )
-    defaults.add_argument("tender_id", type=int)
-    score = tender.add_parser("checklist-score", help="score a criterion 0 to 5")
-    score.add_argument("tender_id", type=int)
-    score.add_argument("--criterion", required=True)
-    score.add_argument("--score", type=int, required=True)
-    score.add_argument("--notes")
-    submit = tender.add_parser("submit", help="mark submitted (not after the deadline)")
-    submit.add_argument("tender_id", type=int)
-    submit.add_argument("--submitted-on", help="ISO YYYY-MM-DD (default: today)")
-    decide = tender.add_parser("decide", help="record won/lost (lost needs a reason)")
-    decide.add_argument("tender_id", type=int)
-    decide.add_argument("--outcome", required=True, choices=["won", "lost"])
-    decide.add_argument("--decided-on", help="ISO YYYY-MM-DD (default: today)")
-    decide.add_argument("--loss-reason")
-    withdraw = tender.add_parser("withdraw", help="withdraw a live tender")
-    withdraw.add_argument("tender_id", type=int)
-    convert = tender.add_parser("convert", help="create the draft quote pricing this tender")
-    convert.add_argument("tender_id", type=int)
-    convert.add_argument("--valid-until", required=True, help="ISO YYYY-MM-DD")
-    convert.add_argument("--hire-start", required=True, help="ISO YYYY-MM-DD")
-    convert.add_argument("--hire-end", required=True, help="ISO YYYY-MM-DD")
-    convert.add_argument("--deposit", default="0", help="decimal amount")
-    convert.add_argument("--tax-rate-bp", type=int, default=0)
+    add_group(sub, "tender", "tenders and bid/no-bid scoring", _TENDER_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    pipeline = report.add_parser(
-        "tender-pipeline", help="open tenders, gross and probability-weighted"
-    )
-    pipeline.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    deadlines = report.add_parser("tender-deadlines", help="open tenders due soon or overdue")
-    deadlines.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    deadlines.add_argument("--within-days", type=int, default=14)
-    report.add_parser("tender-win-loss", help="win rate, calibration and loss reasons")
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
