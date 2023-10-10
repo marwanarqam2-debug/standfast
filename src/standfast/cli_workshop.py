@@ -14,7 +14,14 @@ from standfast.analytics.workshop import (
     repair_vs_replacement,
     turnaround_report,
 )
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    make_dispatch,
+    optional_date,
+)
 from standfast.money import parse_money
 from standfast.workshop import (
     await_parts,
@@ -29,96 +36,142 @@ from standfast.workshop import (
 from standfast.workshop_completion import complete_repair_order, scrap_repair_order
 from standfast.workshop_costing import add_repair_part, log_labour, remove_repair_part
 
+_REPAIR_ORDER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "raise",
+        "raise a repair order from the damaged pool",
+        (
+            ("--sku", {"required": True}),
+            ("--quantity", {"type": int, "required": True}),
+            ("--fault", {"required": True, "help": "what is wrong with the units"}),
+            ("--source", {"default": "stock", "choices": ["hire", "inspection", "stock"]}),
+            ("--hire-id", {"type": int}),
+            ("--inspection-id", {"type": int}),
+            ("--priority", {"default": "normal", "choices": ["low", "normal", "high", "urgent"]}),
+            ("--labour-rate", {"default": "0", "help": "decimal amount per labour hour"}),
+            ("--from-location-id", {"type": int, "help": "quarantine location the units sit in"}),
+            ("--date", {"help": "raised date, ISO YYYY-MM-DD (default: today)"}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list repair orders",
+        (
+            (
+                "--status",
+                {
+                    "choices": [
+                        "queued",
+                        "in_progress",
+                        "awaiting_parts",
+                        "completed",
+                        "scrapped",
+                        "cancelled",
+                    ]
+                },
+            ),
+            ("--sku", {}),
+        ),
+    ),
+    ("show", "show one repair order with its parts", (("repair_order_id", {"type": int}),)),
+    (
+        "start",
+        "start work on a queued order",
+        (("repair_order_id", {"type": int}), ("--date", {"help": "started date (default: today)"})),
+    ),
+    ("await-parts", "park an order while parts are sourced", (("repair_order_id", {"type": int}),)),
+    ("resume", "resume an order awaiting parts", (("repair_order_id", {"type": int}),)),
+    (
+        "reprioritise",
+        "change an open order's priority",
+        (
+            ("repair_order_id", {"type": int}),
+            ("priority", {"choices": ["low", "normal", "high", "urgent"]}),
+        ),
+    ),
+    (
+        "cancel",
+        "cancel an open order",
+        (("repair_order_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "add-part",
+        "consume serviceable stock as a part",
+        (
+            ("repair_order_id", {"type": int}),
+            ("--sku", {"required": True}),
+            ("--quantity", {"type": int, "required": True}),
+            ("--unit-cost", {"help": "decimal; default is replacement cost"}),
+        ),
+    ),
+    (
+        "remove-part",
+        "return an unused part to stock",
+        (("repair_order_id", {"type": int}), ("--sku", {"required": True})),
+    ),
+    (
+        "labour",
+        "log labour minutes on an order",
+        (
+            ("repair_order_id", {"type": int}),
+            ("--minutes", {"type": int, "required": True}),
+            ("--labour-rate", {"help": "decimal per hour; reprices all minutes"}),
+        ),
+    ),
+    (
+        "complete",
+        "complete an order as repaired",
+        (
+            ("repair_order_id", {"type": int}),
+            ("--date", {"help": "completed date (default: today)"}),
+            ("--labour-minutes", {"type": int, "default": 0}),
+            ("--to-location-id", {"type": int, "help": "shelve repaired units serviceable here"}),
+        ),
+    ),
+    (
+        "scrap",
+        "scrap the units and write them off",
+        (
+            ("repair_order_id", {"type": int}),
+            ("--reason", {"required": True}),
+            ("--date", {"help": "scrapped date (default: today)"}),
+            ("--labour-minutes", {"type": int, "default": 0}),
+        ),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "repair-queue",
+        "open repair orders by priority and age",
+        (("--as-of", {"help": "ISO date (default: today)"}),),
+    ),
+    (
+        "repair-turnaround",
+        "raised-to-completed days for finished repairs",
+        (
+            ("--from", {"dest": "date_from", "help": "completed on/after this date"}),
+            ("--to", {"dest": "date_to", "help": "completed on/before this date"}),
+        ),
+    ),
+    (
+        "repair-vs-replacement",
+        "repair cost against replacement cost",
+        (
+            ("--only-exceeds", {"action": "store_true", "help": "only orders at/over replacement"}),
+            ("--finished-only", {"action": "store_true", "help": "exclude open orders"}),
+        ),
+    ),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    repair = sub.add_parser("repair-order", help="workshop repair orders").add_subparsers(
-        dest="subcommand", required=True
-    )
-    raise_cmd = repair.add_parser("raise", help="raise a repair order from the damaged pool")
-    raise_cmd.add_argument("--sku", required=True)
-    raise_cmd.add_argument("--quantity", type=int, required=True)
-    raise_cmd.add_argument("--fault", required=True, help="what is wrong with the units")
-    raise_cmd.add_argument("--source", default="stock", choices=["hire", "inspection", "stock"])
-    raise_cmd.add_argument("--hire-id", type=int)
-    raise_cmd.add_argument("--inspection-id", type=int)
-    raise_cmd.add_argument(
-        "--priority", default="normal", choices=["low", "normal", "high", "urgent"]
-    )
-    raise_cmd.add_argument("--labour-rate", default="0", help="decimal amount per labour hour")
-    raise_cmd.add_argument(
-        "--from-location-id", type=int, help="quarantine location the units sit in"
-    )
-    raise_cmd.add_argument("--date", help="raised date, ISO YYYY-MM-DD (default: today)")
-    raise_cmd.add_argument("--notes")
-    listing = repair.add_parser("list", help="list repair orders")
-    listing.add_argument(
-        "--status",
-        choices=[
-            "queued",
-            "in_progress",
-            "awaiting_parts",
-            "completed",
-            "scrapped",
-            "cancelled",
-        ],
-    )
-    listing.add_argument("--sku")
-    show = repair.add_parser("show", help="show one repair order with its parts")
-    show.add_argument("repair_order_id", type=int)
-    for name, help_text in (
-        ("start", "start work on a queued order"),
-        ("await-parts", "park an order while parts are sourced"),
-        ("resume", "resume an order awaiting parts"),
-    ):
-        cmd = repair.add_parser(name, help=help_text)
-        cmd.add_argument("repair_order_id", type=int)
-        if name == "start":
-            cmd.add_argument("--date", help="started date (default: today)")
-    priority = repair.add_parser("reprioritise", help="change an open order's priority")
-    priority.add_argument("repair_order_id", type=int)
-    priority.add_argument("priority", choices=["low", "normal", "high", "urgent"])
-    cancel = repair.add_parser("cancel", help="cancel an open order")
-    cancel.add_argument("repair_order_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    part = repair.add_parser("add-part", help="consume serviceable stock as a part")
-    part.add_argument("repair_order_id", type=int)
-    part.add_argument("--sku", required=True)
-    part.add_argument("--quantity", type=int, required=True)
-    part.add_argument("--unit-cost", help="decimal; default is replacement cost")
-    unpart = repair.add_parser("remove-part", help="return an unused part to stock")
-    unpart.add_argument("repair_order_id", type=int)
-    unpart.add_argument("--sku", required=True)
-    labour = repair.add_parser("labour", help="log labour minutes on an order")
-    labour.add_argument("repair_order_id", type=int)
-    labour.add_argument("--minutes", type=int, required=True)
-    labour.add_argument("--labour-rate", help="decimal per hour; reprices all minutes")
-    complete = repair.add_parser("complete", help="complete an order as repaired")
-    complete.add_argument("repair_order_id", type=int)
-    complete.add_argument("--date", help="completed date (default: today)")
-    complete.add_argument("--labour-minutes", type=int, default=0)
-    complete.add_argument(
-        "--to-location-id", type=int, help="shelve repaired units serviceable here"
-    )
-    scrap = repair.add_parser("scrap", help="scrap the units and write them off")
-    scrap.add_argument("repair_order_id", type=int)
-    scrap.add_argument("--reason", required=True)
-    scrap.add_argument("--date", help="scrapped date (default: today)")
-    scrap.add_argument("--labour-minutes", type=int, default=0)
+    add_group(sub, "repair-order", "workshop repair orders", _REPAIR_ORDER_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    queue = report.add_parser("repair-queue", help="open repair orders by priority and age")
-    queue.add_argument("--as-of", help="ISO date (default: today)")
-    turnaround = report.add_parser(
-        "repair-turnaround", help="raised-to-completed days for finished repairs"
-    )
-    turnaround.add_argument("--from", dest="date_from", help="completed on/after this date")
-    turnaround.add_argument("--to", dest="date_to", help="completed on/before this date")
-    versus = report.add_parser("repair-vs-replacement", help="repair cost against replacement cost")
-    versus.add_argument(
-        "--only-exceeds", action="store_true", help="only orders at/over replacement"
-    )
-    versus.add_argument("--finished-only", action="store_true", help="exclude open orders")
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
