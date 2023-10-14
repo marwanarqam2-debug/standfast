@@ -6,6 +6,46 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.0] - 2023-12-25
+
+### Added
+
+- Hire-purchase / rent-to-own (migration 26): agreements with an
+  exact amortisation schedule (final instalment absorbs rounding;
+  principal sums to the financed amount to the cent), deposit and
+  instalment payments allocated oldest-first, arrears ageing,
+  default/reinstatement, early settlement with the unearned-interest
+  rebate computed exactly, ownership transfer writing stock off on
+  completion, repossession returning serviceable units to the pool
+  and damaged units to the damaged pool, arrears/portfolio/exposure/
+  dues reports, a statement document and monthly arrears reminders
+  (15 templates). Active agreements commit stock in the availability
+  view (`hp_committed`). See docs/hire-purchase.md.
+- Waste and environment (migration 27): waste streams and
+  consignments with carrier, destination, exact gram weights and
+  hazardous-evidence rules (licence plus transfer note), voiding
+  with reason, diversion-rate and monthly reports, and a carbon
+  estimate from logged fuel with the factor stated and labelled an
+  estimate. See docs/environment.md.
+- Yard gate log (migration 28): vehicle/visitor entry and exit with
+  purpose and linked delivery/job/site, double-entry refusal,
+  on-site list, overstay report against a configurable threshold,
+  and a non-blocking visitor-induction advisory.
+- Settings `environment.diesel_co2_grams_per_litre` and
+  `environment.gate_overstay_hours` (23 settings); export, metrics
+  and doctor coverage for all three subsystems (doctor now 33
+  checks).
+
+### Changed
+
+- One home for calendar arithmetic (`dates.py`); doctor checks are
+  a declarative spec table; document sections share builders;
+  internal notification reminders share one queue helper; ops
+  reminders split out under the module cap; yard, budget, tender,
+  workshop, insurance, pricing, permit, certification, labour,
+  subcontractor and notification CLI registration is declarative
+  command specs.
+
 ## [0.17.0] - 2023-12-25
 
 ### Added
