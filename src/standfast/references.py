@@ -30,6 +30,7 @@ _TABLES = frozenset(
         "incidents",
         "insurance_claims",
         "insurance_policies",
+        "intake_batches",
         "invoices",
         "jobs",
         "permits",
