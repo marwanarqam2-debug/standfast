@@ -13,7 +13,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.depreciation import add_months, month_label, parse_period, schedule
+from standfast.dates import add_month_starts, month_label, parse_period
+from standfast.depreciation import schedule
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
@@ -404,7 +405,7 @@ def run_depreciation_range(db: Database, *, actor: str, from_period: str, to_per
             "depreciation catch-up is capped at 60 months", code="period_range_too_long"
         )
     runs = [
-        run_depreciation(db, actor=actor, period=month_label(add_months(start, offset - 1)))
+        run_depreciation(db, actor=actor, period=month_label(add_month_starts(start, offset - 1)))
         for offset in range(1, months + 1)
     ]
     return {

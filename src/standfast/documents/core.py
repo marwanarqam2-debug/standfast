@@ -44,6 +44,7 @@ DOCUMENT_KINDS = (
     "customer_pack",
     "tender_bid",
     "budget_variance",
+    "hp_statement",
 )
 
 _NUMBER_PREFIX = {
@@ -60,6 +61,7 @@ _NUMBER_PREFIX = {
     "customer_pack": "PACK",
     "tender_bid": "BID",
     "budget_variance": "BVAR",
+    "hp_statement": "HPS",
 }
 
 FORMATS = ("text", "html", "json")
@@ -95,6 +97,16 @@ def new_document(
         "totals": [{"label": label, "amount_cents": amount} for label, amount in totals or []],
         "notes": notes or [],
     }
+
+
+def table_section(heading: str, headers: list[str], rows: list[list[str]]) -> Row:
+    """A document section with a table; the one shape builders use."""
+    return {"heading": heading, "table": {"headers": headers, "rows": rows}}
+
+
+def lines_section(heading: str, lines: list[str]) -> Row:
+    """A document section of plain lines."""
+    return {"heading": heading, "lines": lines}
 
 
 def _money(document: Row, cents: int) -> str:

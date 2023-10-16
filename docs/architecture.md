@@ -178,6 +178,21 @@ credit.py       payment-behaviour score, snapshots, watchlist, advisory
 cli_kits.py     kit commands and kit reports
 cli_tagged.py   tag commands and tagged reports
 cli_credit.py   credit commands and watchlist report
+hire_purchase.py agreements, lines, derived balances
+hire_purchase_math.py exact amortisation and settlement rebate
+hire_purchase_lifecycle.py activation, payments, default, settle, repossess
+hire_purchase_reports.py arrears, portfolio, exposure, dues
+cli_hp.py       hire-purchase commands and reports
+waste.py        waste streams and consignments
+environment_reports.py diversion and carbon-estimate reports
+cli_environment.py waste/carbon commands and reports
+gate.py         yard gate entry/exit, on-site, induction advisory
+gate_reports.py overstays and gate summary
+cli_gate.py     gate commands and reports
+dates.py        calendar arithmetic (clamping add-months, periods, datetimes)
+schema_v26.py   migration 26 (hire-purchase; hp_committed view)
+schema_v27.py   migration 27 (waste streams and consignments)
+schema_v28.py   migration 28 (yard gate movements)
 schema_v23.py   migration 23 (kits, items, applications)
 schema_v24.py   migration 24 (tagged units, scan events)
 schema_v25.py   migration 25 (credit score snapshots)

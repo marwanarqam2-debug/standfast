@@ -14,7 +14,14 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    make_dispatch,
+    optional_date,
+)
 from standfast.errors import ValidationError
 from standfast.permits import (
     PERMIT_KINDS,
@@ -66,90 +73,145 @@ def _parse_hazard(value: str) -> Hazard:
     )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    permit = sub.add_parser("permit", help="permits to work").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = permit.add_parser("create", help="create a pending permit")
-    create.add_argument("--kind", required=True, choices=list(PERMIT_KINDS))
-    create.add_argument("--issued-on", required=True, help="ISO date YYYY-MM-DD")
-    create.add_argument("--expires-on", help="ISO date; omit for open-ended")
-    create.add_argument("--hire-id", type=int)
-    create.add_argument("--site-id", type=int)
-    create.add_argument("--job-id", type=int)
-    create.add_argument("--external-reference")
-    create.add_argument("--issued-by")
-    create.add_argument("--notes")
-    listing = permit.add_parser("list", help="list permits with derived status")
-    listing.add_argument("--hire-id", type=int)
-    listing.add_argument("--site-id", type=int)
-    listing.add_argument("--job-id", type=int)
-    listing.add_argument("--kind", choices=list(PERMIT_KINDS))
-    listing.add_argument(
-        "--status",
-        choices=["pending", "approved", "cancelled", "revoked", "expired"],
-    )
-    listing.add_argument("--as-of", help="ISO date (default: today)")
-    show = permit.add_parser("show", help="show one permit")
-    show.add_argument("permit_id", type=int)
-    approve = permit.add_parser("approve", help="approve a pending permit")
-    approve.add_argument("permit_id", type=int)
-    approve.add_argument("--date", help="approval date (default: today)")
-    cancel = permit.add_parser("cancel", help="cancel a pending permit")
-    cancel.add_argument("permit_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    revoke = permit.add_parser("revoke", help="revoke a pending or approved permit")
-    revoke.add_argument("permit_id", type=int)
-    revoke.add_argument("--reason", required=True)
-    expiry = permit.add_parser("expiry", help="approved permits expired or expiring")
-    expiry.add_argument("--as-of", help="ISO date (default: today)")
-    expiry.add_argument("--within-days", type=int, default=30)
+_PERMIT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "create a pending permit",
+        (
+            ("--kind", {"required": True, "choices": list(PERMIT_KINDS)}),
+            ("--issued-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--expires-on", {"help": "ISO date; omit for open-ended"}),
+            ("--hire-id", {"type": int}),
+            ("--site-id", {"type": int}),
+            ("--job-id", {"type": int}),
+            ("--external-reference", {}),
+            ("--issued-by", {}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list permits with derived status",
+        (
+            ("--hire-id", {"type": int}),
+            ("--site-id", {"type": int}),
+            ("--job-id", {"type": int}),
+            ("--kind", {"choices": list(PERMIT_KINDS)}),
+            ("--status", {"choices": ["pending", "approved", "cancelled", "revoked", "expired"]}),
+            ("--as-of", {"help": "ISO date (default: today)"}),
+        ),
+    ),
+    ("show", "show one permit", (("permit_id", {"type": int}),)),
+    (
+        "approve",
+        "approve a pending permit",
+        (("permit_id", {"type": int}), ("--date", {"help": "approval date (default: today)"})),
+    ),
+    (
+        "cancel",
+        "cancel a pending permit",
+        (("permit_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "revoke",
+        "revoke a pending or approved permit",
+        (("permit_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "expiry",
+        "approved permits expired or expiring",
+        (
+            ("--as-of", {"help": "ISO date (default: today)"}),
+            ("--within-days", {"type": int, "default": 30}),
+        ),
+    ),
+)
 
-    rams = sub.add_parser(
-        "risk-assessment", help="risk assessments and method statements"
-    ).add_subparsers(dest="subcommand", required=True)
-    create = rams.add_parser("create", help="create a draft assessment")
-    create.add_argument("--title", required=True)
-    create.add_argument("--assessor", required=True)
-    create.add_argument("--assessed-on", required=True, help="ISO date YYYY-MM-DD")
-    create.add_argument("--hire-id", type=int)
-    create.add_argument("--site-id", type=int)
-    create.add_argument("--job-id", type=int)
-    create.add_argument("--review-due-on", help="ISO date")
-    create.add_argument("--supersedes-id", type=int, help="approved assessment replaced")
-    create.add_argument(
-        "--hazard",
-        action="append",
-        metavar="NAME:L:S:RL:RS:CONTROLS",
-        help="hazard row, repeatable; factors 1-5",
+_RISK_ASSESSMENT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "create a draft assessment",
+        (
+            ("--title", {"required": True}),
+            ("--assessor", {"required": True}),
+            ("--assessed-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--hire-id", {"type": int}),
+            ("--site-id", {"type": int}),
+            ("--job-id", {"type": int}),
+            ("--review-due-on", {"help": "ISO date"}),
+            ("--supersedes-id", {"type": int, "help": "approved assessment replaced"}),
+            (
+                "--hazard",
+                {
+                    "action": "append",
+                    "metavar": "NAME:L:S:RL:RS:CONTROLS",
+                    "help": "hazard row, repeatable; factors 1-5",
+                },
+            ),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list assessments with hazards",
+        (
+            ("--hire-id", {"type": int}),
+            ("--site-id", {"type": int}),
+            ("--job-id", {"type": int}),
+            ("--status", {"choices": ["draft", "approved", "superseded"]}),
+        ),
+    ),
+    ("show", "show one assessment with hazards", (("assessment_id", {"type": int}),)),
+    (
+        "hazard-add",
+        "add a hazard to a draft",
+        (
+            ("assessment_id", {"type": int}),
+            ("--hazard", {"required": True, "metavar": "NAME:L:S:RL:RS:CONTROLS"}),
+        ),
+    ),
+    (
+        "hazard-remove",
+        "remove a hazard from a draft",
+        (("assessment_id", {"type": int}), ("hazard_id", {"type": int})),
+    ),
+    (
+        "approve",
+        "approve a draft (approver must not be the assessor)",
+        (("assessment_id", {"type": int}), ("--date", {"help": "approval date (default: today)"})),
+    ),
+    (
+        "review",
+        "record a review of an approved assessment",
+        (
+            ("assessment_id", {"type": int}),
+            ("--date", {"required": True, "help": "review date, ISO YYYY-MM-DD"}),
+            ("--review-due-on", {"help": "next review due, ISO date"}),
+        ),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "permit-expiry",
+        "approved permits expired or expiring soon",
+        (
+            ("--as-of", {"help": "ISO date (default: today)"}),
+            ("--within-days", {"type": int, "default": 30}),
+        ),
+    ),
+)
+
+
+def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    add_group(sub, "permit", "permits to work", _PERMIT_COMMANDS)
+    add_group(
+        sub, "risk-assessment", "risk assessments and method statements", _RISK_ASSESSMENT_COMMANDS
     )
-    create.add_argument("--notes")
-    listing = rams.add_parser("list", help="list assessments with hazards")
-    listing.add_argument("--hire-id", type=int)
-    listing.add_argument("--site-id", type=int)
-    listing.add_argument("--job-id", type=int)
-    listing.add_argument("--status", choices=["draft", "approved", "superseded"])
-    show = rams.add_parser("show", help="show one assessment with hazards")
-    show.add_argument("assessment_id", type=int)
-    hazard_add = rams.add_parser("hazard-add", help="add a hazard to a draft")
-    hazard_add.add_argument("assessment_id", type=int)
-    hazard_add.add_argument("--hazard", required=True, metavar="NAME:L:S:RL:RS:CONTROLS")
-    hazard_remove = rams.add_parser("hazard-remove", help="remove a hazard from a draft")
-    hazard_remove.add_argument("assessment_id", type=int)
-    hazard_remove.add_argument("hazard_id", type=int)
-    approve = rams.add_parser("approve", help="approve a draft (approver must not be the assessor)")
-    approve.add_argument("assessment_id", type=int)
-    approve.add_argument("--date", help="approval date (default: today)")
-    review = rams.add_parser("review", help="record a review of an approved assessment")
-    review.add_argument("assessment_id", type=int)
-    review.add_argument("--date", required=True, help="review date, ISO YYYY-MM-DD")
-    review.add_argument("--review-due-on", help="next review due, ISO date")
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    expiry = report.add_parser("permit-expiry", help="approved permits expired or expiring soon")
-    expiry.add_argument("--as-of", help="ISO date (default: today)")
-    expiry.add_argument("--within-days", type=int, default=30)
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {

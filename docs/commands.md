@@ -815,3 +815,40 @@ See [kits.md](kits.md).
 | `notify credit-reminders [--as-of DATE]` | Queue watchlist and missing-tag reminders (record only) |
 
 See [credit.md](credit.md).
+
+## Hire-purchase
+
+| Command | Purpose |
+|---|---|
+| `hire-purchase create --customer-id C --start DATE --term-months N --line SKU:QTY[:PRICE] [--line ...] [--deposit AMOUNT] [--rate-bp N]` | Draft agreement; unit price defaults to replacement cost |
+| `hire-purchase list [--status STATUS] [--customer-id C]` / `show ID [--as-of DATE]` | List / show with schedule and payments |
+| `hire-purchase add-line ID --sku SKU --quantity N [--unit-price AMOUNT]` / `remove-line ID --sku SKU` | Edit a draft's lines (schedule rebuilds) |
+| `hire-purchase activate ID [--on DATE]` | Deposit paid + stock committed; full deposit completes at once |
+| `hire-purchase cancel ID --reason TEXT [--on DATE]` | Cancel a draft; deposit taken is refund-due |
+| `hire-purchase pay ID --kind deposit\|instalment --amount AMOUNT [--on DATE] [--method M]` | Record payment, oldest instalment first; overpayment refused |
+| `hire-purchase default ID --reason TEXT [--as-of DATE] [--grace-days N]` / `reinstate ID [--as-of DATE]` | Mark defaulted in arrears / reinstate once cleared |
+| `hire-purchase settlement-quote ID [--as-of DATE]` / `settle ID [--on DATE]` | Early-settlement figure with rebate / settle and transfer ownership |
+| `hire-purchase repossess ID --reason TEXT [--damaged SKU:QTY] [--on DATE]` | Take back a defaulted agreement's units |
+| `report hp-arrears [--as-of DATE]` / `hp-portfolio` / `hp-exposure` / `hp-due [--within-days N]` | Arrears ageing, book totals, per-customer exposure, upcoming dues |
+| `document hp-statement ID` | Hire-purchase statement document |
+| `notify hp-reminders [--as-of DATE]` | Queue monthly arrears reminders (record only) |
+
+See [hire-purchase.md](hire-purchase.md).
+
+## Waste, carbon and gate
+
+| Command | Purpose |
+|---|---|
+| `environment stream-add --code CODE --name TEXT --category CAT [--hazardous] [--recyclable]` | Add a waste stream |
+| `environment streams [--status STATUS]` / `stream-status CODE active\|retired` | List / retire or reactivate streams |
+| `environment consign --stream CODE --carrier TEXT --destination TEXT --destination-type TYPE --weight-kg KG [--on DATE] [--yard-id Y] [--incident-id I] [--carrier-licence TEXT] [--transfer-note TEXT] [--cost AMOUNT]` | Record a consignment; hazardous needs licence + transfer note |
+| `environment consignments [--stream CODE] [--status STATUS] [--from DATE] [--to DATE]` / `consignment ID` | List / show consignments |
+| `environment void ID --reason TEXT [--on DATE]` | Void a consignment (kept, excluded from totals) |
+| `report waste-summary [--from DATE] [--to DATE]` / `waste-monthly` | Diversion rate, hazardous weight, breakdowns / by month |
+| `report carbon [--from DATE] [--to DATE]` | Estimated CO2e from logged fuel, factor stated |
+| `gate enter --yard-id Y --kind vehicle\|visitor --subject TEXT [--at DATETIME] [--purpose P] [--company TEXT] [--vehicle-id V] [--member-id M] [--delivery-id D] [--job-id J] [--site-id S] [--host TEXT]` | Record entry; induction advisory in the result |
+| `gate exit ID [--at DATETIME]` | Record exit |
+| `gate on-site [--yard-id Y]` / `gate list [--yard-id Y] [--kind K] [--from DATETIME] [--to DATETIME]` | Who is on site now / movement history |
+| `report gate-overstays [--at DATETIME] [--threshold-hours N]` / `gate-summary` | Overstays beyond threshold / counts and average dwell |
+
+See [environment.md](environment.md).

@@ -4,7 +4,8 @@ from datetime import date
 
 import pytest
 
-from standfast.depreciation import add_months, parse_period, schedule
+from standfast.dates import add_month_starts, parse_period
+from standfast.depreciation import schedule
 from standfast.errors import ValidationError
 
 
@@ -68,5 +69,5 @@ def test_schedule_validation_and_periods() -> None:
         parse_period("2026-13")
     with pytest.raises(ValidationError):
         parse_period("Feb 2026")
-    assert add_months(date(2026, 12, 15), 1) == date(2027, 1, 1)
-    assert add_months(date(2026, 1, 31), 13) == date(2027, 2, 1)
+    assert add_month_starts(date(2026, 12, 15), 1) == date(2027, 1, 1)
+    assert add_month_starts(date(2026, 1, 31), 13) == date(2027, 2, 1)

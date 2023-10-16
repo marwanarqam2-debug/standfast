@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+)
 from standfast.insurance import (
     POLICY_KINDS,
     cancel_policy,
@@ -33,86 +40,145 @@ from standfast.insurance_reports import (
 from standfast.money import parse_money
 from standfast.validate import parse_date
 
+_POLICY_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "record an insurance policy",
+        (
+            ("--kind", {"required": True, "choices": list(POLICY_KINDS)}),
+            ("--insurer", {"required": True}),
+            ("--policy-number", {"required": True}),
+            ("--cover-limit", {"required": True, "help": "decimal amount"}),
+            ("--excess", {"default": "0", "help": "decimal amount"}),
+            ("--premium", {"default": "0", "help": "decimal amount"}),
+            ("--valid-from", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--valid-to", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "show",
+        "show a policy with its claims",
+        (("policy_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+    ),
+    (
+        "list",
+        "list policies",
+        (
+            ("--kind", {"choices": list(POLICY_KINDS)}),
+            ("--state", {"choices": ["active", "pending", "expired", "cancelled"]}),
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "cancel",
+        "cancel a policy with a reason",
+        (("policy_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "renew",
+        "renew a policy for a new period",
+        (
+            ("policy_id", {"type": int}),
+            ("--valid-from", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--valid-to", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--premium", {"help": "decimal amount (default: previous)"}),
+            ("--cover-limit", {"help": "decimal amount (default: previous)"}),
+            ("--excess", {"help": "decimal amount (default: previous)"}),
+        ),
+    ),
+)
+
+_CLAIM_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "notify",
+        "notify a claim against a policy",
+        (
+            ("--policy-id", {"type": int, "required": True}),
+            ("--occurred", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--notified", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--description", {"required": True}),
+            ("--amount", {"required": True, "help": "decimal amount claimed"}),
+            ("--incident-id", {"type": int}),
+            ("--hire-id", {"type": int}),
+            ("--job-id", {"type": int}),
+        ),
+    ),
+    ("show", "show a claim", (("claim_id", {"type": int}),)),
+    (
+        "list",
+        "list claims",
+        (("--status", {"choices": list(CLAIM_STATUSES)}), ("--policy-id", {"type": int})),
+    ),
+    ("assess", "mark a claim assessed", (("claim_id", {"type": int}),)),
+    (
+        "settle",
+        "settle a claim (excess applied)",
+        (
+            ("claim_id", {"type": int}),
+            ("--settled-on", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--amount", {"required": True, "help": "decimal amount paid by insurer"}),
+            ("--excess", {"help": "decimal excess applied (default: policy excess)"}),
+        ),
+    ),
+    (
+        "reject",
+        "reject a claim with a reason",
+        (("claim_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "close",
+        "close a settled or rejected claim",
+        (
+            ("claim_id", {"type": int}),
+            ("--closed-on", {"required": True, "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "policy-expiry",
+        "policies expiring soon or expired",
+        (
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+            ("--within-days", {"type": int, "default": 30}),
+        ),
+    ),
+    (
+        "claims-ratio",
+        "settled claims vs premium by kind",
+        (("--year", {"type": int, "required": True}),),
+    ),
+    (
+        "cover-check",
+        "is a value covered on a date",
+        (
+            ("--kind", {"required": True, "choices": list(POLICY_KINDS)}),
+            ("--value", {"required": True, "help": "decimal amount"}),
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "hire-cover",
+        "plant cover vs kit out on a hire",
+        (("hire_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+    ),
+    (
+        "job-cover",
+        "plant cover for a job's hire",
+        (("job_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+    ),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    policy = sub.add_parser("policy", help="insurance policies").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = policy.add_parser("create", help="record an insurance policy")
-    create.add_argument("--kind", required=True, choices=list(POLICY_KINDS))
-    create.add_argument("--insurer", required=True)
-    create.add_argument("--policy-number", required=True)
-    create.add_argument("--cover-limit", required=True, help="decimal amount")
-    create.add_argument("--excess", default="0", help="decimal amount")
-    create.add_argument("--premium", default="0", help="decimal amount")
-    create.add_argument("--valid-from", required=True, help="ISO YYYY-MM-DD")
-    create.add_argument("--valid-to", required=True, help="ISO YYYY-MM-DD")
-    create.add_argument("--notes")
-    show = policy.add_parser("show", help="show a policy with its claims")
-    show.add_argument("policy_id", type=int)
-    show.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    listing = policy.add_parser("list", help="list policies")
-    listing.add_argument("--kind", choices=list(POLICY_KINDS))
-    listing.add_argument("--state", choices=["active", "pending", "expired", "cancelled"])
-    listing.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    cancel = policy.add_parser("cancel", help="cancel a policy with a reason")
-    cancel.add_argument("policy_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    renew = policy.add_parser("renew", help="renew a policy for a new period")
-    renew.add_argument("policy_id", type=int)
-    renew.add_argument("--valid-from", required=True, help="ISO YYYY-MM-DD")
-    renew.add_argument("--valid-to", required=True, help="ISO YYYY-MM-DD")
-    renew.add_argument("--premium", help="decimal amount (default: previous)")
-    renew.add_argument("--cover-limit", help="decimal amount (default: previous)")
-    renew.add_argument("--excess", help="decimal amount (default: previous)")
-    claim = sub.add_parser("claim", help="insurance claims").add_subparsers(
-        dest="subcommand", required=True
-    )
-    notify = claim.add_parser("notify", help="notify a claim against a policy")
-    notify.add_argument("--policy-id", type=int, required=True)
-    notify.add_argument("--occurred", required=True, help="ISO YYYY-MM-DD")
-    notify.add_argument("--notified", required=True, help="ISO YYYY-MM-DD")
-    notify.add_argument("--description", required=True)
-    notify.add_argument("--amount", required=True, help="decimal amount claimed")
-    notify.add_argument("--incident-id", type=int)
-    notify.add_argument("--hire-id", type=int)
-    notify.add_argument("--job-id", type=int)
-    claim_show = claim.add_parser("show", help="show a claim")
-    claim_show.add_argument("claim_id", type=int)
-    claim_list = claim.add_parser("list", help="list claims")
-    claim_list.add_argument("--status", choices=list(CLAIM_STATUSES))
-    claim_list.add_argument("--policy-id", type=int)
-    assess = claim.add_parser("assess", help="mark a claim assessed")
-    assess.add_argument("claim_id", type=int)
-    settle = claim.add_parser("settle", help="settle a claim (excess applied)")
-    settle.add_argument("claim_id", type=int)
-    settle.add_argument("--settled-on", required=True, help="ISO YYYY-MM-DD")
-    settle.add_argument("--amount", required=True, help="decimal amount paid by insurer")
-    settle.add_argument("--excess", help="decimal excess applied (default: policy excess)")
-    reject = claim.add_parser("reject", help="reject a claim with a reason")
-    reject.add_argument("claim_id", type=int)
-    reject.add_argument("--reason", required=True)
-    close = claim.add_parser("close", help="close a settled or rejected claim")
-    close.add_argument("claim_id", type=int)
-    close.add_argument("--closed-on", required=True, help="ISO YYYY-MM-DD")
+    add_group(sub, "policy", "insurance policies", _POLICY_COMMANDS)
+    add_group(sub, "claim", "insurance claims", _CLAIM_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    expiry = report.add_parser("policy-expiry", help="policies expiring soon or expired")
-    expiry.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    expiry.add_argument("--within-days", type=int, default=30)
-    ratio = report.add_parser("claims-ratio", help="settled claims vs premium by kind")
-    ratio.add_argument("--year", type=int, required=True)
-    cover = report.add_parser("cover-check", help="is a value covered on a date")
-    cover.add_argument("--kind", required=True, choices=list(POLICY_KINDS))
-    cover.add_argument("--value", required=True, help="decimal amount")
-    cover.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    hire_cover = report.add_parser("hire-cover", help="plant cover vs kit out on a hire")
-    hire_cover.add_argument("hire_id", type=int)
-    hire_cover.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    job_cover = report.add_parser("job-cover", help="plant cover for a job's hire")
-    job_cover.add_argument("job_id", type=int)
-    job_cover.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {

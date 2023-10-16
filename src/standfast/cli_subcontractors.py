@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+    optional_date,
+)
 from standfast.money import parse_money
 from standfast.subcontractor_invoices import (
     SUB_INVOICE_STATUSES,
@@ -39,99 +47,172 @@ from standfast.subcontractors import (
 )
 from standfast.validate import parse_date
 
+_SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "record a subcontractor",
+        (
+            ("--name", {"required": True}),
+            ("--trade", {"required": True}),
+            ("--day-rate", {"default": "0", "help": "decimal amount"}),
+            ("--contact-name", {}),
+            ("--email", {}),
+            ("--phone", {}),
+            ("--insurance-expires", {"help": "ISO YYYY-MM-DD"}),
+            ("--certification", {}),
+            ("--certification-expires", {"help": "ISO YYYY-MM-DD"}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "show",
+        "show a firm with work orders and invoices",
+        (
+            ("subcontractor_id", {"type": int}),
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "list",
+        "list subcontractors",
+        (
+            ("--status", {"choices": list(SUBCONTRACTOR_STATUSES)}),
+            ("--trade", {}),
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "update",
+        "update rates and expiry dates",
+        (
+            ("subcontractor_id", {"type": int}),
+            ("--day-rate", {"help": "decimal amount"}),
+            ("--insurance-expires", {"help": "ISO YYYY-MM-DD"}),
+            ("--certification", {}),
+            ("--certification-expires", {"help": "ISO YYYY-MM-DD"}),
+            ("--email", {}),
+            ("--phone", {}),
+        ),
+    ),
+    (
+        "suspend",
+        "suspend a firm with a reason",
+        (("subcontractor_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+)
+
+_WORK_ORDER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "issue",
+        "issue a work order at an agreed price",
+        (
+            ("--subcontractor-id", {"type": int, "required": True}),
+            ("--description", {"required": True}),
+            ("--agreed-price", {"required": True, "help": "decimal amount"}),
+            ("--scheduled", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--job-id", {"type": int}),
+            ("--hire-id", {"type": int}),
+        ),
+    ),
+    ("show", "show a work order and its invoice", (("work_order_id", {"type": int}),)),
+    (
+        "list",
+        "list work orders",
+        (
+            ("--status", {"choices": list(WORK_ORDER_STATUSES)}),
+            ("--subcontractor-id", {"type": int}),
+        ),
+    ),
+    (
+        "start",
+        "start a work order",
+        (
+            ("work_order_id", {"type": int}),
+            ("--started", {"required": True, "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+    (
+        "complete",
+        "sign off completion (not the issuer)",
+        (
+            ("work_order_id", {"type": int}),
+            ("--completed", {"required": True, "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+    (
+        "cancel",
+        "cancel an open work order",
+        (("work_order_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+)
+
+_SUB_INVOICE_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "receive",
+        "record an invoice against a work order",
+        (
+            ("--work-order-id", {"type": int, "required": True}),
+            ("--their-reference", {"required": True}),
+            ("--amount", {"required": True, "help": "decimal amount"}),
+            ("--received", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--due", {"required": True, "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+    ("show", "show a subcontractor invoice", (("invoice_id", {"type": int}),)),
+    (
+        "list",
+        "list subcontractor invoices",
+        (
+            ("--status", {"choices": list(SUB_INVOICE_STATUSES)}),
+            ("--subcontractor-id", {"type": int}),
+        ),
+    ),
+    (
+        "match",
+        "three-way match against the work order",
+        (
+            ("invoice_id", {"type": int}),
+            ("--tolerance", {"default": "0", "help": "decimal variance tolerance"}),
+        ),
+    ),
+    ("approve", "approve a matched invoice for payment", (("invoice_id", {"type": int}),)),
+    (
+        "pay",
+        "pay an approved invoice",
+        (("invoice_id", {"type": int}), ("--paid", {"required": True, "help": "ISO YYYY-MM-DD"})),
+    ),
+    (
+        "reject",
+        "reject an invoice with a reason",
+        (("invoice_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "subcontractor-spend",
+        "committed/invoiced/paid by firm",
+        (("--year", {"type": int, "required": True}),),
+    ),
+    (
+        "subcontractor-expiry",
+        "insurance/certification expiry watch",
+        (
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+            ("--within-days", {"type": int, "default": 30}),
+        ),
+    ),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    firm = sub.add_parser("subcontractor", help="subcontractor firms").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = firm.add_parser("create", help="record a subcontractor")
-    create.add_argument("--name", required=True)
-    create.add_argument("--trade", required=True)
-    create.add_argument("--day-rate", default="0", help="decimal amount")
-    create.add_argument("--contact-name")
-    create.add_argument("--email")
-    create.add_argument("--phone")
-    create.add_argument("--insurance-expires", help="ISO YYYY-MM-DD")
-    create.add_argument("--certification")
-    create.add_argument("--certification-expires", help="ISO YYYY-MM-DD")
-    create.add_argument("--notes")
-    show = firm.add_parser("show", help="show a firm with work orders and invoices")
-    show.add_argument("subcontractor_id", type=int)
-    show.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    listing = firm.add_parser("list", help="list subcontractors")
-    listing.add_argument("--status", choices=list(SUBCONTRACTOR_STATUSES))
-    listing.add_argument("--trade")
-    listing.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    update = firm.add_parser("update", help="update rates and expiry dates")
-    update.add_argument("subcontractor_id", type=int)
-    update.add_argument("--day-rate", help="decimal amount")
-    update.add_argument("--insurance-expires", help="ISO YYYY-MM-DD")
-    update.add_argument("--certification")
-    update.add_argument("--certification-expires", help="ISO YYYY-MM-DD")
-    update.add_argument("--email")
-    update.add_argument("--phone")
-    suspend = firm.add_parser("suspend", help="suspend a firm with a reason")
-    suspend.add_argument("subcontractor_id", type=int)
-    suspend.add_argument("--reason", required=True)
-
-    order = sub.add_parser("work-order", help="subcontractor work orders").add_subparsers(
-        dest="subcommand", required=True
-    )
-    issue = order.add_parser("issue", help="issue a work order at an agreed price")
-    issue.add_argument("--subcontractor-id", type=int, required=True)
-    issue.add_argument("--description", required=True)
-    issue.add_argument("--agreed-price", required=True, help="decimal amount")
-    issue.add_argument("--scheduled", required=True, help="ISO YYYY-MM-DD")
-    issue.add_argument("--job-id", type=int)
-    issue.add_argument("--hire-id", type=int)
-    order_show = order.add_parser("show", help="show a work order and its invoice")
-    order_show.add_argument("work_order_id", type=int)
-    order_list = order.add_parser("list", help="list work orders")
-    order_list.add_argument("--status", choices=list(WORK_ORDER_STATUSES))
-    order_list.add_argument("--subcontractor-id", type=int)
-    start = order.add_parser("start", help="start a work order")
-    start.add_argument("work_order_id", type=int)
-    start.add_argument("--started", required=True, help="ISO YYYY-MM-DD")
-    complete = order.add_parser("complete", help="sign off completion (not the issuer)")
-    complete.add_argument("work_order_id", type=int)
-    complete.add_argument("--completed", required=True, help="ISO YYYY-MM-DD")
-    cancel = order.add_parser("cancel", help="cancel an open work order")
-    cancel.add_argument("work_order_id", type=int)
-    cancel.add_argument("--reason", required=True)
-
-    invoice = sub.add_parser("sub-invoice", help="subcontractor invoices").add_subparsers(
-        dest="subcommand", required=True
-    )
-    receive = invoice.add_parser("receive", help="record an invoice against a work order")
-    receive.add_argument("--work-order-id", type=int, required=True)
-    receive.add_argument("--their-reference", required=True)
-    receive.add_argument("--amount", required=True, help="decimal amount")
-    receive.add_argument("--received", required=True, help="ISO YYYY-MM-DD")
-    receive.add_argument("--due", required=True, help="ISO YYYY-MM-DD")
-    invoice_show = invoice.add_parser("show", help="show a subcontractor invoice")
-    invoice_show.add_argument("invoice_id", type=int)
-    invoice_list = invoice.add_parser("list", help="list subcontractor invoices")
-    invoice_list.add_argument("--status", choices=list(SUB_INVOICE_STATUSES))
-    invoice_list.add_argument("--subcontractor-id", type=int)
-    match = invoice.add_parser("match", help="three-way match against the work order")
-    match.add_argument("invoice_id", type=int)
-    match.add_argument("--tolerance", default="0", help="decimal variance tolerance")
-    approve = invoice.add_parser("approve", help="approve a matched invoice for payment")
-    approve.add_argument("invoice_id", type=int)
-    pay = invoice.add_parser("pay", help="pay an approved invoice")
-    pay.add_argument("invoice_id", type=int)
-    pay.add_argument("--paid", required=True, help="ISO YYYY-MM-DD")
-    reject = invoice.add_parser("reject", help="reject an invoice with a reason")
-    reject.add_argument("invoice_id", type=int)
-    reject.add_argument("--reason", required=True)
+    add_group(sub, "subcontractor", "subcontractor firms", _SUBCONTRACTOR_COMMANDS)
+    add_group(sub, "work-order", "subcontractor work orders", _WORK_ORDER_COMMANDS)
+    add_group(sub, "sub-invoice", "subcontractor invoices", _SUB_INVOICE_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    spend = report.add_parser("subcontractor-spend", help="committed/invoiced/paid by firm")
-    spend.add_argument("--year", type=int, required=True)
-    expiry = report.add_parser("subcontractor-expiry", help="insurance/certification expiry watch")
-    expiry.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    expiry.add_argument("--within-days", type=int, default=30)
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {

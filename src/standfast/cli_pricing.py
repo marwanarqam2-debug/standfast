@@ -6,7 +6,13 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
+from standfast.cli_args import (
+    NOT_HANDLED,
+    CommandSpec,
+    add_group,
+    date_or_today,
+    optional_date,
+)
 from standfast.money import parse_money
 from standfast.pricing import (
     create_price_list,
@@ -29,81 +35,117 @@ from standfast.pricing_resolve import (
 )
 from standfast.store import Database
 
+_PRICING_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "list-create",
+        "create a draft price list",
+        (
+            ("--name", {"required": True}),
+            ("--valid-from", {"help": "ISO date"}),
+            ("--valid-to", {"help": "ISO date"}),
+            ("--notes", {}),
+        ),
+    ),
+    ("lists", "list price lists", (("--status", {"choices": ["draft", "active", "archived"]}),)),
+    ("list-show", "show a price list with items", (("price_list_id", {"type": int}),)),
+    (
+        "list-status",
+        "draft/active/archived",
+        (
+            ("price_list_id", {"type": int}),
+            ("status", {"choices": ["draft", "active", "archived"]}),
+        ),
+    ),
+    (
+        "item-set",
+        "set a component rate on a list",
+        (
+            ("price_list_id", {"type": int}),
+            ("--sku", {"required": True}),
+            ("--weekly-rate", {"required": True, "help": "decimal amount"}),
+            ("--reason", {"default": "manual"}),
+        ),
+    ),
+    (
+        "item-remove",
+        "remove a component rate",
+        (
+            ("price_list_id", {"type": int}),
+            ("--sku", {"required": True}),
+            ("--reason", {"default": "manual"}),
+        ),
+    ),
+    ("history", "rate change history", (("--sku", {}), ("--price-list-id", {"type": int}))),
+    (
+        "customer",
+        "assign tier, discount and price list to a customer",
+        (
+            ("customer_id", {"type": int}),
+            ("--tier", {"choices": ["standard", "trade", "contract", "partner"]}),
+            ("--discount-bp", {"type": int, "help": "basis points, 1000 = 10%%"}),
+            ("--price-list-id", {"type": int}),
+            ("--clear-price-list", {"action": "store_true"}),
+        ),
+    ),
+    (
+        "duration-discount",
+        "set a duration discount threshold",
+        (
+            ("--min-weeks", {"type": int, "required": True}),
+            ("--discount-bp", {"type": int, "required": True}),
+            ("--label", {}),
+        ),
+    ),
+    (
+        "duration-discount-remove",
+        "remove a duration discount",
+        (("--min-weeks", {"type": int, "required": True}),),
+    ),
+    ("duration-discounts", "list duration discounts", ()),
+    (
+        "bulk-adjust",
+        "move rates by signed basis points (dry-run previews)",
+        (
+            ("--change-bp", {"type": int, "required": True, "help": "e.g. 500 = +5%%"}),
+            ("--price-list-id", {"type": int, "help": "omit for standard rates"}),
+            ("--reason", {"default": "bulk adjustment"}),
+            ("--dry-run", {"action": "store_true"}),
+        ),
+    ),
+    (
+        "list-validity",
+        "move a list validity window",
+        (
+            ("price_list_id", {"type": int}),
+            ("--valid-from", {"help": "ISO date"}),
+            ("--valid-to", {"help": "ISO date"}),
+            ("--clear-valid-from", {"action": "store_true"}),
+            ("--clear-valid-to", {"action": "store_true"}),
+        ),
+    ),
+    (
+        "list-clone",
+        "copy a list into a new draft",
+        (("price_list_id", {"type": int}), ("--name", {"required": True})),
+    ),
+    (
+        "resolve",
+        "preview a resolved rate, writing nothing",
+        (
+            ("--customer-id", {"type": int, "required": True}),
+            ("--sku", {"required": True}),
+            ("--weeks", {"type": int, "default": 1}),
+            ("--date", {"help": "ISO date, default today"}),
+            ("--weekly-rate", {"help": "explicit rate override"}),
+        ),
+    ),
+    ("tiers", "customers by pricing tier", ()),
+    ("margin", "rate vs replacement cost payback", (("--price-list-id", {"type": int}),)),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    pricing = sub.add_parser(
-        "pricing", help="price lists, discounts and rate changes"
-    ).add_subparsers(dest="subcommand", required=True)
-
-    create = pricing.add_parser("list-create", help="create a draft price list")
-    create.add_argument("--name", required=True)
-    create.add_argument("--valid-from", help="ISO date")
-    create.add_argument("--valid-to", help="ISO date")
-    create.add_argument("--notes")
-    listing = pricing.add_parser("lists", help="list price lists")
-    listing.add_argument("--status", choices=["draft", "active", "archived"])
-    show = pricing.add_parser("list-show", help="show a price list with items")
-    show.add_argument("price_list_id", type=int)
-    status = pricing.add_parser("list-status", help="draft/active/archived")
-    status.add_argument("price_list_id", type=int)
-    status.add_argument("status", choices=["draft", "active", "archived"])
-    item = pricing.add_parser("item-set", help="set a component rate on a list")
-    item.add_argument("price_list_id", type=int)
-    item.add_argument("--sku", required=True)
-    item.add_argument("--weekly-rate", required=True, help="decimal amount")
-    item.add_argument("--reason", default="manual")
-    remove = pricing.add_parser("item-remove", help="remove a component rate")
-    remove.add_argument("price_list_id", type=int)
-    remove.add_argument("--sku", required=True)
-    remove.add_argument("--reason", default="manual")
-    history = pricing.add_parser("history", help="rate change history")
-    history.add_argument("--sku")
-    history.add_argument("--price-list-id", type=int)
-
-    customer = pricing.add_parser(
-        "customer", help="assign tier, discount and price list to a customer"
-    )
-    customer.add_argument("customer_id", type=int)
-    customer.add_argument("--tier", choices=["standard", "trade", "contract", "partner"])
-    customer.add_argument("--discount-bp", type=int, help="basis points, 1000 = 10%%")
-    customer.add_argument("--price-list-id", type=int)
-    customer.add_argument("--clear-price-list", action="store_true")
-
-    duration = pricing.add_parser("duration-discount", help="set a duration discount threshold")
-    duration.add_argument("--min-weeks", type=int, required=True)
-    duration.add_argument("--discount-bp", type=int, required=True)
-    duration.add_argument("--label")
-    duration_remove = pricing.add_parser(
-        "duration-discount-remove", help="remove a duration discount"
-    )
-    duration_remove.add_argument("--min-weeks", type=int, required=True)
-    pricing.add_parser("duration-discounts", help="list duration discounts")
-
-    bulk = pricing.add_parser(
-        "bulk-adjust", help="move rates by signed basis points (dry-run previews)"
-    )
-    bulk.add_argument("--change-bp", type=int, required=True, help="e.g. 500 = +5%%")
-    bulk.add_argument("--price-list-id", type=int, help="omit for standard rates")
-    bulk.add_argument("--reason", default="bulk adjustment")
-    bulk.add_argument("--dry-run", action="store_true")
-    validity = pricing.add_parser("list-validity", help="move a list validity window")
-    validity.add_argument("price_list_id", type=int)
-    validity.add_argument("--valid-from", help="ISO date")
-    validity.add_argument("--valid-to", help="ISO date")
-    validity.add_argument("--clear-valid-from", action="store_true")
-    validity.add_argument("--clear-valid-to", action="store_true")
-    clone = pricing.add_parser("list-clone", help="copy a list into a new draft")
-    clone.add_argument("price_list_id", type=int)
-    clone.add_argument("--name", required=True)
-    resolve = pricing.add_parser("resolve", help="preview a resolved rate, writing nothing")
-    resolve.add_argument("--customer-id", type=int, required=True)
-    resolve.add_argument("--sku", required=True)
-    resolve.add_argument("--weeks", type=int, default=1)
-    resolve.add_argument("--date", help="ISO date, default today")
-    resolve.add_argument("--weekly-rate", help="explicit rate override")
-    pricing.add_parser("tiers", help="customers by pricing tier")
-    margin = pricing.add_parser("margin", help="rate vs replacement cost payback")
-    margin.add_argument("--price-list-id", type=int)
+    add_group(sub, "pricing", "price lists, discounts and rate changes", _PRICING_COMMANDS)
 
 
 def dispatch(

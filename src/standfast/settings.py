@@ -132,6 +132,18 @@ SETTINGS: tuple[Setting, ...] = (
         "scores below this put a customer on the credit watchlist",
     ),
     Setting(
+        "environment.diesel_co2_grams_per_litre",
+        "int",
+        2680,
+        "estimated CO2e grams per litre of diesel burned (carbon report)",
+    ),
+    Setting(
+        "environment.gate_overstay_hours",
+        "int",
+        12,
+        "hours on site before a gate movement counts as an overstay",
+    ),
+    Setting(
         "defaults.transport_waiting_block_cents",
         "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
@@ -152,6 +164,8 @@ _INT_BOUNDS: dict[str, tuple[int, int | None]] = {
     "sites.require_inductions": (0, 1),
     "credit.block_poor_score": (0, 1),
     "credit.watch_score": (0, 1000),
+    "environment.diesel_co2_grams_per_litre": (0, 10000),
+    "environment.gate_overstay_hours": (1, 168),
 }
 
 

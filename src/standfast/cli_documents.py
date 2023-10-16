@@ -21,7 +21,11 @@ from standfast.documents.builders import (
     quote_document,
     statement_document,
 )
-from standfast.documents.commercial import budget_variance_document, tender_bid_document
+from standfast.documents.commercial import (
+    budget_variance_document,
+    hp_statement_document,
+    tender_bid_document,
+)
 from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.operations import (
@@ -46,6 +50,7 @@ _KINDS = (
     ("customer-pack", "customer_id", "customer data pack"),
     ("tender-bid", "tender_id", "tender bid summary"),
     ("budget-variance", "budget_id", "budget variance report"),
+    ("hp-statement", "agreement_id", "hire-purchase statement"),
 )
 
 
@@ -100,6 +105,7 @@ def dispatch(
         "budget-variance": lambda: budget_variance_document(
             db, args.budget_id, issued_on=issued_on
         ),
+        "hp-statement": lambda: hp_statement_document(db, args.agreement_id, issued_on=issued_on),
         "handover": lambda: handover_certificate_document(
             db,
             inspection_id=args.inspection_id,

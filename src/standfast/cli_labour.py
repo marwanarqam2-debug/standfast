@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    make_dispatch,
+    optional_date,
+)
 from standfast.labour_reports import (
     design_variance_report,
     hire_labour_margin_report,
@@ -37,108 +44,173 @@ from standfast.timesheets import (
 )
 from standfast.validate import parse_date
 
+_TIMESHEET_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "open a member's week (Monday start)",
+        (
+            ("--member-id", {"type": int, "required": True}),
+            ("--week-start", {"required": True, "help": "Monday, ISO YYYY-MM-DD"}),
+        ),
+    ),
+    (
+        "add-entry",
+        "record minutes (overtime auto-split)",
+        (
+            ("timesheet_id", {"type": int}),
+            ("--date", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--minutes", {"type": int, "required": True}),
+            (
+                "--kind",
+                {
+                    "default": "standard",
+                    "choices": ["standard", "overtime", "travel", "training", "sick", "holiday"],
+                },
+            ),
+            ("--job-id", {"type": int}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "remove-entry",
+        "delete an entry from a draft sheet",
+        (("timesheet_id", {"type": int}), ("entry_id", {"type": int})),
+    ),
+    ("submit", "submit for approval", (("timesheet_id", {"type": int}),)),
+    ("approve", "approve (not the submitter)", (("timesheet_id", {"type": int}),)),
+    ("pay", "mark paid after payroll ran", (("timesheet_id", {"type": int}),)),
+    ("show", "show one timesheet with entries", (("timesheet_id", {"type": int}),)),
+    (
+        "reject",
+        "reject with a reason (not the submitter)",
+        (("timesheet_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "list",
+        "list timesheets",
+        (
+            ("--member-id", {"type": int}),
+            ("--week-start", {"help": "Monday, ISO YYYY-MM-DD"}),
+            ("--status", {"choices": ["draft", "submitted", "approved", "rejected", "paid"]}),
+        ),
+    ),
+    (
+        "payroll",
+        "approved sheets for a week as CSV",
+        (
+            ("--week-start", {"required": True, "help": "Monday, ISO YYYY-MM-DD"}),
+            ("--out", {"help": "write CSV to this file (0600, refuses overwrite)"}),
+            ("--overwrite", {"action": "store_true"}),
+        ),
+    ),
+)
+
+_LEAVE_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "request",
+        "request leave",
+        (
+            ("--member-id", {"type": int, "required": True}),
+            (
+                "--kind",
+                {"required": True, "choices": ["holiday", "sick", "training", "unpaid", "other"]},
+            ),
+            ("--from", {"dest": "starts_on", "required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--to", {"dest": "ends_on", "required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--reason", {}),
+        ),
+    ),
+    (
+        "approve",
+        "approve (not the requester); reports diary clashes",
+        (("leave_id", {"type": int}), ("--reason", {})),
+    ),
+    (
+        "cancel",
+        "cancel a pending or approved record",
+        (("leave_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "reject",
+        "reject with a reason",
+        (("leave_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "list",
+        "list leave records",
+        (
+            ("--member-id", {"type": int}),
+            ("--status", {"choices": ["pending", "approved", "rejected", "cancelled"]}),
+            ("--from", {"dest": "date_from", "help": "ISO YYYY-MM-DD"}),
+            ("--to", {"dest": "date_to", "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+)
+
+_AVAILABILITY_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "mark a member unavailable",
+        (
+            ("--member-id", {"type": int, "required": True}),
+            ("--date", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--reason", {"required": True}),
+            ("--start", {"help": "HH:MM; omit both times for all day"}),
+            ("--end", {"help": "HH:MM"}),
+        ),
+    ),
+    ("remove", "remove an exception", (("exception_id", {"type": int}),)),
+    (
+        "list",
+        "list exceptions",
+        (
+            ("--member-id", {"type": int}),
+            ("--from", {"dest": "date_from", "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+    (
+        "calendar",
+        "one crew's week",
+        (
+            ("--crew-id", {"type": int, "required": True}),
+            ("--week-start", {"required": True, "help": "Monday, ISO YYYY-MM-DD"}),
+        ),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "labour-cost",
+        "approved labour minutes and cost",
+        (
+            (
+                "--group-by",
+                {"default": "week", "choices": ["job", "hire", "customer", "week", "member"]},
+            ),
+            ("--from", {"dest": "date_from", "help": "ISO YYYY-MM-DD"}),
+            ("--to", {"dest": "date_to", "help": "ISO YYYY-MM-DD"}),
+        ),
+    ),
+    ("design-variance", "actual crew minutes vs design estimate", (("--hire-id", {"type": int}),)),
+    ("hire-margin", "invoiced revenue vs labour cost per hire", ()),
+    (
+        "leave-balance",
+        "approved leave days by member/kind",
+        (("--year", {"type": int, "required": True}),),
+    ),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    sheet = sub.add_parser("timesheet", help="crew timesheets and payroll").add_subparsers(
-        dest="subcommand", required=True
+    add_group(sub, "timesheet", "crew timesheets and payroll", _TIMESHEET_COMMANDS)
+    add_group(sub, "leave", "crew leave records", _LEAVE_COMMANDS)
+    add_group(
+        sub, "availability", "partial-day unavailability and calendars", _AVAILABILITY_COMMANDS
     )
-    create = sheet.add_parser("create", help="open a member's week (Monday start)")
-    create.add_argument("--member-id", type=int, required=True)
-    create.add_argument("--week-start", required=True, help="Monday, ISO YYYY-MM-DD")
-    entry = sheet.add_parser("add-entry", help="record minutes (overtime auto-split)")
-    entry.add_argument("timesheet_id", type=int)
-    entry.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    entry.add_argument("--minutes", type=int, required=True)
-    entry.add_argument(
-        "--kind",
-        default="standard",
-        choices=["standard", "overtime", "travel", "training", "sick", "holiday"],
-    )
-    entry.add_argument("--job-id", type=int)
-    entry.add_argument("--notes")
-    remove = sheet.add_parser("remove-entry", help="delete an entry from a draft sheet")
-    remove.add_argument("timesheet_id", type=int)
-    remove.add_argument("entry_id", type=int)
-    for name, help_text in (
-        ("submit", "submit for approval"),
-        ("approve", "approve (not the submitter)"),
-        ("pay", "mark paid after payroll ran"),
-        ("show", "show one timesheet with entries"),
-    ):
-        cmd = sheet.add_parser(name, help=help_text)
-        cmd.add_argument("timesheet_id", type=int)
-    reject = sheet.add_parser("reject", help="reject with a reason (not the submitter)")
-    reject.add_argument("timesheet_id", type=int)
-    reject.add_argument("--reason", required=True)
-    listing = sheet.add_parser("list", help="list timesheets")
-    listing.add_argument("--member-id", type=int)
-    listing.add_argument("--week-start", help="Monday, ISO YYYY-MM-DD")
-    listing.add_argument("--status", choices=["draft", "submitted", "approved", "rejected", "paid"])
-    payroll = sheet.add_parser("payroll", help="approved sheets for a week as CSV")
-    payroll.add_argument("--week-start", required=True, help="Monday, ISO YYYY-MM-DD")
-    payroll.add_argument("--out", help="write CSV to this file (0600, refuses overwrite)")
-    payroll.add_argument("--overwrite", action="store_true")
-
-    leave = sub.add_parser("leave", help="crew leave records").add_subparsers(
-        dest="subcommand", required=True
-    )
-    request = leave.add_parser("request", help="request leave")
-    request.add_argument("--member-id", type=int, required=True)
-    request.add_argument(
-        "--kind", required=True, choices=["holiday", "sick", "training", "unpaid", "other"]
-    )
-    request.add_argument("--from", dest="starts_on", required=True, help="ISO YYYY-MM-DD")
-    request.add_argument("--to", dest="ends_on", required=True, help="ISO YYYY-MM-DD")
-    request.add_argument("--reason")
-    for name, help_text in (
-        ("approve", "approve (not the requester); reports diary clashes"),
-        ("cancel", "cancel a pending or approved record"),
-    ):
-        cmd = leave.add_parser(name, help=help_text)
-        cmd.add_argument("leave_id", type=int)
-        cmd.add_argument("--reason", required=(name == "cancel"))
-    reject_leave = leave.add_parser("reject", help="reject with a reason")
-    reject_leave.add_argument("leave_id", type=int)
-    reject_leave.add_argument("--reason", required=True)
-    listing = leave.add_parser("list", help="list leave records")
-    listing.add_argument("--member-id", type=int)
-    listing.add_argument("--status", choices=["pending", "approved", "rejected", "cancelled"])
-    listing.add_argument("--from", dest="date_from", help="ISO YYYY-MM-DD")
-    listing.add_argument("--to", dest="date_to", help="ISO YYYY-MM-DD")
-
-    availability = sub.add_parser(
-        "availability", help="partial-day unavailability and calendars"
-    ).add_subparsers(dest="subcommand", required=True)
-    add = availability.add_parser("add", help="mark a member unavailable")
-    add.add_argument("--member-id", type=int, required=True)
-    add.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    add.add_argument("--reason", required=True)
-    add.add_argument("--start", help="HH:MM; omit both times for all day")
-    add.add_argument("--end", help="HH:MM")
-    remove = availability.add_parser("remove", help="remove an exception")
-    remove.add_argument("exception_id", type=int)
-    listing = availability.add_parser("list", help="list exceptions")
-    listing.add_argument("--member-id", type=int)
-    listing.add_argument("--from", dest="date_from", help="ISO YYYY-MM-DD")
-    calendar = availability.add_parser("calendar", help="one crew's week")
-    calendar.add_argument("--crew-id", type=int, required=True)
-    calendar.add_argument("--week-start", required=True, help="Monday, ISO YYYY-MM-DD")
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    cost = report.add_parser("labour-cost", help="approved labour minutes and cost")
-    cost.add_argument(
-        "--group-by",
-        default="week",
-        choices=["job", "hire", "customer", "week", "member"],
-    )
-    cost.add_argument("--from", dest="date_from", help="ISO YYYY-MM-DD")
-    cost.add_argument("--to", dest="date_to", help="ISO YYYY-MM-DD")
-    variance = report.add_parser("design-variance", help="actual crew minutes vs design estimate")
-    report.add_parser("hire-margin", help="invoiced revenue vs labour cost per hire")
-    variance.add_argument("--hire-id", type=int)
-    balance = report.add_parser("leave-balance", help="approved leave days by member/kind")
-    balance.add_argument("--year", type=int, required=True)
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {

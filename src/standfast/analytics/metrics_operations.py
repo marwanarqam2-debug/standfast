@@ -55,6 +55,17 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "tenders": ("draft", "submitted", "won", "lost", "withdrawn"),
     "kits": ("active", "retired"),
     "tagged_units": ("in_yard", "on_hire", "damaged", "lost", "retired"),
+    "hp_agreements": (
+        "draft",
+        "active",
+        "completed",
+        "settled",
+        "defaulted",
+        "repossessed",
+        "cancelled",
+    ),
+    "waste_consignments": ("recorded", "void"),
+    "gate_movements": ("vehicle", "visitor"),
 }
 
 
@@ -64,10 +75,12 @@ def _one(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> Ro
     return row
 
 
-def _by_status(conn: sqlite3.Connection, table: str) -> dict[str, int]:
+def _by_status(conn: sqlite3.Connection, table: str, *, column: str = "status") -> dict[str, int]:
+    # Table/column are fixed literals from the registry above.
     counts = {status: 0 for status in _STATUS_TABLES[table]}
-    for row in fetch_all(conn, f"SELECT status, COUNT(*) AS n FROM {table} GROUP BY status"):  # noqa: S608
-        counts[str(row["status"])] = int(row["n"])
+    query = f"SELECT {column} AS bucket, COUNT(*) AS n FROM {table} GROUP BY {column}"  # noqa: S608
+    for row in fetch_all(conn, query):
+        counts[str(row["bucket"])] = int(row["n"])
     return counts
 
 
@@ -253,4 +266,58 @@ def credit_section(conn: sqlite3.Connection, as_of: date) -> Row:
         "total": sum(bands.values()),
         "snapshots": int(row["snapshots"]),
         "customers_scored": int(row["customers_scored"]),
+    }
+
+
+def hire_purchase_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COALESCE(SUM(s.amount_cents - s.paid_cents), 0)"
+        "   FROM hp_schedule s JOIN hp_agreements a ON a.id = s.agreement_id"
+        "   WHERE a.status IN ('active', 'defaulted') AND s.due_on <= ?)"
+        "   AS arrears_cents,"
+        " (SELECT COALESCE(SUM(l.quantity), 0) FROM hp_lines l"
+        "   JOIN hp_agreements a ON a.id = l.agreement_id"
+        "   WHERE a.status IN ('active', 'defaulted')) AS units_committed",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "hp_agreements"),
+        arrears_cents=int(row["arrears_cents"]),
+        units_committed=int(row["units_committed"]),
+    )
+
+
+def environment_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM waste_streams WHERE status = 'active')"
+        "   AS active_streams,"
+        " (SELECT COALESCE(SUM(weight_grams), 0) FROM waste_consignments"
+        "   WHERE status = 'recorded') AS total_weight_grams,"
+        " (SELECT COALESCE(SUM(weight_grams), 0) FROM waste_consignments"
+        "   WHERE status = 'recorded'"
+        "   AND destination_type IN ('recycling', 'reuse')) AS diverted_weight_grams",
+    )
+    return _section(
+        _by_status(conn, "waste_consignments"),
+        active_streams=int(row["active_streams"]),
+        total_weight_grams=int(row["total_weight_grams"]),
+        diverted_weight_grams=int(row["diverted_weight_grams"]),
+    )
+
+
+def gate_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM gate_movements WHERE exited_at IS NULL)"
+        "   AS on_site,"
+        " (SELECT COUNT(*) FROM gate_movements"
+        "   WHERE substr(entered_at, 1, 10) = ?) AS movements_today",
+        (as_of.isoformat(),),
+    )
+    return {
+        "by_kind": _by_status(conn, "gate_movements", column="kind"),
+        "on_site": int(row["on_site"]),
+        "movements_today": int(row["movements_today"]),
     }

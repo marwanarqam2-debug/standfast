@@ -10,7 +10,13 @@ import argparse
 import json
 from typing import Any
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    date_or_today,
+    make_dispatch,
+)
 from standfast.errors import ValidationError
 from standfast.notification_generators import (
     queue_invoice_issued,
@@ -18,6 +24,7 @@ from standfast.notification_generators import (
     run_credit_reminders,
     run_due_reminders,
     run_dunning,
+    run_hp_reminders,
     run_ops_reminders,
     run_policy_reminders,
     run_tender_reminders,
@@ -40,82 +47,97 @@ from standfast.notifications import (
     set_contact_preferences,
 )
 
+_AS_OF = ("--as-of", {"help": "ISO date, default today"})
+_CHANNEL = ("--channel", {"choices": ["email", "sms", "letter"]})
+_NOTIFICATION_ID = ("notification_id", {"type": int})
+
+_COMMANDS: tuple[CommandSpec, ...] = (
+    ("install-defaults", "install standard templates (idempotent)", ()),
+    ("templates", "list templates", (("--status", {"choices": ["active", "retired"]}),)),
+    (
+        "template-create",
+        "create a template",
+        (
+            ("--code", {"required": True}),
+            ("--channel", {"choices": ["email", "sms", "letter"], "default": "email"}),
+            ("--subject", {"default": ""}),
+            ("--body", {"required": True, "help": "text with {variable} placeholders"}),
+        ),
+    ),
+    (
+        "template-update",
+        "edit an active template",
+        (("code", {}), _CHANNEL, ("--subject", {}), ("--body", {})),
+    ),
+    ("template-retire", "retire a template", (("code", {}),)),
+    ("summary", "outbox counts by status and channel", ()),
+    (
+        "list",
+        "list outbox notifications",
+        (
+            ("--status", {"choices": ["queued", "rendered", "sent", "cancelled"]}),
+            ("--customer-id", {"type": int}),
+        ),
+    ),
+    ("show", "show one notification", (_NOTIFICATION_ID,)),
+    (
+        "render",
+        "fill a queued notification from its template",
+        (_NOTIFICATION_ID, ("--escape-html", {"action": "store_true"})),
+    ),
+    ("mark-sent", "record delivery by a human or external tool", (_NOTIFICATION_ID,)),
+    (
+        "cancel",
+        "cancel a queued/rendered notification",
+        (_NOTIFICATION_ID, ("--reason", {"required": True})),
+    ),
+    (
+        "queue",
+        "queue one notification by hand",
+        (
+            ("--template", {"required": True}),
+            ("--customer-id", {"type": int, "required": True}),
+            ("--variables", {"required": True, "help": "JSON object of template variables"}),
+        ),
+    ),
+    ("invoice-issued", "queue the issued-invoice message", (("invoice_id", {"type": int}),)),
+    ("dunning", "queue 7/14/30-day overdue reminders (idempotent)", (_AS_OF,)),
+    (
+        "due-reminders",
+        "queue inspection/quote/delivery reminders",
+        (_AS_OF, ("--within-days", {"type": int, "default": 7})),
+    ),
+    ("contract-reminders", "queue 90/30/7-day contract expiry reminders (idempotent)", (_AS_OF,)),
+    (
+        "ops-reminders",
+        "queue stale timesheet/transfer, subcontractor insurance and cross-hire reminders",
+        (_AS_OF,),
+    ),
+    (
+        "credit-reminders",
+        "queue credit-watchlist and missing-tag reminders (idempotent)",
+        (_AS_OF,),
+    ),
+    ("hp-reminders", "queue hire-purchase arrears reminders (idempotent)", (_AS_OF,)),
+    ("policy-reminders", "queue 90/30/7-day policy expiry reminders (idempotent)", (_AS_OF,)),
+    ("tender-reminders", "queue 14/7/1-day tender deadline reminders (idempotent)", (_AS_OF,)),
+    (
+        "preferences",
+        "customer contact preferences",
+        (
+            ("customer_id", {"type": int}),
+            _CHANNEL,
+            ("--opt-out", {"action": "store_true", "default": None}),
+            ("--opt-in", {"dest": "opt_out", "action": "store_false"}),
+        ),
+    ),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    notify = sub.add_parser(
-        "notify", help="notification templates and outbox (record only, never sends)"
-    ).add_subparsers(dest="subcommand", required=True)
-
-    notify.add_parser("install-defaults", help="install standard templates (idempotent)")
-    templates = notify.add_parser("templates", help="list templates")
-    templates.add_argument("--status", choices=["active", "retired"])
-    create = notify.add_parser("template-create", help="create a template")
-    create.add_argument("--code", required=True)
-    create.add_argument("--channel", choices=["email", "sms", "letter"], default="email")
-    create.add_argument("--subject", default="")
-    create.add_argument("--body", required=True, help="text with {variable} placeholders")
-    update = notify.add_parser("template-update", help="edit an active template")
-    update.add_argument("code")
-    update.add_argument("--channel", choices=["email", "sms", "letter"])
-    update.add_argument("--subject")
-    update.add_argument("--body")
-    retire = notify.add_parser("template-retire", help="retire a template")
-    retire.add_argument("code")
-
-    notify.add_parser("summary", help="outbox counts by status and channel")
-    listing = notify.add_parser("list", help="list outbox notifications")
-    listing.add_argument("--status", choices=["queued", "rendered", "sent", "cancelled"])
-    listing.add_argument("--customer-id", type=int)
-    show = notify.add_parser("show", help="show one notification")
-    show.add_argument("notification_id", type=int)
-    render = notify.add_parser("render", help="fill a queued notification from its template")
-    render.add_argument("notification_id", type=int)
-    render.add_argument("--escape-html", action="store_true")
-    sent = notify.add_parser("mark-sent", help="record delivery by a human or external tool")
-    sent.add_argument("notification_id", type=int)
-    cancel = notify.add_parser("cancel", help="cancel a queued/rendered notification")
-    cancel.add_argument("notification_id", type=int)
-    cancel.add_argument("--reason", required=True)
-
-    queue = notify.add_parser("queue", help="queue one notification by hand")
-    queue.add_argument("--template", required=True)
-    queue.add_argument("--customer-id", type=int, required=True)
-    queue.add_argument("--variables", required=True, help="JSON object of template variables")
-    issued = notify.add_parser("invoice-issued", help="queue the issued-invoice message")
-    issued.add_argument("invoice_id", type=int)
-    dunning = notify.add_parser("dunning", help="queue 7/14/30-day overdue reminders (idempotent)")
-    dunning.add_argument("--as-of", help="ISO date, default today")
-    due = notify.add_parser("due-reminders", help="queue inspection/quote/delivery reminders")
-    contract_reminders = notify.add_parser(
-        "contract-reminders", help="queue 90/30/7-day contract expiry reminders (idempotent)"
+    add_group(
+        sub, "notify", "notification templates and outbox (record only, never sends)", _COMMANDS
     )
-    contract_reminders.add_argument("--as-of", help="ISO date, default today")
-    ops = notify.add_parser(
-        "ops-reminders",
-        help="queue stale timesheet/transfer, subcontractor insurance and cross-hire reminders",
-    )
-    ops.add_argument("--as-of", help="ISO date, default today")
-    credit_reminders = notify.add_parser(
-        "credit-reminders",
-        help="queue credit-watchlist and missing-tag reminders (idempotent)",
-    )
-    credit_reminders.add_argument("--as-of", help="ISO date, default today")
-    policy_reminders = notify.add_parser(
-        "policy-reminders", help="queue 90/30/7-day policy expiry reminders (idempotent)"
-    )
-    policy_reminders.add_argument("--as-of", help="ISO date, default today")
-    tender_reminders = notify.add_parser(
-        "tender-reminders", help="queue 14/7/1-day tender deadline reminders (idempotent)"
-    )
-    tender_reminders.add_argument("--as-of", help="ISO date, default today")
-    due.add_argument("--as-of", help="ISO date, default today")
-    due.add_argument("--within-days", type=int, default=7)
-
-    prefs = notify.add_parser("preferences", help="customer contact preferences")
-    prefs.add_argument("customer_id", type=int)
-    prefs.add_argument("--channel", choices=["email", "sms", "letter"])
-    prefs.add_argument("--opt-out", action="store_true", default=None)
-    prefs.add_argument("--opt-in", dest="opt_out", action="store_false")
 
 
 def _queue(db: Any, args: Any, actor: Any) -> Any:
@@ -194,6 +216,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "tender-reminders"): _reminders(run_tender_reminders),
     ("notify", "ops-reminders"): _reminders(run_ops_reminders),
     ("notify", "credit-reminders"): _reminders(run_credit_reminders),
+    ("notify", "hp-reminders"): _reminders(run_hp_reminders),
     ("notify", "due-reminders"): lambda db, args, actor: run_due_reminders(
         db,
         actor=actor(args),
