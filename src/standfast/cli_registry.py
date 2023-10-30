@@ -32,6 +32,7 @@ from standfast import (
     cli_intake,
     cli_invoicing,
     cli_kits,
+    cli_kpi,
     cli_labour,
     cli_maintenance,
     cli_notifications,
@@ -96,4 +97,5 @@ CLI_MODULES = (
     cli_environment,
     cli_gate,
     cli_intake,
+    cli_kpi,
 )
