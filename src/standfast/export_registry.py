@@ -268,6 +268,17 @@ _ENTITY_SPEC: dict[str, str] = {
         "job_id site_id purpose host_name entered_at exited_at notes "
         "created_by created_at"
     ),
+    "intake_batches": (
+        "id reference source_name format file_name file_sha256 order_count "
+        "valid_count invalid_count duplicate_count created_by created_at"
+    ),
+    "intake_orders": (
+        "id batch_id row_number idempotency_key kind customer_id customer_name "
+        "site_id start_date end_date valid_until deposit_cents notes status "
+        "errors_json payload_json hire_id quote_id reject_reason decided_by "
+        "decided_at created_at"
+    ),
+    "intake_order_lines": "id order_id sku quantity weekly_rate_cents",
 }
 
 # entity -> (table, columns in export order)
@@ -299,6 +310,8 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "tagged_units": ("scan_events", "tagged_unit_id", "scan_events"),
     "hp_agreements": ("hp_lines", "agreement_id", "lines"),
     "waste_streams": ("waste_consignments", "stream_id", "consignments"),
+    "intake_batches": ("intake_orders", "batch_id", "orders"),
+    "intake_orders": ("intake_order_lines", "order_id", "lines"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(

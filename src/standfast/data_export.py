@@ -99,18 +99,16 @@ def export_json(db: Database, *, actor: str) -> Row:
     with db.transaction() as conn:
         rows = {entity: _entity_rows(conn, entity) for entity in EXPORT_ENTITIES}
         counts = {entity: len(entity_rows) for entity, entity_rows in rows.items()}
-        entities: dict[str, list[Row]] = {}
-        for entity in TOP_LEVEL_ENTITIES:
-            parents = rows[entity]
-            nested = NESTED.get(entity)
-            if nested is not None:
-                child_entity, foreign_key, key = nested
-                children: dict[int, list[Row]] = {}
-                for child in rows[child_entity]:
-                    children.setdefault(int(child[foreign_key]), []).append(child)
-                for parent in parents:
-                    parent[key] = children.get(int(parent["id"]), [])
-            entities[entity] = parents
+        # Attach children to parents at every level, so chains nest
+        # fully (intake batch -> orders -> lines), then publish only
+        # the top-level entities.
+        for entity, (child_entity, foreign_key, key) in NESTED.items():
+            children: dict[int, list[Row]] = {}
+            for child in rows[child_entity]:
+                children.setdefault(int(child[foreign_key]), []).append(child)
+            for parent in rows[entity]:
+                parent[key] = children.get(int(parent["id"]), [])
+        entities = {entity: rows[entity] for entity in TOP_LEVEL_ENTITIES}
         envelope: Row = {
             "format": EXPORT_FORMAT,
             "format_version": EXPORT_FORMAT_VERSION,
