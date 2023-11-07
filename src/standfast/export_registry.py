@@ -279,6 +279,15 @@ _ENTITY_SPEC: dict[str, str] = {
         "decided_at created_at"
     ),
     "intake_order_lines": "id order_id sku quantity weekly_rate_cents",
+    "kpi_snapshots": "id as_of created_by created_at replaced_by replaced_at",
+    "kpi_snapshot_values": "id snapshot_id kpi_key value numerator denominator unit",
+    "kpi_thresholds": "kpi_key min_value max_value updated_by updated_at",
+    "report_definitions": (
+        "id name entity columns_json filters_json group_by aggregate_columns_json "
+        "sort_by sort_direction row_limit version status created_by created_at "
+        "updated_by updated_at"
+    ),
+    "report_definition_history": ("id definition_id version spec_json changed_by changed_at"),
 }
 
 # entity -> (table, columns in export order)
@@ -312,6 +321,8 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "waste_streams": ("waste_consignments", "stream_id", "consignments"),
     "intake_batches": ("intake_orders", "batch_id", "orders"),
     "intake_orders": ("intake_order_lines", "order_id", "lines"),
+    "kpi_snapshots": ("kpi_snapshot_values", "snapshot_id", "values"),
+    "report_definitions": ("report_definition_history", "definition_id", "history"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
