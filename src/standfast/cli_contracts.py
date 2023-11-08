@@ -15,7 +15,15 @@ from standfast.call_offs import (
     place_call_off,
     remove_call_off_line,
 )
-from standfast.cli_args import Handler, date_or_today, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+    optional_date,
+)
 from standfast.contract_reports import (
     accrue_rebate,
     commitment_report,
@@ -59,113 +67,147 @@ def _parse_line(value: str) -> tuple[str, int]:
     return parts[0].strip(), quantity
 
 
-def _period_args(cmd: argparse.ArgumentParser) -> None:
-    cmd.add_argument("contract_id", type=int)
-    cmd.add_argument("--from", dest="period_from", required=True, help="ISO YYYY-MM-DD")
-    cmd.add_argument("--to", dest="period_to", required=True, help="ISO YYYY-MM-DD")
+_CONTRACT_ID = ("contract_id", {"type": int})
+_ORDER_ID = ("order_id", {"type": int})
+_AS_OF = ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})
+_PERIOD = (
+    _CONTRACT_ID,
+    ("--from", {"dest": "period_from", "required": True, "help": "ISO YYYY-MM-DD"}),
+    ("--to", {"dest": "period_to", "required": True, "help": "ISO YYYY-MM-DD"}),
+)
+_TERM = (
+    ("--starts", {"required": True, "help": "ISO YYYY-MM-DD"}),
+    ("--ends", {"required": True, "help": "ISO YYYY-MM-DD"}),
+)
+
+_CONTRACT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "create a draft framework contract",
+        (
+            ("--customer-id", {"type": int, "required": True}),
+            ("--title", {"required": True}),
+            *_TERM,
+            ("--min-spend", {"default": "0", "help": "committed minimum spend, decimal"}),
+            ("--min-units", {"type": int, "default": 0}),
+            ("--price-list-id", {"type": int, "help": "rate card price list id"}),
+            ("--notes", {}),
+        ),
+    ),
+    ("show", "show one contract with rebate tiers", (_CONTRACT_ID, _AS_OF)),
+    ("activate", "activate a draft contract", (_CONTRACT_ID,)),
+    ("accruals", "list rebate accruals", (_CONTRACT_ID,)),
+    (
+        "list",
+        "list contracts",
+        (
+            ("--customer-id", {"type": int}),
+            ("--status", {"choices": ["draft", "active", "terminated", "expired"]}),
+            _AS_OF,
+        ),
+    ),
+    ("terminate", "terminate a contract", (_CONTRACT_ID, ("--reason", {"required": True}))),
+    (
+        "rebate-tier",
+        "set a rebate tier (draft only)",
+        (
+            _CONTRACT_ID,
+            ("--threshold", {"required": True, "help": "spend threshold, decimal"}),
+            ("--rebate-bp", {"type": int, "required": True, "help": "rebate bp, 500 = 5%%"}),
+        ),
+    ),
+    (
+        "rebate-tier-remove",
+        "remove a rebate tier",
+        (
+            _CONTRACT_ID,
+            ("--threshold", {"required": True, "help": "spend threshold, decimal"}),
+        ),
+    ),
+    ("spend", "net spend and units in a period", _PERIOD),
+    ("spend-by-month", "net spend per month of term", (_CONTRACT_ID,)),
+    ("commitment", "commitment pace report", (_CONTRACT_ID, _AS_OF)),
+    ("rebate-preview", "preview a period rebate", _PERIOD),
+    ("rebate-accrue", "accrue a period rebate", _PERIOD),
+    (
+        "shortfall-invoice",
+        "draft invoice for unmet minimum spend (after term)",
+        (_CONTRACT_ID, _AS_OF),
+    ),
+    (
+        "renew",
+        "clone into a new draft term, tiers included",
+        (_CONTRACT_ID, *_TERM, ("--title", {})),
+    ),
+    (
+        "rebate-credit",
+        "credit an accrual against an invoice",
+        (
+            ("accrual_id", {"type": int}),
+            ("--invoice-id", {"type": int, "required": True}),
+            ("--issued-on", {"help": "ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+)
+
+_CALL_OFF_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "create a draft call-off",
+        (
+            ("--contract-id", {"type": int, "required": True}),
+            ("--required-from", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--required-to", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            (
+                "--line",
+                {
+                    "action": "append",
+                    "required": True,
+                    "metavar": "SKU:QUANTITY",
+                    "help": "repeatable",
+                },
+            ),
+            ("--site-id", {"type": int}),
+            ("--notes", {}),
+        ),
+    ),
+    ("show", "show one call-off", (_ORDER_ID,)),
+    ("place", "place a draft call-off", (_ORDER_ID,)),
+    ("fulfil", "fulfil into a draft hire", (_ORDER_ID,)),
+    (
+        "add-line",
+        "add/increase a draft call-off line",
+        (_ORDER_ID, ("--sku", {"required": True}), ("--quantity", {"type": int, "required": True})),
+    ),
+    ("remove-line", "remove a draft call-off line", (_ORDER_ID, ("--sku", {"required": True}))),
+    ("cancel", "cancel a call-off", (_ORDER_ID, ("--reason", {"required": True}))),
+    (
+        "list",
+        "list call-offs",
+        (
+            ("--contract-id", {"type": int}),
+            ("--status", {"choices": ["draft", "placed", "fulfilled", "cancelled"]}),
+        ),
+    ),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "contract-expiry",
+        "contracts expiring soon or expired",
+        (_AS_OF, ("--within-days", {"type": int, "default": 90})),
+    ),
+    ("rebate-liability", "accrued uncredited rebates owed", ()),
+)
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    contract = sub.add_parser("contract", help="framework contracts").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = contract.add_parser("create", help="create a draft framework contract")
-    create.add_argument("--customer-id", type=int, required=True)
-    create.add_argument("--title", required=True)
-    create.add_argument("--starts", required=True, help="ISO YYYY-MM-DD")
-    create.add_argument("--ends", required=True, help="ISO YYYY-MM-DD")
-    create.add_argument("--min-spend", default="0", help="committed minimum spend, decimal")
-    create.add_argument("--min-units", type=int, default=0)
-    create.add_argument("--price-list-id", type=int, help="rate card price list id")
-    create.add_argument("--notes")
-    for name, help_text in (
-        ("show", "show one contract with rebate tiers"),
-        ("activate", "activate a draft contract"),
-        ("accruals", "list rebate accruals"),
-    ):
-        cmd = contract.add_parser(name, help=help_text)
-        cmd.add_argument("contract_id", type=int)
-        if name == "show":
-            cmd.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    listing = contract.add_parser("list", help="list contracts")
-    listing.add_argument("--customer-id", type=int)
-    listing.add_argument("--status", choices=["draft", "active", "terminated", "expired"])
-    listing.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    terminate = contract.add_parser("terminate", help="terminate a contract")
-    terminate.add_argument("contract_id", type=int)
-    terminate.add_argument("--reason", required=True)
-    tier = contract.add_parser("rebate-tier", help="set a rebate tier (draft only)")
-    tier.add_argument("contract_id", type=int)
-    tier.add_argument("--threshold", required=True, help="spend threshold, decimal")
-    tier.add_argument("--rebate-bp", type=int, required=True, help="rebate bp, 500 = 5%%")
-    tier_remove = contract.add_parser("rebate-tier-remove", help="remove a rebate tier")
-    tier_remove.add_argument("contract_id", type=int)
-    tier_remove.add_argument("--threshold", required=True, help="spend threshold, decimal")
-    spend = contract.add_parser("spend", help="net spend and units in a period")
-    _period_args(spend)
-    spend_months = contract.add_parser("spend-by-month", help="net spend per month of term")
-    spend_months.add_argument("contract_id", type=int)
-    commitment = contract.add_parser("commitment", help="commitment pace report")
-    commitment.add_argument("contract_id", type=int)
-    commitment.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    preview = contract.add_parser("rebate-preview", help="preview a period rebate")
-    _period_args(preview)
-    accrue = contract.add_parser("rebate-accrue", help="accrue a period rebate")
-    _period_args(accrue)
-    shortfall = contract.add_parser(
-        "shortfall-invoice", help="draft invoice for unmet minimum spend (after term)"
-    )
-    shortfall.add_argument("contract_id", type=int)
-    shortfall.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    renew = contract.add_parser("renew", help="clone into a new draft term, tiers included")
-    renew.add_argument("contract_id", type=int)
-    renew.add_argument("--starts", required=True, help="ISO YYYY-MM-DD")
-    renew.add_argument("--ends", required=True, help="ISO YYYY-MM-DD")
-    renew.add_argument("--title")
-    credit = contract.add_parser("rebate-credit", help="credit an accrual against an invoice")
-    credit.add_argument("accrual_id", type=int)
-    credit.add_argument("--invoice-id", type=int, required=True)
-    credit.add_argument("--issued-on", help="ISO YYYY-MM-DD (default: today)")
-
-    call_off = sub.add_parser("call-off", help="call-off orders").add_subparsers(
-        dest="subcommand", required=True
-    )
-    co_create = call_off.add_parser("create", help="create a draft call-off")
-    co_create.add_argument("--contract-id", type=int, required=True)
-    co_create.add_argument("--required-from", required=True, help="ISO YYYY-MM-DD")
-    co_create.add_argument("--required-to", required=True, help="ISO YYYY-MM-DD")
-    co_create.add_argument(
-        "--line", action="append", required=True, metavar="SKU:QUANTITY", help="repeatable"
-    )
-    co_create.add_argument("--site-id", type=int)
-    co_create.add_argument("--notes")
-    for name, help_text in (
-        ("show", "show one call-off"),
-        ("place", "place a draft call-off"),
-        ("fulfil", "fulfil into a draft hire"),
-    ):
-        cmd = call_off.add_parser(name, help=help_text)
-        cmd.add_argument("order_id", type=int)
-    co_line = call_off.add_parser("add-line", help="add/increase a draft call-off line")
-    co_line.add_argument("order_id", type=int)
-    co_line.add_argument("--sku", required=True)
-    co_line.add_argument("--quantity", type=int, required=True)
-    co_remove = call_off.add_parser("remove-line", help="remove a draft call-off line")
-    co_remove.add_argument("order_id", type=int)
-    co_remove.add_argument("--sku", required=True)
-    co_cancel = call_off.add_parser("cancel", help="cancel a call-off")
-    co_cancel.add_argument("order_id", type=int)
-    co_cancel.add_argument("--reason", required=True)
-    co_list = call_off.add_parser("list", help="list call-offs")
-    co_list.add_argument("--contract-id", type=int)
-    co_list.add_argument("--status", choices=["draft", "placed", "fulfilled", "cancelled"])
+    add_group(sub, "contract", "framework contracts", _CONTRACT_COMMANDS)
+    add_group(sub, "call-off", "call-off orders", _CALL_OFF_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    expiry = report.add_parser("contract-expiry", help="contracts expiring soon or expired")
-    expiry.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    expiry.add_argument("--within-days", type=int, default=90)
-    report.add_parser("rebate-liability", help="accrued uncredited rebates owed")
+    add_reports(report, _REPORTS)
 
 
 def _period(args: Any) -> dict[str, Any]:
