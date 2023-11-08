@@ -191,6 +191,12 @@ KPIS: tuple[Kpi, ...] = (
         "vehicles/visitors currently on site",
         lambda m: _plain(m["gate"]["on_site"]),
     ),
+    Kpi(
+        "intake_pending",
+        "orders",
+        "EDI orders awaiting a decision",
+        lambda m: _plain(m["intake"]["by_status"]["pending"]),
+    ),
 )
 
 KPI_KEYS: tuple[str, ...] = tuple(kpi.key for kpi in KPIS)

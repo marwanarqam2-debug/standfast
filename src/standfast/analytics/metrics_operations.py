@@ -66,6 +66,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     ),
     "waste_consignments": ("recorded", "void"),
     "gate_movements": ("vehicle", "visitor"),
+    "intake_orders": ("pending", "accepted", "rejected", "duplicate", "invalid"),
+    "report_definitions": ("active", "archived"),
 }
 
 
@@ -321,3 +323,40 @@ def gate_section(conn: sqlite3.Connection, as_of: date) -> Row:
         "on_site": int(row["on_site"]),
         "movements_today": int(row["movements_today"]),
     }
+
+
+def intake_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM intake_batches) AS batches,"
+        " (SELECT COUNT(*) FROM intake_orders WHERE status = 'pending'"
+        "   AND substr(created_at, 1, 10) < date(?, '-7 days')) AS pending_over_7_days",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "intake_orders"),
+        batches=int(row["batches"]),
+        pending_over_7_days=int(row["pending_over_7_days"]),
+    )
+
+
+def kpi_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM kpi_snapshots) AS snapshots,"
+        " (SELECT MAX(as_of) FROM kpi_snapshots) AS latest_as_of,"
+        " (SELECT COUNT(*) FROM kpi_thresholds) AS thresholds",
+    )
+    return {
+        "snapshots": int(row["snapshots"]),
+        "latest_as_of": row["latest_as_of"],
+        "thresholds": int(row["thresholds"]),
+    }
+
+
+def reports_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM audit_log WHERE action = 'report.run') AS runs",
+    )
+    return _section(_by_status(conn, "report_definitions"), runs=int(row["runs"]))
