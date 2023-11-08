@@ -8,13 +8,21 @@ receipt lines -- and passes them through.
 from __future__ import annotations
 
 import argparse
+from typing import Any
 
 from standfast.analytics.purchasing import (
     purchase_order_ageing,
     reorder_suggestions,
     supplier_report,
 )
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    make_dispatch,
+    optional_date,
+)
 from standfast.errors import ValidationError
 from standfast.goods_receipts import (
     get_goods_receipt,
@@ -64,109 +72,156 @@ def _parse_receipt_lines(values: list[str]) -> list[tuple[str, int]]:
     return lines
 
 
+_SUPPLIER_ID = ("supplier_id", {"type": int})
+_ORDER_ID = ("purchase_order_id", {"type": int})
+_SKU = ("--sku", {"required": True})
+_NOTES: tuple[str, dict[str, Any]] = ("--notes", {})
+_CONTACT: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("--contact-name", {}),
+    ("--email", {}),
+    ("--phone", {}),
+    ("--address", {}),
+)
+
+_SUPPLIER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a supplier",
+        (
+            ("--name", {"required": True}),
+            *_CONTACT,
+            ("--payment-terms-days", {"type": int, "help": "default: settings"}),
+            _NOTES,
+        ),
+    ),
+    ("list", "list suppliers", (("--status", {"choices": ["active", "inactive"]}),)),
+    ("show", "show a supplier with its price list", (_SUPPLIER_ID,)),
+    (
+        "update",
+        "update supplier details",
+        (_SUPPLIER_ID, ("--name", {}), *_CONTACT, ("--payment-terms-days", {"type": int}), _NOTES),
+    ),
+    (
+        "status",
+        "activate or deactivate a supplier",
+        (_SUPPLIER_ID, ("status", {"choices": ["active", "inactive"]})),
+    ),
+    (
+        "price",
+        "set a supplier price for a component",
+        (
+            _SUPPLIER_ID,
+            _SKU,
+            ("--unit-price", {"required": True, "help": "decimal amount per unit"}),
+            ("--lead-days", {"type": int, "default": 0}),
+            ("--minimum-order-quantity", {"type": int, "default": 1}),
+            ("--supplier-sku", {}),
+        ),
+    ),
+    (
+        "prices",
+        "list supplier prices, cheapest first",
+        (
+            ("--supplier-id", {"type": int}),
+            ("--sku", {}),
+            ("--include-inactive", {"action": "store_true"}),
+        ),
+    ),
+    ("unprice", "withdraw a supplier price", (_SUPPLIER_ID, _SKU)),
+)
+
+_ORDER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "draft a purchase order",
+        (
+            ("--supplier-id", {"type": int, "required": True}),
+            (
+                "--tax-rate-bp",
+                {"type": int, "help": "tax rate bp, 2000 = 20%% (default: settings)"},
+            ),
+            _NOTES,
+        ),
+    ),
+    (
+        "add-line",
+        "add a component line to a draft order",
+        (
+            _ORDER_ID,
+            _SKU,
+            ("--quantity", {"type": int, "required": True}),
+            ("--unit-price", {"help": "override the supplier price (decimal)"}),
+        ),
+    ),
+    ("remove-line", "remove a line from a draft order", (_ORDER_ID, _SKU)),
+    ("show", "show an order with its lines", (_ORDER_ID,)),
+    (
+        "list",
+        "list purchase orders",
+        (
+            (
+                "--status",
+                {"choices": ["draft", "sent", "part_received", "received", "cancelled"]},
+            ),
+            ("--supplier-id", {"type": int}),
+        ),
+    ),
+    (
+        "send",
+        "send a draft order to its supplier",
+        (
+            _ORDER_ID,
+            ("--date", {"help": "sent date, ISO YYYY-MM-DD (default: today)"}),
+            ("--expected", {"help": "expected date (default: sent + longest lead)"}),
+        ),
+    ),
+    (
+        "cancel",
+        "cancel an order or its outstanding remainder",
+        (
+            _ORDER_ID,
+            ("--reason", {"required": True}),
+            ("--date", {"help": "cancelled date, ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "receive",
+        "record goods arriving against an order",
+        (
+            _ORDER_ID,
+            ("--line", {"action": "append", "required": True, "help": "SKU:QTY, repeatable"}),
+            ("--date", {"help": "received date, ISO YYYY-MM-DD (default: today)"}),
+            ("--location-id", {"type": int, "help": "put received units away serviceable here"}),
+            _NOTES,
+        ),
+    ),
+    ("receipts", "goods receipts against an order", (_ORDER_ID,)),
+)
+
+_RECEIPT_COMMANDS: tuple[CommandSpec, ...] = (
+    ("show", "show one goods receipt", (("receipt_id", {"type": int}),)),
+    ("list", "list goods receipts", (("--purchase-order-id", {"type": int}),)),
+)
+
+_REPORTS: tuple[CommandSpec, ...] = (
+    ("reorder", "components below their reorder point", ()),
+    ("suppliers", "supplier spend and lead-time performance", ()),
+    (
+        "purchase-order-ageing",
+        "open purchase orders by age and overdue bucket",
+        (("--as-of", {"help": "ISO date (default: today)"}),),
+    ),
+)
+
+
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    supplier = sub.add_parser("supplier", help="manage suppliers").add_subparsers(
-        dest="subcommand", required=True
-    )
-    add = supplier.add_parser("add", help="add a supplier")
-    add.add_argument("--name", required=True)
-    add.add_argument("--contact-name")
-    add.add_argument("--email")
-    add.add_argument("--phone")
-    add.add_argument("--address")
-    add.add_argument("--payment-terms-days", type=int, help="default: settings")
-    add.add_argument("--notes")
-    listing = supplier.add_parser("list", help="list suppliers")
-    listing.add_argument("--status", choices=["active", "inactive"])
-    show = supplier.add_parser("show", help="show a supplier with its price list")
-    show.add_argument("supplier_id", type=int)
-    update = supplier.add_parser("update", help="update supplier details")
-    update.add_argument("supplier_id", type=int)
-    update.add_argument("--name")
-    update.add_argument("--contact-name")
-    update.add_argument("--email")
-    update.add_argument("--phone")
-    update.add_argument("--address")
-    update.add_argument("--payment-terms-days", type=int)
-    update.add_argument("--notes")
-    status = supplier.add_parser("status", help="activate or deactivate a supplier")
-    status.add_argument("supplier_id", type=int)
-    status.add_argument("status", choices=["active", "inactive"])
-    price = supplier.add_parser("price", help="set a supplier price for a component")
-    price.add_argument("supplier_id", type=int)
-    price.add_argument("--sku", required=True)
-    price.add_argument("--unit-price", required=True, help="decimal amount per unit")
-    price.add_argument("--lead-days", type=int, default=0)
-    price.add_argument("--minimum-order-quantity", type=int, default=1)
-    price.add_argument("--supplier-sku")
-    prices = supplier.add_parser("prices", help="list supplier prices, cheapest first")
-    prices.add_argument("--supplier-id", type=int)
-    prices.add_argument("--sku")
-    prices.add_argument("--include-inactive", action="store_true")
-    unprice = supplier.add_parser("unprice", help="withdraw a supplier price")
-    unprice.add_argument("supplier_id", type=int)
-    unprice.add_argument("--sku", required=True)
-
-    order = sub.add_parser("purchase-order", help="buy replacement stock").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = order.add_parser("create", help="draft a purchase order")
-    create.add_argument("--supplier-id", type=int, required=True)
-    create.add_argument(
-        "--tax-rate-bp",
-        type=int,
-        help="tax rate bp, 2000 = 20%% (default: settings)",
-    )
-    create.add_argument("--notes")
-    line = order.add_parser("add-line", help="add a component line to a draft order")
-    line.add_argument("purchase_order_id", type=int)
-    line.add_argument("--sku", required=True)
-    line.add_argument("--quantity", type=int, required=True)
-    line.add_argument("--unit-price", help="override the supplier price (decimal)")
-    remove = order.add_parser("remove-line", help="remove a line from a draft order")
-    remove.add_argument("purchase_order_id", type=int)
-    remove.add_argument("--sku", required=True)
-    show = order.add_parser("show", help="show an order with its lines")
-    show.add_argument("purchase_order_id", type=int)
-    listing = order.add_parser("list", help="list purchase orders")
-    listing.add_argument(
-        "--status",
-        choices=["draft", "sent", "part_received", "received", "cancelled"],
-    )
-    listing.add_argument("--supplier-id", type=int)
-    send = order.add_parser("send", help="send a draft order to its supplier")
-    send.add_argument("purchase_order_id", type=int)
-    send.add_argument("--date", help="sent date, ISO YYYY-MM-DD (default: today)")
-    send.add_argument("--expected", help="expected date (default: sent + longest lead)")
-    cancel = order.add_parser("cancel", help="cancel an order or its outstanding remainder")
-    cancel.add_argument("purchase_order_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    cancel.add_argument("--date", help="cancelled date, ISO YYYY-MM-DD (default: today)")
-    receive = order.add_parser("receive", help="record goods arriving against an order")
-    receive.add_argument("purchase_order_id", type=int)
-    receive.add_argument("--line", action="append", required=True, help="SKU:QTY, repeatable")
-    receive.add_argument("--date", help="received date, ISO YYYY-MM-DD (default: today)")
-    receive.add_argument("--location-id", type=int, help="put received units away serviceable here")
-    receive.add_argument("--notes")
-    receipts = order.add_parser("receipts", help="goods receipts against an order")
-    receipts.add_argument("purchase_order_id", type=int)
-
-    receipt = sub.add_parser("goods-receipt", help="goods receipts").add_subparsers(
-        dest="subcommand", required=True
-    )
-    show = receipt.add_parser("show", help="show one goods receipt")
-    show.add_argument("receipt_id", type=int)
-    listing = receipt.add_parser("list", help="list goods receipts")
-    listing.add_argument("--purchase-order-id", type=int)
+    add_group(sub, "supplier", "manage suppliers", _SUPPLIER_COMMANDS)
+    add_group(sub, "purchase-order", "buy replacement stock", _ORDER_COMMANDS)
+    add_group(sub, "goods-receipt", "goods receipts", _RECEIPT_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    report.add_parser("reorder", help="components below their reorder point")
-    report.add_parser("suppliers", help="supplier spend and lead-time performance")
-    ageing = report.add_parser(
-        "purchase-order-ageing", help="open purchase orders by age and overdue bucket"
-    )
-    ageing.add_argument("--as-of", help="ISO date (default: today)")
+    add_reports(report, _REPORTS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
