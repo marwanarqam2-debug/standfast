@@ -852,3 +852,37 @@ See [hire-purchase.md](hire-purchase.md).
 | `report gate-overstays [--at DATETIME] [--threshold-hours N]` / `gate-summary` | Overstays beyond threshold / counts and average dwell |
 
 See [environment.md](environment.md).
+
+## Order intake (EDI)
+
+| Command | Purpose |
+|---|---|
+| `intake import FILE --source NAME [--format csv\|json] [--dry-run]` | Receive an order file; records valid/invalid/duplicate, never accepts (exit 1 on partial) |
+| `intake batches [--source NAME]` / `batch ID` | List / show batches with their orders |
+| `intake orders [--status STATUS] [--batch-id B]` / `order ID` | List / show intake orders |
+| `intake accept ID` | Create the draft hire/quote for a pending order, atomically |
+| `intake reject ID --reason TEXT` | Reject a pending order with a recorded reason |
+| `intake accept-batch ID` | Accept every pending order in a batch (per-order outcomes) |
+| `report intake-summary` / `intake-ageing [--as-of DATE]` | Decision rates by source / pending orders by days waiting |
+
+See [intake.md](intake.md).
+
+## KPI snapshots and saved reports
+
+| Command | Purpose |
+|---|---|
+| `kpi definitions` | KPI keys, units and meanings |
+| `kpi capture [--as-of DATE] [--replace]` / `capture-all` | Freeze headline KPIs for a day (idempotent per day) |
+| `kpi list [--from DATE] [--to DATE]` / `show [--as-of DATE]` | Snapshot days / one snapshot (latest by default) |
+| `kpi trend [--from DATE] [--to DATE] [--key KEY ...]` | Per-KPI series with first/last/delta |
+| `kpi threshold-set KEY [--min N] [--max N]` / `threshold-clear KEY` / `thresholds` | Operator guardrails per KPI |
+| `kpi alerts [--as-of DATE]` | Threshold breaches (exit 1 on breach) |
+| `report kpi-trend` / `kpi-alerts` | Trend and alerts as reports |
+| `report-builder catalogue` | Entities/columns a report may name (allowlist) |
+| `report-builder create --name NAME (--spec-json JSON \| --spec-file FILE)` | Save a report definition |
+| `report-builder list [--status STATUS]` / `show ID` / `history ID` | Definitions and their spec versions |
+| `report-builder update ID (--spec-json JSON \| --spec-file FILE)` | Replace the spec (new version) |
+| `report-builder archive ID` / `restore ID` | Retire / restore a definition |
+| `report-builder run ID [--format text\|csv\|json] [--output FILE] [--overwrite]` | Run to text/CSV/JSON, truncation reported |
+
+See [reporting-depth.md](reporting-depth.md).
