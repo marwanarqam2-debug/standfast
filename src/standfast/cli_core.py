@@ -31,7 +31,7 @@ from standfast.catalogue import (
     update_component,
     update_customer,
 )
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch, optional_date
 from standfast.hire_returns import return_items
 from standfast.hire_variations import (
     early_offhire_credit,
@@ -54,160 +54,220 @@ from standfast.money import parse_money
 from standfast.settings import default_payment_terms_days
 from standfast.validate import parse_date
 
+_CUSTOMER_ID: tuple[str, dict[str, Any]] = ("customer_id", {"type": int})
+_HIRE_ID: tuple[str, dict[str, Any]] = ("hire_id", {"type": int})
+_SKU_ARG: tuple[str, dict[str, Any]] = ("sku", {})
+_CONTACT: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("--contact-name", {}),
+    ("--email", {}),
+    ("--phone", {}),
+    ("--address", {}),
+)
+
+_CUSTOMER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a customer",
+        (
+            ("--name", {"required": True}),
+            *_CONTACT,
+            ("--credit-limit", {"default": "0", "help": "decimal amount; 0 means no limit set"}),
+            ("--payment-terms-days", {"type": int, "help": "days to due (default: settings)"}),
+        ),
+    ),
+    ("list", "list customers", (("--status", {}),)),
+    ("show", "show one customer", (_CUSTOMER_ID,)),
+    (
+        "update",
+        "update customer fields (empty clears)",
+        (
+            _CUSTOMER_ID,
+            ("--name", {}),
+            *_CONTACT,
+            ("--credit-limit", {"help": "decimal amount"}),
+            ("--payment-terms-days", {"type": int}),
+        ),
+    ),
+    (
+        "status",
+        "set a customer's status",
+        (_CUSTOMER_ID, ("status", {"choices": ["active", "on_hold", "closed"]})),
+    ),
+    (
+        "statement",
+        "invoices, payments and balance",
+        (_CUSTOMER_ID, ("--as-of", {"help": "statement as it stood on this ISO date"})),
+    ),
+)
+
+_SITE_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a site",
+        (
+            ("--customer-id", {"type": int, "required": True}),
+            ("--name", {"required": True}),
+            ("--address", {}),
+            ("--access-notes", {}),
+        ),
+    ),
+    ("list", "list sites", (("--customer-id", {"type": int}),)),
+)
+
+_COMPONENT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a component",
+        (
+            ("--sku", {"required": True}),
+            ("--name", {"required": True}),
+            ("--category", {"required": True}),
+            ("--stock", {"type": int, "default": 0}),
+            ("--weekly-rate", {"default": "0"}),
+            ("--replacement-cost", {"default": "0"}),
+            ("--weight-grams", {"type": int, "default": 0}),
+            ("--volume-litres", {"type": int, "default": 0, "help": "0 = unrecorded"}),
+            (
+                "--reorder-point",
+                {
+                    "type": int,
+                    "default": 0,
+                    "help": "availability level that triggers reorder suggestions",
+                },
+            ),
+            ("--description", {}),
+        ),
+    ),
+    ("list", "list components with availability", (("--category", {}),)),
+    ("show", "show one component", (_SKU_ARG,)),
+    (
+        "adjust",
+        "receive or write off stock",
+        (_SKU_ARG, ("--delta", {"type": int, "required": True}), ("--reason", {"required": True})),
+    ),
+    (
+        "repair",
+        "return damaged units to stock",
+        (_SKU_ARG, ("--quantity", {"type": int, "required": True})),
+    ),
+    (
+        "update",
+        "update catalogue fields (not stock)",
+        (
+            _SKU_ARG,
+            ("--name", {}),
+            ("--category", {}),
+            ("--description", {}),
+            ("--weekly-rate", {"help": "decimal amount"}),
+            ("--replacement-cost", {"help": "decimal amount"}),
+            ("--weight-grams", {"type": int}),
+            ("--volume-litres", {"type": int}),
+            ("--reorder-point", {"type": int}),
+        ),
+    ),
+    (
+        "status",
+        "retire or reactivate a component",
+        (_SKU_ARG, ("status", {"choices": ["active", "retired"]})),
+    ),
+    (
+        "reorder-point",
+        "set the reorder point (0 = not configured)",
+        (_SKU_ARG, ("--quantity", {"type": int, "required": True})),
+    ),
+)
+
+_STOCK_COMMANDS: tuple[CommandSpec, ...] = (
+    ("list", "all components with availability", ()),
+    (
+        "low",
+        "components at or below an availability threshold",
+        (("--threshold", {"type": int, "default": 0}),),
+    ),
+)
+
+_HIRE_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "create a draft hire",
+        (
+            ("--customer-id", {"type": int, "required": True}),
+            ("--site-id", {"type": int}),
+            ("--start", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--expected-end", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--deposit", {"default": "0"}),
+            ("--contract-id", {"type": int, "help": "framework contract id"}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "add-line",
+        "add a component line",
+        (
+            _HIRE_ID,
+            ("--sku", {"required": True}),
+            ("--quantity", {"type": int, "required": True}),
+            ("--weekly-rate", {"help": "override the catalogue weekly rate"}),
+        ),
+    ),
+    ("remove-line", "remove a line from a draft hire", (_HIRE_ID, ("--sku", {"required": True}))),
+    ("show", "show a hire with its lines", (_HIRE_ID,)),
+    (
+        "list",
+        "list hires",
+        (("--status", {}), ("--customer-id", {"type": int})),
+    ),
+    ("reserve", "reserve stock for a draft hire", (_HIRE_ID,)),
+    ("dispatch", "send a reserved hire out", (_HIRE_ID,)),
+    ("cancel", "cancel a draft or reserved hire", (_HIRE_ID,)),
+    ("close", "close an off-hired hire", (_HIRE_ID,)),
+    ("quote", "quote the hire for its expected period", (_HIRE_ID,)),
+    (
+        "return",
+        "account for returned, damaged or lost units",
+        (
+            _HIRE_ID,
+            ("--sku", {"required": True}),
+            ("--returned", {"type": int, "default": 0}),
+            ("--damaged", {"type": int, "default": 0}),
+            ("--lost", {"type": int, "default": 0}),
+            ("--date", {"help": "return date, ISO YYYY-MM-DD (default: today)"}),
+        ),
+    ),
+    (
+        "extend",
+        "extend the expected end date (audited)",
+        (
+            _HIRE_ID,
+            ("--expected-end", {"required": True, "help": "new ISO end date"}),
+            ("--reason", {"required": True}),
+        ),
+    ),
+    (
+        "vary-line",
+        "set a line quantity, 0 removes (draft/reserved)",
+        (
+            _HIRE_ID,
+            ("--sku", {"required": True}),
+            ("--quantity", {"type": int, "required": True}),
+            ("--reason", {"required": True}),
+        ),
+    ),
+    (
+        "early-credit",
+        "credit for finishing before the expected end",
+        (_HIRE_ID, ("--actual-end", {"required": True, "help": "ISO date"})),
+    ),
+    ("variations", "extension/variation audit history", (_HIRE_ID,)),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    customer = sub.add_parser("customer", help="manage customers").add_subparsers(
-        dest="subcommand", required=True
-    )
-    add = customer.add_parser("add", help="add a customer")
-    add.add_argument("--name", required=True)
-    add.add_argument("--contact-name")
-    add.add_argument("--email")
-    add.add_argument("--phone")
-    add.add_argument("--address")
-    add.add_argument("--credit-limit", default="0", help="decimal amount; 0 means no limit set")
-    add.add_argument("--payment-terms-days", type=int, help="days to due (default: settings)")
-    listing = customer.add_parser("list", help="list customers")
-    listing.add_argument("--status")
-    show = customer.add_parser("show", help="show one customer")
-    show.add_argument("customer_id", type=int)
-    update = customer.add_parser("update", help="update customer fields (empty clears)")
-    update.add_argument("customer_id", type=int)
-    update.add_argument("--name")
-    update.add_argument("--contact-name")
-    update.add_argument("--email")
-    update.add_argument("--phone")
-    update.add_argument("--address")
-    update.add_argument("--credit-limit", help="decimal amount")
-    update.add_argument("--payment-terms-days", type=int)
-    status = customer.add_parser("status", help="set a customer's status")
-    status.add_argument("customer_id", type=int)
-    status.add_argument("status", choices=["active", "on_hold", "closed"])
-    statement = customer.add_parser("statement", help="invoices, payments and balance")
-    statement.add_argument("customer_id", type=int)
-    statement.add_argument("--as-of", help="statement as it stood on this ISO date")
-
-    site = sub.add_parser("site", help="manage customer sites").add_subparsers(
-        dest="subcommand", required=True
-    )
-    add = site.add_parser("add", help="add a site")
-    add.add_argument("--customer-id", type=int, required=True)
-    add.add_argument("--name", required=True)
-    add.add_argument("--address")
-    add.add_argument("--access-notes")
-    listing = site.add_parser("list", help="list sites")
-    listing.add_argument("--customer-id", type=int)
-
-    component = sub.add_parser("component", help="manage the component catalogue").add_subparsers(
-        dest="subcommand", required=True
-    )
-    add = component.add_parser("add", help="add a component")
-    add.add_argument("--sku", required=True)
-    add.add_argument("--name", required=True)
-    add.add_argument("--category", required=True)
-    add.add_argument("--stock", type=int, default=0)
-    add.add_argument("--weekly-rate", default="0")
-    add.add_argument("--replacement-cost", default="0")
-    add.add_argument("--weight-grams", type=int, default=0)
-    add.add_argument("--volume-litres", type=int, default=0, help="0 = unrecorded")
-    add.add_argument(
-        "--reorder-point",
-        type=int,
-        default=0,
-        help="availability level that triggers reorder suggestions",
-    )
-    add.add_argument("--description")
-    listing = component.add_parser("list", help="list components with availability")
-    listing.add_argument("--category")
-    show = component.add_parser("show", help="show one component")
-    show.add_argument("sku")
-    adjust = component.add_parser("adjust", help="receive or write off stock")
-    adjust.add_argument("sku")
-    adjust.add_argument("--delta", type=int, required=True)
-    adjust.add_argument("--reason", required=True)
-    repair = component.add_parser("repair", help="return damaged units to stock")
-    repair.add_argument("sku")
-    repair.add_argument("--quantity", type=int, required=True)
-    update = component.add_parser("update", help="update catalogue fields (not stock)")
-    update.add_argument("sku")
-    update.add_argument("--name")
-    update.add_argument("--category")
-    update.add_argument("--description")
-    update.add_argument("--weekly-rate", help="decimal amount")
-    update.add_argument("--replacement-cost", help="decimal amount")
-    update.add_argument("--weight-grams", type=int)
-    update.add_argument("--volume-litres", type=int)
-    update.add_argument("--reorder-point", type=int)
-    comp_status = component.add_parser("status", help="retire or reactivate a component")
-    comp_status.add_argument("sku")
-    comp_status.add_argument("status", choices=["active", "retired"])
-    reorder = component.add_parser(
-        "reorder-point", help="set the reorder point (0 = not configured)"
-    )
-    reorder.add_argument("sku")
-    reorder.add_argument("--quantity", type=int, required=True)
-
-    stock = sub.add_parser("stock", help="stock reports").add_subparsers(
-        dest="subcommand", required=True
-    )
-    stock.add_parser("list", help="all components with availability")
-    low = stock.add_parser("low", help="components at or below an availability threshold")
-    low.add_argument("--threshold", type=int, default=0)
-
-    hire = sub.add_parser("hire", help="manage hire contracts").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = hire.add_parser("create", help="create a draft hire")
-    create.add_argument("--customer-id", type=int, required=True)
-    create.add_argument("--site-id", type=int)
-    create.add_argument("--start", required=True, help="ISO date YYYY-MM-DD")
-    create.add_argument("--expected-end", required=True, help="ISO date YYYY-MM-DD")
-    create.add_argument("--deposit", default="0")
-    create.add_argument("--contract-id", type=int, help="framework contract id")
-    create.add_argument("--notes")
-    line = hire.add_parser("add-line", help="add a component line")
-    line.add_argument("hire_id", type=int)
-    line.add_argument("--sku", required=True)
-    line.add_argument("--quantity", type=int, required=True)
-    line.add_argument("--weekly-rate", help="override the catalogue weekly rate")
-    remove = hire.add_parser("remove-line", help="remove a line from a draft hire")
-    remove.add_argument("hire_id", type=int)
-    remove.add_argument("--sku", required=True)
-    show = hire.add_parser("show", help="show a hire with its lines")
-    show.add_argument("hire_id", type=int)
-    listing = hire.add_parser("list", help="list hires")
-    listing.add_argument("--status")
-    listing.add_argument("--customer-id", type=int)
-    for name, help_text in (
-        ("reserve", "reserve stock for a draft hire"),
-        ("dispatch", "send a reserved hire out"),
-        ("cancel", "cancel a draft or reserved hire"),
-        ("close", "close an off-hired hire"),
-        ("quote", "quote the hire for its expected period"),
-    ):
-        cmd = hire.add_parser(name, help=help_text)
-        cmd.add_argument("hire_id", type=int)
-    ret = hire.add_parser("return", help="account for returned, damaged or lost units")
-    ret.add_argument("hire_id", type=int)
-    ret.add_argument("--sku", required=True)
-    ret.add_argument("--returned", type=int, default=0)
-    ret.add_argument("--damaged", type=int, default=0)
-    ret.add_argument("--lost", type=int, default=0)
-    ret.add_argument("--date", help="return date, ISO YYYY-MM-DD (default: today)")
-    extend = hire.add_parser("extend", help="extend the expected end date (audited)")
-    extend.add_argument("hire_id", type=int)
-    extend.add_argument("--expected-end", required=True, help="new ISO end date")
-    extend.add_argument("--reason", required=True)
-    vary = hire.add_parser("vary-line", help="set a line quantity, 0 removes (draft/reserved)")
-    vary.add_argument("hire_id", type=int)
-    vary.add_argument("--sku", required=True)
-    vary.add_argument("--quantity", type=int, required=True)
-    vary.add_argument("--reason", required=True)
-    credit = hire.add_parser("early-credit", help="credit for finishing before the expected end")
-    credit.add_argument("hire_id", type=int)
-    credit.add_argument("--actual-end", required=True, help="ISO date")
-    variations = hire.add_parser("variations", help="extension/variation audit history")
-    variations.add_argument("hire_id", type=int)
+    add_group(sub, "customer", "manage customers", _CUSTOMER_COMMANDS)
+    add_group(sub, "site", "manage customer sites", _SITE_COMMANDS)
+    add_group(sub, "component", "manage the component catalogue", _COMPONENT_COMMANDS)
+    add_group(sub, "stock", "stock reports", _STOCK_COMMANDS)
+    add_group(sub, "hire", "manage hire contracts", _HIRE_COMMANDS)
 
 
 def _optional_money(value: str | None, field: str) -> int | None:
