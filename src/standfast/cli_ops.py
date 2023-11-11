@@ -11,16 +11,20 @@ parses arguments (including the ``severity:description`` defect and
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    date_or_today,
+    make_dispatch,
+    optional_date,
+)
 from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
 from standfast.inspections import inspection_due, list_inspections, record_inspection
 from standfast.jobs import cancel_job, complete_job, reschedule_job, schedule_job, start_job
 from standfast.money import parse_money
-from standfast.store import Database
 from standfast.validate import parse_date
 from standfast.workforce import (
     add_crew_member,
@@ -58,167 +62,214 @@ def _parse_members(values: list[str] | None) -> list[tuple[str, str]]:
     return members
 
 
+_ROLES = ["supervisor", "advanced", "scaffolder", "labourer", "driver"]
+_JOB_KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
+_DEFECT = (
+    "--defect",
+    {
+        "action": "append",
+        "metavar": "SEVERITY:DESCRIPTION",
+        "help": "defect found, repeatable; severities: minor, major, critical",
+    },
+)
+_JOB_ID = ("job_id", {"type": int})
+_WHEN = (
+    ("--date", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+    ("--start", {"required": True, "help": "24-hour time HH:MM"}),
+    ("--end", {"required": True, "help": "24-hour time HH:MM"}),
+)
+
+_CREW_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a crew",
+        (
+            ("--name", {"required": True}),
+            (
+                "--member",
+                {
+                    "action": "append",
+                    "metavar": "NAME:ROLE",
+                    "help": "crew member, repeatable; roles: supervisor, advanced, "
+                    "scaffolder, labourer, driver",
+                },
+            ),
+            ("--notes", {}),
+        ),
+    ),
+    ("list", "list crews with member counts", (("--status", {"choices": ["active", "inactive"]}),)),
+    (
+        "member-add",
+        "add a member to a crew",
+        (
+            ("crew_id", {"type": int}),
+            ("--name", {"required": True}),
+            ("--role", {"default": "scaffolder", "choices": _ROLES}),
+            ("--phone", {}),
+            ("--hourly-rate", {"help": "decimal amount, e.g. 24.00"}),
+            (
+                "--overtime-multiplier-bp",
+                {"type": int, "default": 15000, "help": "15000 = time-and-a-half"},
+            ),
+        ),
+    ),
+    (
+        "member-rate",
+        "set a member's pay rate",
+        (
+            ("member_id", {"type": int}),
+            ("--hourly-rate", {"required": True, "help": "decimal amount"}),
+            ("--overtime-multiplier-bp", {"type": int}),
+        ),
+    ),
+    ("members", "list crew members with rates", (("--crew-id", {"type": int}),)),
+)
+
+_VEHICLE_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a vehicle",
+        (
+            ("--registration", {"required": True}),
+            (
+                "--kind",
+                {"default": "truck", "choices": ["truck", "flatbed", "van", "pickup", "other"]},
+            ),
+            ("--capacity-kg", {"type": int, "default": 0, "help": "legacy name for payload"}),
+            (
+                "--payload-kg",
+                {"type": int, "help": "legal load limit checked when loading deliveries"},
+            ),
+            ("--volume-litres", {"type": int, "default": 0, "help": "load volume in litres"}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list vehicles",
+        (("--status", {"choices": ["active", "maintenance", "retired"]}),),
+    ),
+)
+
+_JOB_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "schedule",
+        "book a job in the diary",
+        (
+            ("--kind", {"required": True, "choices": _JOB_KINDS}),
+            *_WHEN,
+            ("--hire-id", {"type": int}),
+            ("--customer-id", {"type": int}),
+            ("--site-id", {"type": int}),
+            ("--crew-id", {"type": int}),
+            ("--vehicle-id", {"type": int}),
+            (
+                "--permit-required",
+                {
+                    "action": "store_true",
+                    "help": "job cannot start without an approved permit covering its date",
+                },
+            ),
+            (
+                "--rams-required",
+                {
+                    "action": "store_true",
+                    "help": "job cannot start without an approved risk assessment",
+                },
+            ),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list jobs in the diary",
+        (
+            ("--from", {"dest": "date_from", "help": "ISO date YYYY-MM-DD"}),
+            ("--to", {"dest": "date_to", "help": "ISO date YYYY-MM-DD"}),
+            ("--crew-id", {"type": int}),
+            ("--vehicle-id", {"type": int}),
+            (
+                "--status",
+                {"choices": ["scheduled", "in_progress", "completed", "cancelled"]},
+            ),
+            ("--kind", {"choices": _JOB_KINDS}),
+            ("--hire-id", {"type": int}),
+        ),
+    ),
+    ("show", "show one job", (_JOB_ID,)),
+    (
+        "reschedule",
+        "move a scheduled job",
+        (_JOB_ID, *_WHEN, ("--crew-id", {"type": int}), ("--vehicle-id", {"type": int})),
+    ),
+    ("cancel", "cancel a scheduled or in-progress job", (_JOB_ID, ("--reason", {}))),
+    ("start", "start a scheduled job", (_JOB_ID,)),
+    (
+        "complete",
+        "complete an in-progress job",
+        (
+            _JOB_ID,
+            (
+                "--inspection-result",
+                {
+                    "choices": ["pass", "fail", "advisory"],
+                    "help": "inspect jobs only: record the inspection on completion",
+                },
+            ),
+            _DEFECT,
+            ("--inspection-notes", {}),
+            ("--next-due", {"help": "bring next inspection forward (ISO date)"}),
+            ("--override-reason", {}),
+            ("--inspected-on", {"help": "inspection date (default: today)"}),
+        ),
+    ),
+)
+
+_INSPECTION_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "record",
+        "record an inspection",
+        (
+            ("--hire-id", {"type": int, "required": True}),
+            ("--date", {"required": True, "help": "inspection date, ISO YYYY-MM-DD"}),
+            ("--result", {"required": True, "choices": ["pass", "fail", "advisory"]}),
+            _DEFECT,
+            ("--next-due", {"help": "bring next inspection forward (ISO date)"}),
+            ("--override-reason", {}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "inspection history for a hire",
+        (("--hire-id", {"type": int, "required": True}),),
+    ),
+    (
+        "due",
+        "inspections due or overdue",
+        (
+            ("--as-of", {"help": "ISO date (default: today)"}),
+            (
+                "--within-days",
+                {
+                    "type": int,
+                    "default": 0,
+                    "help": "also show inspections due within this many days",
+                },
+            ),
+        ),
+    ),
+)
+
+
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    crew = sub.add_parser("crew", help="manage scaffolding crews").add_subparsers(
-        dest="subcommand", required=True
-    )
-    add = crew.add_parser("add", help="add a crew")
-    add.add_argument("--name", required=True)
-    add.add_argument(
-        "--member",
-        action="append",
-        metavar="NAME:ROLE",
-        help="crew member, repeatable; roles: supervisor, advanced, scaffolder, labourer, driver",
-    )
-    add.add_argument("--notes")
-    listing = crew.add_parser("list", help="list crews with member counts")
-    listing.add_argument("--status", choices=["active", "inactive"])
-    member_add = crew.add_parser("member-add", help="add a member to a crew")
-    member_add.add_argument("crew_id", type=int)
-    member_add.add_argument("--name", required=True)
-    member_add.add_argument(
-        "--role",
-        default="scaffolder",
-        choices=["supervisor", "advanced", "scaffolder", "labourer", "driver"],
-    )
-    member_add.add_argument("--phone")
-    member_add.add_argument("--hourly-rate", help="decimal amount, e.g. 24.00")
-    member_add.add_argument(
-        "--overtime-multiplier-bp",
-        type=int,
-        default=15000,
-        help="15000 = time-and-a-half",
-    )
-    member_rate = crew.add_parser("member-rate", help="set a member's pay rate")
-    member_rate.add_argument("member_id", type=int)
-    member_rate.add_argument("--hourly-rate", required=True, help="decimal amount")
-    member_rate.add_argument("--overtime-multiplier-bp", type=int)
-    members = crew.add_parser("members", help="list crew members with rates")
-    members.add_argument("--crew-id", type=int)
-
-    vehicle = sub.add_parser("vehicle", help="manage vehicles").add_subparsers(
-        dest="subcommand", required=True
-    )
-    add = vehicle.add_parser("add", help="add a vehicle")
-    add.add_argument("--registration", required=True)
-    add.add_argument(
-        "--kind",
-        default="truck",
-        choices=["truck", "flatbed", "van", "pickup", "other"],
-    )
-    add.add_argument("--capacity-kg", type=int, default=0, help="legacy name for payload")
-    add.add_argument(
-        "--payload-kg",
-        type=int,
-        help="legal load limit checked when loading deliveries",
-    )
-    add.add_argument("--volume-litres", type=int, default=0, help="load volume in litres")
-    add.add_argument("--notes")
-    listing = vehicle.add_parser("list", help="list vehicles")
-    listing.add_argument("--status", choices=["active", "maintenance", "retired"])
-
-    job = sub.add_parser("job", help="schedule and run jobs").add_subparsers(
-        dest="subcommand", required=True
-    )
-    schedule = job.add_parser("schedule", help="book a job in the diary")
-    schedule.add_argument(
-        "--kind",
-        required=True,
-        choices=["erect", "dismantle", "inspect", "deliver", "collect", "repair"],
-    )
-    schedule.add_argument("--date", required=True, help="ISO date YYYY-MM-DD")
-    schedule.add_argument("--start", required=True, help="24-hour time HH:MM")
-    schedule.add_argument("--end", required=True, help="24-hour time HH:MM")
-    schedule.add_argument("--hire-id", type=int)
-    schedule.add_argument("--customer-id", type=int)
-    schedule.add_argument("--site-id", type=int)
-    schedule.add_argument("--crew-id", type=int)
-    schedule.add_argument("--vehicle-id", type=int)
-    schedule.add_argument(
-        "--permit-required",
-        action="store_true",
-        help="job cannot start without an approved permit covering its date",
-    )
-    schedule.add_argument(
-        "--rams-required",
-        action="store_true",
-        help="job cannot start without an approved risk assessment",
-    )
-    schedule.add_argument("--notes")
-    listing = job.add_parser("list", help="list jobs in the diary")
-    listing.add_argument("--from", dest="date_from", help="ISO date YYYY-MM-DD")
-    listing.add_argument("--to", dest="date_to", help="ISO date YYYY-MM-DD")
-    listing.add_argument("--crew-id", type=int)
-    listing.add_argument("--vehicle-id", type=int)
-    listing.add_argument("--status", choices=["scheduled", "in_progress", "completed", "cancelled"])
-    listing.add_argument(
-        "--kind",
-        choices=["erect", "dismantle", "inspect", "deliver", "collect", "repair"],
-    )
-    listing.add_argument("--hire-id", type=int)
-    show = job.add_parser("show", help="show one job")
-    show.add_argument("job_id", type=int)
-    reschedule = job.add_parser("reschedule", help="move a scheduled job")
-    reschedule.add_argument("job_id", type=int)
-    reschedule.add_argument("--date", required=True, help="ISO date YYYY-MM-DD")
-    reschedule.add_argument("--start", required=True, help="24-hour time HH:MM")
-    reschedule.add_argument("--end", required=True, help="24-hour time HH:MM")
-    reschedule.add_argument("--crew-id", type=int)
-    reschedule.add_argument("--vehicle-id", type=int)
-    cancel = job.add_parser("cancel", help="cancel a scheduled or in-progress job")
-    cancel.add_argument("job_id", type=int)
-    cancel.add_argument("--reason")
-    start = job.add_parser("start", help="start a scheduled job")
-    start.add_argument("job_id", type=int)
-    complete = job.add_parser("complete", help="complete an in-progress job")
-    complete.add_argument("job_id", type=int)
-    complete.add_argument(
-        "--inspection-result",
-        choices=["pass", "fail", "advisory"],
-        help="inspect jobs only: record the inspection on completion",
-    )
-    complete.add_argument(
-        "--defect",
-        action="append",
-        metavar="SEVERITY:DESCRIPTION",
-        help="defect found, repeatable; severities: minor, major, critical",
-    )
-    complete.add_argument("--inspection-notes")
-    complete.add_argument("--next-due", help="bring next inspection forward (ISO date)")
-    complete.add_argument("--override-reason")
-    complete.add_argument("--inspected-on", help="inspection date (default: today)")
-
-    inspection = sub.add_parser("inspection", help="statutory scaffold inspections").add_subparsers(
-        dest="subcommand", required=True
-    )
-    record = inspection.add_parser("record", help="record an inspection")
-    record.add_argument("--hire-id", type=int, required=True)
-    record.add_argument("--date", required=True, help="inspection date, ISO YYYY-MM-DD")
-    record.add_argument("--result", required=True, choices=["pass", "fail", "advisory"])
-    record.add_argument(
-        "--defect",
-        action="append",
-        metavar="SEVERITY:DESCRIPTION",
-        help="defect found, repeatable; severities: minor, major, critical",
-    )
-    record.add_argument("--next-due", help="bring next inspection forward (ISO date)")
-    record.add_argument("--override-reason")
-    record.add_argument("--notes")
-    listing = inspection.add_parser("list", help="inspection history for a hire")
-    listing.add_argument("--hire-id", type=int, required=True)
-    due = inspection.add_parser("due", help="inspections due or overdue")
-    due.add_argument("--as-of", help="ISO date (default: today)")
-    due.add_argument(
-        "--within-days", type=int, default=0, help="also show inspections due within this many days"
-    )
+    add_group(sub, "crew", "manage scaffolding crews", _CREW_COMMANDS)
+    add_group(sub, "vehicle", "manage vehicles", _VEHICLE_COMMANDS)
+    add_group(sub, "job", "schedule and run jobs", _JOB_COMMANDS)
+    add_group(sub, "inspection", "statutory scaffold inspections", _INSPECTION_COMMANDS)
 
 
-# (command, subcommand) -> handler(db, args, actor). The table is the
-# dispatch: adding a command is one row, and a missing row falls
-# through to the next CLI module as NOT_HANDLED.
-_Handler = Callable[[Database, argparse.Namespace, Callable[[argparse.Namespace], str]], Any]
-
-_HANDLERS: dict[tuple[str, str], _Handler] = {
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("crew", "add"): lambda db, a, actor: create_crew(
         db, actor=actor(a), name=a.name, members=_parse_members(a.member), notes=a.notes
     ),
@@ -325,8 +376,4 @@ _HANDLERS: dict[tuple[str, str], _Handler] = {
 }
 
 
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    handler = _HANDLERS.get((args.command, getattr(args, "subcommand", None) or ""))
-    return handler(db, args, actor) if handler is not None else NOT_HANDLED
+dispatch = make_dispatch(_HANDLERS)
