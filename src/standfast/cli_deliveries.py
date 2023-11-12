@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch, optional_date
 from standfast.deliveries import get_delivery, list_deliveries, plan_delivery
 from standfast.delivery_amendments import cancel_delivery, fail_delivery, reschedule_delivery
 from standfast.delivery_lifecycle import (
@@ -86,115 +86,144 @@ def _parse_condition_notes(values: list[str] | None) -> list[tuple[str, str]]:
     return notes
 
 
+_DELIVERY_ID: tuple[str, dict[str, Any]] = ("delivery_id", {"type": int})
+_VEHICLE: tuple[str, dict[str, Any]] = ("--vehicle-id", {"type": int})
+_DRIVER: tuple[str, dict[str, Any]] = ("--driver-member-id", {"type": int})
+_KINDS = ["delivery", "collection", "transfer"]
+
+
+def _lines_arg(name: str, help_text: str) -> tuple[str, dict[str, Any]]:
+    return (name, {"action": "append", "metavar": "SKU:QTY", "help": help_text})
+
+
+_DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "plan",
+        "plan a delivery, collection or transfer",
+        (
+            ("--kind", {"required": True, "choices": _KINDS}),
+            ("--hire-id", {"type": int}),
+            ("--job-id", {"type": int, "help": "diary job to attach to and inherit from"}),
+            _VEHICLE,
+            _DRIVER,
+            ("--from-yard-id", {"type": int}),
+            ("--to-yard-id", {"type": int}),
+            ("--date", {"help": "ISO date YYYY-MM-DD (default: the job's date)"}),
+            ("--window-start", {"help": "24-hour time HH:MM"}),
+            ("--window-end", {"help": "24-hour time HH:MM"}),
+            ("--distance-km", {"default": "0", "help": "trip distance in kilometres"}),
+            ("--waiting-minutes", {"type": int, "default": 0}),
+            ("--base-charge", {"help": "flat charge (default: settings tariff)"}),
+            ("--per-km-rate", {"help": "per-km charge (default: settings tariff)"}),
+            (
+                "--waiting-block-charge",
+                {"help": "per started 15 min beyond 30 included (default: settings tariff)"},
+            ),
+            _lines_arg("--line", "component line, repeatable; defaults from the hire"),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list deliveries in schedule order",
+        (
+            (
+                "--status",
+                {
+                    "choices": [
+                        "planned",
+                        "loaded",
+                        "in_transit",
+                        "delivered",
+                        "failed",
+                        "cancelled",
+                    ]
+                },
+            ),
+            ("--kind", {"choices": _KINDS}),
+            ("--hire-id", {"type": int}),
+            _VEHICLE,
+            _DRIVER,
+            ("--from", {"dest": "date_from", "help": "ISO date YYYY-MM-DD"}),
+            ("--to", {"dest": "date_to", "help": "ISO date YYYY-MM-DD"}),
+        ),
+    ),
+    ("show", "show one delivery with its lines", (_DELIVERY_ID,)),
+    (
+        "load-plan",
+        "check the load against vehicle payload",
+        (_DELIVERY_ID, ("--vehicle-id", {"type": int, "help": "assess against this vehicle"})),
+    ),
+    (
+        "load",
+        "load a planned delivery onto its vehicle",
+        (
+            _DELIVERY_ID,
+            _VEHICLE,
+            _DRIVER,
+            _lines_arg("--loaded-line", "loaded quantity, repeatable; defaults to the full plan"),
+        ),
+    ),
+    ("unload", "take a loaded delivery back to planned", (_DELIVERY_ID,)),
+    ("dispatch", "send a loaded delivery out", (_DELIVERY_ID, _DRIVER)),
+    (
+        "complete",
+        "record proof of delivery",
+        (
+            _DELIVERY_ID,
+            ("--received-by", {"required": True}),
+            _lines_arg(
+                "--delivered-line",
+                "delivered quantity, repeatable; defaults to what was loaded",
+            ),
+            (
+                "--condition",
+                {
+                    "action": "append",
+                    "metavar": "SKU:NOTE",
+                    "help": "condition note for a line, repeatable",
+                },
+            ),
+            ("--waiting-minutes", {"type": int}),
+            ("--delivered-at", {"help": "ISO timestamp (default: now)"}),
+            (
+                "--record-returns",
+                {
+                    "action": "store_true",
+                    "help": "collections only: record the hire return in the same step",
+                },
+            ),
+            _lines_arg("--damaged-line", "of the delivered quantity, how much came back damaged"),
+        ),
+    ),
+    (
+        "fail",
+        "mark a live delivery failed",
+        (_DELIVERY_ID, ("--reason", {"required": True}), ("--waiting-minutes", {"type": int})),
+    ),
+    (
+        "cancel",
+        "cancel a planned delivery",
+        (_DELIVERY_ID, ("--reason", {"required": True})),
+    ),
+    (
+        "reschedule",
+        "move a planned delivery",
+        (
+            _DELIVERY_ID,
+            ("--date", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--window-start", {"required": True, "help": "24-hour time HH:MM"}),
+            ("--window-end", {"required": True, "help": "24-hour time HH:MM"}),
+            _VEHICLE,
+            _DRIVER,
+        ),
+    ),
+    ("note", "print the delivery note", (_DELIVERY_ID,)),
+)
+
+
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    delivery = sub.add_parser("delivery", help="plan and run deliveries").add_subparsers(
-        dest="subcommand", required=True
-    )
-    plan = delivery.add_parser("plan", help="plan a delivery, collection or transfer")
-    plan.add_argument("--kind", required=True, choices=["delivery", "collection", "transfer"])
-    plan.add_argument("--hire-id", type=int)
-    plan.add_argument("--job-id", type=int, help="diary job to attach to and inherit from")
-    plan.add_argument("--vehicle-id", type=int)
-    plan.add_argument("--driver-member-id", type=int)
-    plan.add_argument("--from-yard-id", type=int)
-    plan.add_argument("--to-yard-id", type=int)
-    plan.add_argument("--date", help="ISO date YYYY-MM-DD (default: the job's date)")
-    plan.add_argument("--window-start", help="24-hour time HH:MM")
-    plan.add_argument("--window-end", help="24-hour time HH:MM")
-    plan.add_argument("--distance-km", default="0", help="trip distance in kilometres")
-    plan.add_argument("--waiting-minutes", type=int, default=0)
-    plan.add_argument("--base-charge", help="flat charge (default: settings tariff)")
-    plan.add_argument("--per-km-rate", help="per-km charge (default: settings tariff)")
-    plan.add_argument(
-        "--waiting-block-charge",
-        help="per started 15 min beyond 30 included (default: settings tariff)",
-    )
-    plan.add_argument(
-        "--line",
-        action="append",
-        metavar="SKU:QTY",
-        help="component line, repeatable; defaults from the hire",
-    )
-    plan.add_argument("--notes")
-
-    listing = delivery.add_parser("list", help="list deliveries in schedule order")
-    listing.add_argument(
-        "--status",
-        choices=["planned", "loaded", "in_transit", "delivered", "failed", "cancelled"],
-    )
-    listing.add_argument("--kind", choices=["delivery", "collection", "transfer"])
-    listing.add_argument("--hire-id", type=int)
-    listing.add_argument("--vehicle-id", type=int)
-    listing.add_argument("--driver-member-id", type=int)
-    listing.add_argument("--from", dest="date_from", help="ISO date YYYY-MM-DD")
-    listing.add_argument("--to", dest="date_to", help="ISO date YYYY-MM-DD")
-
-    show = delivery.add_parser("show", help="show one delivery with its lines")
-    show.add_argument("delivery_id", type=int)
-
-    load_plan_cmd = delivery.add_parser("load-plan", help="check the load against vehicle payload")
-    load_plan_cmd.add_argument("delivery_id", type=int)
-    load_plan_cmd.add_argument("--vehicle-id", type=int, help="assess against this vehicle")
-
-    load = delivery.add_parser("load", help="load a planned delivery onto its vehicle")
-    load.add_argument("delivery_id", type=int)
-    load.add_argument("--vehicle-id", type=int)
-    load.add_argument("--driver-member-id", type=int)
-    load.add_argument(
-        "--loaded-line",
-        action="append",
-        metavar="SKU:QTY",
-        help="loaded quantity, repeatable; defaults to the full plan",
-    )
-    unload = delivery.add_parser("unload", help="take a loaded delivery back to planned")
-    unload.add_argument("delivery_id", type=int)
-    dispatch_cmd = delivery.add_parser("dispatch", help="send a loaded delivery out")
-    dispatch_cmd.add_argument("delivery_id", type=int)
-    dispatch_cmd.add_argument("--driver-member-id", type=int)
-    complete = delivery.add_parser("complete", help="record proof of delivery")
-    complete.add_argument("delivery_id", type=int)
-    complete.add_argument("--received-by", required=True)
-    complete.add_argument(
-        "--delivered-line",
-        action="append",
-        metavar="SKU:QTY",
-        help="delivered quantity, repeatable; defaults to what was loaded",
-    )
-    complete.add_argument(
-        "--condition",
-        action="append",
-        metavar="SKU:NOTE",
-        help="condition note for a line, repeatable",
-    )
-    complete.add_argument("--waiting-minutes", type=int)
-    complete.add_argument("--delivered-at", help="ISO timestamp (default: now)")
-    complete.add_argument(
-        "--record-returns",
-        action="store_true",
-        help="collections only: record the hire return in the same step",
-    )
-    complete.add_argument(
-        "--damaged-line",
-        action="append",
-        metavar="SKU:QTY",
-        help="of the delivered quantity, how much came back damaged",
-    )
-    fail = delivery.add_parser("fail", help="mark a live delivery failed")
-    fail.add_argument("delivery_id", type=int)
-    fail.add_argument("--reason", required=True)
-    fail.add_argument("--waiting-minutes", type=int)
-    cancel = delivery.add_parser("cancel", help="cancel a planned delivery")
-    cancel.add_argument("delivery_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    reschedule = delivery.add_parser("reschedule", help="move a planned delivery")
-    reschedule.add_argument("delivery_id", type=int)
-    reschedule.add_argument("--date", required=True, help="ISO date YYYY-MM-DD")
-    reschedule.add_argument("--window-start", required=True, help="24-hour time HH:MM")
-    reschedule.add_argument("--window-end", required=True, help="24-hour time HH:MM")
-    reschedule.add_argument("--vehicle-id", type=int)
-    reschedule.add_argument("--driver-member-id", type=int)
-    note = delivery.add_parser("note", help="print the delivery note")
-    note.add_argument("delivery_id", type=int)
+    add_group(sub, "delivery", "plan and run deliveries", _DELIVERY_COMMANDS)
 
 
 def _note(db: Any, args: Any, actor: Any) -> Any:
