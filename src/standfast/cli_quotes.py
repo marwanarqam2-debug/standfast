@@ -14,7 +14,7 @@ import argparse
 from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch, optional_date
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.money import parse_money
@@ -39,23 +39,26 @@ from standfast.quotes import (
 from standfast.settings import default_tax_rate_basis_points
 from standfast.validate import parse_date
 
-
-def _design_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--facade-length", required=True, help="facade length in metres")
-    parser.add_argument("--height", required=True, help="scaffold height in metres")
-    parser.add_argument("--bay-length", default="2.0", help="nominal bay length in metres")
-    parser.add_argument("--lift-height", default="2.0", help="lift height in metres")
-    parser.add_argument("--width", default="1.2", help="scaffold width in metres")
-    parser.add_argument("--boarded-lifts", type=int, help="boarded lifts (default: every lift)")
-    parser.add_argument(
+_DESIGN_ARGS: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("--facade-length", {"required": True, "help": "facade length in metres"}),
+    ("--height", {"required": True, "help": "scaffold height in metres"}),
+    ("--bay-length", {"default": "2.0", "help": "nominal bay length in metres"}),
+    ("--lift-height", {"default": "2.0", "help": "lift height in metres"}),
+    ("--width", {"default": "1.2", "help": "scaffold width in metres"}),
+    ("--boarded-lifts", {"type": int, "help": "boarded lifts (default: every lift)"}),
+    (
         "--load-class",
-        default="medium",
-        choices=list(LOAD_CLASSES),
-        help="light 75, medium 200, heavy 300 kg/m2",
-    )
-    parser.add_argument(
-        "--tie-pattern", default="alternate_bay_alternate_lift", choices=list(TIE_PATTERNS)
-    )
+        {
+            "default": "medium",
+            "choices": list(LOAD_CLASSES),
+            "help": "light 75, medium 200, heavy 300 kg/m2",
+        },
+    ),
+    (
+        "--tie-pattern",
+        {"default": "alternate_bay_alternate_lift", "choices": list(TIE_PATTERNS)},
+    ),
+)
 
 
 def _spec(args: argparse.Namespace) -> ScaffoldSpec:
@@ -84,92 +87,96 @@ def _sku_mapping(entries: list[str]) -> dict[str, str]:
     return mapping
 
 
+_QUOTE_ID: tuple[str, dict[str, Any]] = ("quote_id", {"type": int})
+_DATE_ARG: tuple[str, dict[str, Any]] = ("--date", {"help": "ISO date (default: today)"})
+_QUOTE_TERMS: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("--customer-id", {"type": int, "required": True}),
+    ("--site-id", {"type": int}),
+    ("--valid-until", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+    ("--start", {"required": True, "help": "hire start, ISO date"}),
+    ("--end", {"required": True, "help": "hire end, ISO date"}),
+)
+_SKU_MAP: tuple[str, dict[str, Any]] = (
+    "--sku-map",
+    {
+        "action": "append",
+        "default": [],
+        "metavar": "ITEM=SKU",
+        "help": "override a take-off item's catalogue SKU (repeatable)",
+    },
+)
+_FROM_DESIGN_TAIL: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("--deposit", {"default": "0"}),
+    ("--tax-rate-bp", {"type": int}),
+    ("--notes", {}),
+    _SKU_MAP,
+)
+
+_QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "create a draft quote",
+        (
+            *_QUOTE_TERMS,
+            ("--deposit", {"default": "0", "help": "decimal amount held as security"}),
+            (
+                "--tax-rate-bp",
+                {"type": int, "help": "tax rate bp, 2000 = 20%% (default: settings)"},
+            ),
+            ("--contract-id", {"type": int, "help": "framework contract id"}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "add-line",
+        "add a component or manual line to a draft",
+        (
+            _QUOTE_ID,
+            ("--kind", {"default": "component", "choices": list(LINE_KINDS)}),
+            ("--sku", {"help": "catalogue SKU (component lines)"}),
+            ("--description", {"help": "line description (manual lines)"}),
+            ("--quantity", {"type": int, "required": True}),
+            ("--weekly-rate", {"help": "decimal amount; defaults to catalogue rate"}),
+            ("--weeks", {"type": int, "help": "priced weeks (default: hire period or 1)"}),
+        ),
+    ),
+    (
+        "remove-line",
+        "remove a line from a draft quote",
+        (_QUOTE_ID, ("line_id", {"type": int})),
+    ),
+    ("show", "show a quote with its lines", (_QUOTE_ID,)),
+    (
+        "list",
+        "list quotes",
+        (("--status", {"choices": list(QUOTE_STATUSES)}), ("--customer-id", {"type": int})),
+    ),
+    ("send", "send a draft quote, locking its lines", (_QUOTE_ID, _DATE_ARG)),
+    ("accept", "accept a sent quote within its validity", (_QUOTE_ID, _DATE_ARG)),
+    ("reject", "reject a draft or sent quote", (_QUOTE_ID, _DATE_ARG)),
+    ("expire", "expire a quote whose validity has run out", (_QUOTE_ID, _DATE_ARG)),
+    ("convert", "convert an accepted quote to a draft hire", (_QUOTE_ID, _DATE_ARG)),
+    (
+        "expire-sweep",
+        "expire every lapsed open quote",
+        (("--date", {"help": "as-of ISO date (default: today)"}),),
+    ),
+    (
+        "from-design",
+        "draft a quote from a design take-off",
+        (*_QUOTE_TERMS, *_FROM_DESIGN_TAIL, *_DESIGN_ARGS),
+    ),
+    (
+        "from-saved-design",
+        "draft a quote from a saved design of any kind",
+        (("design_id", {"type": int}), *_QUOTE_TERMS, *_FROM_DESIGN_TAIL),
+    ),
+    ("report", "quote funnel: acceptance and conversion rates", ()),
+)
+
+
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    quote = sub.add_parser("quote", help="quotes and conversion to hires").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = quote.add_parser("create", help="create a draft quote")
-    create.add_argument("--customer-id", type=int, required=True)
-    create.add_argument("--site-id", type=int)
-    create.add_argument("--valid-until", required=True, help="ISO date YYYY-MM-DD")
-    create.add_argument("--start", required=True, help="hire start, ISO date")
-    create.add_argument("--end", required=True, help="hire end, ISO date")
-    create.add_argument("--deposit", default="0", help="decimal amount held as security")
-    create.add_argument(
-        "--tax-rate-bp",
-        type=int,
-        help="tax rate bp, 2000 = 20%% (default: settings)",
-    )
-    create.add_argument("--contract-id", type=int, help="framework contract id")
-    create.add_argument("--notes")
-    line = quote.add_parser("add-line", help="add a component or manual line to a draft")
-    line.add_argument("quote_id", type=int)
-    line.add_argument("--kind", default="component", choices=list(LINE_KINDS))
-    line.add_argument("--sku", help="catalogue SKU (component lines)")
-    line.add_argument("--description", help="line description (manual lines)")
-    line.add_argument("--quantity", type=int, required=True)
-    line.add_argument("--weekly-rate", help="decimal amount; defaults to catalogue rate")
-    line.add_argument("--weeks", type=int, help="priced weeks (default: hire period or 1)")
-    remove = quote.add_parser("remove-line", help="remove a line from a draft quote")
-    remove.add_argument("quote_id", type=int)
-    remove.add_argument("line_id", type=int)
-    show = quote.add_parser("show", help="show a quote with its lines")
-    show.add_argument("quote_id", type=int)
-    listing = quote.add_parser("list", help="list quotes")
-    listing.add_argument("--status", choices=list(QUOTE_STATUSES))
-    listing.add_argument("--customer-id", type=int)
-
-    for name, help_text in (
-        ("send", "send a draft quote, locking its lines"),
-        ("accept", "accept a sent quote within its validity"),
-        ("reject", "reject a draft or sent quote"),
-        ("expire", "expire a quote whose validity has run out"),
-        ("convert", "convert an accepted quote to a draft hire"),
-    ):
-        cmd = quote.add_parser(name, help=help_text)
-        cmd.add_argument("quote_id", type=int)
-        cmd.add_argument("--date", help="ISO date (default: today)")
-    sweep = quote.add_parser("expire-sweep", help="expire every lapsed open quote")
-    sweep.add_argument("--date", help="as-of ISO date (default: today)")
-
-    from_design = quote.add_parser("from-design", help="draft a quote from a design take-off")
-    from_design.add_argument("--customer-id", type=int, required=True)
-    from_design.add_argument("--site-id", type=int)
-    from_design.add_argument("--valid-until", required=True, help="ISO date YYYY-MM-DD")
-    from_design.add_argument("--start", required=True, help="hire start, ISO date")
-    from_design.add_argument("--end", required=True, help="hire end, ISO date")
-    from_design.add_argument("--deposit", default="0")
-    from_design.add_argument("--tax-rate-bp", type=int)
-    from_design.add_argument("--notes")
-    from_design.add_argument(
-        "--sku-map",
-        action="append",
-        default=[],
-        metavar="ITEM=SKU",
-        help="override a take-off item's catalogue SKU (repeatable)",
-    )
-    _design_arguments(from_design)
-    from_saved = quote.add_parser(
-        "from-saved-design", help="draft a quote from a saved design of any kind"
-    )
-    from_saved.add_argument("design_id", type=int)
-    from_saved.add_argument("--customer-id", type=int, required=True)
-    from_saved.add_argument("--site-id", type=int)
-    from_saved.add_argument("--valid-until", required=True, help="ISO date YYYY-MM-DD")
-    from_saved.add_argument("--start", required=True, help="hire start, ISO date")
-    from_saved.add_argument("--end", required=True, help="hire end, ISO date")
-    from_saved.add_argument("--deposit", default="0")
-    from_saved.add_argument("--tax-rate-bp", type=int)
-    from_saved.add_argument("--notes")
-    from_saved.add_argument(
-        "--sku-map",
-        action="append",
-        default=[],
-        metavar="ITEM=SKU",
-        help="override a take-off item's catalogue SKU (repeatable)",
-    )
-    quote.add_parser("report", help="quote funnel: acceptance and conversion rates")
-
+    add_group(sub, "quote", "quotes and conversion to hires", _QUOTE_COMMANDS)
     metrics = sub.add_parser(
         "metrics", help="operational metrics snapshot (hires, stock, revenue, audit)"
     )
