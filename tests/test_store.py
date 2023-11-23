@@ -5,8 +5,8 @@ import stat
 
 import pytest
 
-from standfast.errors import DatabaseError
-from standfast.store import MIGRATIONS, Database, fetch_all, fetch_one
+from standfast.errors import DatabaseError, NotFoundError
+from standfast.store import MIGRATIONS, Database, fetch_all, fetch_one, require_row
 
 
 def test_initialise_creates_private_database_and_is_idempotent(tmp_path) -> None:
@@ -335,3 +335,30 @@ def test_migration_5_constraints_reject_bad_rows(db: Database, actor: str) -> No
     for statement in bad_statements:
         with db.transaction() as conn, pytest.raises(sqlite3.IntegrityError):
             conn.execute(statement)
+
+
+def test_require_row_returns_row_or_raises_typed(tmp_path) -> None:
+    db = Database(tmp_path / "yard.db")
+    db.initialise()
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES ('Acme', '2026-01-01T00:00:00+00:00')"
+        )
+    with db.read() as conn:
+        row = require_row(
+            conn, "SELECT * FROM customers WHERE id = ?", (1,), "customer 1 missing", code="x"
+        )
+        assert row["name"] == "Acme"
+        try:
+            require_row(
+                conn,
+                "SELECT * FROM customers WHERE id = ?",
+                (99,),
+                "customer 99 does not exist",
+                code="customer_not_found",
+            )
+        except NotFoundError as exc:
+            assert exc.code == "customer_not_found"
+            assert "99" in str(exc)
+        else:  # pragma: no cover
+            raise AssertionError("expected NotFoundError")
