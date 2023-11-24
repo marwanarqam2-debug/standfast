@@ -10,15 +10,17 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import NotFoundError
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_one, require_row
 
 
 def customer_row(conn: sqlite3.Connection, customer_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    if row is None:
-        raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM customers WHERE id = ?",
+        (customer_id,),
+        f"customer {customer_id} does not exist",
+        code="customer_not_found",
+    )
 
 
 def get_customer(db: Database, customer_id: int) -> Row:

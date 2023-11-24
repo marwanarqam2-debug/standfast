@@ -30,8 +30,8 @@ from datetime import date, timedelta
 
 from standfast.certification_types import certification_type_by_code
 from standfast.dates import add_months
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_text
 
 EXPIRING_WITHIN_DAYS = 30
@@ -70,25 +70,24 @@ def derived_status(row: Row, *, as_of: date) -> str:
 
 
 def member_row(conn: sqlite3.Connection, member_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT m.*, cr.name AS crew_name FROM crew_members m"
         " JOIN crews cr ON cr.id = m.crew_id WHERE m.id = ?",
         (member_id,),
+        f"crew member {member_id} does not exist",
+        code="crew_member_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"crew member {member_id} does not exist", code="crew_member_not_found")
-    return row
 
 
 def certification_row(conn: sqlite3.Connection, certification_id: int) -> Row:
-    row = fetch_one(conn, CERT_SELECT + " WHERE c.id = ?", (certification_id,))
-    if row is None:
-        raise NotFoundError(
-            f"certification {certification_id} does not exist",
-            code="certification_not_found",
-        )
-    return row
+    return require_row(
+        conn,
+        CERT_SELECT + " WHERE c.id = ?",
+        (certification_id,),
+        f"certification {certification_id} does not exist",
+        code="certification_not_found",
+    )
 
 
 def _with_status(row: Row, as_of: date) -> Row:

@@ -23,7 +23,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.jobs import JOB_KINDS
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -58,13 +58,13 @@ STANDARD_REQUIREMENTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] 
 
 
 def certification_type_row(conn: sqlite3.Connection, type_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM certification_types WHERE id = ?", (type_id,))
-    if row is None:
-        raise NotFoundError(
-            f"certification type {type_id} does not exist",
-            code="certification_type_not_found",
-        )
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM certification_types WHERE id = ?",
+        (type_id,),
+        f"certification type {type_id} does not exist",
+        code="certification_type_not_found",
+    )
 
 
 def certification_type_by_code(conn: sqlite3.Connection, code: str) -> Row:
@@ -162,20 +162,16 @@ def list_certification_types(db: Database, *, status: str | None = None) -> list
 
 
 def _requirement_row(conn: sqlite3.Connection, requirement_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT r.*, t.code AS type_code, t.name AS type_name"
         " FROM certification_requirements r"
         " JOIN certification_types t ON t.id = r.certification_type_id"
         " WHERE r.id = ?",
         (requirement_id,),
+        f"certification requirement {requirement_id} does not exist",
+        code="certification_requirement_not_found",
     )
-    if row is None:
-        raise NotFoundError(
-            f"certification requirement {requirement_id} does not exist",
-            code="certification_requirement_not_found",
-        )
-    return row
 
 
 def add_certification_requirement(
