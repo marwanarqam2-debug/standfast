@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.jobs import reschedule_job
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -78,16 +78,15 @@ def record_weather_delay(
 
 
 def _delay_row(conn: sqlite3.Connection, delay_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT w.*, j.reference AS job_reference, j.scheduled_date,"
         " j.start_time, j.end_time, j.status AS job_status"
         " FROM weather_delays w JOIN jobs j ON j.id = w.job_id WHERE w.id = ?",
         (delay_id,),
+        f"weather delay {delay_id} does not exist",
+        code="weather_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"weather delay {delay_id} does not exist", code="weather_not_found")
-    return row
 
 
 def _with_suggestion(row: Row) -> Row:
@@ -168,7 +167,7 @@ def weather_delay_report(db: Database, *, date_from: date, date_to: date) -> Row
 
 
 def _snag_row(conn: sqlite3.Connection, snag_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT s.*, h.reference AS hire_reference, c.name AS customer_name,"
         " site.name AS site_name FROM snags s"
@@ -176,10 +175,9 @@ def _snag_row(conn: sqlite3.Connection, snag_id: int) -> Row:
         " JOIN customers c ON c.id = h.customer_id"
         " LEFT JOIN sites site ON site.id = s.site_id WHERE s.id = ?",
         (snag_id,),
+        f"snag {snag_id} does not exist",
+        code="snag_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"snag {snag_id} does not exist", code="snag_not_found")
-    return row
 
 
 def _with_age(row: Row, as_of: date) -> Row:

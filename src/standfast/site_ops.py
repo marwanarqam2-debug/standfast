@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -23,17 +23,23 @@ from standfast.validate import (
 
 
 def _require_site(conn: sqlite3.Connection, site_id: int) -> Row:
-    site = fetch_one(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
-    if site is None:
-        raise NotFoundError(f"site {site_id} does not exist", code="site_not_found")
-    return site
+    return require_row(
+        conn,
+        "SELECT * FROM sites WHERE id = ?",
+        (site_id,),
+        f"site {site_id} does not exist",
+        code="site_not_found",
+    )
 
 
 def _require_member(conn: sqlite3.Connection, member_id: int) -> Row:
-    member = fetch_one(conn, "SELECT * FROM crew_members WHERE id = ?", (member_id,))
-    if member is None:
-        raise NotFoundError(f"crew member {member_id} does not exist", code="member_not_found")
-    return member
+    return require_row(
+        conn,
+        "SELECT * FROM crew_members WHERE id = ?",
+        (member_id,),
+        f"crew member {member_id} does not exist",
+        code="member_not_found",
+    )
 
 
 def _induction_state(row: Row, as_of: date) -> str:
