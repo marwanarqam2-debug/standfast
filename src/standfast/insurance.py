@@ -12,10 +12,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -46,10 +46,13 @@ def _decorate(row: Row, as_of: date) -> Row:
 
 
 def _policy_row(conn: sqlite3.Connection, policy_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM insurance_policies WHERE id = ?", (policy_id,))
-    if row is None:
-        raise NotFoundError(f"insurance policy {policy_id} does not exist", code="policy_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM insurance_policies WHERE id = ?",
+        (policy_id,),
+        f"insurance policy {policy_id} does not exist",
+        code="policy_not_found",
+    )
 
 
 def create_policy(

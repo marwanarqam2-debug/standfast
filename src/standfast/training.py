@@ -19,8 +19,8 @@ from datetime import date, timedelta
 
 from standfast.certification_types import certification_type_by_code
 from standfast.certifications import member_row
-from standfast.errors import NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.errors import ValidationError
+from standfast.store import Database, Row, fetch_all, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 TRAINING_RESULTS = ("pass", "fail", "attended")
@@ -36,12 +36,13 @@ TRAINING_SELECT = (
 
 
 def _training_row(conn: sqlite3.Connection, record_id: int) -> Row:
-    row = fetch_one(conn, TRAINING_SELECT + " WHERE tr.id = ?", (record_id,))
-    if row is None:
-        raise NotFoundError(
-            f"training record {record_id} does not exist", code="training_not_found"
-        )
-    return row
+    return require_row(
+        conn,
+        TRAINING_SELECT + " WHERE tr.id = ?",
+        (record_id,),
+        f"training record {record_id} does not exist",
+        code="training_not_found",
+    )
 
 
 def record_training(

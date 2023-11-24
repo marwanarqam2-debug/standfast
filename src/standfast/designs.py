@@ -17,7 +17,7 @@ from typing import Any
 from standfast.design_kinds import DESIGN_KINDS, compute_design
 from standfast.errors import NotFoundError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import require_actor, require_text
 
 DESIGN_STATUSES = ("draft", "final", "superseded")
@@ -33,10 +33,13 @@ def _present(row: Row) -> Row:
 
 
 def _get_row(conn: sqlite3.Connection, design_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM designs WHERE id = ?", (design_id,))
-    if row is None:
-        raise NotFoundError(f"design {design_id} does not exist", code="design_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM designs WHERE id = ?",
+        (design_id,),
+        f"design {design_id} does not exist",
+        code="design_not_found",
+    )
 
 
 def _check_links(conn: sqlite3.Connection, *, customer_id: int | None, site_id: int | None) -> None:

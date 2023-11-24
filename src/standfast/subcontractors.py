@@ -11,10 +11,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     clean_email,
     optional_text,
@@ -47,13 +47,13 @@ def _decorate(row: Row, as_of: date) -> Row:
 
 
 def _subcontractor_row(conn: sqlite3.Connection, subcontractor_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM subcontractors WHERE id = ?", (subcontractor_id,))
-    if row is None:
-        raise NotFoundError(
-            f"subcontractor {subcontractor_id} does not exist",
-            code="subcontractor_not_found",
-        )
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM subcontractors WHERE id = ?",
+        (subcontractor_id,),
+        f"subcontractor {subcontractor_id} does not exist",
+        code="subcontractor_not_found",
+    )
 
 
 def create_subcontractor(

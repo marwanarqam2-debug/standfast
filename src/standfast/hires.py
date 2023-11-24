@@ -30,7 +30,7 @@ from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.references import assign_reference
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -52,10 +52,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 
 def _hire_row(conn: sqlite3.Connection, hire_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-    if row is None:
-        raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM hires WHERE id = ?",
+        (hire_id,),
+        f"hire {hire_id} does not exist",
+        code="hire_not_found",
+    )
 
 
 def _lines(conn: sqlite3.Connection, hire_id: int) -> list[Row]:

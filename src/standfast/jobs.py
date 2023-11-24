@@ -50,7 +50,7 @@ from standfast.permits import check_job_permit
 from standfast.references import assign_reference
 from standfast.risk_assessments import check_job_rams
 from standfast.site_ops import check_job_induction
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     parse_time,
@@ -113,10 +113,13 @@ JOB_SELECT = (
 
 
 def _job_row(conn: sqlite3.Connection, job_id: int) -> Row:
-    row = fetch_one(conn, JOB_SELECT + " WHERE j.id = ?", (job_id,))
-    if row is None:
-        raise NotFoundError(f"job {job_id} does not exist", code="job_not_found")
-    return row
+    return require_row(
+        conn,
+        JOB_SELECT + " WHERE j.id = ?",
+        (job_id,),
+        f"job {job_id} does not exist",
+        code="job_not_found",
+    )
 
 
 def _check_hire_for_kind(conn: sqlite3.Connection, kind: str, hire_id: int | None) -> Row | None:

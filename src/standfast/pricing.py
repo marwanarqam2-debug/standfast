@@ -23,7 +23,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -49,12 +49,13 @@ def apply_discount_bp(amount_cents: int, discount_basis_points: int) -> int:
 
 
 def _price_list_row(conn: sqlite3.Connection, price_list_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM price_lists WHERE id = ?", (price_list_id,))
-    if row is None:
-        raise NotFoundError(
-            f"price list {price_list_id} does not exist", code="price_list_not_found"
-        )
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM price_lists WHERE id = ?",
+        (price_list_id,),
+        f"price list {price_list_id} does not exist",
+        code="price_list_not_found",
+    )
 
 
 def create_price_list(
