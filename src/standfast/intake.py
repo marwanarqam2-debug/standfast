@@ -21,7 +21,7 @@ import sqlite3
 from standfast.errors import NotFoundError, ValidationError
 from standfast.intake_parse import ParsedOrder, parse_orders
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import require_actor, require_choice, require_text
 
 ORDER_STATUSES = ("pending", "accepted", "rejected", "duplicate", "invalid")
@@ -272,12 +272,13 @@ def list_batches(db: Database, *, source_name: str | None = None) -> list[Row]:
 
 
 def _batch_row(conn: sqlite3.Connection, batch_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM intake_batches WHERE id = ?", (batch_id,))
-    if row is None:
-        raise NotFoundError(
-            f"intake batch {batch_id} does not exist", code="intake_batch_not_found"
-        )
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM intake_batches WHERE id = ?",
+        (batch_id,),
+        f"intake batch {batch_id} does not exist",
+        code="intake_batch_not_found",
+    )
 
 
 def _order_row(conn: sqlite3.Connection, order_id: int) -> Row:

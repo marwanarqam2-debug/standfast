@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -32,7 +32,7 @@ LOCATION_STATUSES = ("active", "blocked", "closed")
 
 
 def _yard_row(conn: sqlite3.Connection, yard_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT y.*, COUNT(DISTINCT l.id) AS location_count,"
         " COALESCE(SUM(cl.quantity), 0) AS units_stored"
@@ -41,10 +41,9 @@ def _yard_row(conn: sqlite3.Connection, yard_id: int) -> Row:
         " LEFT JOIN component_locations cl ON cl.location_id = l.id"
         " WHERE y.id = ? GROUP BY y.id",
         (yard_id,),
+        f"yard {yard_id} does not exist",
+        code="yard_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"yard {yard_id} does not exist", code="yard_not_found")
-    return row
 
 
 def create_yard(
