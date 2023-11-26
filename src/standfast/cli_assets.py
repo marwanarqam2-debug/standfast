@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from typing import Any
 
 from standfast.asset_reports import (
     book_value_report,
@@ -20,72 +21,111 @@ from standfast.assets import (
     run_depreciation,
     run_depreciation_range,
 )
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+)
 from standfast.money import parse_money
 from standfast.validate import parse_date
 
+_KINDS = ["vehicle", "equipment", "component_batch", "other"]
+_ASSET_ID: tuple[str, dict[str, Any]] = ("asset_id", {"type": int})
+_YEAR: tuple[str, dict[str, Any]] = ("--year", {"type": int, "required": True})
+_AS_OF: tuple[str, dict[str, Any]] = ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})
+
+_ASSET_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "capitalise an asset",
+        (
+            ("--kind", {"required": True, "choices": _KINDS}),
+            ("--name", {"required": True}),
+            ("--acquired", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--cost", {"required": True, "help": "decimal amount"}),
+            ("--residual", {"default": "0", "help": "decimal amount"}),
+            ("--life-months", {"type": int, "required": True}),
+            (
+                "--method",
+                {"choices": ["straight_line", "reducing_balance"], "default": "straight_line"},
+            ),
+            ("--reducing-balance-bp", {"type": int, "help": "annual rate bp"}),
+            ("--vehicle-id", {"type": int}),
+            ("--component-sku", {}),
+            ("--quantity", {"type": int, "default": 1}),
+            ("--notes", {}),
+        ),
+    ),
+    ("show", "show an asset with schedule and entries", (_ASSET_ID,)),
+    (
+        "list",
+        "list assets",
+        (("--status", {"choices": ["in_service", "disposed"]}), ("--kind", {"choices": _KINDS})),
+    ),
+    (
+        "depreciate",
+        "post one month of depreciation (idempotent)",
+        (("--period", {"required": True, "help": "YYYY-MM"}),),
+    ),
+    (
+        "depreciate-range",
+        "catch up depreciation across a period range",
+        (
+            ("--from", {"dest": "from_period", "required": True}),
+            ("--to", {"dest": "to_period", "required": True}),
+        ),
+    ),
+    (
+        "dispose",
+        "dispose of an asset",
+        (
+            _ASSET_ID,
+            ("--disposed-on", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            ("--proceeds", {"required": True, "help": "decimal amount"}),
+            ("--reason", {"required": True}),
+        ),
+    ),
+    (
+        "capitalise-receipt",
+        "capitalise a received batch at purchase cost",
+        (
+            ("receipt_id", {"type": int}),
+            ("--sku", {"required": True}),
+            ("--life-months", {"type": int, "required": True}),
+            ("--residual", {"default": "0"}),
+        ),
+    ),
+    (
+        "register-csv",
+        "write the register as CSV",
+        (("--path", {"required": True}), _AS_OF, ("--overwrite", {"action": "store_true"})),
+    ),
+)
+
+_REPORT_COMMANDS: tuple[CommandSpec, ...] = (
+    ("depreciation-by-month", "posted depreciation by month", (_YEAR,)),
+    (
+        "depreciation-forecast",
+        "scheduled depreciation ahead",
+        (
+            ("--from-period", {"required": True, "help": "YYYY-MM"}),
+            ("--months", {"type": int, "default": 12}),
+        ),
+    ),
+    ("book-value", "net book value by asset kind", (_AS_OF,)),
+    ("disposals", "asset disposals with gain/loss", (_YEAR,)),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    asset = sub.add_parser("asset", help="fixed asset register").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = asset.add_parser("create", help="capitalise an asset")
-    create.add_argument(
-        "--kind", required=True, choices=["vehicle", "equipment", "component_batch", "other"]
-    )
-    create.add_argument("--name", required=True)
-    create.add_argument("--acquired", required=True, help="ISO YYYY-MM-DD")
-    create.add_argument("--cost", required=True, help="decimal amount")
-    create.add_argument("--residual", default="0", help="decimal amount")
-    create.add_argument("--life-months", type=int, required=True)
-    create.add_argument(
-        "--method", choices=["straight_line", "reducing_balance"], default="straight_line"
-    )
-    create.add_argument("--reducing-balance-bp", type=int, help="annual rate bp")
-    create.add_argument("--vehicle-id", type=int)
-    create.add_argument("--component-sku")
-    create.add_argument("--quantity", type=int, default=1)
-    create.add_argument("--notes")
-    show = asset.add_parser("show", help="show an asset with schedule and entries")
-    show.add_argument("asset_id", type=int)
-    listing = asset.add_parser("list", help="list assets")
-    listing.add_argument("--status", choices=["in_service", "disposed"])
-    listing.add_argument("--kind", choices=["vehicle", "equipment", "component_batch", "other"])
-    run = asset.add_parser("depreciate", help="post one month of depreciation (idempotent)")
-    run.add_argument("--period", required=True, help="YYYY-MM")
-    depreciate_range = asset.add_parser(
-        "depreciate-range", help="catch up depreciation across a period range"
-    )
-    depreciate_range.add_argument("--from", dest="from_period", required=True)
-    depreciate_range.add_argument("--to", dest="to_period", required=True)
-    dispose = asset.add_parser("dispose", help="dispose of an asset")
-    dispose.add_argument("asset_id", type=int)
-    dispose.add_argument("--disposed-on", required=True, help="ISO YYYY-MM-DD")
-    dispose.add_argument("--proceeds", required=True, help="decimal amount")
-    dispose.add_argument("--reason", required=True)
-    capitalise = asset.add_parser(
-        "capitalise-receipt", help="capitalise a received batch at purchase cost"
-    )
-    capitalise.add_argument("receipt_id", type=int)
-    capitalise.add_argument("--sku", required=True)
-    capitalise.add_argument("--life-months", type=int, required=True)
-    capitalise.add_argument("--residual", default="0")
-    register_csv = asset.add_parser("register-csv", help="write the register as CSV")
-    register_csv.add_argument("--path", required=True)
-    register_csv.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    register_csv.add_argument("--overwrite", action="store_true")
+    add_group(sub, "asset", "fixed asset register", _ASSET_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    by_month = report.add_parser("depreciation-by-month", help="posted depreciation by month")
-    by_month.add_argument("--year", type=int, required=True)
-    forecast = report.add_parser("depreciation-forecast", help="scheduled depreciation ahead")
-    forecast.add_argument("--from-period", required=True, help="YYYY-MM")
-    forecast.add_argument("--months", type=int, default=12)
-    book = report.add_parser("book-value", help="net book value by asset kind")
-    book.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    disposals = report.add_parser("disposals", help="asset disposals with gain/loss")
-    disposals.add_argument("--year", type=int, required=True)
+    add_reports(report, _REPORT_COMMANDS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
