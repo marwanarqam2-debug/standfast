@@ -39,6 +39,7 @@ from typing import Any
 
 from standfast.billing import chargeable_weeks, tax_cents
 from standfast.contracts import contract_price_list_id, require_live_contract
+from standfast.customers import require_site_for_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
@@ -158,15 +159,7 @@ def create_quote(
                 code="customer_closed",
             )
         if site_id is not None:
-            site = fetch_one(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
-            if site is None:
-                raise NotFoundError(f"site {site_id} does not exist", code="site_not_found")
-            if int(site["customer_id"]) != customer_id:
-                raise ValidationError(
-                    f"site {site_id} belongs to customer {site['customer_id']}, "
-                    f"not customer {customer_id}",
-                    code="site_customer_mismatch",
-                )
+            require_site_for_customer(conn, site_id=site_id, customer_id=customer_id)
         if contract_id is not None:
             require_live_contract(
                 conn, contract_id=contract_id, customer_id=customer_id, on_date=hire_start_date
