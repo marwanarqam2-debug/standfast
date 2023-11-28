@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import argparse
+from typing import Any
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    make_dispatch,
+)
 from standfast.errors import ValidationError
 from standfast.transfer_reports import (
     create_fulfilment_transfers,
@@ -43,58 +51,93 @@ def _parse_line(value: str) -> tuple[str, int, int, str]:
     return parts[0].strip(), location_id, quantity, pool
 
 
+_ORDER_ID: tuple[str, dict[str, Any]] = ("order_id", {"type": int})
+_FROM_YARD: tuple[str, dict[str, Any]] = ("--from-yard-id", {"type": int})
+_TO_YARD: tuple[str, dict[str, Any]] = ("--to-yard-id", {"type": int})
+_LINE_ID: tuple[str, dict[str, Any]] = ("--line-id", {"type": int, "required": True})
+_QUANTITY: tuple[str, dict[str, Any]] = ("--quantity", {"type": int, "required": True})
+_REASON: tuple[str, dict[str, Any]] = ("--reason", {"required": True})
+
+_TRANSFER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "plan a transfer (reserves nothing)",
+        (
+            ("--from-yard-id", {"type": int, "required": True}),
+            ("--to-yard-id", {"type": int, "required": True}),
+            (
+                "--line",
+                {
+                    "action": "append",
+                    "required": True,
+                    "metavar": "SKU:LOCATION_ID:QUANTITY[:POOL]",
+                    "help": "source shelf line, repeatable; pool serviceable or damaged",
+                },
+            ),
+            ("--notes", {}),
+        ),
+    ),
+    ("dispatch", "pick lines into the in-transit pool", (_ORDER_ID,)),
+    ("show", "show one transfer order with lines", (_ORDER_ID,)),
+    (
+        "receive",
+        "shelve received units",
+        (_ORDER_ID, _LINE_ID, ("--location-id", {"type": int, "required": True}), _QUANTITY),
+    ),
+    (
+        "variance",
+        "write off units that never arrive",
+        (_ORDER_ID, _LINE_ID, _QUANTITY, _REASON),
+    ),
+    ("cancel", "cancel a draft order", (_ORDER_ID, _REASON)),
+    (
+        "list",
+        "list transfer orders",
+        (
+            (
+                "--status",
+                {
+                    "choices": [
+                        "draft",
+                        "dispatched",
+                        "part_received",
+                        "received",
+                        "cancelled",
+                    ]
+                },
+            ),
+            _FROM_YARD,
+            _TO_YARD,
+        ),
+    ),
+    (
+        "fulfil",
+        "draft transfers fulfilling a hire into one yard",
+        (("hire_id", {"type": int}), ("--to-yard-id", {"type": int, "required": True})),
+    ),
+)
+
+_REPORT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "transfer-ageing",
+        "stock still in transit, by age",
+        (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+    ),
+    ("yard-summary", "shelved units/value and transit per yard", ()),
+    (
+        "fulfilment",
+        "how a hire would be fulfilled across yards",
+        (("hire_id", {"type": int}),),
+    ),
+)
+
+
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    transfer = sub.add_parser("transfer", help="yard-to-yard transfer orders").add_subparsers(
-        dest="subcommand", required=True
-    )
-    create = transfer.add_parser("create", help="plan a transfer (reserves nothing)")
-    create.add_argument("--from-yard-id", type=int, required=True)
-    create.add_argument("--to-yard-id", type=int, required=True)
-    create.add_argument(
-        "--line",
-        action="append",
-        required=True,
-        metavar="SKU:LOCATION_ID:QUANTITY[:POOL]",
-        help="source shelf line, repeatable; pool serviceable or damaged",
-    )
-    create.add_argument("--notes")
-    for name, help_text in (
-        ("dispatch", "pick lines into the in-transit pool"),
-        ("show", "show one transfer order with lines"),
-    ):
-        cmd = transfer.add_parser(name, help=help_text)
-        cmd.add_argument("order_id", type=int)
-    receive = transfer.add_parser("receive", help="shelve received units")
-    receive.add_argument("order_id", type=int)
-    receive.add_argument("--line-id", type=int, required=True)
-    receive.add_argument("--location-id", type=int, required=True)
-    receive.add_argument("--quantity", type=int, required=True)
-    variance = transfer.add_parser("variance", help="write off units that never arrive")
-    variance.add_argument("order_id", type=int)
-    variance.add_argument("--line-id", type=int, required=True)
-    variance.add_argument("--quantity", type=int, required=True)
-    variance.add_argument("--reason", required=True)
-    cancel = transfer.add_parser("cancel", help="cancel a draft order")
-    cancel.add_argument("order_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    listing = transfer.add_parser("list", help="list transfer orders")
-    listing.add_argument(
-        "--status",
-        choices=["draft", "dispatched", "part_received", "received", "cancelled"],
-    )
-    listing.add_argument("--from-yard-id", type=int)
-    listing.add_argument("--to-yard-id", type=int)
-    fulfil = transfer.add_parser("fulfil", help="draft transfers fulfilling a hire into one yard")
-    fulfil.add_argument("hire_id", type=int)
-    fulfil.add_argument("--to-yard-id", type=int, required=True)
+    add_group(sub, "transfer", "yard-to-yard transfer orders", _TRANSFER_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    ageing = report.add_parser("transfer-ageing", help="stock still in transit, by age")
-    ageing.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    report.add_parser("yard-summary", help="shelved units/value and transit per yard")
-    fulfilment = report.add_parser("fulfilment", help="how a hire would be fulfilled across yards")
-    fulfilment.add_argument("hire_id", type=int)
+    add_reports(report, _REPORT_COMMANDS)
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
