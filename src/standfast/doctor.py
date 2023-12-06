@@ -249,6 +249,43 @@ _SPECS_AFTER_DESIGNS: tuple[CheckSpec, ...] = (
         "{n} hazardous consignment(s) missing licence or transfer note",
     ),
     (
+        "intake_accepted_links_match_kind",
+        "SELECT COUNT(*) AS n FROM intake_orders WHERE status = 'accepted' AND "
+        "((kind = 'hire' AND (hire_id IS NULL OR quote_id IS NOT NULL)) OR "
+        "(kind = 'quote' AND (quote_id IS NULL OR hire_id IS NOT NULL)))",
+        "every accepted intake order links the record its kind created",
+        "{n} accepted intake order(s) link the wrong record kind",
+    ),
+    (
+        "intake_pending_not_stale",
+        "SELECT COUNT(*) AS n FROM intake_orders WHERE status = 'pending' AND "
+        "substr(created_at, 1, 10) < date('now', '-30 days')",
+        "no intake order has waited over 30 days for a decision",
+        "{n} intake order(s) pending over 30 days (undecided EDI orders)",
+    ),
+    (
+        "kpi_snapshots_have_values",
+        "SELECT COUNT(*) AS n FROM kpi_snapshots s WHERE NOT EXISTS "
+        "(SELECT 1 FROM kpi_snapshot_values v WHERE v.snapshot_id = s.id)",
+        "every KPI snapshot carries its values",
+        "{n} KPI snapshot(s) without values",
+    ),
+    (
+        "kpi_ratios_have_denominators",
+        "SELECT COUNT(*) AS n FROM kpi_snapshot_values WHERE unit = 'bp' AND "
+        "(denominator IS NULL OR (denominator = 0 AND value IS NOT NULL))",
+        "every basis-point KPI states its denominator (None value at zero)",
+        "{n} basis-point KPI value(s) without an honest denominator",
+    ),
+    (
+        "report_definitions_versioned",
+        "SELECT COUNT(*) AS n FROM report_definitions d WHERE d.version != "
+        "COALESCE((SELECT MAX(h.version) FROM report_definition_history h "
+        "WHERE h.definition_id = d.id), 0)",
+        "every report definition version matches its history",
+        "{n} report definition(s) whose version disagrees with history",
+    ),
+    (
         "gate_movements_not_stale",
         "SELECT COUNT(*) AS n FROM gate_movements WHERE exited_at IS NULL AND entered_at < "
         "strftime('%Y-%m-%dT%H:%M', 'now', '-7 days')",
@@ -295,6 +332,7 @@ def _record_checks(conn: sqlite3.Connection) -> list[Row]:
         "snags",
         "hp_agreements",
         "waste_consignments",
+        "intake_batches",
     ):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")

@@ -19,7 +19,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -40,17 +40,23 @@ def _require_discount(discount_bp: int) -> None:
 
 
 def kit_row(conn: sqlite3.Connection, kit_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM kits WHERE id = ?", (kit_id,))
-    if row is None:
-        raise NotFoundError(f"kit {kit_id} does not exist", code="kit_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM kits WHERE id = ?",
+        (kit_id,),
+        f"kit {kit_id} does not exist",
+        code="kit_not_found",
+    )
 
 
 def kit_by_code(conn: sqlite3.Connection, code: str) -> Row:
-    row = fetch_one(conn, "SELECT * FROM kits WHERE code = ?", (require_sku(code),))
-    if row is None:
-        raise NotFoundError(f"kit {code} does not exist", code="kit_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM kits WHERE code = ?",
+        (require_sku(code),),
+        f"kit {code} does not exist",
+        code="kit_not_found",
+    )
 
 
 def kit_items(conn: sqlite3.Connection, kit_id: int) -> list[Row]:

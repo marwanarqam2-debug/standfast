@@ -23,7 +23,7 @@ from datetime import date, timedelta
 
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 PERMIT_KINDS = (
@@ -102,10 +102,13 @@ def _with_status(row: Row, as_of: date) -> Row:
 
 
 def permit_row(conn: sqlite3.Connection, permit_id: int) -> Row:
-    row = fetch_one(conn, PERMIT_SELECT + " WHERE p.id = ?", (permit_id,))
-    if row is None:
-        raise NotFoundError(f"permit {permit_id} does not exist", code="permit_not_found")
-    return row
+    return require_row(
+        conn,
+        PERMIT_SELECT + " WHERE p.id = ?",
+        (permit_id,),
+        f"permit {permit_id} does not exist",
+        code="permit_not_found",
+    )
 
 
 def create_permit(

@@ -18,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 WASTE_CATEGORIES = (
@@ -58,10 +58,13 @@ def parse_weight_kg(text: str) -> int:
 
 
 def stream_row(conn: sqlite3.Connection, code: str) -> Row:
-    row = fetch_one(conn, "SELECT * FROM waste_streams WHERE code = ?", (code.strip().upper(),))
-    if row is None:
-        raise NotFoundError(f"waste stream {code} does not exist", code="waste_stream_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM waste_streams WHERE code = ?",
+        (code.strip().upper(),),
+        f"waste stream {code} does not exist",
+        code="waste_stream_not_found",
+    )
 
 
 def create_stream(

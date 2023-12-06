@@ -15,7 +15,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     clean_email,
     optional_text,
@@ -32,10 +32,13 @@ SUPPLIER_STATUSES = ("active", "inactive")
 
 
 def supplier_row(conn: sqlite3.Connection, supplier_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM suppliers WHERE id = ?", (supplier_id,))
-    if row is None:
-        raise NotFoundError(f"supplier {supplier_id} does not exist", code="supplier_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM suppliers WHERE id = ?",
+        (supplier_id,),
+        f"supplier {supplier_id} does not exist",
+        code="supplier_not_found",
+    )
 
 
 def require_active_supplier(conn: sqlite3.Connection, supplier_id: int) -> Row:

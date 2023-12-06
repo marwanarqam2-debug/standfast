@@ -16,7 +16,7 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -35,16 +35,15 @@ def derived_status(row: Row, as_of: date) -> str:
 
 
 def contract_row(conn: sqlite3.Connection, contract_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT c.*, cu.name AS customer_name, pl.name AS price_list_name"
         " FROM contracts c JOIN customers cu ON cu.id = c.customer_id"
         " LEFT JOIN price_lists pl ON pl.id = c.price_list_id WHERE c.id = ?",
         (contract_id,),
+        f"contract {contract_id} does not exist",
+        code="contract_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"contract {contract_id} does not exist", code="contract_not_found")
-    return row
 
 
 def contract_price_list_id(conn: sqlite3.Connection, contract_id: int | None) -> int | None:

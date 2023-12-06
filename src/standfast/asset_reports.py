@@ -8,7 +8,7 @@ from datetime import date
 
 from standfast.data_export import guard_formula_cell
 from standfast.dates import add_month_starts, month_label, parse_period
-from standfast.depreciation import schedule
+from standfast.depreciation import schedule_for_asset
 from standfast.errors import ValidationError
 from standfast.files import write_private_file
 from standfast.store import Database, Row, fetch_all
@@ -157,18 +157,7 @@ def depreciation_forecast(db: Database, *, from_period: str, months: int = 12) -
             for row in fetch_all(conn, "SELECT asset_id, period_month FROM depreciation_entries")
         }
     for asset in assets:
-        plan = schedule(
-            acquired_on=date.fromisoformat(str(asset["acquired_on"])),
-            cost_cents=int(asset["cost_cents"]),
-            residual_cents=int(asset["residual_cents"]),
-            life_months=int(asset["life_months"]),
-            method=str(asset["method"]),
-            reducing_balance_bp=(
-                int(asset["reducing_balance_bp"])
-                if asset["reducing_balance_bp"] is not None
-                else None
-            ),
-        )
+        plan = schedule_for_asset(asset)
         for row in plan:
             label = str(row["period_month"])
             if label in totals and (int(asset["id"]), label) not in posted:

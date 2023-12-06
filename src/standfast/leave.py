@@ -16,7 +16,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     parse_time,
@@ -38,10 +38,13 @@ _LEAVE_SELECT = (
 
 
 def _leave_row(conn: sqlite3.Connection, leave_id: int) -> Row:
-    row = fetch_one(conn, _LEAVE_SELECT + " WHERE l.id = ?", (leave_id,))
-    if row is None:
-        raise NotFoundError(f"leave record {leave_id} does not exist", code="leave_not_found")
-    return row
+    return require_row(
+        conn,
+        _LEAVE_SELECT + " WHERE l.id = ?",
+        (leave_id,),
+        f"leave record {leave_id} does not exist",
+        code="leave_not_found",
+    )
 
 
 def request_leave(

@@ -7,7 +7,14 @@ from datetime import date
 from typing import Any
 
 from standfast.analytics.safety import incident_rate_report
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    make_dispatch,
+    optional_date,
+)
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
     add_corrective_action,
@@ -23,71 +30,114 @@ from standfast.incidents import (
 from standfast.store import Database
 from standfast.validate import parse_date
 
+_SEVERITY: tuple[str, dict[str, Any]] = ("--severity", {"choices": list(INCIDENT_SEVERITIES)})
+_AS_OF: tuple[str, dict[str, Any]] = ("--as-of", {"help": "ISO date (default: today)"})
+_LINKS = (
+    ("--hire-id", {"type": int}),
+    ("--site-id", {"type": int}),
+    ("--job-id", {"type": int}),
+)
+
+_INCIDENT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "record",
+        "record an incident",
+        (
+            ("--occurred-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--severity", {"required": True, "choices": list(INCIDENT_SEVERITIES)}),
+            ("--description", {"required": True}),
+            ("--reported-by", {"required": True}),
+            ("--reported-on", {"help": "ISO date (default: today)"}),
+            *_LINKS,
+            ("--injured-member-id", {"type": int}),
+            ("--injured-name", {}),
+            ("--lost-time", {"action": "store_true"}),
+            ("--lost-days", {"type": int, "default": 0}),
+            ("--notes", {}),
+        ),
+    ),
+    (
+        "list",
+        "list incidents",
+        (
+            _SEVERITY,
+            ("--status", {"choices": ["open", "investigating", "closed"]}),
+            *_LINKS,
+            ("--from", {"dest": "date_from", "help": "ISO date"}),
+            ("--to", {"dest": "date_to", "help": "ISO date"}),
+        ),
+    ),
+    ("show", "show one incident with its actions", (("incident_id", {"type": int}),)),
+    (
+        "status",
+        "move an incident's status",
+        (
+            ("incident_id", {"type": int}),
+            ("status", {"choices": ["investigating", "closed"]}),
+            ("--root-cause", {"help": "required when closing"}),
+            ("--date", {"help": "closure date (default: today)"}),
+        ),
+    ),
+)
+
+_ACTION_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add an action to an incident",
+        (
+            ("--incident-id", {"type": int, "required": True}),
+            ("--description", {"required": True}),
+            ("--owner", {"required": True}),
+            ("--due-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+        ),
+    ),
+    (
+        "list",
+        "list actions with overdue flags",
+        (
+            ("--incident-id", {"type": int}),
+            ("--owner", {}),
+            ("--status", {"choices": ["open", "done", "cancelled"]}),
+            _AS_OF,
+        ),
+    ),
+    (
+        "complete",
+        "complete an action",
+        (
+            ("action_id", {"type": int}),
+            ("--date", {"help": "completion date (default: today)"}),
+            ("--note", {}),
+        ),
+    ),
+    (
+        "cancel",
+        "cancel an action with a reason",
+        (("action_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    ("overdue", "open actions past their due date", (_AS_OF,)),
+)
+
+_REPORT_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "incident-rate",
+        "incident counts and rates per 100k crew-hours",
+        (
+            ("--from", {"dest": "date_from", "help": "ISO date (default: 1 Jan)"}),
+            ("--to", {"dest": "date_to", "help": "ISO date (default: today)"}),
+        ),
+    ),
+    ("overdue-actions", "corrective actions past their due date", (_AS_OF,)),
+)
+
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    incident = sub.add_parser("incident", help="incidents and near misses").add_subparsers(
-        dest="subcommand", required=True
-    )
-    record = incident.add_parser("record", help="record an incident")
-    record.add_argument("--occurred-on", required=True, help="ISO date YYYY-MM-DD")
-    record.add_argument("--severity", required=True, choices=list(INCIDENT_SEVERITIES))
-    record.add_argument("--description", required=True)
-    record.add_argument("--reported-by", required=True)
-    record.add_argument("--reported-on", help="ISO date (default: today)")
-    record.add_argument("--hire-id", type=int)
-    record.add_argument("--site-id", type=int)
-    record.add_argument("--job-id", type=int)
-    record.add_argument("--injured-member-id", type=int)
-    record.add_argument("--injured-name")
-    record.add_argument("--lost-time", action="store_true")
-    record.add_argument("--lost-days", type=int, default=0)
-    record.add_argument("--notes")
-    listing = incident.add_parser("list", help="list incidents")
-    listing.add_argument("--severity", choices=list(INCIDENT_SEVERITIES))
-    listing.add_argument("--status", choices=["open", "investigating", "closed"])
-    listing.add_argument("--hire-id", type=int)
-    listing.add_argument("--site-id", type=int)
-    listing.add_argument("--job-id", type=int)
-    listing.add_argument("--from", dest="date_from", help="ISO date")
-    listing.add_argument("--to", dest="date_to", help="ISO date")
-    show = incident.add_parser("show", help="show one incident with its actions")
-    show.add_argument("incident_id", type=int)
-    status = incident.add_parser("status", help="move an incident's status")
-    status.add_argument("incident_id", type=int)
-    status.add_argument("status", choices=["investigating", "closed"])
-    status.add_argument("--root-cause", help="required when closing")
-    status.add_argument("--date", help="closure date (default: today)")
-
-    action = sub.add_parser(
-        "corrective-action", help="corrective actions from incidents"
-    ).add_subparsers(dest="subcommand", required=True)
-    add = action.add_parser("add", help="add an action to an incident")
-    add.add_argument("--incident-id", type=int, required=True)
-    add.add_argument("--description", required=True)
-    add.add_argument("--owner", required=True)
-    add.add_argument("--due-on", required=True, help="ISO date YYYY-MM-DD")
-    listing = action.add_parser("list", help="list actions with overdue flags")
-    listing.add_argument("--incident-id", type=int)
-    listing.add_argument("--owner")
-    listing.add_argument("--status", choices=["open", "done", "cancelled"])
-    listing.add_argument("--as-of", help="ISO date (default: today)")
-    complete = action.add_parser("complete", help="complete an action")
-    complete.add_argument("action_id", type=int)
-    complete.add_argument("--date", help="completion date (default: today)")
-    complete.add_argument("--note")
-    cancel = action.add_parser("cancel", help="cancel an action with a reason")
-    cancel.add_argument("action_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    overdue = action.add_parser("overdue", help="open actions past their due date")
-    overdue.add_argument("--as-of", help="ISO date (default: today)")
+    add_group(sub, "incident", "incidents and near misses", _INCIDENT_COMMANDS)
+    add_group(sub, "corrective-action", "corrective actions from incidents", _ACTION_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    rate = report.add_parser("incident-rate", help="incident counts and rates per 100k crew-hours")
-    rate.add_argument("--from", dest="date_from", help="ISO date (default: 1 Jan)")
-    rate.add_argument("--to", dest="date_to", help="ISO date (default: today)")
-    overdue = report.add_parser("overdue-actions", help="corrective actions past their due date")
-    overdue.add_argument("--as-of", help="ISO date (default: today)")
+    add_reports(report, _REPORT_COMMANDS)
 
 
 def _incident_rate(db: Database, args: argparse.Namespace) -> Any:

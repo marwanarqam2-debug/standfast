@@ -19,7 +19,7 @@ import sqlite3
 from datetime import date, timedelta
 from fractions import Fraction
 
-from standfast.errors import NotFoundError, ValidationError
+from standfast.errors import ValidationError
 from standfast.forecast_math import (
     ceil_units,
     decimal_text,
@@ -27,7 +27,7 @@ from standfast.forecast_math import (
     linear_trend,
     moving_average,
 )
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, require_row
 from standfast.validate import require_positive_int, require_sku
 
 MAX_HISTORY_WEEKS = 260
@@ -86,10 +86,13 @@ def demand_by_component(conn: sqlite3.Connection, starts: list[date]) -> dict[in
 
 
 def _component(conn: sqlite3.Connection, sku: str) -> Row:
-    row = fetch_one(conn, "SELECT * FROM component_availability WHERE sku = ?", (sku,))
-    if row is None:
-        raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM component_availability WHERE sku = ?",
+        (sku,),
+        f"component {sku} does not exist",
+        code="component_not_found",
+    )
 
 
 def demand_history(db: Database, *, sku: str, as_of: date, weeks: int = 26) -> Row:

@@ -22,7 +22,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_sku, require_text
 
 TAGGED_STATUSES = ("in_yard", "on_hire", "damaged", "lost", "retired")
@@ -41,7 +41,7 @@ _ALLOWED: dict[str, tuple[str, ...]] = {
 
 
 def unit_row(conn: sqlite3.Connection, unit_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT t.*, c.sku, c.name AS component_name, h.reference AS hire_reference,"
         " yl.code AS location_code"
@@ -50,10 +50,9 @@ def unit_row(conn: sqlite3.Connection, unit_id: int) -> Row:
         " LEFT JOIN yard_locations yl ON yl.id = t.yard_location_id"
         " WHERE t.id = ?",
         (unit_id,),
+        f"tagged unit {unit_id} does not exist",
+        code="tagged_unit_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"tagged unit {unit_id} does not exist", code="tagged_unit_not_found")
-    return row
 
 
 def unit_by_code(conn: sqlite3.Connection, code: str) -> Row:

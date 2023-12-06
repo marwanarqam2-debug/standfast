@@ -22,7 +22,7 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 REVENUE_CATEGORIES = ("hire_revenue", "transport_revenue", "other_revenue")
@@ -71,10 +71,13 @@ def month_of(day: date) -> str:
 
 
 def _budget_row(conn: sqlite3.Connection, budget_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM budgets WHERE id = ?", (budget_id,))
-    if row is None:
-        raise NotFoundError(f"budget {budget_id} does not exist", code="budget_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM budgets WHERE id = ?",
+        (budget_id,),
+        f"budget {budget_id} does not exist",
+        code="budget_not_found",
+    )
 
 
 def _require_draft(row: Row, action: str) -> None:

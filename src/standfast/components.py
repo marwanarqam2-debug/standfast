@@ -15,7 +15,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -41,10 +41,13 @@ def component_row(conn: sqlite3.Connection, sku: str) -> Row:
     Workshop, yard stock and yard reports each carried an identical
     copy of this lookup; they call this instead.
     """
-    row = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (sku,))
-    if row is None:
-        raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM components WHERE sku = ?",
+        (sku,),
+        f"component {sku} does not exist",
+        code="component_not_found",
+    )
 
 
 def stored_quantity(

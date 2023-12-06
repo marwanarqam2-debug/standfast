@@ -17,6 +17,7 @@ from fractions import Fraction
 from standfast.dates import add_month_starts, month_label
 from standfast.errors import ValidationError
 from standfast.money import round_half_up
+from standfast.store import Row
 
 
 def schedule(
@@ -55,3 +56,22 @@ def schedule(
             {"period_month": month_label(period), "amount_cents": amount, "book_value_cents": book}
         )
     return rows
+
+
+def schedule_for_asset(asset: Row) -> list[dict[str, int | str]]:
+    """Schedule for a stored asset row.
+
+    The depreciation run and the forecast report both unpacked the
+    same asset columns into :func:`schedule`; the unpacking (exact
+    types, nullable reducing-balance rate) lives here once.
+    """
+    return schedule(
+        acquired_on=date.fromisoformat(str(asset["acquired_on"])),
+        cost_cents=int(asset["cost_cents"]),
+        residual_cents=int(asset["residual_cents"]),
+        life_months=int(asset["life_months"]),
+        method=str(asset["method"]),
+        reducing_balance_bp=(
+            int(asset["reducing_balance_bp"]) if asset["reducing_balance_bp"] is not None else None
+        ),
+    )

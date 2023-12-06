@@ -14,7 +14,7 @@ from datetime import date
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.subcontractors import _subcontractor_row, require_workable
 from standfast.validate import require_actor, require_choice, require_text
 
@@ -22,7 +22,7 @@ WORK_ORDER_STATUSES = ("issued", "in_progress", "completed", "cancelled")
 
 
 def _work_order_row(conn: sqlite3.Connection, work_order_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT w.*, s.name AS subcontractor_name, s.reference AS subcontractor_reference,"
         " j.reference AS job_reference, h.reference AS hire_reference"
@@ -31,12 +31,9 @@ def _work_order_row(conn: sqlite3.Connection, work_order_id: int) -> Row:
         " LEFT JOIN jobs j ON j.id = w.job_id"
         " LEFT JOIN hires h ON h.id = w.hire_id WHERE w.id = ?",
         (work_order_id,),
+        f"work order {work_order_id} does not exist",
+        code="work_order_not_found",
     )
-    if row is None:
-        raise NotFoundError(
-            f"work order {work_order_id} does not exist", code="work_order_not_found"
-        )
-    return row
 
 
 def issue_work_order(

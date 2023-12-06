@@ -12,10 +12,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.subcontractor_work import _work_order_row
 from standfast.validate import require_actor, require_choice, require_text
 
@@ -23,7 +23,7 @@ SUB_INVOICE_STATUSES = ("received", "matched", "disputed", "approved", "paid", "
 
 
 def _invoice_row(conn: sqlite3.Connection, invoice_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT i.*, s.name AS subcontractor_name,"
         " w.reference AS work_order_reference, w.agreed_price_cents,"
@@ -33,13 +33,9 @@ def _invoice_row(conn: sqlite3.Connection, invoice_id: int) -> Row:
         " JOIN subcontractor_work_orders w ON w.id = i.work_order_id"
         " WHERE i.id = ?",
         (invoice_id,),
+        f"subcontractor invoice {invoice_id} does not exist",
+        code="subcontractor_invoice_not_found",
     )
-    if row is None:
-        raise NotFoundError(
-            f"subcontractor invoice {invoice_id} does not exist",
-            code="subcontractor_invoice_not_found",
-        )
-    return row
 
 
 def receive_invoice(

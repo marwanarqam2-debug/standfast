@@ -6,6 +6,47 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.19.0] - 2023-12-25
+
+### Added
+
+- EDI-style order intake (migration 29): documented CSV/JSON order
+  files with a per-order idempotency key, all-errors validation
+  report, dry-run that persists nothing, duplicate detection (an
+  invalid order does not claim its key, so a corrected resend can
+  proceed), accept into a draft hire or quote in one transaction,
+  reject with reason, batch accept with per-order results, and
+  summary/pending-ageing reports. Import never creates work by
+  itself. See docs/intake.md.
+- KPI snapshots (migration 30): dated capture of 24 headline metrics
+  with exact values and stated denominators (ratios are `null` at a
+  zero denominator, never a fake zero), idempotent per day with an
+  explicit audited `--replace`, threshold configuration, breach
+  alerts (including a missing value against a set threshold) and a
+  trend/delta report. See docs/reporting-depth.md.
+- Report builder (migration 31): saved, versioned report definitions
+  over a closed entity/column allowlist with typed bound-parameter
+  filters, grouping and aggregates, run to text/CSV (formula-guarded)
+  or JSON. No arbitrary SQL: stored definitions are re-validated
+  against the allowlist at run time.
+- Export now covers 79 entities (intake batches/orders/lines,
+  KPI snapshots/values/thresholds, report definitions/history, with
+  recursive nesting); metrics gained intake/KPI/report-builder
+  sections; doctor now runs 38 checks.
+
+### Changed
+
+- Every remaining manual CLI registration (core, crew/vehicle/job/
+  inspection, invoicing, purchasing, contracts, incidents,
+  deliveries, quotes, assets, transfers) is now a declarative
+  command spec; argument names, defaults, choices and help text are
+  unchanged.
+- One `require_row` fetch-or-raise helper in the store replaces the
+  per-module copies; one site-belongs-to-customer check serves hire
+  and quote creation; one `schedule_for_asset` unpacks stored assets
+  for depreciation. Duplication ceiling ratcheted to 0.28%
+  (measured 0.27%, zero duplicated bodies).
+
 ## [0.18.0] - 2023-12-25
 
 ### Added

@@ -193,6 +193,20 @@ dates.py        calendar arithmetic (clamping add-months, periods, datetimes)
 schema_v26.py   migration 26 (hire-purchase; hp_committed view)
 schema_v27.py   migration 27 (waste streams and consignments)
 schema_v28.py   migration 28 (yard gate movements)
+intake_parse.py strict CSV/JSON order-file parsing, whole error lists
+intake.py       intake import, customer resolution, duplicates, dry run
+intake_accept.py accept into draft hire/quote, reject, batch accept
+intake_reports.py intake summary rates and pending ageing
+cli_intake.py   intake commands and reports
+kpi.py          KPI registry and per-day snapshot capture
+kpi_reports.py  KPI trend, thresholds and alerts
+cli_kpi.py      KPI commands and reports
+report_builder.py allowlisted report spec validation, versioned CRUD
+report_run.py   bound-parameter report runs, text/CSV/JSON rendering
+cli_report_builder.py report-builder commands
+schema_v29.py   migration 29 (intake batches/orders/lines)
+schema_v30.py   migration 30 (KPI snapshots, values, thresholds)
+schema_v31.py   migration 31 (report definitions and history)
 schema_v23.py   migration 23 (kits, items, applications)
 schema_v24.py   migration 24 (tagged units, scan events)
 schema_v25.py   migration 25 (credit score snapshots)

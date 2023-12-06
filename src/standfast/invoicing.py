@@ -39,7 +39,7 @@ from standfast.customers import customer_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -58,16 +58,15 @@ _BILLABLE_HIRE_STATUSES = ("reserved", "on_hire", "off_hired", "closed")
 
 
 def _invoice_row(conn: sqlite3.Connection, invoice_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT i.*, c.name AS customer_name, h.reference AS hire_reference"
         " FROM invoices i JOIN customers c ON c.id = i.customer_id"
         " LEFT JOIN hires h ON h.id = i.hire_id WHERE i.id = ?",
         (invoice_id,),
+        f"invoice {invoice_id} does not exist",
+        code="invoice_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"invoice {invoice_id} does not exist", code="invoice_not_found")
-    return row
 
 
 def invoice_lines(conn: sqlite3.Connection, invoice_id: int) -> list[Row]:

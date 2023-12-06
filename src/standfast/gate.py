@@ -16,7 +16,7 @@ from datetime import datetime
 
 from standfast.dates import format_datetime
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 GATE_KINDS = ("vehicle", "visitor")
@@ -31,10 +31,13 @@ _SELECT = (
 
 def _require(conn: sqlite3.Connection, table: str, row_id: int, label: str) -> Row:
     # Table names are fixed literals at the call sites below.
-    row = fetch_one(conn, f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608 - fixed table names
-    if row is None:
-        raise NotFoundError(f"{label} {row_id} does not exist", code=f"{label}_not_found")
-    return row
+    return require_row(
+        conn,
+        f"SELECT * FROM {table} WHERE id = ?",  # noqa: S608 - fixed table names
+        (row_id,),
+        f"{label} {row_id} does not exist",
+        code=f"{label}_not_found",
+    )
 
 
 def induction_advisory(

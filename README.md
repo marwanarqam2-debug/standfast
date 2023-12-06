@@ -18,7 +18,9 @@ vehicle assignment and driver-hours checks, site inductions, access
 keys, toolbox talks, weather delays and snagging,
 hire-purchase (rent-to-own) agreements with amortisation and
 settlement rebates, waste consignments with diversion and carbon
-reporting, a yard gate log, and export/import/backup/restore, all
+reporting, a yard gate log, EDI order intake with idempotency keys,
+KPI snapshots with thresholds and alerts, a saved-report builder over
+an allowlisted catalogue, and export/import/backup/restore, all
 in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -258,6 +260,10 @@ unhealthy).
 - [Tenders and bid/no-bid scoring](docs/tenders.md)
 - [Kits and tagged units](docs/kits.md)
 - [Customer credit scoring](docs/credit.md)
+- [Hire-purchase](docs/hire-purchase.md)
+- [Waste, carbon and gate](docs/environment.md)
+- [Order intake (EDI)](docs/intake.md)
+- [KPI snapshots and saved reports](docs/reporting-depth.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

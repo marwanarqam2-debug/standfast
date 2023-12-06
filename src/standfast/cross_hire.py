@@ -21,7 +21,7 @@ from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -79,7 +79,7 @@ def _decorate(row: Row, as_of: date) -> Row:
 
 
 def _order_row(conn: sqlite3.Connection, order_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT x.*, c.sku, c.name AS component_name,"
         " c.replacement_cost_cents, h.reference AS hire_reference"
@@ -87,12 +87,9 @@ def _order_row(conn: sqlite3.Connection, order_id: int) -> Row:
         " JOIN components c ON c.id = x.component_id"
         " LEFT JOIN hires h ON h.id = x.hire_id WHERE x.id = ?",
         (order_id,),
+        f"cross-hire order {order_id} does not exist",
+        code="cross_hire_not_found",
     )
-    if row is None:
-        raise NotFoundError(
-            f"cross-hire order {order_id} does not exist", code="cross_hire_not_found"
-        )
-    return row
 
 
 def create_cross_hire(

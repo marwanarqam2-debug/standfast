@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from standfast.errors import DatabaseError
+from standfast.errors import DatabaseError, NotFoundError
 from standfast.migrations import MIGRATIONS
 from standfast.validate import require_actor
 
@@ -207,3 +207,24 @@ def fetch_one(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = ()) ->
 
 def fetch_all(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = ()) -> list[Row]:
     return [dict(row) for row in conn.execute(sql, params).fetchall()]
+
+
+def require_row(
+    conn: sqlite3.Connection,
+    sql: str,
+    params: Sequence[Any],
+    message: str,
+    *,
+    code: str,
+) -> Row:
+    """Fetch one row or raise the caller's typed not-found error.
+
+    Every domain module used to repeat fetch/check/raise/return for its
+    ``_x_row`` helper; the message and stable code stay with the caller,
+    the mechanics live here. ``sql`` is always a caller constant with
+    bound parameters, never assembled from input.
+    """
+    row = fetch_one(conn, sql, params)
+    if row is None:
+        raise NotFoundError(message, code=code)
+    return row

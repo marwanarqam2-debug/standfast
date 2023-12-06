@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Sequence
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -175,15 +175,14 @@ def add_crew_member(
 
 def member_row(conn: sqlite3.Connection, member_id: int) -> Row:
     """One crew member with crew name, or a typed not-found."""
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT m.*, c.name AS crew_name FROM crew_members m"
         " JOIN crews c ON c.id = m.crew_id WHERE m.id = ?",
         (member_id,),
+        f"crew member {member_id} does not exist",
+        code="member_not_found",
     )
-    if row is None:
-        raise NotFoundError(f"crew member {member_id} does not exist", code="member_not_found")
-    return row
 
 
 def get_member(db: Database, member_id: int) -> Row:

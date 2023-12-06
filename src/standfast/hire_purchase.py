@@ -26,7 +26,7 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.hire_purchase_math import amortisation_schedule, level_payment
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_positive_int
 
 HP_STATUSES = (
@@ -43,12 +43,13 @@ LineSpec = tuple[str, int, int | None]  # sku, quantity, unit price cents or def
 
 
 def agreement_row(conn: sqlite3.Connection, agreement_id: int) -> Row:
-    row = fetch_one(conn, "SELECT * FROM hp_agreements WHERE id = ?", (agreement_id,))
-    if row is None:
-        raise NotFoundError(
-            f"hire-purchase agreement {agreement_id} does not exist", code="hp_not_found"
-        )
-    return row
+    return require_row(
+        conn,
+        "SELECT * FROM hp_agreements WHERE id = ?",
+        (agreement_id,),
+        f"hire-purchase agreement {agreement_id} does not exist",
+        code="hp_not_found",
+    )
 
 
 def _lines(conn: sqlite3.Connection, agreement_id: int) -> list[Row]:

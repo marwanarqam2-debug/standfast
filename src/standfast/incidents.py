@@ -25,7 +25,7 @@ from standfast.certifications import member_row
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.permits import check_safety_context
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -283,18 +283,14 @@ def set_incident_status(
 
 
 def _action_row(conn: sqlite3.Connection, action_id: int) -> Row:
-    row = fetch_one(
+    return require_row(
         conn,
         "SELECT a.*, i.reference AS incident_reference FROM corrective_actions a"
         " JOIN incidents i ON i.id = a.incident_id WHERE a.id = ?",
         (action_id,),
+        f"corrective action {action_id} does not exist",
+        code="corrective_action_not_found",
     )
-    if row is None:
-        raise NotFoundError(
-            f"corrective action {action_id} does not exist",
-            code="corrective_action_not_found",
-        )
-    return row
 
 
 def add_corrective_action(
