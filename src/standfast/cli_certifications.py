@@ -1,4 +1,4 @@
-"""CLI commands for certification types, requirements, cards, training."""
+"""CLI commands for certification types, requirements and cards."""
 
 from __future__ import annotations
 
@@ -31,7 +31,6 @@ from standfast.cli_args import (
     optional_date,
 )
 from standfast.eligibility import crew_eligibility
-from standfast.training import expiring_training, list_training, record_training
 from standfast.validate import parse_date
 
 JOB_KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
@@ -140,41 +139,6 @@ _CERTIFICATION_COMMANDS: tuple[CommandSpec, ...] = (
     ),
 )
 
-_TRAINING_COMMANDS: tuple[CommandSpec, ...] = (
-    (
-        "record",
-        "record completed training",
-        (
-            ("--member-id", {"type": int, "required": True}),
-            ("--title", {"required": True}),
-            ("--completed-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
-            ("--provider", {}),
-            ("--expires-on", {"help": "refresher expiry, ISO date"}),
-            ("--result", {"choices": ["pass", "fail", "attended"], "default": "attended"}),
-            ("--code", {"help": "certification type this training supports"}),
-            ("--reference", {}),
-            ("--notes", {}),
-        ),
-    ),
-    (
-        "list",
-        "list training records",
-        (
-            ("--member-id", {"type": int}),
-            ("--crew-id", {"type": int}),
-            ("--result", {"choices": ["pass", "fail", "attended"]}),
-        ),
-    ),
-    (
-        "expiring",
-        "training expired or expiring soon",
-        (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--within-days", {"type": int, "default": 90}),
-        ),
-    ),
-)
-
 _REPORTS: tuple[CommandSpec, ...] = (
     (
         "expiring-certifications",
@@ -196,7 +160,6 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         _CERTIFICATION_REQUIREMENT_COMMANDS,
     )
     add_group(sub, "certification", "crew certification cards", _CERTIFICATION_COMMANDS)
-    add_group(sub, "training", "training records", _TRAINING_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -280,27 +243,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         crew_id=args.crew_id,
         job_kind=args.job_kind,
         on_date=optional_date(args.date, "eligibility date") or date.today(),
-    ),
-    ("training", "record"): lambda db, args, actor: record_training(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        title=args.title,
-        completed_on=parse_date(args.completed_on, field="completed date"),
-        provider=args.provider,
-        expires_on=optional_date(args.expires_on, "expiry date"),
-        result=args.result,
-        code=args.code,
-        reference=args.reference,
-        notes=args.notes,
-    ),
-    ("training", "list"): lambda db, args, actor: list_training(
-        db, member_id=args.member_id, crew_id=args.crew_id, result=args.result
-    ),
-    ("training", "expiring"): lambda db, args, actor: expiring_training(
-        db,
-        as_of=optional_date(args.as_of, "as-of date"),
-        within_days=args.within_days,
     ),
     ("report", "expiring-certifications"): lambda db, args, actor: expiring_certifications(
         db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days

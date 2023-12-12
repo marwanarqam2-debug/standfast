@@ -50,6 +50,7 @@ from standfast import (
     cli_system,
     cli_tagged,
     cli_tenders,
+    cli_training,
     cli_transfers,
     cli_webhooks,
     cli_workshop,
@@ -102,4 +103,5 @@ CLI_MODULES = (
     cli_kpi,
     cli_report_builder,
     cli_webhooks,
+    cli_training,
 )
