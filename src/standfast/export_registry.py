@@ -288,6 +288,31 @@ _ENTITY_SPEC: dict[str, str] = {
         "updated_by updated_at"
     ),
     "report_definition_history": ("id definition_id version spec_json changed_by changed_at"),
+    # Webhook subscriptions export the secret *reference* only; the
+    # secret itself is never in the database to export.
+    "webhook_subscriptions": (
+        "id name url event_types_json secret_ref status max_attempts last_audit_id "
+        "created_by created_at updated_by updated_at"
+    ),
+    "webhook_events": (
+        "id subscription_id audit_id event_type entity_type entity_id payload_json "
+        "status attempts next_attempt_at last_error created_at delivered_at"
+    ),
+    "webhook_attempts": (
+        "id event_id attempt_number attempted_at outcome http_status error response_excerpt"
+    ),
+    "training_courses": (
+        "id code title provider certification_type_id duration_minutes validity_months "
+        "status notes created_by created_at"
+    ),
+    "training_sessions": (
+        "id course_id starts_on start_time end_time location trainer capacity status "
+        "cancel_reason completed_by completed_at notes created_by created_at"
+    ),
+    "training_bookings": (
+        "id session_id member_id status result training_record_id certification_id "
+        "booked_by booked_at decided_by decided_at cancel_reason"
+    ),
 }
 
 # entity -> (table, columns in export order)
@@ -323,6 +348,10 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "intake_orders": ("intake_order_lines", "order_id", "lines"),
     "kpi_snapshots": ("kpi_snapshot_values", "snapshot_id", "values"),
     "report_definitions": ("report_definition_history", "definition_id", "history"),
+    "webhook_subscriptions": ("webhook_events", "subscription_id", "events"),
+    "webhook_events": ("webhook_attempts", "event_id", "attempts"),
+    "training_courses": ("training_sessions", "course_id", "sessions"),
+    "training_sessions": ("training_bookings", "session_id", "bookings"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
