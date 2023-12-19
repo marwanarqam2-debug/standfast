@@ -44,6 +44,8 @@ from standfast.analytics.metrics_operations import (
     sites_section,
     tagged_section,
     tenders_section,
+    training_section,
+    webhooks_section,
 )
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
@@ -456,5 +458,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "intake": intake_section(conn, effective),
             "kpi": kpi_section(conn, effective),
             "reports": reports_section(conn, effective),
+            "webhooks": webhooks_section(conn, effective),
+            "training": training_section(conn, effective),
             "audit": _audit(conn, effective),
         }

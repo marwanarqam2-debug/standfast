@@ -68,6 +68,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "gate_movements": ("vehicle", "visitor"),
     "intake_orders": ("pending", "accepted", "rejected", "duplicate", "invalid"),
     "report_definitions": ("active", "archived"),
+    "webhook_events": ("queued", "delivered", "dead", "cancelled"),
+    "training_bookings": ("booked", "waitlisted", "cancelled", "attended", "no_show"),
 }
 
 
@@ -360,3 +362,40 @@ def reports_section(conn: sqlite3.Connection, as_of: date) -> Row:
         "SELECT (SELECT COUNT(*) FROM audit_log WHERE action = 'report.run') AS runs",
     )
     return _section(_by_status(conn, "report_definitions"), runs=int(row["runs"]))
+
+
+def webhooks_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM webhook_subscriptions WHERE status = 'active')"
+        "   AS active_subscriptions,"
+        " (SELECT COUNT(*) FROM webhook_events WHERE status = 'queued'"
+        "   AND next_attempt_at <= ?) AS due_events,"
+        " (SELECT COUNT(*) FROM webhook_attempts) AS attempts",
+        (as_of.isoformat() + "T23:59:59+00:00",),
+    )
+    return _section(
+        _by_status(conn, "webhook_events"),
+        active_subscriptions=int(row["active_subscriptions"]),
+        due_events=int(row["due_events"]),
+        attempts=int(row["attempts"]),
+    )
+
+
+def training_section(conn: sqlite3.Connection, as_of: date) -> Row:
+    row = _one(
+        conn,
+        "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
+        "   AS active_courses,"
+        " (SELECT COUNT(*) FROM training_sessions WHERE status = 'scheduled'"
+        "   AND starts_on >= ?) AS upcoming_sessions,"
+        " (SELECT COUNT(*) FROM training_bookings WHERE status = 'waitlisted')"
+        "   AS waitlisted",
+        (as_of.isoformat(),),
+    )
+    return _section(
+        _by_status(conn, "training_bookings"),
+        active_courses=int(row["active_courses"]),
+        upcoming_sessions=int(row["upcoming_sessions"]),
+        waitlisted=int(row["waitlisted"]),
+    )
