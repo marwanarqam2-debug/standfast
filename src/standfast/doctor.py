@@ -286,6 +286,36 @@ _SPECS_AFTER_DESIGNS: tuple[CheckSpec, ...] = (
         "{n} report definition(s) whose version disagrees with history",
     ),
     (
+        "webhook_events_not_stuck",
+        "SELECT COUNT(*) AS n FROM webhook_events WHERE status = 'queued' "
+        "AND created_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-7 days')",
+        "no webhook event has waited queued for over a week",
+        "{n} webhook event(s) queued for over a week (dispatch not running?)",
+    ),
+    (
+        "webhook_attempts_match_events",
+        "SELECT COUNT(*) AS n FROM webhook_events e WHERE e.status = 'delivered' "
+        "AND NOT EXISTS (SELECT 1 FROM webhook_attempts a WHERE a.event_id = e.id "
+        "AND a.outcome = 'delivered')",
+        "every delivered webhook event has a delivered attempt",
+        "{n} delivered webhook event(s) without a delivered attempt",
+    ),
+    (
+        "training_sessions_within_capacity",
+        "SELECT COUNT(*) AS n FROM (SELECT s.id FROM training_sessions s "
+        "JOIN training_bookings b ON b.session_id = s.id AND b.status IN ('booked', 'attended') "
+        "GROUP BY s.id HAVING COUNT(*) > s.capacity)",
+        "no training session is booked beyond capacity",
+        "{n} training session(s) booked beyond capacity",
+    ),
+    (
+        "training_attended_have_records",
+        "SELECT COUNT(*) AS n FROM training_bookings WHERE status = 'attended' "
+        "AND training_record_id IS NULL",
+        "every attended booking wrote its training record",
+        "{n} attended booking(s) without a training record",
+    ),
+    (
         "gate_movements_not_stale",
         "SELECT COUNT(*) AS n FROM gate_movements WHERE exited_at IS NULL AND entered_at < "
         "strftime('%Y-%m-%dT%H:%M', 'now', '-7 days')",
