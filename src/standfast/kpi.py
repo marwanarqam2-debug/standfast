@@ -197,6 +197,24 @@ KPIS: tuple[Kpi, ...] = (
         "EDI orders awaiting a decision",
         lambda m: _plain(m["intake"]["by_status"]["pending"]),
     ),
+    Kpi(
+        "webhook_queued_events",
+        "events",
+        "webhook events waiting in the outbox",
+        lambda m: _plain(m["webhooks"]["by_status"]["queued"]),
+    ),
+    Kpi(
+        "webhook_dead_events",
+        "events",
+        "webhook events dead-lettered after exhausting attempts",
+        lambda m: _plain(m["webhooks"]["by_status"]["dead"]),
+    ),
+    Kpi(
+        "training_waitlisted",
+        "bookings",
+        "members waitlisted for a training place",
+        lambda m: _plain(m["training"]["waitlisted"]),
+    ),
 )
 
 KPI_KEYS: tuple[str, ...] = tuple(kpi.key for kpi in KPIS)

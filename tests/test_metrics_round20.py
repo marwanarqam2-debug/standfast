@@ -38,3 +38,16 @@ def test_metrics_round20_sections(db: Database, actor: str) -> None:
     assert metrics["training"]["waitlisted"] == 1
     assert metrics["training"]["upcoming_sessions"] == 1
     assert metrics["training"]["active_courses"] == 1
+
+
+def test_round20_kpis_captured(db: Database, actor: str) -> None:
+    from standfast.kpi import capture_snapshot, list_kpi_definitions
+
+    subscription = subscribe(db, actor)
+    queue_test_event(db, actor=actor, subscription_id=int(subscription["id"]))
+    keys = {row["key"] for row in list_kpi_definitions()}
+    assert {"webhook_queued_events", "webhook_dead_events", "training_waitlisted"} <= keys
+    assert len(keys) == 27
+    snapshot = capture_snapshot(db, actor=actor, as_of=date(2026, 2, 1))
+    assert snapshot["values"]["webhook_queued_events"]["value"] == 1
+    assert snapshot["values"]["webhook_dead_events"]["value"] == 0
