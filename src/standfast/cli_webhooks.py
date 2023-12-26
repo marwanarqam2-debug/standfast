@@ -5,9 +5,17 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 
-from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    add_reports,
+    make_dispatch,
+    optional_date,
+)
 from standfast.store import Database
 from standfast.webhook_dispatch import cancel_event, dispatch_webhooks, retry_event
+from standfast.webhook_reports import delivery_report
 from standfast.webhook_sync import get_event, list_events, queue_test_event, sync_webhooks
 from standfast.webhooks import (
     SUBSCRIBABLE_EVENT_TYPES,
@@ -92,8 +100,21 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "webhook-delivery",
+        "webhook outbox health and dead letters",
+        (("--as-of", {"help": "ISO date (default: today)"}),),
+    ),
+)
+
+
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     add_group(sub, "webhook", "webhook subscriptions and delivery outbox", _COMMANDS)
+
+
+def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    add_reports(report, _REPORTS)
 
 
 def _subscribe(
@@ -156,6 +177,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("webhook", "cancel"): lambda db, args, actor: cancel_event(
         db, actor=actor(args), event_id=args.event_id, reason=args.reason
+    ),
+    ("report", "webhook-delivery"): lambda db, args, actor: delivery_report(
+        db, as_of=optional_date(args.as_of, "as-of date")
     ),
 }
 
