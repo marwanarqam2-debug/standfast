@@ -32,7 +32,7 @@ from standfast.training_courses import (
     schedule_session,
     set_course_status,
 )
-from standfast.training_matrix import session_fill_report, training_matrix
+from standfast.training_matrix import expiry_forecast, session_fill_report, training_matrix
 from standfast.validate import parse_date
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -185,6 +185,14 @@ _REPORTS: tuple[CommandSpec, ...] = (
         ),
     ),
     (
+        "training-expiry",
+        "required cards expiring soon, booked or not",
+        (
+            ("--as-of", {"help": "ISO date (default: today)"}),
+            ("--within-days", {"type": int, "default": 180}),
+        ),
+    ),
+    (
         "training-sessions",
         "upcoming sessions with fill ratio",
         (("--from", {"dest": "from_date", "help": "ISO date (default: today)"}),),
@@ -313,6 +321,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("training", "complete"): _complete,
     ("training", "matrix"): _matrix,
     ("report", "training-matrix"): _matrix,
+    ("report", "training-expiry"): lambda db, args, actor: expiry_forecast(
+        db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
+    ),
     ("report", "training-sessions"): lambda db, args, actor: session_fill_report(
         db, from_date=optional_date(args.from_date, "from date")
     ),

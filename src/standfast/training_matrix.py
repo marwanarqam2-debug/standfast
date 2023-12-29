@@ -200,3 +200,57 @@ def session_fill_report(db: Database, *, from_date: date | None = None) -> Row:
     for row in rows:
         row["fill_basis_points"] = int(row["booked_count"]) * 10_000 // int(row["capacity"])
     return {"from_date": effective.isoformat(), "sessions": rows}
+
+
+def expiry_forecast(db: Database, *, as_of: date | None = None, within_days: int = 180) -> Row:
+    """Required cards expiring within the window, grouped by type.
+
+    Each member row says whether a refresher session is already
+    booked -- the planning question is not just "what lapses" but
+    "what lapses with nothing in the diary".
+    """
+    if within_days < 0:
+        raise ValidationError(
+            f"within days must not be negative: {within_days}", code="within_days_invalid"
+        )
+    effective = as_of or date.today()
+    horizon = effective + timedelta(days=within_days)
+    matrix = training_matrix(db, as_of=effective, warning_days=within_days)
+    by_code: dict[str, list[Row]] = {}
+    unbooked = 0
+    for member in matrix["members"]:
+        for cell in member["cells"]:
+            if not cell["required"] or cell["state"] not in ("expiring", "expired", "missing"):
+                continue
+            if (
+                cell["state"] == "expiring"
+                and cell["expires_on"]
+                and date.fromisoformat(str(cell["expires_on"])) > horizon
+            ):
+                continue
+            booked = cell["next_session_on"] is not None
+            if not booked:
+                unbooked += 1
+            by_code.setdefault(str(cell["code"]), []).append(
+                {
+                    "member_id": member["member_id"],
+                    "member_name": member["member_name"],
+                    "role": member["role"],
+                    "state": cell["state"],
+                    "expires_on": cell["expires_on"],
+                    "next_session_on": cell["next_session_on"],
+                    "booked": booked,
+                }
+            )
+    groups = [
+        {"code": code, "members": sorted(rows, key=lambda r: str(r["member_name"]))}
+        for code, rows in sorted(by_code.items())
+    ]
+    return {
+        "as_of": effective.isoformat(),
+        "within_days": within_days,
+        "horizon": horizon.isoformat(),
+        "groups": groups,
+        "members_at_risk": sum(len(group["members"]) for group in groups),
+        "unbooked": unbooked,
+    }

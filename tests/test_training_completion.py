@@ -145,3 +145,35 @@ def test_session_fill_report(db: Database, actor: str) -> None:
     report = session_fill_report(db, from_date=TODAY)
     assert report["sessions"][0]["fill_basis_points"] == 2500
     assert report["sessions"][0]["waitlist_count"] == 0
+
+
+def test_expiry_forecast_groups_and_booking_state(db: Database, actor: str) -> None:
+    from standfast.training_matrix import expiry_forecast
+
+    install_standard_requirements(db, actor=actor)
+    jo, _kim, _ = members(db, actor)
+    grant_certification(
+        db,
+        actor=actor,
+        member_id=jo,
+        code="working_at_height",
+        issued_on=date(2025, 1, 1),
+        expires_on=date(2026, 4, 1),
+    )
+    course(db, actor, certification_code="working_at_height")
+    row = schedule_session(
+        db,
+        actor=actor,
+        course_code="WAH-REF",
+        starts_on=date(2026, 3, 2),
+        start_time="09:00",
+        end_time="17:00",
+        capacity=5,
+    )
+    book_member(db, actor=actor, session_id=int(row["id"]), member_id=jo, today=TODAY)
+    forecast = expiry_forecast(db, as_of=date(2026, 2, 1), within_days=180)
+    group = next(g for g in forecast["groups"] if g["code"] == "WORKING_AT_HEIGHT")
+    by_name = {m["member_name"]: m for m in group["members"]}
+    assert by_name["Jo"]["state"] == "expiring" and by_name["Jo"]["booked"] is True
+    assert by_name["Kim"]["state"] == "missing" and by_name["Kim"]["booked"] is False
+    assert forecast["unbooked"] >= 1
