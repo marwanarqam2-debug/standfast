@@ -131,6 +131,24 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "or contact us.\n\n{company_name}",
     ),
     (
+        "webhook_dead_letter",
+        "email",
+        "Webhook {subscription_name} dead-lettered event {event_id}",
+        "Webhook subscription {subscription_name} exhausted its attempts "
+        "delivering {event_type} (event {event_id}). Last error: "
+        "{last_error}. Inspect the outbox, fix the receiver, then retry "
+        "or cancel the event.\n\n{company_name}",
+    ),
+    (
+        "training_session_reminder",
+        "email",
+        "Training {course_code} on {starts_on}: {booked_count} booked",
+        "Training session {course_title} ({course_code}) runs on "
+        "{starts_on} {start_time}-{end_time} at {location} with "
+        "{booked_count} booked and {waitlist_count} waitlisted. "
+        "Confirm the trainer and room.\n\n{company_name}",
+    ),
+    (
         "tagged_missing",
         "email",
         "Tagged unit {tag_code} missing from hire {hire_reference}",

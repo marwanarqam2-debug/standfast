@@ -18,8 +18,9 @@ from standfast.validate import require_actor
 
 def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     """Queue internal reminders: stale timesheets, ageing transfers,
-    subcontractor insurance expiring within 30 days (or lapsed), and
-    cross-hire still on hand past its period end.
+    subcontractor insurance expiring within 30 days (or lapsed),
+    cross-hire still on hand past its period end, dead-lettered
+    webhook events, and training sessions starting within a week.
 
     A draft/rejected timesheet whose week has ended, and a submitted
     sheet awaiting approval for over three days, each queue once per
@@ -90,9 +91,34 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " ORDER BY o.period_to, o.id",
             (as_of.isoformat(),),
         )
+        dead_events = fetch_all(
+            conn,
+            "SELECT e.id, e.event_type, e.last_error, s.name AS subscription_name"
+            " FROM webhook_events e"
+            " JOIN webhook_subscriptions s ON s.id = e.subscription_id"
+            " WHERE e.status = 'dead' ORDER BY e.id",
+        )
+        sessions = fetch_all(
+            conn,
+            "SELECT s.id, s.starts_on, s.start_time, s.end_time, s.location,"
+            " c.code AS course_code, c.title AS course_title,"
+            " (SELECT COUNT(*) FROM training_bookings b WHERE b.session_id = s.id"
+            "   AND b.status = 'booked') AS booked_count,"
+            " (SELECT COUNT(*) FROM training_bookings b WHERE b.session_id = s.id"
+            "   AND b.status = 'waitlisted') AS waitlist_count"
+            " FROM training_sessions s JOIN training_courses c ON c.id = s.course_id"
+            " WHERE s.status = 'scheduled' AND s.starts_on >= ? AND s.starts_on <= ?"
+            " ORDER BY s.starts_on, s.id",
+            (as_of.isoformat(), (as_of + timedelta(days=7)).isoformat()),
+        )
         if recipient is None:
             result["skipped_no_recipient"] += (
-                len(sheets) + len(transfers) + len(subcontractors) + len(cross_hires)
+                len(sheets)
+                + len(transfers)
+                + len(subcontractors)
+                + len(cross_hires)
+                + len(dead_events)
+                + len(sessions)
             )
             return result
         for sheet in sheets:
@@ -183,6 +209,54 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
                 entity_type="cross_hire_order",
                 entity_id=int(order["id"]),
                 due_on=str(order["period_to"]),
+            )
+            _tally(result, queued)
+        for event in dead_events:
+            queued = queue_notification(
+                conn,
+                db,
+                actor=actor,
+                template_code="webhook_dead_letter",
+                customer_id=None,
+                recipient=recipient,
+                channel="email",
+                variables={
+                    "subscription_name": event["subscription_name"],
+                    "event_id": event["id"],
+                    "event_type": event["event_type"],
+                    "last_error": event["last_error"] or "unknown",
+                    "company_name": company,
+                },
+                dedupe_key=f"webhook:{event['id']}:dead",
+                entity_type="webhook_event",
+                entity_id=int(event["id"]),
+                due_on=as_of.isoformat(),
+            )
+            _tally(result, queued)
+        for session in sessions:
+            queued = queue_notification(
+                conn,
+                db,
+                actor=actor,
+                template_code="training_session_reminder",
+                customer_id=None,
+                recipient=recipient,
+                channel="email",
+                variables={
+                    "course_code": session["course_code"],
+                    "course_title": session["course_title"],
+                    "starts_on": session["starts_on"],
+                    "start_time": session["start_time"],
+                    "end_time": session["end_time"],
+                    "location": session["location"] or "the yard",
+                    "booked_count": session["booked_count"],
+                    "waitlist_count": session["waitlist_count"],
+                    "company_name": company,
+                },
+                dedupe_key=f"training_session:{session['id']}:reminder",
+                entity_type="training_session",
+                entity_id=int(session["id"]),
+                due_on=str(session["starts_on"]),
             )
             _tally(result, queued)
     return result

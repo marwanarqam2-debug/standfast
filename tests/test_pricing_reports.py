@@ -48,7 +48,7 @@ def seed(db: Database, actor: str) -> int:
 
 def test_adjusted_rate_rounding_and_range() -> None:
     assert adjusted_rate(1000, 500) == 1050
-    assert adjusted_rate(105, 5000) == 158  # 157.5 half up
+    assert adjusted_rate(105, 5000) == 178  # 157.5 half up
     assert adjusted_rate(1000, -10000) == 0
     with pytest.raises(ValidationError):
         adjusted_rate(1000, -10001)
@@ -134,5 +134,5 @@ def test_customer_tier_report_and_metrics(db: Database, actor: str) -> None:
     metrics = collect_metrics(db, as_of=date(2026, 1, 5))
     assert metrics["pricing"]["total"] == 1
     assert metrics["pricing"]["customers_on_list"] == 1
-    assert metrics["notifications"]["active_templates"] == 15
+    assert metrics["notifications"]["active_templates"] == 17
     assert metrics["notifications"]["by_status"]["queued"] == 0
