@@ -11,6 +11,7 @@ from tests.test_training_courses import course
 from standfast.certification_types import install_standard_requirements
 from standfast.certifications import grant_certification
 from standfast.errors import StateError, ValidationError
+from standfast.settings import set_setting
 from standfast.store import Database
 from standfast.training import list_training
 from standfast.training_bookings import book_member
@@ -177,3 +178,22 @@ def test_expiry_forecast_groups_and_booking_state(db: Database, actor: str) -> N
     assert by_name["Jo"]["state"] == "expiring" and by_name["Jo"]["booked"] is True
     assert by_name["Kim"]["state"] == "missing" and by_name["Kim"]["booked"] is False
     assert forecast["unbooked"] >= 1
+
+
+def test_matrix_warning_days_from_setting(db: Database, actor: str) -> None:
+    install_standard_requirements(db, actor=actor)
+    jo, _, _ = members(db, actor)
+    grant_certification(
+        db,
+        actor=actor,
+        member_id=jo,
+        code="working_at_height",
+        issued_on=date(2025, 1, 1),
+        expires_on=date(2026, 4, 1),
+    )
+    set_setting(db, actor=actor, key="training.warning_days", value=30)
+    matrix = training_matrix(db, as_of=date(2026, 2, 1))
+    assert matrix["warning_days"] == 30
+    jo_row = next(m for m in matrix["members"] if m["member_name"] == "Jo")
+    cell = next(c for c in jo_row["cells"] if c["code"] == "WORKING_AT_HEIGHT")
+    assert cell["state"] == "valid"

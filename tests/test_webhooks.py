@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.settings import set_setting
 from standfast.store import Database
 from standfast.webhooks import (
     create_subscription,
@@ -120,3 +121,11 @@ def test_missing_subscription(db: Database) -> None:
     with pytest.raises(NotFoundError) as exc:
         get_subscription(db, 999)
     assert exc.value.code == "webhook_subscription_not_found"
+
+
+def test_default_max_attempts_from_setting(db: Database, actor: str) -> None:
+    set_setting(db, actor=actor, key="webhooks.default_max_attempts", value=3)
+    row = subscribe(db, actor)
+    assert row["max_attempts"] == 3
+    explicit = subscribe(db, actor, name="other", max_attempts=7)
+    assert explicit["max_attempts"] == 7

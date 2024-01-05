@@ -168,7 +168,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "member x required-card training matrix",
         (
             ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--warning-days", {"type": int, "default": 90}),
+            ("--warning-days", {"type": int}),
             ("--crew-id", {"type": int}),
         ),
     ),
@@ -180,7 +180,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "member x required-card training matrix",
         (
             ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--warning-days", {"type": int, "default": 90}),
+            ("--warning-days", {"type": int}),
             ("--crew-id", {"type": int}),
         ),
     ),

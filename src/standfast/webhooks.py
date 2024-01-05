@@ -22,6 +22,7 @@ import sqlite3
 from urllib.parse import urlsplit
 
 from standfast.errors import ConflictError, ValidationError
+from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import require_actor, require_choice, require_text
 
@@ -135,7 +136,7 @@ def create_subscription(
     url: str,
     event_types: list[str] | tuple[str, ...],
     secret_ref: str,
-    max_attempts: int = 5,
+    max_attempts: int | None = None,
 ) -> Row:
     """Subscribe a receiver. History is not replayed: the watermark
     starts at the current audit head."""
@@ -144,6 +145,8 @@ def create_subscription(
     clean_url = require_webhook_url(url)
     clean_types = require_event_types(event_types)
     clean_ref = require_secret_ref(secret_ref)
+    if max_attempts is None:
+        max_attempts = int(setting_value(db, "webhooks.default_max_attempts"))
     if not 1 <= max_attempts <= 10:
         raise ValidationError(
             f"max attempts must be 1-10: {max_attempts}", code="webhook_max_attempts_invalid"

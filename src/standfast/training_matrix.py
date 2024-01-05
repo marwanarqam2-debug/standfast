@@ -24,10 +24,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.errors import ValidationError
+from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all
 
 CELL_STATES = ("valid", "expiring", "expired", "not_yet_valid", "revoked", "missing")
-DEFAULT_WARNING_DAYS = 90
 
 
 def _cell_state(cards: list[Row], as_of: date, warning_days: int) -> tuple[str, Row | None]:
@@ -69,9 +69,11 @@ def training_matrix(
     db: Database,
     *,
     as_of: date | None = None,
-    warning_days: int = DEFAULT_WARNING_DAYS,
+    warning_days: int | None = None,
     crew_id: int | None = None,
 ) -> Row:
+    if warning_days is None:
+        warning_days = int(setting_value(db, "training.warning_days"))
     if warning_days < 0:
         raise ValidationError(
             f"warning days must not be negative: {warning_days}", code="warning_days_invalid"

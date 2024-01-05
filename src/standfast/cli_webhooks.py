@@ -52,7 +52,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
                     "help": "environment variable holding the signing secret",
                 },
             ),
-            ("--max-attempts", {"type": int, "default": 5}),
+            ("--max-attempts", {"type": int}),
         ),
     ),
     ("subscriptions", "list subscriptions with queued/dead counts", (("--status", {}),)),

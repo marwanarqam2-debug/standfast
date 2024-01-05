@@ -144,6 +144,18 @@ SETTINGS: tuple[Setting, ...] = (
         "hours on site before a gate movement counts as an overstay",
     ),
     Setting(
+        "training.warning_days",
+        "int",
+        90,
+        "days before card expiry the training matrix flags expiring",
+    ),
+    Setting(
+        "webhooks.default_max_attempts",
+        "int",
+        5,
+        "delivery attempts before a webhook event dead-letters",
+    ),
+    Setting(
         "defaults.transport_waiting_block_cents",
         "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
@@ -166,6 +178,8 @@ _INT_BOUNDS: dict[str, tuple[int, int | None]] = {
     "credit.watch_score": (0, 1000),
     "environment.diesel_co2_grams_per_litre": (0, 10000),
     "environment.gate_overstay_hours": (1, 168),
+    "training.warning_days": (0, 365),
+    "webhooks.default_max_attempts": (1, 10),
 }
 
 
