@@ -36,7 +36,12 @@ from standfast.hires import create_hire, get_hire, list_hires
 from standfast.quotes import create_quote, get_quote, list_quotes
 from standfast.receivables import get_invoice, list_invoices
 from standfast.store import Database, Row
+from standfast.training_courses import list_sessions
+from standfast.training_matrix import training_matrix
 from standfast.validate import parse_date, require_actor
+from standfast.webhook_reports import delivery_report
+from standfast.webhook_sync import list_events
+from standfast.webhooks import list_subscriptions
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -205,6 +210,42 @@ def _invoices_get(db: Database, params: Params, actor: str) -> Row:
     return get_invoice(db, params.require_int("id"), as_of=params.optional_date("as_of"))
 
 
+def _webhooks_subscriptions(db: Database, params: Params, actor: str) -> list[Row]:
+    return list_subscriptions(db, status=params.optional_str("status"))
+
+
+def _webhooks_events(db: Database, params: Params, actor: str) -> list[Row]:
+    return list_events(
+        db,
+        status=params.optional_str("status"),
+        subscription_id=params.optional_int("subscription_id"),
+        limit=params.int_or("limit", 100),
+    )
+
+
+def _webhooks_delivery(db: Database, params: Params, actor: str) -> Row:
+    return delivery_report(db, as_of=params.optional_date("as_of"))
+
+
+def _training_sessions(db: Database, params: Params, actor: str) -> list[Row]:
+    return list_sessions(
+        db,
+        status=params.optional_str("status"),
+        course_code=params.optional_str("course_code"),
+        from_date=params.optional_date("from_date"),
+        to_date=params.optional_date("to_date"),
+    )
+
+
+def _training_matrix(db: Database, params: Params, actor: str) -> Row:
+    return training_matrix(
+        db,
+        as_of=params.optional_date("as_of"),
+        warning_days=params.optional_int("warning_days"),
+        crew_id=params.optional_int("crew_id"),
+    )
+
+
 # method -> (handler, mutating, allowed params, summary)
 METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
     "health.get": (_health, False, (), "database health and schema version"),
@@ -243,6 +284,36 @@ METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
     ),
     "invoices.list": (_invoices_list, False, ("customer_id", "status", "as_of"), "list invoices"),
     "invoices.get": (_invoices_get, False, ("id", "as_of"), "one invoice with lines/payments"),
+    "webhooks.subscriptions": (
+        _webhooks_subscriptions,
+        False,
+        ("status",),
+        "webhook subscriptions",
+    ),
+    "webhooks.events": (
+        _webhooks_events,
+        False,
+        ("status", "subscription_id", "limit"),
+        "webhook outbox events, newest first",
+    ),
+    "webhooks.delivery": (
+        _webhooks_delivery,
+        False,
+        ("as_of",),
+        "webhook delivery health and dead letters",
+    ),
+    "training.sessions": (
+        _training_sessions,
+        False,
+        ("status", "course_code", "from_date", "to_date"),
+        "training sessions with places left",
+    ),
+    "training.matrix": (
+        _training_matrix,
+        False,
+        ("as_of", "warning_days", "crew_id"),
+        "member x required-card training matrix",
+    ),
 }
 
 

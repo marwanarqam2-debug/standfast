@@ -133,3 +133,36 @@ def test_domain_conflict_maps_409(db: Database, actor: str) -> None:
     assert envelope["error"]["data"]["exit_code"] == 2
     status, envelope = rpc(db, "hires.get", {"id": 999})
     assert status == 404 and envelope["error"]["data"]["exit_code"] == 1
+
+
+def test_webhook_and_training_methods(db: Database, actor: str) -> None:
+    from datetime import date
+
+    from tests.test_training_courses import course
+    from tests.test_webhooks import subscribe
+
+    from standfast.training_courses import schedule_session
+    from standfast.webhook_sync import queue_test_event
+
+    subscription = subscribe(db, actor)
+    queue_test_event(db, actor=actor, subscription_id=int(subscription["id"]))
+    course(db, actor)
+    schedule_session(
+        db,
+        actor=actor,
+        course_code="WAH-REF",
+        starts_on=date(2026, 3, 2),
+        start_time="09:00",
+        end_time="17:00",
+        capacity=5,
+    )
+    status, envelope = rpc(db, "webhooks.subscriptions")
+    assert status == 200 and envelope["result"][0]["name"] == "ops"
+    status, envelope = rpc(db, "webhooks.events", {"status": "queued"})
+    assert status == 200 and envelope["result"][0]["event_type"] == "webhook.test"
+    status, envelope = rpc(db, "webhooks.delivery")
+    assert status == 200 and envelope["result"]["totals"]["queued"] == 1
+    status, envelope = rpc(db, "training.sessions", {"status": "scheduled"})
+    assert status == 200 and envelope["result"][0]["places_left"] == 5
+    status, envelope = rpc(db, "training.matrix", {"as_of": "2026-02-01"})
+    assert status == 200 and "summary" in envelope["result"]
