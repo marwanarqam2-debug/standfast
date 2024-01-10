@@ -48,7 +48,7 @@ def seed(db: Database, actor: str) -> int:
 
 def test_adjusted_rate_rounding_and_range() -> None:
     assert adjusted_rate(1000, 500) == 1050
-    assert adjusted_rate(105, 5000) == 178  # 157.5 half up
+    assert adjusted_rate(105, 5000) == 158  # 157.5 half up
     assert adjusted_rate(1000, -10000) == 0
     with pytest.raises(ValidationError):
         adjusted_rate(1000, -10001)
