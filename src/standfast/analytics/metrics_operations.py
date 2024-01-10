@@ -332,10 +332,11 @@ _SPECS: dict[str, _SectionSpec] = {
 }
 
 
-def _make_section(
-    name: str,
-) -> Callable[[sqlite3.Connection, date], Row]:
-    spec = _SPECS[name]
+SectionSpec = _SectionSpec
+
+
+def build_section(spec: _SectionSpec) -> Callable[[sqlite3.Connection, date], Row]:
+    """Build a metrics section callable from one spec row."""
 
     def section(conn: sqlite3.Connection, as_of: date) -> Row:
         row = _one(conn, spec.query, spec.params(as_of))
@@ -357,6 +358,11 @@ def _make_section(
             result.update(spec.derive(conn, row, counts))
         return result
 
+    return section
+
+
+def _make_section(name: str) -> Callable[[sqlite3.Connection, date], Row]:
+    section = build_section(_SPECS[name])
     section.__name__ = f"{name}_section"
     return section
 
