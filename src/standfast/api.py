@@ -133,142 +133,94 @@ class Params:
 Handler = Callable[[Database, Params, str], Any]
 
 
-def _health(db: Database, params: Params, actor: str) -> Row:
-    return health_check(db)
-
-
-def _metrics(db: Database, params: Params, actor: str) -> Row:
-    return collect_metrics(db, as_of=params.optional_date("as_of"))
-
-
-def _availability_list(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_components(db, category=params.optional_str("category"))
-
-
-def _availability_get(db: Database, params: Params, actor: str) -> Row:
-    return get_component(db, params.require_str("sku"))
-
-
-def _hires_list(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_hires(
-        db, status=params.optional_str("status"), customer_id=params.optional_int("customer_id")
-    )
-
-
-def _hires_get(db: Database, params: Params, actor: str) -> Row:
-    return get_hire(db, params.require_int("id"))
-
-
-def _hires_create(db: Database, params: Params, actor: str) -> Row:
-    return create_hire(
-        db,
-        actor=actor,
-        customer_id=params.require_int("customer_id"),
-        start_date=params.require_date("start_date"),
-        expected_end_date=params.require_date("expected_end_date"),
-        site_id=params.optional_int("site_id"),
-        deposit_cents=params.int_or("deposit_cents", 0),
-        notes=params.optional_str("notes"),
-    )
-
-
-def _quotes_list(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_quotes(
-        db, status=params.optional_str("status"), customer_id=params.optional_int("customer_id")
-    )
-
-
-def _quotes_get(db: Database, params: Params, actor: str) -> Row:
-    return get_quote(db, params.require_int("id"))
-
-
-def _quotes_create(db: Database, params: Params, actor: str) -> Row:
-    return create_quote(
-        db,
-        actor=actor,
-        customer_id=params.require_int("customer_id"),
-        valid_until=params.require_date("valid_until"),
-        hire_start_date=params.require_date("hire_start_date"),
-        hire_end_date=params.require_date("hire_end_date"),
-        site_id=params.optional_int("site_id"),
-        deposit_cents=params.int_or("deposit_cents", 0),
-        tax_rate_basis_points=params.int_or("tax_rate_basis_points", 0),
-        notes=params.optional_str("notes"),
-    )
-
-
-def _invoices_list(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_invoices(
-        db,
-        customer_id=params.optional_int("customer_id"),
-        status=params.optional_str("status"),
-        as_of=params.optional_date("as_of"),
-    )
-
-
-def _invoices_get(db: Database, params: Params, actor: str) -> Row:
-    return get_invoice(db, params.require_int("id"), as_of=params.optional_date("as_of"))
-
-
-def _webhooks_subscriptions(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_subscriptions(db, status=params.optional_str("status"))
-
-
-def _webhooks_events(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_events(
-        db,
-        status=params.optional_str("status"),
-        subscription_id=params.optional_int("subscription_id"),
-        limit=params.int_or("limit", 100),
-    )
-
-
-def _webhooks_delivery(db: Database, params: Params, actor: str) -> Row:
-    return delivery_report(db, as_of=params.optional_date("as_of"))
-
-
-def _training_sessions(db: Database, params: Params, actor: str) -> list[Row]:
-    return list_sessions(
-        db,
-        status=params.optional_str("status"),
-        course_code=params.optional_str("course_code"),
-        from_date=params.optional_date("from_date"),
-        to_date=params.optional_date("to_date"),
-    )
-
-
-def _training_matrix(db: Database, params: Params, actor: str) -> Row:
-    return training_matrix(
-        db,
-        as_of=params.optional_date("as_of"),
-        warning_days=params.optional_int("warning_days"),
-        crew_id=params.optional_int("crew_id"),
-    )
-
-
-# method -> (handler, mutating, allowed params, summary)
+# method -> (handler, mutating, allowed params, summary). Handlers
+# are one-line adapters onto the domain services; anything with
+# real logic belongs in the service, not here.
 METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
-    "health.get": (_health, False, (), "database health and schema version"),
-    "metrics.get": (_metrics, False, ("as_of",), "operational metrics snapshot"),
+    "health.get": (
+        lambda db, params, actor: health_check(db),
+        False,
+        (),
+        "database health and schema version",
+    ),
+    "metrics.get": (
+        lambda db, params, actor: collect_metrics(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "operational metrics snapshot",
+    ),
     "availability.list": (
-        _availability_list,
+        lambda db, params, actor: list_components(db, category=params.optional_str("category")),
         False,
         ("category",),
         "component availability by category",
     ),
-    "availability.get": (_availability_get, False, ("sku",), "one component's availability"),
-    "hires.list": (_hires_list, False, ("status", "customer_id"), "list hires"),
-    "hires.get": (_hires_get, False, ("id",), "one hire with lines"),
+    "availability.get": (
+        lambda db, params, actor: get_component(db, params.require_str("sku")),
+        False,
+        ("sku",),
+        "one component's availability",
+    ),
+    "hires.list": (
+        lambda db, params, actor: list_hires(
+            db,
+            status=params.optional_str("status"),
+            customer_id=params.optional_int("customer_id"),
+        ),
+        False,
+        ("status", "customer_id"),
+        "list hires",
+    ),
+    "hires.get": (
+        lambda db, params, actor: get_hire(db, params.require_int("id")),
+        False,
+        ("id",),
+        "one hire with lines",
+    ),
     "hires.create": (
-        _hires_create,
+        lambda db, params, actor: create_hire(
+            db,
+            actor=actor,
+            customer_id=params.require_int("customer_id"),
+            start_date=params.require_date("start_date"),
+            expected_end_date=params.require_date("expected_end_date"),
+            site_id=params.optional_int("site_id"),
+            deposit_cents=params.int_or("deposit_cents", 0),
+            notes=params.optional_str("notes"),
+        ),
         True,
         ("customer_id", "start_date", "expected_end_date", "site_id", "deposit_cents", "notes"),
         "create a draft hire",
     ),
-    "quotes.list": (_quotes_list, False, ("status", "customer_id"), "list quotes"),
-    "quotes.get": (_quotes_get, False, ("id",), "one quote with lines"),
+    "quotes.list": (
+        lambda db, params, actor: list_quotes(
+            db,
+            status=params.optional_str("status"),
+            customer_id=params.optional_int("customer_id"),
+        ),
+        False,
+        ("status", "customer_id"),
+        "list quotes",
+    ),
+    "quotes.get": (
+        lambda db, params, actor: get_quote(db, params.require_int("id")),
+        False,
+        ("id",),
+        "one quote with lines",
+    ),
     "quotes.create": (
-        _quotes_create,
+        lambda db, params, actor: create_quote(
+            db,
+            actor=actor,
+            customer_id=params.require_int("customer_id"),
+            valid_until=params.require_date("valid_until"),
+            hire_start_date=params.require_date("hire_start_date"),
+            hire_end_date=params.require_date("hire_end_date"),
+            site_id=params.optional_int("site_id"),
+            deposit_cents=params.int_or("deposit_cents", 0),
+            tax_rate_basis_points=params.int_or("tax_rate_basis_points", 0),
+            notes=params.optional_str("notes"),
+        ),
         True,
         (
             "customer_id",
@@ -282,34 +234,67 @@ METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
         ),
         "create a draft quote",
     ),
-    "invoices.list": (_invoices_list, False, ("customer_id", "status", "as_of"), "list invoices"),
-    "invoices.get": (_invoices_get, False, ("id", "as_of"), "one invoice with lines/payments"),
+    "invoices.list": (
+        lambda db, params, actor: list_invoices(
+            db,
+            customer_id=params.optional_int("customer_id"),
+            status=params.optional_str("status"),
+            as_of=params.optional_date("as_of"),
+        ),
+        False,
+        ("customer_id", "status", "as_of"),
+        "list invoices",
+    ),
+    "invoices.get": (
+        lambda db, params, actor: get_invoice(
+            db, params.require_int("id"), as_of=params.optional_date("as_of")
+        ),
+        False,
+        ("id", "as_of"),
+        "one invoice with lines/payments",
+    ),
     "webhooks.subscriptions": (
-        _webhooks_subscriptions,
+        lambda db, params, actor: list_subscriptions(db, status=params.optional_str("status")),
         False,
         ("status",),
         "webhook subscriptions",
     ),
     "webhooks.events": (
-        _webhooks_events,
+        lambda db, params, actor: list_events(
+            db,
+            status=params.optional_str("status"),
+            subscription_id=params.optional_int("subscription_id"),
+            limit=params.int_or("limit", 100),
+        ),
         False,
         ("status", "subscription_id", "limit"),
         "webhook outbox events, newest first",
     ),
     "webhooks.delivery": (
-        _webhooks_delivery,
+        lambda db, params, actor: delivery_report(db, as_of=params.optional_date("as_of")),
         False,
         ("as_of",),
         "webhook delivery health and dead letters",
     ),
     "training.sessions": (
-        _training_sessions,
+        lambda db, params, actor: list_sessions(
+            db,
+            status=params.optional_str("status"),
+            course_code=params.optional_str("course_code"),
+            from_date=params.optional_date("from_date"),
+            to_date=params.optional_date("to_date"),
+        ),
         False,
         ("status", "course_code", "from_date", "to_date"),
         "training sessions with places left",
     ),
     "training.matrix": (
-        _training_matrix,
+        lambda db, params, actor: training_matrix(
+            db,
+            as_of=params.optional_date("as_of"),
+            warning_days=params.optional_int("warning_days"),
+            crew_id=params.optional_int("crew_id"),
+        ),
         False,
         ("as_of", "warning_days", "crew_id"),
         "member x required-card training matrix",
