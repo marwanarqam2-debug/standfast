@@ -18,143 +18,128 @@ from standfast.validate import require_actor, require_choice, require_text
 
 CHANNELS = ("email", "sms", "letter")
 
+
+def _email(code: str, subject: str, body: str) -> tuple[str, str, str, str]:
+    return (code, "email", subject, body)
+
+
 DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
-    (
+    _email(
         "invoice_issued",
-        "email",
         "Invoice {invoice_reference} from {company_name}",
-        "Dear {customer_name},\n\nInvoice {invoice_reference} for "
-        "{total} is due on {due_on}.\n\nThank you,\n{company_name}",
+        "Dear {customer_name},\n\nInvoice {invoice_reference} for {total} is due "
+        "on {due_on}.\n\nThank you,\n{company_name}",
     ),
-    (
+    _email(
         "invoice_overdue",
-        "email",
         "Overdue: invoice {invoice_reference}",
-        "Dear {customer_name},\n\nInvoice {invoice_reference} was due "
-        "on {due_on} and {balance} remains outstanding. Please arrange "
-        "payment or contact us.\n\n{company_name}",
+        "Dear {customer_name},\n\nInvoice {invoice_reference} was due on {due_on} "
+        "and {balance} remains outstanding. Please arrange payment or contact "
+        "us.\n\n{company_name}",
     ),
-    (
+    _email(
         "inspection_due",
-        "email",
         "Scaffold inspection due for hire {hire_reference}",
-        "Dear {customer_name},\n\nThe next statutory inspection for "
-        "hire {hire_reference} is due on {next_due_date}.\n\n{company_name}",
+        "Dear {customer_name},\n\nThe next statutory inspection for hire "
+        "{hire_reference} is due on {next_due_date}.\n\n{company_name}",
     ),
-    (
+    _email(
         "quote_expiring",
-        "email",
         "Quote {quote_reference} expires {valid_until}",
-        "Dear {customer_name},\n\nQuote {quote_reference} is valid "
-        "until {valid_until}.\n\n{company_name}",
+        "Dear {customer_name},\n\nQuote {quote_reference} is valid until "
+        "{valid_until}.\n\n{company_name}",
     ),
-    (
+    _email(
         "timesheet_overdue",
-        "email",
         "Timesheet {timesheet_id} for {member_name} is {status}",
-        "Timesheet {timesheet_id} for {member_name} (week {week_start}) "
-        "is still {status}. Please chase it.\n\n{company_name}",
+        "Timesheet {timesheet_id} for {member_name} (week {week_start}) is "
+        "still {status}. Please chase it.\n\n{company_name}",
     ),
-    (
+    _email(
         "transfer_ageing",
-        "email",
         "Transfer {transfer_reference} still in transit",
-        "Transfer {transfer_reference} from {from_yard} to {to_yard} "
-        "has {in_transit_units} units in transit since {dispatched_at}. "
-        "Please chase it.\n\n{company_name}",
+        "Transfer {transfer_reference} from {from_yard} to {to_yard} has "
+        "{in_transit_units} units in transit since {dispatched_at}. Please "
+        "chase it.\n\n{company_name}",
     ),
-    (
+    _email(
         "contract_expiring",
-        "email",
         "Framework contract {contract_reference} ends {ends_on}",
-        "Dear {customer_name},\n\nYour framework contract "
-        "{contract_reference} ({contract_title}) ends on {ends_on}. "
-        "Please contact us to discuss renewal.\n\n{company_name}",
+        "Dear {customer_name},\n\nYour framework contract {contract_reference} "
+        "({contract_title}) ends on {ends_on}. Please contact us to discuss "
+        "renewal.\n\n{company_name}",
     ),
-    (
+    _email(
         "policy_expiring",
-        "email",
         "Insurance policy {policy_reference} ({policy_kind}) ends {valid_to}",
-        "Policy {policy_reference} with {insurer} ({policy_kind} cover) "
-        "ends on {valid_to}. Arrange renewal so cover does not lapse."
-        "\n\n{company_name}",
+        "Policy {policy_reference} with {insurer} ({policy_kind} cover) ends on "
+        "{valid_to}. Arrange renewal so cover does not lapse.\n\n{company_name}",
     ),
-    (
+    _email(
         "subcontractor_insurance_expiring",
-        "email",
         "Subcontractor {subcontractor_reference} insurance ends {insurance_expires_on}",
         "{subcontractor_name} ({trade}) insurance ends on "
-        "{insurance_expires_on}. New work orders are blocked beyond "
-        "that date until renewed evidence is recorded.\n\n{company_name}",
+        "{insurance_expires_on}. New work orders are blocked beyond that date "
+        "until renewed evidence is recorded.\n\n{company_name}",
     ),
-    (
+    _email(
         "cross_hire_overdue",
-        "email",
         "Cross-hire {cross_hire_reference} overdue since {period_to}",
-        "Cross-hire {cross_hire_reference} from {supplier_name} still "
-        "has {units_on_hand} unit(s) of {sku} on hand past "
-        "{period_to}, accruing at the weekly rate. Return or extend "
-        "it.\n\n{company_name}",
+        "Cross-hire {cross_hire_reference} from {supplier_name} still has "
+        "{units_on_hand} unit(s) of {sku} on hand past {period_to}, accruing at "
+        "the weekly rate. Return or extend it.\n\n{company_name}",
     ),
-    (
+    _email(
         "delivery_scheduled",
-        "email",
         "{kind} {delivery_reference} scheduled {scheduled_date}",
-        "Dear {customer_name},\n\nYour {kind} {delivery_reference} is "
-        "scheduled for {scheduled_date} between {window_start} and "
+        "Dear {customer_name},\n\nYour {kind} {delivery_reference} is scheduled "
+        "for {scheduled_date} between {window_start} and "
         "{window_end}.\n\n{company_name}",
     ),
-    (
+    _email(
         "tender_deadline",
-        "email",
         "Tender {tender_reference} deadline {deadline_date}",
-        "Tender {tender_reference} ({tender_title}) for {customer_name} "
-        "is {status} with a deadline of {deadline_date}. Submit, decide "
-        "or withdraw it before the deadline passes.\n\n{company_name}",
+        "Tender {tender_reference} ({tender_title}) for {customer_name} is "
+        "{status} with a deadline of {deadline_date}. Submit, decide or "
+        "withdraw it before the deadline passes.\n\n{company_name}",
     ),
-    (
+    _email(
         "credit_watchlist",
-        "email",
         "Credit watch: {customer_name} score {score} ({band})",
-        "{customer_name} is on the credit watchlist ({reasons}). "
-        "Score {score} ({band}), outstanding {outstanding}, "
-        "recommended limit {recommended_limit}. Review before "
-        "reserving further hires.\n\n{company_name}",
+        "{customer_name} is on the credit watchlist ({reasons}). Score {score} "
+        "({band}), outstanding {outstanding}, recommended limit "
+        "{recommended_limit}. Review before reserving further "
+        "hires.\n\n{company_name}",
     ),
-    (
+    _email(
         "hp_arrears",
-        "email",
         "Hire-purchase {agreement_reference}: instalments overdue",
-        "Dear {customer_name},\n\nHire-purchase agreement "
-        "{agreement_reference} has {overdue_instalments} overdue "
-        "instalment(s) totalling {arrears}. Please arrange payment "
-        "or contact us.\n\n{company_name}",
+        "Dear {customer_name},\n\nHire-purchase agreement {agreement_reference} "
+        "has {overdue_instalments} overdue instalment(s) totalling {arrears}. "
+        "Please arrange payment or contact us.\n\n{company_name}",
     ),
-    (
+    _email(
         "webhook_dead_letter",
-        "email",
         "Webhook {subscription_name} dead-lettered event {event_id}",
         "Webhook subscription {subscription_name} exhausted its attempts "
-        "delivering {event_type} (event {event_id}). Last error: "
-        "{last_error}. Inspect the outbox, fix the receiver, then retry "
-        "or cancel the event.\n\n{company_name}",
+        "delivering {event_type} (event {event_id}). Last error: {last_error}. "
+        "Inspect the outbox, fix the receiver, then retry or cancel the "
+        "event.\n\n{company_name}",
     ),
-    (
+    _email(
         "training_session_reminder",
-        "email",
         "Training {course_code} on {starts_on}: {booked_count} booked",
-        "Training session {course_title} ({course_code}) runs on "
-        "{starts_on} {start_time}-{end_time} at {location} with "
-        "{booked_count} booked and {waitlist_count} waitlisted. "
-        "Confirm the trainer and room.\n\n{company_name}",
+        "Training session {course_title} ({course_code}) runs on {starts_on} "
+        "{start_time}-{end_time} at {location} with {booked_count} booked and "
+        "{waitlist_count} waitlisted. Confirm the trainer and "
+        "room.\n\n{company_name}",
     ),
-    (
+    _email(
         "tagged_missing",
-        "email",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
         "Tagged unit {tag_code} ({sku}) was scanned out on hire "
-        "{hire_reference}, expected back {expected_end_date}, and is "
-        "still out. Chase the return or record the loss.\n\n{company_name}",
+        "{hire_reference}, expected back {expected_end_date}, and is still out. "
+        "Chase the return or record the loss.\n\n{company_name}",
     ),
 )
 
