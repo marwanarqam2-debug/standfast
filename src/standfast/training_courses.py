@@ -323,3 +323,78 @@ def cancel_session(db: Database, *, actor: str, session_id: int, reason: str) ->
             },
         )
         return session_row(conn, session_id)
+
+
+def reschedule_session(
+    db: Database,
+    *,
+    actor: str,
+    session_id: int,
+    starts_on: date,
+    start_time: str,
+    end_time: str,
+    reason: str,
+) -> Row:
+    """Move a scheduled session, re-checking every booked member.
+
+    Waitlisted members do not block the move (they hold no place
+    yet); a booked member who would clash with another booked
+    session at the new time refuses the whole reschedule, named.
+    """
+    actor = require_actor(actor)
+    clean_start = parse_time(start_time)
+    clean_end = parse_time(end_time)
+    require_time_range(clean_start, clean_end)
+    clean_reason = require_text(reason, field="reschedule reason")
+    with db.transaction() as conn:
+        session = session_row(conn, session_id)
+        if session["status"] != "scheduled":
+            raise StateError(
+                f"training session {session_id} is {session['status']} and cannot be rescheduled",
+                code="training_session_not_scheduled",
+            )
+        clash = fetch_one(
+            conn,
+            "SELECT m.name AS member_name, c.code AS code, s.id AS id"
+            " FROM training_bookings b"
+            " JOIN crew_members m ON m.id = b.member_id"
+            " JOIN training_bookings other"
+            "   ON other.member_id = b.member_id AND other.status = 'booked'"
+            " JOIN training_sessions s ON s.id = other.session_id"
+            " JOIN training_courses c ON c.id = s.course_id"
+            " WHERE b.session_id = ? AND b.status = 'booked'"
+            " AND s.id != ? AND s.status = 'scheduled' AND s.starts_on = ?"
+            " AND s.start_time < ? AND ? < s.end_time"
+            " ORDER BY m.name, s.id LIMIT 1",
+            (
+                session_id,
+                session_id,
+                starts_on.isoformat(),
+                clean_end,
+                clean_start,
+            ),
+        )
+        if clash is not None:
+            raise ConflictError(
+                f"{clash['member_name']} is already booked on {clash['code']}"
+                f" (session {clash['id']}) at an overlapping time",
+                code="training_booking_clash",
+            )
+        conn.execute(
+            "UPDATE training_sessions SET starts_on = ?, start_time = ?, end_time = ? WHERE id = ?",
+            (starts_on.isoformat(), clean_start, clean_end, session_id),
+        )
+        db.audit(
+            conn,
+            actor=actor,
+            action="training.session_reschedule",
+            entity_type="training_session",
+            entity_id=session_id,
+            detail={
+                "course": session["course_code"],
+                "from": f"{session['starts_on']} {session['start_time']}",
+                "to": f"{starts_on.isoformat()} {clean_start}",
+                "reason": clean_reason,
+            },
+        )
+        return session_row(conn, session_id)

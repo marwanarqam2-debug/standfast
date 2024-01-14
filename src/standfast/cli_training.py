@@ -29,6 +29,7 @@ from standfast.training_courses import (
     get_session,
     list_courses,
     list_sessions,
+    reschedule_session,
     schedule_session,
     set_course_status,
 )
@@ -117,6 +118,17 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "session-cancel",
         "cancel a session and its live bookings",
         (("session_id", {"type": int}), ("--reason", {"required": True})),
+    ),
+    (
+        "session-reschedule",
+        "move a session, re-checking booked members for clashes",
+        (
+            ("session_id", {"type": int}),
+            ("--starts-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
+            ("--start-time", {"required": True, "help": "HH:MM"}),
+            ("--end-time", {"required": True, "help": "HH:MM"}),
+            ("--reason", {"required": True}),
+        ),
     ),
     (
         "book",
@@ -308,6 +320,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("training", "session"): lambda db, args, actor: get_session(db, args.session_id),
     ("training", "session-cancel"): lambda db, args, actor: cancel_session(
         db, actor=actor(args), session_id=args.session_id, reason=args.reason
+    ),
+    ("training", "session-reschedule"): lambda db, args, actor: reschedule_session(
+        db,
+        actor=actor(args),
+        session_id=args.session_id,
+        starts_on=parse_date(args.starts_on, field="session date"),
+        start_time=args.start_time,
+        end_time=args.end_time,
+        reason=args.reason,
     ),
     ("training", "book"): lambda db, args, actor: book_member(
         db, actor=actor(args), session_id=args.session_id, member_id=args.member_id

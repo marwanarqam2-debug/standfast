@@ -136,3 +136,57 @@ def test_cancel_session(db: Database, actor: str) -> None:
     assert cancelled["status"] == "cancelled"
     with pytest.raises(StateError):
         cancel_session(db, actor=actor, session_id=int(session["id"]), reason="again")
+
+
+def test_reschedule_session_and_clash(db: Database, actor: str) -> None:
+    from datetime import date
+
+    import pytest
+    from tests.test_training_bookings import TODAY, members
+
+    from standfast.errors import ConflictError
+    from standfast.training_bookings import book_member
+    from standfast.training_courses import reschedule_session
+
+    jo, _, _ = members(db, actor)
+    course(db, actor)
+    first = schedule_session(
+        db,
+        actor=actor,
+        course_code="WAH-REF",
+        starts_on=date(2026, 3, 2),
+        start_time="09:00",
+        end_time="12:00",
+        capacity=5,
+    )
+    second = schedule_session(
+        db,
+        actor=actor,
+        course_code="WAH-REF",
+        starts_on=date(2026, 3, 3),
+        start_time="09:00",
+        end_time="12:00",
+        capacity=5,
+    )
+    book_member(db, actor=actor, session_id=int(first["id"]), member_id=jo, today=TODAY)
+    book_member(db, actor=actor, session_id=int(second["id"]), member_id=jo, today=TODAY)
+    with pytest.raises(ConflictError):
+        reschedule_session(
+            db,
+            actor=actor,
+            session_id=int(second["id"]),
+            starts_on=date(2026, 3, 2),
+            start_time="10:00",
+            end_time="13:00",
+            reason="trainer moved",
+        )
+    moved = reschedule_session(
+        db,
+        actor=actor,
+        session_id=int(second["id"]),
+        starts_on=date(2026, 3, 2),
+        start_time="13:00",
+        end_time="16:00",
+        reason="trainer moved",
+    )
+    assert moved["starts_on"] == "2026-03-02" and moved["start_time"] == "13:00"
