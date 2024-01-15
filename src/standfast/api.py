@@ -36,11 +36,12 @@ from standfast.hires import create_hire, get_hire, list_hires
 from standfast.quotes import create_quote, get_quote, list_quotes
 from standfast.receivables import get_invoice, list_invoices
 from standfast.store import Database, Row
+from standfast.training_bookings import book_member
 from standfast.training_courses import list_sessions
 from standfast.training_matrix import training_matrix
 from standfast.validate import parse_date, require_actor
 from standfast.webhook_reports import delivery_report
-from standfast.webhook_sync import list_events
+from standfast.webhook_sync import list_events, sync_webhooks
 from standfast.webhooks import list_subscriptions
 
 PARSE_ERROR = -32700
@@ -287,6 +288,23 @@ METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
         False,
         ("status", "course_code", "from_date", "to_date"),
         "training sessions with places left",
+    ),
+    "webhooks.sync": (
+        lambda db, params, actor: sync_webhooks(db, actor=actor),
+        True,
+        (),
+        "queue events from new audit rows",
+    ),
+    "training.book": (
+        lambda db, params, actor: book_member(
+            db,
+            actor=actor,
+            session_id=params.require_int("session_id"),
+            member_id=params.require_int("member_id"),
+        ),
+        True,
+        ("session_id", "member_id"),
+        "book a member onto a session (waitlists when full)",
     ),
     "training.matrix": (
         lambda db, params, actor: training_matrix(

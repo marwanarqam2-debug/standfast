@@ -166,3 +166,30 @@ def test_webhook_and_training_methods(db: Database, actor: str) -> None:
     assert status == 200 and envelope["result"][0]["places_left"] == 5
     status, envelope = rpc(db, "training.matrix", {"as_of": "2026-02-01"})
     assert status == 200 and "summary" in envelope["result"]
+
+
+def test_mutating_webhook_sync_and_training_book(db: Database, actor: str) -> None:
+    from datetime import date
+
+    from tests.test_training_bookings import members
+    from tests.test_training_courses import course
+    from tests.test_webhooks import subscribe
+
+    from standfast.training_courses import schedule_session
+
+    subscribe(db, actor)
+    status, envelope = rpc(db, "webhooks.sync")
+    assert status == 200 and "queued" in envelope["result"]
+    jo, _, _ = members(db, actor)
+    course(db, actor)
+    session = schedule_session(
+        db,
+        actor=actor,
+        course_code="WAH-REF",
+        starts_on=date(2099, 3, 2),
+        start_time="09:00",
+        end_time="17:00",
+        capacity=5,
+    )
+    status, envelope = rpc(db, "training.book", {"session_id": int(session["id"]), "member_id": jo})
+    assert status == 200 and envelope["result"]["status"] == "booked"

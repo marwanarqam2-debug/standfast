@@ -61,6 +61,8 @@ is no generic table access.
 | `webhooks.delivery` | no | delivery health and dead letters |
 | `training.sessions` | no | sessions with places left |
 | `training.matrix` | no | member x required-card matrix |
+| `webhooks.sync` | yes | queue events from new audit rows |
+| `training.book` | yes | book a member onto a session |
 
 Mutating methods go through the same domain services as the CLI,
 so validation, credit checks, audit rows and webhook events behave
