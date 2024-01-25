@@ -10,8 +10,13 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    as_of_arg,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.store import Database
 from standfast.webhook_dispatch import cancel_event, dispatch_webhooks, retry_event
@@ -42,8 +47,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "subscribe",
         "subscribe a receiver URL to event types",
         (
-            ("--name", {"required": True}),
-            ("--url", {"required": True}),
+            text_arg("--name", required=True),
+            text_arg("--url", required=True),
             _EVENT_ARG,
             (
                 "--secret-ref",
@@ -52,50 +57,50 @@ _COMMANDS: tuple[CommandSpec, ...] = (
                     "help": "environment variable holding the signing secret",
                 },
             ),
-            ("--max-attempts", {"type": int}),
+            int_arg("--max-attempts"),
         ),
     ),
     ("subscriptions", "list subscriptions with queued/dead counts", (("--status", {}),)),
-    ("subscription", "show one subscription", (("subscription_id", {"type": int}),)),
+    ("subscription", "show one subscription", (id_arg("subscription_id"),)),
     (
         "update",
         "change a subscription's URL, events, secret ref or attempts",
         (
-            ("subscription_id", {"type": int}),
+            id_arg("subscription_id"),
             ("--url", {}),
             _EVENT_ARG,
             ("--secret-ref", {}),
-            ("--max-attempts", {"type": int}),
+            int_arg("--max-attempts"),
         ),
     ),
     (
         "pause",
         "pause a subscription (events missed, not replayed)",
-        (("subscription_id", {"type": int}),),
+        (id_arg("subscription_id"),),
     ),
-    ("resume", "resume a paused subscription", (("subscription_id", {"type": int}),)),
+    ("resume", "resume a paused subscription", (id_arg("subscription_id"),)),
     ("sync", "queue events from the audit trail", ()),
-    ("test", "queue a webhook.test event", (("subscription_id", {"type": int}),)),
+    ("test", "queue a webhook.test event", (id_arg("subscription_id"),)),
     (
         "dispatch",
         "attempt delivery of due queued events (the only sender)",
-        (("--limit", {"type": int, "default": 50}),),
+        (int_arg("--limit", default=50),),
     ),
     (
         "events",
         "list outbox events, newest first",
         (
             ("--status", {}),
-            ("--subscription-id", {"type": int}),
-            ("--limit", {"type": int, "default": 100}),
+            int_arg("--subscription-id"),
+            int_arg("--limit", default=100),
         ),
     ),
-    ("event", "show one event with attempt history", (("event_id", {"type": int}),)),
-    ("retry", "requeue a dead-lettered event", (("event_id", {"type": int}),)),
+    ("event", "show one event with attempt history", (id_arg("event_id"),)),
+    ("retry", "requeue a dead-lettered event", (id_arg("event_id"),)),
     (
         "cancel",
         "cancel a queued or dead event",
-        (("event_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("event_id"), reason_arg()),
     ),
 )
 
@@ -104,7 +109,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "webhook-delivery",
         "webhook outbox health and dead letters",
-        (("--as-of", {"help": "ISO date (default: today)"}),),
+        (as_of_arg(),),
     ),
 )
 

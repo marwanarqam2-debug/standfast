@@ -14,8 +14,13 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    as_of_arg,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.errors import ValidationError
 from standfast.store import Database
@@ -41,8 +46,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "record",
         "record completed training",
         (
-            ("--member-id", {"type": int, "required": True}),
-            ("--title", {"required": True}),
+            int_arg("--member-id", required=True),
+            text_arg("--title", required=True),
             ("--completed-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--provider", {}),
             ("--expires-on", {"help": "refresher expiry, ISO date"}),
@@ -56,8 +61,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "list",
         "list training records",
         (
-            ("--member-id", {"type": int}),
-            ("--crew-id", {"type": int}),
+            int_arg("--member-id"),
+            int_arg("--crew-id"),
             ("--result", {"choices": ["pass", "fail", "attended"]}),
         ),
     ),
@@ -65,39 +70,39 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "expiring",
         "training expired or expiring soon",
         (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--within-days", {"type": int, "default": 90}),
+            as_of_arg(),
+            int_arg("--within-days", default=90),
         ),
     ),
     (
         "course-add",
         "add a training course to the catalogue",
         (
-            ("--code", {"required": True}),
-            ("--title", {"required": True}),
-            ("--duration-minutes", {"type": int, "required": True}),
+            text_arg("--code", required=True),
+            text_arg("--title", required=True),
+            int_arg("--duration-minutes", required=True),
             ("--provider", {}),
             ("--certification-code", {"help": "card type a pass can lead to"}),
-            ("--validity-months", {"type": int}),
+            int_arg("--validity-months"),
             ("--notes", {}),
         ),
     ),
     ("courses", "list training courses", (("--status", {"choices": ["active", "inactive"]}),)),
-    ("course", "show one training course", (("course_id", {"type": int}),)),
+    ("course", "show one training course", (id_arg("course_id"),)),
     (
         "course-status",
         "activate or deactivate a course",
-        (("course_id", {"type": int}), ("status", {"choices": ["active", "inactive"]})),
+        (id_arg("course_id"), ("status", {"choices": ["active", "inactive"]})),
     ),
     (
         "session-add",
         "schedule a training session",
         (
-            ("--course-code", {"required": True}),
+            text_arg("--course-code", required=True),
             ("--starts-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--start-time", {"required": True, "help": "HH:MM"}),
             ("--end-time", {"required": True, "help": "HH:MM"}),
-            ("--capacity", {"type": int, "required": True}),
+            int_arg("--capacity", required=True),
             ("--location", {}),
             ("--trainer", {}),
             ("--notes", {}),
@@ -113,50 +118,50 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--to", {"dest": "to_date"}),
         ),
     ),
-    ("session", "show one session with bookings", (("session_id", {"type": int}),)),
+    ("session", "show one session with bookings", (id_arg("session_id"),)),
     (
         "session-cancel",
         "cancel a session and its live bookings",
-        (("session_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("session_id"), reason_arg()),
     ),
     (
         "session-reschedule",
         "move a session, re-checking booked members for clashes",
         (
-            ("session_id", {"type": int}),
+            id_arg("session_id"),
             ("--starts-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--start-time", {"required": True, "help": "HH:MM"}),
             ("--end-time", {"required": True, "help": "HH:MM"}),
-            ("--reason", {"required": True}),
+            reason_arg(),
         ),
     ),
     (
         "book",
         "book a member onto a session (waitlists when full)",
         (
-            ("--session-id", {"type": int, "required": True}),
-            ("--member-id", {"type": int, "required": True}),
+            int_arg("--session-id", required=True),
+            int_arg("--member-id", required=True),
         ),
     ),
     (
         "bookings",
         "list bookings",
         (
-            ("--session-id", {"type": int}),
-            ("--member-id", {"type": int}),
+            int_arg("--session-id"),
+            int_arg("--member-id"),
             ("--status", {}),
         ),
     ),
     (
         "booking-cancel",
         "cancel a booking (promotes the waitlist head)",
-        (("booking_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("booking_id"), reason_arg()),
     ),
     (
         "complete",
         "complete a session with a result per booked member",
         (
-            ("session_id", {"type": int}),
+            id_arg("session_id"),
             (
                 "--result",
                 {
@@ -179,9 +184,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "matrix",
         "member x required-card training matrix",
         (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--warning-days", {"type": int}),
-            ("--crew-id", {"type": int}),
+            as_of_arg(),
+            int_arg("--warning-days"),
+            int_arg("--crew-id"),
         ),
     ),
 )
@@ -191,17 +196,17 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "training-matrix",
         "member x required-card training matrix",
         (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--warning-days", {"type": int}),
-            ("--crew-id", {"type": int}),
+            as_of_arg(),
+            int_arg("--warning-days"),
+            int_arg("--crew-id"),
         ),
     ),
     (
         "training-expiry",
         "required cards expiring soon, booked or not",
         (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--within-days", {"type": int, "default": 180}),
+            as_of_arg(),
+            int_arg("--within-days", default=180),
         ),
     ),
     (
