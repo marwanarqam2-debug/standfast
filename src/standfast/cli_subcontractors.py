@@ -10,8 +10,12 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.money import parse_money
 from standfast.subcontractor_invoices import (
@@ -52,8 +56,8 @@ _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "record a subcontractor",
         (
-            ("--name", {"required": True}),
-            ("--trade", {"required": True}),
+            text_arg("--name", required=True),
+            text_arg("--trade", required=True),
             ("--day-rate", {"default": "0", "help": "decimal amount"}),
             ("--contact-name", {}),
             ("--email", {}),
@@ -68,7 +72,7 @@ _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
         "show",
         "show a firm with work orders and invoices",
         (
-            ("subcontractor_id", {"type": int}),
+            id_arg("subcontractor_id"),
             ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -85,7 +89,7 @@ _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
         "update",
         "update rates and expiry dates",
         (
-            ("subcontractor_id", {"type": int}),
+            id_arg("subcontractor_id"),
             ("--day-rate", {"help": "decimal amount"}),
             ("--insurance-expires", {"help": "ISO YYYY-MM-DD"}),
             ("--certification", {}),
@@ -97,7 +101,7 @@ _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "suspend",
         "suspend a firm with a reason",
-        (("subcontractor_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("subcontractor_id"), reason_arg()),
     ),
 )
 
@@ -106,28 +110,28 @@ _WORK_ORDER_COMMANDS: tuple[CommandSpec, ...] = (
         "issue",
         "issue a work order at an agreed price",
         (
-            ("--subcontractor-id", {"type": int, "required": True}),
-            ("--description", {"required": True}),
+            int_arg("--subcontractor-id", required=True),
+            text_arg("--description", required=True),
             ("--agreed-price", {"required": True, "help": "decimal amount"}),
             ("--scheduled", {"required": True, "help": "ISO YYYY-MM-DD"}),
-            ("--job-id", {"type": int}),
-            ("--hire-id", {"type": int}),
+            int_arg("--job-id"),
+            int_arg("--hire-id"),
         ),
     ),
-    ("show", "show a work order and its invoice", (("work_order_id", {"type": int}),)),
+    ("show", "show a work order and its invoice", (id_arg("work_order_id"),)),
     (
         "list",
         "list work orders",
         (
             ("--status", {"choices": list(WORK_ORDER_STATUSES)}),
-            ("--subcontractor-id", {"type": int}),
+            int_arg("--subcontractor-id"),
         ),
     ),
     (
         "start",
         "start a work order",
         (
-            ("work_order_id", {"type": int}),
+            id_arg("work_order_id"),
             ("--started", {"required": True, "help": "ISO YYYY-MM-DD"}),
         ),
     ),
@@ -135,14 +139,14 @@ _WORK_ORDER_COMMANDS: tuple[CommandSpec, ...] = (
         "complete",
         "sign off completion (not the issuer)",
         (
-            ("work_order_id", {"type": int}),
+            id_arg("work_order_id"),
             ("--completed", {"required": True, "help": "ISO YYYY-MM-DD"}),
         ),
     ),
     (
         "cancel",
         "cancel an open work order",
-        (("work_order_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("work_order_id"), reason_arg()),
     ),
 )
 
@@ -151,40 +155,40 @@ _SUB_INVOICE_COMMANDS: tuple[CommandSpec, ...] = (
         "receive",
         "record an invoice against a work order",
         (
-            ("--work-order-id", {"type": int, "required": True}),
-            ("--their-reference", {"required": True}),
+            int_arg("--work-order-id", required=True),
+            text_arg("--their-reference", required=True),
             ("--amount", {"required": True, "help": "decimal amount"}),
             ("--received", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--due", {"required": True, "help": "ISO YYYY-MM-DD"}),
         ),
     ),
-    ("show", "show a subcontractor invoice", (("invoice_id", {"type": int}),)),
+    ("show", "show a subcontractor invoice", (id_arg("invoice_id"),)),
     (
         "list",
         "list subcontractor invoices",
         (
             ("--status", {"choices": list(SUB_INVOICE_STATUSES)}),
-            ("--subcontractor-id", {"type": int}),
+            int_arg("--subcontractor-id"),
         ),
     ),
     (
         "match",
         "three-way match against the work order",
         (
-            ("invoice_id", {"type": int}),
+            id_arg("invoice_id"),
             ("--tolerance", {"default": "0", "help": "decimal variance tolerance"}),
         ),
     ),
-    ("approve", "approve a matched invoice for payment", (("invoice_id", {"type": int}),)),
+    ("approve", "approve a matched invoice for payment", (id_arg("invoice_id"),)),
     (
         "pay",
         "pay an approved invoice",
-        (("invoice_id", {"type": int}), ("--paid", {"required": True, "help": "ISO YYYY-MM-DD"})),
+        (id_arg("invoice_id"), ("--paid", {"required": True, "help": "ISO YYYY-MM-DD"})),
     ),
     (
         "reject",
         "reject an invoice with a reason",
-        (("invoice_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("invoice_id"), reason_arg()),
     ),
 )
 
@@ -192,14 +196,14 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "subcontractor-spend",
         "committed/invoiced/paid by firm",
-        (("--year", {"type": int, "required": True}),),
+        (int_arg("--year", required=True),),
     ),
     (
         "subcontractor-expiry",
         "insurance/certification expiry watch",
         (
             ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
-            ("--within-days", {"type": int, "default": 30}),
+            int_arg("--within-days", default=30),
         ),
     ),
 )

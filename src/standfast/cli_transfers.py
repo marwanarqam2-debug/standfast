@@ -11,7 +11,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    reason_arg,
 )
 from standfast.errors import ValidationError
 from standfast.transfer_reports import (
@@ -51,20 +54,20 @@ def _parse_line(value: str) -> tuple[str, int, int, str]:
     return parts[0].strip(), location_id, quantity, pool
 
 
-_ORDER_ID: tuple[str, dict[str, Any]] = ("order_id", {"type": int})
-_FROM_YARD: tuple[str, dict[str, Any]] = ("--from-yard-id", {"type": int})
-_TO_YARD: tuple[str, dict[str, Any]] = ("--to-yard-id", {"type": int})
-_LINE_ID: tuple[str, dict[str, Any]] = ("--line-id", {"type": int, "required": True})
-_QUANTITY: tuple[str, dict[str, Any]] = ("--quantity", {"type": int, "required": True})
-_REASON: tuple[str, dict[str, Any]] = ("--reason", {"required": True})
+_ORDER_ID: tuple[str, dict[str, Any]] = id_arg("order_id")
+_FROM_YARD: tuple[str, dict[str, Any]] = int_arg("--from-yard-id")
+_TO_YARD: tuple[str, dict[str, Any]] = int_arg("--to-yard-id")
+_LINE_ID: tuple[str, dict[str, Any]] = int_arg("--line-id", required=True)
+_QUANTITY: tuple[str, dict[str, Any]] = int_arg("--quantity", required=True)
+_REASON: tuple[str, dict[str, Any]] = reason_arg()
 
 _TRANSFER_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "create",
         "plan a transfer (reserves nothing)",
         (
-            ("--from-yard-id", {"type": int, "required": True}),
-            ("--to-yard-id", {"type": int, "required": True}),
+            int_arg("--from-yard-id", required=True),
+            int_arg("--to-yard-id", required=True),
             (
                 "--line",
                 {
@@ -82,7 +85,7 @@ _TRANSFER_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "receive",
         "shelve received units",
-        (_ORDER_ID, _LINE_ID, ("--location-id", {"type": int, "required": True}), _QUANTITY),
+        (_ORDER_ID, _LINE_ID, int_arg("--location-id", required=True), _QUANTITY),
     ),
     (
         "variance",
@@ -113,7 +116,7 @@ _TRANSFER_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "fulfil",
         "draft transfers fulfilling a hire into one yard",
-        (("hire_id", {"type": int}), ("--to-yard-id", {"type": int, "required": True})),
+        (id_arg("hire_id"), int_arg("--to-yard-id", required=True)),
     ),
 )
 
@@ -127,7 +130,7 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "fulfilment",
         "how a hire would be fulfilled across yards",
-        (("hire_id", {"type": int}),),
+        (id_arg("hire_id"),),
     ),
 )
 

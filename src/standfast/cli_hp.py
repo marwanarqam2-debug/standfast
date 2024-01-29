@@ -10,7 +10,11 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    reason_arg,
+    text_arg,
 )
 from standfast.errors import ValidationError
 from standfast.hire_purchase import (
@@ -41,44 +45,48 @@ from standfast.money import parse_money
 
 _AS_OF = ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})
 _ON = ("--on", {"help": "ISO YYYY-MM-DD (default: today)"})
-_ID = ("agreement_id", {"type": int})
+_ID = id_arg("agreement_id")
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "create",
         "draft a hire-purchase agreement (--line SKU:QTY[:UNIT-PRICE], repeatable)",
         (
-            ("--customer-id", {"type": int, "required": True}),
+            int_arg("--customer-id", required=True),
             ("--start", {"required": True, "help": "agreement start, ISO YYYY-MM-DD"}),
-            ("--term-months", {"type": int, "required": True}),
+            int_arg("--term-months", required=True),
             ("--deposit", {"default": "0", "help": "deposit amount, e.g. 250.00"}),
             ("--rate-bp", {"type": int, "default": 0, "help": "annual interest, basis points"}),
             ("--line", {"action": "append", "required": True, "dest": "lines"}),
             ("--notes", {}),
         ),
     ),
-    ("list", "list agreements", (("--status", {}), ("--customer-id", {"type": int}))),
+    ("list", "list agreements", (("--status", {}), int_arg("--customer-id"))),
     ("show", "show agreement, schedule and payments", (_ID, _AS_OF)),
     (
         "add-line",
         "add a line to a draft agreement",
         (
             _ID,
-            ("--sku", {"required": True}),
-            ("--quantity", {"type": int, "required": True}),
+            text_arg("--sku", required=True),
+            int_arg("--quantity", required=True),
             ("--unit-price", {"help": "default: replacement cost"}),
         ),
     ),
-    ("remove-line", "remove a line from a draft agreement", (_ID, ("--sku", {"required": True}))),
+    (
+        "remove-line",
+        "remove a line from a draft agreement",
+        (_ID, text_arg("--sku", required=True)),
+    ),
     ("activate", "activate (deposit paid, stock committed)", (_ID, _ON)),
-    ("cancel", "cancel a draft agreement", (_ID, _ON, ("--reason", {"required": True}))),
+    ("cancel", "cancel a draft agreement", (_ID, _ON, reason_arg())),
     (
         "pay",
         "record a deposit or instalment payment",
         (
             _ID,
             ("--kind", {"choices": ["deposit", "instalment"], "required": True}),
-            ("--amount", {"required": True}),
+            text_arg("--amount", required=True),
             _ON,
             (
                 "--method",
@@ -93,8 +101,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             _ID,
             _AS_OF,
-            ("--reason", {"required": True}),
-            ("--grace-days", {"type": int, "default": 0}),
+            reason_arg(),
+            int_arg("--grace-days", default=0),
         ),
     ),
     ("reinstate", "reinstate a defaulted agreement once arrears clear", (_ID, _AS_OF)),
@@ -106,7 +114,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             _ID,
             _ON,
-            ("--reason", {"required": True}),
+            reason_arg(),
             ("--damaged", {"action": "append", "default": []}),
         ),
     ),
@@ -119,7 +127,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "hp-due",
         "instalments due within a window",
-        (_AS_OF, ("--within-days", {"type": int, "default": 30})),
+        (_AS_OF, int_arg("--within-days", default=30)),
     ),
 )
 

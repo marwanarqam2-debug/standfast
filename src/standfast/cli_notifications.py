@@ -15,7 +15,11 @@ from standfast.cli_args import (
     Handler,
     add_group,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    reason_arg,
+    text_arg,
 )
 from standfast.errors import ValidationError
 from standfast.notification_generators import (
@@ -49,7 +53,7 @@ from standfast.notifications import (
 
 _AS_OF = ("--as-of", {"help": "ISO date, default today"})
 _CHANNEL = ("--channel", {"choices": ["email", "sms", "letter"]})
-_NOTIFICATION_ID = ("notification_id", {"type": int})
+_NOTIFICATION_ID = id_arg("notification_id")
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     ("install-defaults", "install standard templates (idempotent)", ()),
@@ -58,7 +62,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "template-create",
         "create a template",
         (
-            ("--code", {"required": True}),
+            text_arg("--code", required=True),
             ("--channel", {"choices": ["email", "sms", "letter"], "default": "email"}),
             ("--subject", {"default": ""}),
             ("--body", {"required": True, "help": "text with {variable} placeholders"}),
@@ -76,7 +80,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "list outbox notifications",
         (
             ("--status", {"choices": ["queued", "rendered", "sent", "cancelled"]}),
-            ("--customer-id", {"type": int}),
+            int_arg("--customer-id"),
         ),
     ),
     ("show", "show one notification", (_NOTIFICATION_ID,)),
@@ -89,23 +93,23 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "cancel",
         "cancel a queued/rendered notification",
-        (_NOTIFICATION_ID, ("--reason", {"required": True})),
+        (_NOTIFICATION_ID, reason_arg()),
     ),
     (
         "queue",
         "queue one notification by hand",
         (
-            ("--template", {"required": True}),
-            ("--customer-id", {"type": int, "required": True}),
+            text_arg("--template", required=True),
+            int_arg("--customer-id", required=True),
             ("--variables", {"required": True, "help": "JSON object of template variables"}),
         ),
     ),
-    ("invoice-issued", "queue the issued-invoice message", (("invoice_id", {"type": int}),)),
+    ("invoice-issued", "queue the issued-invoice message", (id_arg("invoice_id"),)),
     ("dunning", "queue 7/14/30-day overdue reminders (idempotent)", (_AS_OF,)),
     (
         "due-reminders",
         "queue inspection/quote/delivery reminders",
-        (_AS_OF, ("--within-days", {"type": int, "default": 7})),
+        (_AS_OF, int_arg("--within-days", default=7)),
     ),
     ("contract-reminders", "queue 90/30/7-day contract expiry reminders (idempotent)", (_AS_OF,)),
     (
@@ -125,7 +129,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "preferences",
         "customer contact preferences",
         (
-            ("customer_id", {"type": int}),
+            id_arg("customer_id"),
             _CHANNEL,
             ("--opt-out", {"action": "store_true", "default": None}),
             ("--opt-in", {"dest": "opt_out", "action": "store_false"}),

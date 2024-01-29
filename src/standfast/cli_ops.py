@@ -16,9 +16,13 @@ from standfast.cli_args import (
     CommandSpec,
     Handler,
     add_group,
+    as_of_arg,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    text_arg,
 )
 from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
@@ -72,7 +76,7 @@ _DEFECT = (
         "help": "defect found, repeatable; severities: minor, major, critical",
     },
 )
-_JOB_ID = ("job_id", {"type": int})
+_JOB_ID = id_arg("job_id")
 _WHEN = (
     ("--date", {"required": True, "help": "ISO date YYYY-MM-DD"}),
     ("--start", {"required": True, "help": "24-hour time HH:MM"}),
@@ -84,7 +88,7 @@ _CREW_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a crew",
         (
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             (
                 "--member",
                 {
@@ -102,8 +106,8 @@ _CREW_COMMANDS: tuple[CommandSpec, ...] = (
         "member-add",
         "add a member to a crew",
         (
-            ("crew_id", {"type": int}),
-            ("--name", {"required": True}),
+            id_arg("crew_id"),
+            text_arg("--name", required=True),
             ("--role", {"default": "scaffolder", "choices": _ROLES}),
             ("--phone", {}),
             ("--hourly-rate", {"help": "decimal amount, e.g. 24.00"}),
@@ -117,12 +121,12 @@ _CREW_COMMANDS: tuple[CommandSpec, ...] = (
         "member-rate",
         "set a member's pay rate",
         (
-            ("member_id", {"type": int}),
+            id_arg("member_id"),
             ("--hourly-rate", {"required": True, "help": "decimal amount"}),
-            ("--overtime-multiplier-bp", {"type": int}),
+            int_arg("--overtime-multiplier-bp"),
         ),
     ),
-    ("members", "list crew members with rates", (("--crew-id", {"type": int}),)),
+    ("members", "list crew members with rates", (int_arg("--crew-id"),)),
 )
 
 _VEHICLE_COMMANDS: tuple[CommandSpec, ...] = (
@@ -130,7 +134,7 @@ _VEHICLE_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a vehicle",
         (
-            ("--registration", {"required": True}),
+            text_arg("--registration", required=True),
             (
                 "--kind",
                 {"default": "truck", "choices": ["truck", "flatbed", "van", "pickup", "other"]},
@@ -158,11 +162,11 @@ _JOB_COMMANDS: tuple[CommandSpec, ...] = (
         (
             ("--kind", {"required": True, "choices": _JOB_KINDS}),
             *_WHEN,
-            ("--hire-id", {"type": int}),
-            ("--customer-id", {"type": int}),
-            ("--site-id", {"type": int}),
-            ("--crew-id", {"type": int}),
-            ("--vehicle-id", {"type": int}),
+            int_arg("--hire-id"),
+            int_arg("--customer-id"),
+            int_arg("--site-id"),
+            int_arg("--crew-id"),
+            int_arg("--vehicle-id"),
             (
                 "--permit-required",
                 {
@@ -186,21 +190,21 @@ _JOB_COMMANDS: tuple[CommandSpec, ...] = (
         (
             ("--from", {"dest": "date_from", "help": "ISO date YYYY-MM-DD"}),
             ("--to", {"dest": "date_to", "help": "ISO date YYYY-MM-DD"}),
-            ("--crew-id", {"type": int}),
-            ("--vehicle-id", {"type": int}),
+            int_arg("--crew-id"),
+            int_arg("--vehicle-id"),
             (
                 "--status",
                 {"choices": ["scheduled", "in_progress", "completed", "cancelled"]},
             ),
             ("--kind", {"choices": _JOB_KINDS}),
-            ("--hire-id", {"type": int}),
+            int_arg("--hire-id"),
         ),
     ),
     ("show", "show one job", (_JOB_ID,)),
     (
         "reschedule",
         "move a scheduled job",
-        (_JOB_ID, *_WHEN, ("--crew-id", {"type": int}), ("--vehicle-id", {"type": int})),
+        (_JOB_ID, *_WHEN, int_arg("--crew-id"), int_arg("--vehicle-id")),
     ),
     ("cancel", "cancel a scheduled or in-progress job", (_JOB_ID, ("--reason", {}))),
     ("start", "start a scheduled job", (_JOB_ID,)),
@@ -230,7 +234,7 @@ _INSPECTION_COMMANDS: tuple[CommandSpec, ...] = (
         "record",
         "record an inspection",
         (
-            ("--hire-id", {"type": int, "required": True}),
+            int_arg("--hire-id", required=True),
             ("--date", {"required": True, "help": "inspection date, ISO YYYY-MM-DD"}),
             ("--result", {"required": True, "choices": ["pass", "fail", "advisory"]}),
             _DEFECT,
@@ -242,13 +246,13 @@ _INSPECTION_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "list",
         "inspection history for a hire",
-        (("--hire-id", {"type": int, "required": True}),),
+        (int_arg("--hire-id", required=True),),
     ),
     (
         "due",
         "inspections due or overdue",
         (
-            ("--as-of", {"help": "ISO date (default: today)"}),
+            as_of_arg(),
             (
                 "--within-days",
                 {

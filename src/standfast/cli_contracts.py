@@ -21,8 +21,12 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.contract_reports import (
     accrue_rebate,
@@ -67,8 +71,8 @@ def _parse_line(value: str) -> tuple[str, int]:
     return parts[0].strip(), quantity
 
 
-_CONTRACT_ID = ("contract_id", {"type": int})
-_ORDER_ID = ("order_id", {"type": int})
+_CONTRACT_ID = id_arg("contract_id")
+_ORDER_ID = id_arg("order_id")
 _AS_OF = ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})
 _PERIOD = (
     _CONTRACT_ID,
@@ -85,11 +89,11 @@ _CONTRACT_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "create a draft framework contract",
         (
-            ("--customer-id", {"type": int, "required": True}),
-            ("--title", {"required": True}),
+            int_arg("--customer-id", required=True),
+            text_arg("--title", required=True),
             *_TERM,
             ("--min-spend", {"default": "0", "help": "committed minimum spend, decimal"}),
-            ("--min-units", {"type": int, "default": 0}),
+            int_arg("--min-units", default=0),
             ("--price-list-id", {"type": int, "help": "rate card price list id"}),
             ("--notes", {}),
         ),
@@ -101,12 +105,12 @@ _CONTRACT_COMMANDS: tuple[CommandSpec, ...] = (
         "list",
         "list contracts",
         (
-            ("--customer-id", {"type": int}),
+            int_arg("--customer-id"),
             ("--status", {"choices": ["draft", "active", "terminated", "expired"]}),
             _AS_OF,
         ),
     ),
-    ("terminate", "terminate a contract", (_CONTRACT_ID, ("--reason", {"required": True}))),
+    ("terminate", "terminate a contract", (_CONTRACT_ID, reason_arg())),
     (
         "rebate-tier",
         "set a rebate tier (draft only)",
@@ -143,8 +147,8 @@ _CONTRACT_COMMANDS: tuple[CommandSpec, ...] = (
         "rebate-credit",
         "credit an accrual against an invoice",
         (
-            ("accrual_id", {"type": int}),
-            ("--invoice-id", {"type": int, "required": True}),
+            id_arg("accrual_id"),
+            int_arg("--invoice-id", required=True),
             ("--issued-on", {"help": "ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -155,7 +159,7 @@ _CALL_OFF_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "create a draft call-off",
         (
-            ("--contract-id", {"type": int, "required": True}),
+            int_arg("--contract-id", required=True),
             ("--required-from", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--required-to", {"required": True, "help": "ISO YYYY-MM-DD"}),
             (
@@ -167,7 +171,7 @@ _CALL_OFF_COMMANDS: tuple[CommandSpec, ...] = (
                     "help": "repeatable",
                 },
             ),
-            ("--site-id", {"type": int}),
+            int_arg("--site-id"),
             ("--notes", {}),
         ),
     ),
@@ -177,15 +181,15 @@ _CALL_OFF_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "add-line",
         "add/increase a draft call-off line",
-        (_ORDER_ID, ("--sku", {"required": True}), ("--quantity", {"type": int, "required": True})),
+        (_ORDER_ID, text_arg("--sku", required=True), int_arg("--quantity", required=True)),
     ),
-    ("remove-line", "remove a draft call-off line", (_ORDER_ID, ("--sku", {"required": True}))),
-    ("cancel", "cancel a call-off", (_ORDER_ID, ("--reason", {"required": True}))),
+    ("remove-line", "remove a draft call-off line", (_ORDER_ID, text_arg("--sku", required=True))),
+    ("cancel", "cancel a call-off", (_ORDER_ID, reason_arg())),
     (
         "list",
         "list call-offs",
         (
-            ("--contract-id", {"type": int}),
+            int_arg("--contract-id"),
             ("--status", {"choices": ["draft", "placed", "fulfilled", "cancelled"]}),
         ),
     ),
@@ -195,7 +199,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "contract-expiry",
         "contracts expiring soon or expired",
-        (_AS_OF, ("--within-days", {"type": int, "default": 90})),
+        (_AS_OF, int_arg("--within-days", default=90)),
     ),
     ("rebate-liability", "accrued uncredited rebates owed", ()),
 )

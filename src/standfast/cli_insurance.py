@@ -10,7 +10,11 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    reason_arg,
+    text_arg,
 )
 from standfast.insurance import (
     POLICY_KINDS,
@@ -46,8 +50,8 @@ _POLICY_COMMANDS: tuple[CommandSpec, ...] = (
         "record an insurance policy",
         (
             ("--kind", {"required": True, "choices": list(POLICY_KINDS)}),
-            ("--insurer", {"required": True}),
-            ("--policy-number", {"required": True}),
+            text_arg("--insurer", required=True),
+            text_arg("--policy-number", required=True),
             ("--cover-limit", {"required": True, "help": "decimal amount"}),
             ("--excess", {"default": "0", "help": "decimal amount"}),
             ("--premium", {"default": "0", "help": "decimal amount"}),
@@ -59,7 +63,7 @@ _POLICY_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "show",
         "show a policy with its claims",
-        (("policy_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+        (id_arg("policy_id"), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
     ),
     (
         "list",
@@ -73,13 +77,13 @@ _POLICY_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "cancel",
         "cancel a policy with a reason",
-        (("policy_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("policy_id"), reason_arg()),
     ),
     (
         "renew",
         "renew a policy for a new period",
         (
-            ("policy_id", {"type": int}),
+            id_arg("policy_id"),
             ("--valid-from", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--valid-to", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--premium", {"help": "decimal amount (default: previous)"}),
@@ -94,28 +98,28 @@ _CLAIM_COMMANDS: tuple[CommandSpec, ...] = (
         "notify",
         "notify a claim against a policy",
         (
-            ("--policy-id", {"type": int, "required": True}),
+            int_arg("--policy-id", required=True),
             ("--occurred", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--notified", {"required": True, "help": "ISO YYYY-MM-DD"}),
-            ("--description", {"required": True}),
+            text_arg("--description", required=True),
             ("--amount", {"required": True, "help": "decimal amount claimed"}),
-            ("--incident-id", {"type": int}),
-            ("--hire-id", {"type": int}),
-            ("--job-id", {"type": int}),
+            int_arg("--incident-id"),
+            int_arg("--hire-id"),
+            int_arg("--job-id"),
         ),
     ),
-    ("show", "show a claim", (("claim_id", {"type": int}),)),
+    ("show", "show a claim", (id_arg("claim_id"),)),
     (
         "list",
         "list claims",
-        (("--status", {"choices": list(CLAIM_STATUSES)}), ("--policy-id", {"type": int})),
+        (("--status", {"choices": list(CLAIM_STATUSES)}), int_arg("--policy-id")),
     ),
-    ("assess", "mark a claim assessed", (("claim_id", {"type": int}),)),
+    ("assess", "mark a claim assessed", (id_arg("claim_id"),)),
     (
         "settle",
         "settle a claim (excess applied)",
         (
-            ("claim_id", {"type": int}),
+            id_arg("claim_id"),
             ("--settled-on", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--amount", {"required": True, "help": "decimal amount paid by insurer"}),
             ("--excess", {"help": "decimal excess applied (default: policy excess)"}),
@@ -124,13 +128,13 @@ _CLAIM_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "reject",
         "reject a claim with a reason",
-        (("claim_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("claim_id"), reason_arg()),
     ),
     (
         "close",
         "close a settled or rejected claim",
         (
-            ("claim_id", {"type": int}),
+            id_arg("claim_id"),
             ("--closed-on", {"required": True, "help": "ISO YYYY-MM-DD"}),
         ),
     ),
@@ -142,13 +146,13 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "policies expiring soon or expired",
         (
             ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
-            ("--within-days", {"type": int, "default": 30}),
+            int_arg("--within-days", default=30),
         ),
     ),
     (
         "claims-ratio",
         "settled claims vs premium by kind",
-        (("--year", {"type": int, "required": True}),),
+        (int_arg("--year", required=True),),
     ),
     (
         "cover-check",
@@ -162,12 +166,12 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "hire-cover",
         "plant cover vs kit out on a hire",
-        (("hire_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+        (id_arg("hire_id"), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
     ),
     (
         "job-cover",
         "plant cover for a job's hire",
-        (("job_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+        (id_arg("job_id"), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
     ),
 )
 

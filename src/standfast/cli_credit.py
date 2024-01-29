@@ -10,6 +10,7 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
     make_dispatch,
 )
 from standfast.credit import (
@@ -26,18 +27,18 @@ from standfast.credit import (
 _AS_OF = ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})
 
 _COMMANDS: tuple[CommandSpec, ...] = (
-    ("score", "score a customer from payment behaviour", (("customer_id", {"type": int}), _AS_OF)),
+    ("score", "score a customer from payment behaviour", (id_arg("customer_id"), _AS_OF)),
     (
         "snapshot",
         "persist a score snapshot for the record",
-        (("customer_id", {"type": int}), _AS_OF),
+        (id_arg("customer_id"), _AS_OF),
     ),
-    ("history", "score snapshot history", (("customer_id", {"type": int}),)),
-    ("trend", "snapshot history with score movement", (("customer_id", {"type": int}),)),
+    ("history", "score snapshot history", (id_arg("customer_id"),)),
+    ("trend", "snapshot history with score movement", (id_arg("customer_id"),)),
     (
         "apply-recommended",
         "set the credit limit to the recommended limit, audited",
-        (("customer_id", {"type": int}), _AS_OF),
+        (id_arg("customer_id"), _AS_OF),
     ),
     (
         "snapshot-all",
