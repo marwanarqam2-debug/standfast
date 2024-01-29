@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from standfast.api import list_methods
 from standfast.api_server import DEFAULT_MAX_BODY_BYTES, load_token, serve_api
-from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, add_group, int_arg, make_dispatch
 from standfast.store import Database
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -17,7 +17,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "serve the JSON-RPC API on localhost (blocks; Ctrl-C stops)",
         (
             ("--host", {"default": "127.0.0.1"}),
-            ("--port", {"type": int, "default": 8765}),
+            int_arg("--port", default=8765),
             (
                 "--token-file",
                 {"help": "0600 file holding the bearer token (default: $STANDFAST_API_TOKEN)"},

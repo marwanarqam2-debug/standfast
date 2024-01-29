@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import add_group, add_reports
+from standfast.cli_args import add_group, add_reports, int_arg
 from standfast.site_access import ACCESS_KINDS
 from standfast.site_snags import SNAG_SEVERITIES, SNAG_STATUSES, WEATHER_CONDITIONS
 from standfast.site_talks import DIARY_CATEGORIES
@@ -235,7 +235,7 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
                 "inductions expiring soon",
                 (
                     ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
-                    ("--within-days", {"type": int, "default": 30}),
+                    int_arg("--within-days", default=30),
                 ),
             ),
             (

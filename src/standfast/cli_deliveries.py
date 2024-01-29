@@ -13,7 +13,17 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    id_arg,
+    int_arg,
+    make_dispatch,
+    optional_date,
+    reason_arg,
+    text_arg,
+)
 from standfast.deliveries import get_delivery, list_deliveries, plan_delivery
 from standfast.delivery_amendments import cancel_delivery, fail_delivery, reschedule_delivery
 from standfast.delivery_lifecycle import (
@@ -86,9 +96,9 @@ def _parse_condition_notes(values: list[str] | None) -> list[tuple[str, str]]:
     return notes
 
 
-_DELIVERY_ID: tuple[str, dict[str, Any]] = ("delivery_id", {"type": int})
-_VEHICLE: tuple[str, dict[str, Any]] = ("--vehicle-id", {"type": int})
-_DRIVER: tuple[str, dict[str, Any]] = ("--driver-member-id", {"type": int})
+_DELIVERY_ID: tuple[str, dict[str, Any]] = id_arg("delivery_id")
+_VEHICLE: tuple[str, dict[str, Any]] = int_arg("--vehicle-id")
+_DRIVER: tuple[str, dict[str, Any]] = int_arg("--driver-member-id")
 _KINDS = ["delivery", "collection", "transfer"]
 
 
@@ -102,17 +112,17 @@ _DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
         "plan a delivery, collection or transfer",
         (
             ("--kind", {"required": True, "choices": _KINDS}),
-            ("--hire-id", {"type": int}),
+            int_arg("--hire-id"),
             ("--job-id", {"type": int, "help": "diary job to attach to and inherit from"}),
             _VEHICLE,
             _DRIVER,
-            ("--from-yard-id", {"type": int}),
-            ("--to-yard-id", {"type": int}),
+            int_arg("--from-yard-id"),
+            int_arg("--to-yard-id"),
             ("--date", {"help": "ISO date YYYY-MM-DD (default: the job's date)"}),
             ("--window-start", {"help": "24-hour time HH:MM"}),
             ("--window-end", {"help": "24-hour time HH:MM"}),
             ("--distance-km", {"default": "0", "help": "trip distance in kilometres"}),
-            ("--waiting-minutes", {"type": int, "default": 0}),
+            int_arg("--waiting-minutes", default=0),
             ("--base-charge", {"help": "flat charge (default: settings tariff)"}),
             ("--per-km-rate", {"help": "per-km charge (default: settings tariff)"}),
             (
@@ -141,7 +151,7 @@ _DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
                 },
             ),
             ("--kind", {"choices": _KINDS}),
-            ("--hire-id", {"type": int}),
+            int_arg("--hire-id"),
             _VEHICLE,
             _DRIVER,
             ("--from", {"dest": "date_from", "help": "ISO date YYYY-MM-DD"}),
@@ -171,7 +181,7 @@ _DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
         "record proof of delivery",
         (
             _DELIVERY_ID,
-            ("--received-by", {"required": True}),
+            text_arg("--received-by", required=True),
             _lines_arg(
                 "--delivered-line",
                 "delivered quantity, repeatable; defaults to what was loaded",
@@ -184,7 +194,7 @@ _DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
                     "help": "condition note for a line, repeatable",
                 },
             ),
-            ("--waiting-minutes", {"type": int}),
+            int_arg("--waiting-minutes"),
             ("--delivered-at", {"help": "ISO timestamp (default: now)"}),
             (
                 "--record-returns",
@@ -199,12 +209,12 @@ _DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "fail",
         "mark a live delivery failed",
-        (_DELIVERY_ID, ("--reason", {"required": True}), ("--waiting-minutes", {"type": int})),
+        (_DELIVERY_ID, reason_arg(), int_arg("--waiting-minutes")),
     ),
     (
         "cancel",
         "cancel a planned delivery",
-        (_DELIVERY_ID, ("--reason", {"required": True})),
+        (_DELIVERY_ID, reason_arg()),
     ),
     (
         "reschedule",
