@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.0] - 2023-12-25
+
 ### Added
 
 - Webhook outbox (migration 32): subscriptions with a closed event
