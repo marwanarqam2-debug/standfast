@@ -4,8 +4,12 @@
 
 Standfast is a local, single-user-at-a-time tool. The database file is the
 system of record and is created with `0600` permissions. There is no
-network listener, no account system and no telemetry; nothing leaves the
-machine.
+account system and no telemetry. Two features can talk to a network, both
+only when an operator explicitly runs them: the local API server
+(`api serve`, loopback by default, token-authenticated, no TLS -- see
+docs/api.md) and webhook dispatch (`webhook dispatch`, HMAC-signed
+posts to subscribed URLs -- see docs/webhooks.md). Nothing else leaves
+the machine, and neither runs unless invoked.
 
 ## Actors and the audit trail
 
@@ -43,6 +47,22 @@ The token is a deliberate-confirmation device, not authentication:
 anyone who can read the backup can compute it. Protect backup and
 export files with operating-system permissions and encrypted storage
 where they leave the machine.
+
+## API and webhooks
+
+The API token comes from the environment or a `0600` token file, is
+compared in constant time, and is never logged; request bodies are
+size-capped and access logs carry no headers or bodies. The actor
+header is attribution under the token, like `--actor` on the CLI.
+Binding beyond loopback needs an explicit flag and a TLS proxy in
+front -- the server itself speaks plain HTTP.
+
+Webhook subscriptions store a secret *reference* (an environment
+variable name), never the secret; exports carry the reference only.
+Dispatch reads the secret from the environment, signs each delivery
+with HMAC-SHA256, and refuses to run at all if a due event's secret
+is missing. Subscription URLs are validated at subscribe time
+(http/https, no embedded credentials).
 
 ## Notifications
 

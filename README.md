@@ -20,13 +20,15 @@ hire-purchase (rent-to-own) agreements with amortisation and
 settlement rebates, waste consignments with diversion and carbon
 reporting, a yard gate log, EDI order intake with idempotency keys,
 KPI snapshots with thresholds and alerts, a saved-report builder over
-an allowlisted catalogue, and export/import/backup/restore, all
-in one local SQLite database.
+an allowlisted catalogue, training courses with bookings, waitlists
+and a member-by-requirement matrix, a signed webhook outbox, a local
+token-authenticated JSON-RPC API, and export/import/backup/restore,
+all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
 actually available next Monday, which hires are overdue, what a return with
-three damaged couplers costs — without a server, an account, or a network
-connection. Every mutation is audited with the actor who made it, money is
+three damaged couplers costs — without an account or a network
+connection (the API server and webhook dispatch run only when invoked). Every mutation is audited with the actor who made it, money is
 handled in integer cents, and invalid input fails loudly with a typed error
 and a documented exit code instead of being silently corrected.
 

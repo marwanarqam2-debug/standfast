@@ -22,7 +22,10 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    id_arg,
+    int_arg,
     make_dispatch,
+    text_arg,
 )
 from standfast.yard_stock import move, pick, put_away
 from standfast.yards import (
@@ -38,24 +41,24 @@ from standfast.yards import (
 
 _POOL = ("--pool", {"default": "serviceable", "choices": ["serviceable", "damaged"]})
 _SHELF_ARGS = (
-    ("--sku", {"required": True}),
-    ("--location-id", {"type": int, "required": True}),
-    ("--quantity", {"type": int, "required": True}),
+    text_arg("--sku", required=True),
+    int_arg("--location-id", required=True),
+    int_arg("--quantity", required=True),
     _POOL,
 )
 
 _YARD_COMMANDS: tuple[CommandSpec, ...] = (
-    ("add", "add a yard", (("--name", {"required": True}), ("--address", {}), ("--notes", {}))),
+    ("add", "add a yard", (text_arg("--name", required=True), ("--address", {}), ("--notes", {}))),
     (
         "list",
         "list yards with location and stock counts",
         (("--status", {"choices": ["active", "closed"]}),),
     ),
-    ("show", "show one yard", (("yard_id", {"type": int}),)),
+    ("show", "show one yard", (id_arg("yard_id"),)),
     (
         "status",
         "close or reopen a yard",
-        (("yard_id", {"type": int}), ("status", {"choices": ["active", "closed"]})),
+        (id_arg("yard_id"), ("status", {"choices": ["active", "closed"]})),
     ),
 )
 
@@ -64,7 +67,7 @@ _LOCATION_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a bay, rack or quarantine area",
         (
-            ("--yard-id", {"type": int, "required": True}),
+            int_arg("--yard-id", required=True),
             ("--code", {"required": True, "help": "location code, e.g. A1 or RACK-3"}),
             ("--kind", {"default": "bay", "choices": ["bay", "rack", "quarantine"]}),
             (
@@ -81,13 +84,13 @@ _LOCATION_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "list",
         "list locations with stored units",
-        (("--yard-id", {"type": int}), ("--status", {"choices": ["active", "blocked", "closed"]})),
+        (int_arg("--yard-id"), ("--status", {"choices": ["active", "blocked", "closed"]})),
     ),
-    ("show", "show one location", (("location_id", {"type": int}),)),
+    ("show", "show one location", (id_arg("location_id"),)),
     (
         "status",
         "block, close or reopen a location",
-        (("location_id", {"type": int}), ("status", {"choices": ["active", "blocked", "closed"]})),
+        (id_arg("location_id"), ("status", {"choices": ["active", "blocked", "closed"]})),
     ),
 )
 
@@ -98,19 +101,19 @@ _STOCK_COMMANDS: tuple[CommandSpec, ...] = (
         "move",
         "move units between locations",
         (
-            ("--sku", {"required": True}),
-            ("--from-location-id", {"type": int, "required": True}),
-            ("--to-location-id", {"type": int, "required": True}),
-            ("--quantity", {"type": int, "required": True}),
+            text_arg("--sku", required=True),
+            int_arg("--from-location-id", required=True),
+            int_arg("--to-location-id", required=True),
+            int_arg("--quantity", required=True),
             _POOL,
         ),
     ),
-    ("list", "list shelved quantities", (("--sku", {}), ("--location-id", {"type": int}))),
+    ("list", "list shelved quantities", (("--sku", {}), int_arg("--location-id"))),
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
-    ("stock-by-location", "what sits in every yard location", (("--yard-id", {"type": int}),)),
-    ("pick-list", "where to pull a hire's components from", (("hire_id", {"type": int}),)),
+    ("stock-by-location", "what sits in every yard location", (int_arg("--yard-id"),)),
+    ("pick-list", "where to pull a hire's components from", (id_arg("hire_id"),)),
     (
         "reconciliation",
         "located quantities against the stock pools",

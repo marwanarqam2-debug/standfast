@@ -33,6 +33,7 @@ from standfast.documents.operations import (
     delivery_note_document,
     handover_certificate_document,
     subcontractor_work_order_document,
+    training_attendance_document,
     transfer_note_document,
 )
 from standfast.store import Database
@@ -51,6 +52,7 @@ _KINDS = (
     ("tender-bid", "tender_id", "tender bid summary"),
     ("budget-variance", "budget_id", "budget variance report"),
     ("hp-statement", "agreement_id", "hire-purchase statement"),
+    ("training-attendance", "session_id", "training attendance sheet"),
 )
 
 
@@ -106,6 +108,9 @@ def dispatch(
             db, args.budget_id, issued_on=issued_on
         ),
         "hp-statement": lambda: hp_statement_document(db, args.agreement_id, issued_on=issued_on),
+        "training-attendance": lambda: training_attendance_document(
+            db, args.session_id, issued_on=issued_on
+        ),
         "handover": lambda: handover_certificate_document(
             db,
             inspection_id=args.inspection_id,

@@ -49,153 +49,142 @@ class Kpi:
     extract: Callable[[Row], Extracted]
 
 
+def _at(metrics: Row, path: str) -> Any:
+    node: Any = metrics
+    for part in path.split("."):
+        node = node[part]
+    return node
+
+
+def _plain_kpi(key: str, unit: str, description: str, path: str) -> Kpi:
+    return Kpi(key, unit, description, lambda m: _plain(_at(m, path)))
+
+
+def _ratio_kpi(
+    key: str, description: str, numerator: str, denominator: str | tuple[str, ...]
+) -> Kpi:
+    def extract(m: Row) -> Extracted:
+        den = (
+            sum(int(_at(m, part)) for part in denominator)
+            if isinstance(denominator, tuple)
+            else _at(m, denominator)
+        )
+        return _ratio(_at(m, numerator), den)
+
+    return Kpi(key, "bp", description, extract)
+
+
+# Plain KPIs are one metrics path each; ratio KPIs name their
+# numerator and denominator paths so the stored snapshot always
+# shows the exact numbers behind the basis points.
 KPIS: tuple[Kpi, ...] = (
-    Kpi(
-        "hires_on_hire",
-        "hires",
-        "hires currently out",
-        lambda m: _plain(m["hires"]["by_status"]["on_hire"]),
-    ),
-    Kpi(
-        "hires_overdue",
-        "hires",
-        "on-hire hires past expected end",
-        lambda m: _plain(m["hires"]["overdue"]),
-    ),
-    Kpi(
-        "units_out",
-        "units",
-        "units outstanding on on-hire hires",
-        lambda m: _plain(m["hires"]["units_out"]),
-    ),
-    Kpi(
+    _plain_kpi("hires_on_hire", "hires", "hires currently out", "hires.by_status.on_hire"),
+    _plain_kpi("hires_overdue", "hires", "on-hire hires past expected end", "hires.overdue"),
+    _plain_kpi("units_out", "units", "units outstanding on on-hire hires", "hires.units_out"),
+    _plain_kpi(
         "units_committed",
         "units",
         "units promised to reserved and on-hire hires",
-        lambda m: _plain(m["hires"]["units_committed"]),
+        "hires.units_committed",
     ),
-    Kpi(
-        "serviceable_stock",
-        "units",
-        "owned minus damaged minus lost",
-        lambda m: _plain(m["stock"]["serviceable"]),
-    ),
-    Kpi(
-        "available_units",
-        "units",
-        "serviceable units not committed",
-        lambda m: _plain(m["stock"]["available"]),
-    ),
-    Kpi(
+    _plain_kpi("serviceable_stock", "units", "owned minus damaged minus lost", "stock.serviceable"),
+    _plain_kpi("available_units", "units", "serviceable units not committed", "stock.available"),
+    _ratio_kpi(
         "utilisation_bp",
-        "bp",
         "committed units over serviceable stock",
-        lambda m: _ratio(m["hires"]["units_committed"], m["stock"]["serviceable"]),
+        "hires.units_committed",
+        "stock.serviceable",
     ),
-    Kpi(
-        "customers_active",
-        "customers",
-        "active customers",
-        lambda m: _plain(m["customers"]["by_status"]["active"]),
-    ),
-    Kpi(
-        "jobs_overdue",
-        "jobs",
-        "open jobs scheduled before today",
-        lambda m: _plain(m["jobs"]["overdue"]),
-    ),
-    Kpi(
+    _plain_kpi("customers_active", "customers", "active customers", "customers.by_status.active"),
+    _plain_kpi("jobs_overdue", "jobs", "open jobs scheduled before today", "jobs.overdue"),
+    _plain_kpi(
         "inspections_overdue",
         "hires",
         "hires past their inspection due date",
-        lambda m: _plain(m["inspections"]["overdue"]),
+        "inspections.overdue",
     ),
-    Kpi(
+    _plain_kpi(
         "open_critical_defects",
         "defects",
         "open critical inspection defects",
-        lambda m: _plain(m["inspections"]["open_critical_defects"]),
+        "inspections.open_critical_defects",
     ),
-    Kpi(
-        "outstanding_cents",
-        "cents",
-        "positive invoice balances owed",
-        lambda m: _plain(m["invoices"]["outstanding_cents"]),
+    _plain_kpi(
+        "outstanding_cents", "cents", "positive invoice balances owed", "invoices.outstanding_cents"
     ),
-    Kpi(
+    _plain_kpi(
         "overdue_balance_cents",
         "cents",
         "overdue invoice balances",
-        lambda m: _plain(m["invoices"]["overdue_balance_cents"]),
+        "invoices.overdue_balance_cents",
     ),
-    Kpi(
+    _plain_kpi(
         "revenue_invoiced_cents",
         "cents",
         "issued invoice totals, all time",
-        lambda m: _plain(m["invoices"]["revenue_invoiced_cents"]),
+        "invoices.revenue_invoiced_cents",
     ),
-    Kpi(
-        "collected_cents",
-        "cents",
-        "payments collected, all time",
-        lambda m: _plain(m["invoices"]["collected_cents"]),
+    _plain_kpi(
+        "collected_cents", "cents", "payments collected, all time", "invoices.collected_cents"
     ),
-    Kpi(
+    _ratio_kpi(
         "collection_bp",
-        "bp",
         "collected over invoiced, all time",
-        lambda m: _ratio(m["invoices"]["collected_cents"], m["invoices"]["revenue_invoiced_cents"]),
+        "invoices.collected_cents",
+        "invoices.revenue_invoiced_cents",
     ),
-    Kpi(
-        "quotes_total",
-        "quotes",
-        "quotes ever created",
-        lambda m: _plain(m["quotes"]["quotes_total"]),
-    ),
-    Kpi(
+    _plain_kpi("quotes_total", "quotes", "quotes ever created", "quotes.quotes_total"),
+    _ratio_kpi(
         "quote_acceptance_bp",
-        "bp",
         "accepted-or-converted over decided quotes",
-        lambda m: _ratio(m["quotes"]["accepted_or_converted"], m["quotes"]["decided"]),
+        "quotes.accepted_or_converted",
+        "quotes.decided",
     ),
-    Kpi(
+    _ratio_kpi(
         "quote_conversion_bp",
-        "bp",
         "converted over accepted-or-converted quotes",
-        lambda m: _ratio(m["quotes"]["converted"], m["quotes"]["accepted_or_converted"]),
+        "quotes.converted",
+        "quotes.accepted_or_converted",
     ),
-    Kpi(
+    _plain_kpi(
         "tenders_open_weighted_cents",
         "cents",
         "probability-weighted open tender value",
-        lambda m: _plain(m["tenders"]["open_weighted_value_cents"]),
+        "tenders.open_weighted_value_cents",
     ),
-    Kpi(
+    _ratio_kpi(
         "tender_win_rate_bp",
-        "bp",
         "won over won-plus-lost tenders",
-        lambda m: _ratio(
-            m["tenders"]["by_status"]["won"],
-            m["tenders"]["by_status"]["won"] + m["tenders"]["by_status"]["lost"],
-        ),
+        "tenders.by_status.won",
+        ("tenders.by_status.won", "tenders.by_status.lost"),
     ),
-    Kpi(
+    _plain_kpi(
         "hp_arrears_cents",
         "cents",
         "hire-purchase instalments due and unpaid",
-        lambda m: _plain(m["hire_purchase"]["arrears_cents"]),
+        "hire_purchase.arrears_cents",
     ),
-    Kpi(
-        "gate_on_site",
-        "movements",
-        "vehicles/visitors currently on site",
-        lambda m: _plain(m["gate"]["on_site"]),
+    _plain_kpi("gate_on_site", "movements", "vehicles/visitors currently on site", "gate.on_site"),
+    _plain_kpi(
+        "intake_pending", "orders", "EDI orders awaiting a decision", "intake.by_status.pending"
     ),
-    Kpi(
-        "intake_pending",
-        "orders",
-        "EDI orders awaiting a decision",
-        lambda m: _plain(m["intake"]["by_status"]["pending"]),
+    _plain_kpi(
+        "webhook_queued_events",
+        "events",
+        "webhook events waiting in the outbox",
+        "webhooks.by_status.queued",
+    ),
+    _plain_kpi(
+        "webhook_dead_events",
+        "events",
+        "webhook events dead-lettered after exhausting attempts",
+        "webhooks.by_status.dead",
+    ),
+    _plain_kpi(
+        "training_waitlisted",
+        "bookings",
+        "members waitlisted for a training place",
+        "training.waitlisted",
     ),
 )
 

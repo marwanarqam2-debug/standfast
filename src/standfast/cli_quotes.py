@@ -14,7 +14,15 @@ import argparse
 from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
-from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    id_arg,
+    int_arg,
+    make_dispatch,
+    optional_date,
+)
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
 from standfast.money import parse_money
@@ -87,11 +95,11 @@ def _sku_mapping(entries: list[str]) -> dict[str, str]:
     return mapping
 
 
-_QUOTE_ID: tuple[str, dict[str, Any]] = ("quote_id", {"type": int})
+_QUOTE_ID: tuple[str, dict[str, Any]] = id_arg("quote_id")
 _DATE_ARG: tuple[str, dict[str, Any]] = ("--date", {"help": "ISO date (default: today)"})
 _QUOTE_TERMS: tuple[tuple[str, dict[str, Any]], ...] = (
-    ("--customer-id", {"type": int, "required": True}),
-    ("--site-id", {"type": int}),
+    int_arg("--customer-id", required=True),
+    int_arg("--site-id"),
     ("--valid-until", {"required": True, "help": "ISO date YYYY-MM-DD"}),
     ("--start", {"required": True, "help": "hire start, ISO date"}),
     ("--end", {"required": True, "help": "hire end, ISO date"}),
@@ -107,7 +115,7 @@ _SKU_MAP: tuple[str, dict[str, Any]] = (
 )
 _FROM_DESIGN_TAIL: tuple[tuple[str, dict[str, Any]], ...] = (
     ("--deposit", {"default": "0"}),
-    ("--tax-rate-bp", {"type": int}),
+    int_arg("--tax-rate-bp"),
     ("--notes", {}),
     _SKU_MAP,
 )
@@ -135,7 +143,7 @@ _QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
             ("--kind", {"default": "component", "choices": list(LINE_KINDS)}),
             ("--sku", {"help": "catalogue SKU (component lines)"}),
             ("--description", {"help": "line description (manual lines)"}),
-            ("--quantity", {"type": int, "required": True}),
+            int_arg("--quantity", required=True),
             ("--weekly-rate", {"help": "decimal amount; defaults to catalogue rate"}),
             ("--weeks", {"type": int, "help": "priced weeks (default: hire period or 1)"}),
         ),
@@ -143,13 +151,13 @@ _QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "remove-line",
         "remove a line from a draft quote",
-        (_QUOTE_ID, ("line_id", {"type": int})),
+        (_QUOTE_ID, id_arg("line_id")),
     ),
     ("show", "show a quote with its lines", (_QUOTE_ID,)),
     (
         "list",
         "list quotes",
-        (("--status", {"choices": list(QUOTE_STATUSES)}), ("--customer-id", {"type": int})),
+        (("--status", {"choices": list(QUOTE_STATUSES)}), int_arg("--customer-id")),
     ),
     ("send", "send a draft quote, locking its lines", (_QUOTE_ID, _DATE_ARG)),
     ("accept", "accept a sent quote within its validity", (_QUOTE_ID, _DATE_ARG)),
@@ -169,7 +177,7 @@ _QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "from-saved-design",
         "draft a quote from a saved design of any kind",
-        (("design_id", {"type": int}), *_QUOTE_TERMS, *_FROM_DESIGN_TAIL),
+        (id_arg("design_id"), *_QUOTE_TERMS, *_FROM_DESIGN_TAIL),
     ),
     ("report", "quote funnel: acceptance and conversion rates", ()),
 )

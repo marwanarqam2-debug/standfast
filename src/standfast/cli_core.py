@@ -31,7 +31,17 @@ from standfast.catalogue import (
     update_component,
     update_customer,
 )
-from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch, optional_date
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    id_arg,
+    int_arg,
+    make_dispatch,
+    optional_date,
+    reason_arg,
+    text_arg,
+)
 from standfast.hire_returns import return_items
 from standfast.hire_variations import (
     early_offhire_credit,
@@ -54,8 +64,8 @@ from standfast.money import parse_money
 from standfast.settings import default_payment_terms_days
 from standfast.validate import parse_date
 
-_CUSTOMER_ID: tuple[str, dict[str, Any]] = ("customer_id", {"type": int})
-_HIRE_ID: tuple[str, dict[str, Any]] = ("hire_id", {"type": int})
+_CUSTOMER_ID: tuple[str, dict[str, Any]] = id_arg("customer_id")
+_HIRE_ID: tuple[str, dict[str, Any]] = id_arg("hire_id")
 _SKU_ARG: tuple[str, dict[str, Any]] = ("sku", {})
 _CONTACT: tuple[tuple[str, dict[str, Any]], ...] = (
     ("--contact-name", {}),
@@ -69,7 +79,7 @@ _CUSTOMER_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a customer",
         (
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             *_CONTACT,
             ("--credit-limit", {"default": "0", "help": "decimal amount; 0 means no limit set"}),
             ("--payment-terms-days", {"type": int, "help": "days to due (default: settings)"}),
@@ -85,7 +95,7 @@ _CUSTOMER_COMMANDS: tuple[CommandSpec, ...] = (
             ("--name", {}),
             *_CONTACT,
             ("--credit-limit", {"help": "decimal amount"}),
-            ("--payment-terms-days", {"type": int}),
+            int_arg("--payment-terms-days"),
         ),
     ),
     (
@@ -105,13 +115,13 @@ _SITE_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a site",
         (
-            ("--customer-id", {"type": int, "required": True}),
-            ("--name", {"required": True}),
+            int_arg("--customer-id", required=True),
+            text_arg("--name", required=True),
             ("--address", {}),
             ("--access-notes", {}),
         ),
     ),
-    ("list", "list sites", (("--customer-id", {"type": int}),)),
+    ("list", "list sites", (int_arg("--customer-id"),)),
 )
 
 _COMPONENT_COMMANDS: tuple[CommandSpec, ...] = (
@@ -119,13 +129,13 @@ _COMPONENT_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a component",
         (
-            ("--sku", {"required": True}),
-            ("--name", {"required": True}),
-            ("--category", {"required": True}),
-            ("--stock", {"type": int, "default": 0}),
+            text_arg("--sku", required=True),
+            text_arg("--name", required=True),
+            text_arg("--category", required=True),
+            int_arg("--stock", default=0),
             ("--weekly-rate", {"default": "0"}),
             ("--replacement-cost", {"default": "0"}),
-            ("--weight-grams", {"type": int, "default": 0}),
+            int_arg("--weight-grams", default=0),
             ("--volume-litres", {"type": int, "default": 0, "help": "0 = unrecorded"}),
             (
                 "--reorder-point",
@@ -143,12 +153,12 @@ _COMPONENT_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "adjust",
         "receive or write off stock",
-        (_SKU_ARG, ("--delta", {"type": int, "required": True}), ("--reason", {"required": True})),
+        (_SKU_ARG, int_arg("--delta", required=True), reason_arg()),
     ),
     (
         "repair",
         "return damaged units to stock",
-        (_SKU_ARG, ("--quantity", {"type": int, "required": True})),
+        (_SKU_ARG, int_arg("--quantity", required=True)),
     ),
     (
         "update",
@@ -160,9 +170,9 @@ _COMPONENT_COMMANDS: tuple[CommandSpec, ...] = (
             ("--description", {}),
             ("--weekly-rate", {"help": "decimal amount"}),
             ("--replacement-cost", {"help": "decimal amount"}),
-            ("--weight-grams", {"type": int}),
-            ("--volume-litres", {"type": int}),
-            ("--reorder-point", {"type": int}),
+            int_arg("--weight-grams"),
+            int_arg("--volume-litres"),
+            int_arg("--reorder-point"),
         ),
     ),
     (
@@ -173,7 +183,7 @@ _COMPONENT_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "reorder-point",
         "set the reorder point (0 = not configured)",
-        (_SKU_ARG, ("--quantity", {"type": int, "required": True})),
+        (_SKU_ARG, int_arg("--quantity", required=True)),
     ),
 )
 
@@ -182,7 +192,7 @@ _STOCK_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "low",
         "components at or below an availability threshold",
-        (("--threshold", {"type": int, "default": 0}),),
+        (int_arg("--threshold", default=0),),
     ),
 )
 
@@ -191,8 +201,8 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "create a draft hire",
         (
-            ("--customer-id", {"type": int, "required": True}),
-            ("--site-id", {"type": int}),
+            int_arg("--customer-id", required=True),
+            int_arg("--site-id"),
             ("--start", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--expected-end", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--deposit", {"default": "0"}),
@@ -205,17 +215,21 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
         "add a component line",
         (
             _HIRE_ID,
-            ("--sku", {"required": True}),
-            ("--quantity", {"type": int, "required": True}),
+            text_arg("--sku", required=True),
+            int_arg("--quantity", required=True),
             ("--weekly-rate", {"help": "override the catalogue weekly rate"}),
         ),
     ),
-    ("remove-line", "remove a line from a draft hire", (_HIRE_ID, ("--sku", {"required": True}))),
+    (
+        "remove-line",
+        "remove a line from a draft hire",
+        (_HIRE_ID, text_arg("--sku", required=True)),
+    ),
     ("show", "show a hire with its lines", (_HIRE_ID,)),
     (
         "list",
         "list hires",
-        (("--status", {}), ("--customer-id", {"type": int})),
+        (("--status", {}), int_arg("--customer-id")),
     ),
     ("reserve", "reserve stock for a draft hire", (_HIRE_ID,)),
     ("dispatch", "send a reserved hire out", (_HIRE_ID,)),
@@ -227,10 +241,10 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
         "account for returned, damaged or lost units",
         (
             _HIRE_ID,
-            ("--sku", {"required": True}),
-            ("--returned", {"type": int, "default": 0}),
-            ("--damaged", {"type": int, "default": 0}),
-            ("--lost", {"type": int, "default": 0}),
+            text_arg("--sku", required=True),
+            int_arg("--returned", default=0),
+            int_arg("--damaged", default=0),
+            int_arg("--lost", default=0),
             ("--date", {"help": "return date, ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -240,7 +254,7 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
         (
             _HIRE_ID,
             ("--expected-end", {"required": True, "help": "new ISO end date"}),
-            ("--reason", {"required": True}),
+            reason_arg(),
         ),
     ),
     (
@@ -248,9 +262,9 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
         "set a line quantity, 0 removes (draft/reserved)",
         (
             _HIRE_ID,
-            ("--sku", {"required": True}),
-            ("--quantity", {"type": int, "required": True}),
-            ("--reason", {"required": True}),
+            text_arg("--sku", required=True),
+            int_arg("--quantity", required=True),
+            reason_arg(),
         ),
     ),
     (

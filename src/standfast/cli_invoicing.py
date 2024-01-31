@@ -21,8 +21,13 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    as_of_arg,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.hire_invoicing import create_invoice_from_hire
 from standfast.invoicing import (
@@ -63,7 +68,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "create a draft invoice",
         (
-            ("--customer-id", {"type": int, "required": True}),
+            int_arg("--customer-id", required=True),
             ("--hire-id", {"type": int, "help": "link to a billable hire"}),
             ("--contract-id", {"type": int, "help": "framework contract id"}),
             *_TAX_AND_TERMS,
@@ -73,7 +78,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "from-hire",
         "draft an invoice from a hire (weeks, damage, loss, deposit)",
         (
-            ("hire_id", {"type": int}),
+            id_arg("hire_id"),
             ("--no-deposit", {"action": "store_true", "help": "do not apply the deposit held"}),
             *_TAX_AND_TERMS,
         ),
@@ -82,29 +87,29 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "add-line",
         "add a manual or transport line to a draft",
         (
-            ("invoice_id", {"type": int}),
-            ("--description", {"required": True}),
-            ("--quantity", {"type": int, "required": True}),
+            id_arg("invoice_id"),
+            text_arg("--description", required=True),
+            int_arg("--quantity", required=True),
             ("--unit-price", {"required": True, "help": "decimal amount per unit per week"}),
             ("--kind", {"default": "manual", "choices": list(MANUAL_LINE_KINDS)}),
-            ("--weeks", {"type": int, "default": 1}),
+            int_arg("--weeks", default=1),
         ),
     ),
     (
         "remove-line",
         "remove a line from a draft invoice",
-        (("invoice_id", {"type": int}), ("line_id", {"type": int})),
+        (id_arg("invoice_id"), id_arg("line_id")),
     ),
     (
         "show",
         "show an invoice with lines and payments",
-        (("invoice_id", {"type": int}), _AS_OF),
+        (id_arg("invoice_id"), _AS_OF),
     ),
     (
         "list",
         "list invoices",
         (
-            ("--customer-id", {"type": int}),
+            int_arg("--customer-id"),
             ("--status", {"choices": list(INVOICE_STATUSES)}),
             _AS_OF,
         ),
@@ -113,7 +118,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "issue",
         "issue a draft invoice, locking its lines",
         (
-            ("invoice_id", {"type": int}),
+            id_arg("invoice_id"),
             ("--date", {"help": "issue date, ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -121,8 +126,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "void",
         "void a draft or unpaid issued invoice",
         (
-            ("invoice_id", {"type": int}),
-            ("--reason", {"required": True}),
+            id_arg("invoice_id"),
+            reason_arg(),
             ("--date", {"help": "void date, ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -130,7 +135,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "pay",
         "record a payment (overpayment is refused)",
         (
-            ("invoice_id", {"type": int}),
+            id_arg("invoice_id"),
             ("--amount", {"required": True, "help": "decimal amount"}),
             ("--date", {"help": "payment date, ISO YYYY-MM-DD (default: today)"}),
             ("--method", {"default": "bank_transfer", "choices": list(PAYMENT_METHODS)}),
@@ -141,9 +146,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "credit-note",
         "credit part of an issued invoice",
         (
-            ("invoice_id", {"type": int}),
+            id_arg("invoice_id"),
             ("--amount", {"required": True, "help": "decimal amount"}),
-            ("--reason", {"required": True}),
+            reason_arg(),
             ("--date", {"help": "credit note date, ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -153,17 +158,17 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "ageing",
         "open invoice balances by age past due date",
-        (("--as-of", {"help": "ISO date (default: today)"}), ("--customer-id", {"type": int})),
+        (as_of_arg(), int_arg("--customer-id")),
     ),
     (
         "exposure",
         "customer credit exposure: live hires plus unpaid invoices",
-        (("--as-of", {"help": "ISO date (default: today)"}),),
+        (as_of_arg(),),
     ),
     (
         "overdue-invoices",
         "unpaid invoices past their due date",
-        (("--as-of", {"help": "ISO date (default: today)"}), ("--customer-id", {"type": int})),
+        (as_of_arg(), int_arg("--customer-id")),
     ),
 )
 

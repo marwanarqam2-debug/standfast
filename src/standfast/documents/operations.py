@@ -18,6 +18,7 @@ from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.subcontractor_work import get_work_order
+from standfast.training_courses import get_session
 from standfast.transfers import get_transfer
 
 _TITLES = {
@@ -354,4 +355,57 @@ def cross_hire_note_document(db: Database, order_id: int, *, issued_on: date | N
         ],
         totals=[("Period cost", int(order["period_cost_cents"]))],
         notes=notes,
+    )
+
+
+def training_attendance_document(
+    db: Database, session_id: int, *, issued_on: date | None = None
+) -> Row:
+    """Attendance sheet for a completed training session.
+
+    Evidence, not a card: the sheet records who attended and their
+    result, and names any certification granted at completion.
+    """
+    session = get_session(db, session_id)
+    if session["status"] != "completed":
+        raise StateError(
+            f"training session {session_id} is {session['status']};"
+            " attendance sheets are for completed sessions",
+            code="training_session_not_completed",
+        )
+    rows = [
+        [
+            str(booking["member_name"]),
+            str(booking["member_role"]),
+            str(booking["status"]),
+            str(booking["result"] or "-"),
+            "yes" if booking["certification_id"] else "no",
+        ]
+        for booking in session["bookings"]
+    ]
+    return new_document(
+        db,
+        kind="training_attendance",
+        title="Training Attendance Sheet",
+        reference=f"session:{session_id}",
+        party_name=str(session["course_title"]),
+        party_lines=[str(session["course_code"])],
+        issued_on=issued_on,
+        meta=[
+            ("Date", f"{session['starts_on']} {session['start_time']}-{session['end_time']}"),
+            ("Location", str(session["location"] or "-")),
+            ("Trainer", str(session["trainer"] or "-")),
+            ("Capacity", str(session["capacity"])),
+        ],
+        sections=[
+            table_section(
+                "Attendees",
+                ["Member", "Role", "Status", "Result", "Card granted"],
+                rows,
+            )
+        ],
+        notes=[
+            "Attendance is evidence of training; certification cards are "
+            "granted separately and recorded on the member's record."
+        ],
     )

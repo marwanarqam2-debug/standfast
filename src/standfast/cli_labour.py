@@ -9,8 +9,11 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
 )
 from standfast.labour_reports import (
     design_variance_report,
@@ -49,7 +52,7 @@ _TIMESHEET_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "open a member's week (Monday start)",
         (
-            ("--member-id", {"type": int, "required": True}),
+            int_arg("--member-id", required=True),
             ("--week-start", {"required": True, "help": "Monday, ISO YYYY-MM-DD"}),
         ),
     ),
@@ -57,9 +60,9 @@ _TIMESHEET_COMMANDS: tuple[CommandSpec, ...] = (
         "add-entry",
         "record minutes (overtime auto-split)",
         (
-            ("timesheet_id", {"type": int}),
+            id_arg("timesheet_id"),
             ("--date", {"required": True, "help": "ISO YYYY-MM-DD"}),
-            ("--minutes", {"type": int, "required": True}),
+            int_arg("--minutes", required=True),
             (
                 "--kind",
                 {
@@ -67,29 +70,29 @@ _TIMESHEET_COMMANDS: tuple[CommandSpec, ...] = (
                     "choices": ["standard", "overtime", "travel", "training", "sick", "holiday"],
                 },
             ),
-            ("--job-id", {"type": int}),
+            int_arg("--job-id"),
             ("--notes", {}),
         ),
     ),
     (
         "remove-entry",
         "delete an entry from a draft sheet",
-        (("timesheet_id", {"type": int}), ("entry_id", {"type": int})),
+        (id_arg("timesheet_id"), id_arg("entry_id")),
     ),
-    ("submit", "submit for approval", (("timesheet_id", {"type": int}),)),
-    ("approve", "approve (not the submitter)", (("timesheet_id", {"type": int}),)),
-    ("pay", "mark paid after payroll ran", (("timesheet_id", {"type": int}),)),
-    ("show", "show one timesheet with entries", (("timesheet_id", {"type": int}),)),
+    ("submit", "submit for approval", (id_arg("timesheet_id"),)),
+    ("approve", "approve (not the submitter)", (id_arg("timesheet_id"),)),
+    ("pay", "mark paid after payroll ran", (id_arg("timesheet_id"),)),
+    ("show", "show one timesheet with entries", (id_arg("timesheet_id"),)),
     (
         "reject",
         "reject with a reason (not the submitter)",
-        (("timesheet_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("timesheet_id"), reason_arg()),
     ),
     (
         "list",
         "list timesheets",
         (
-            ("--member-id", {"type": int}),
+            int_arg("--member-id"),
             ("--week-start", {"help": "Monday, ISO YYYY-MM-DD"}),
             ("--status", {"choices": ["draft", "submitted", "approved", "rejected", "paid"]}),
         ),
@@ -110,7 +113,7 @@ _LEAVE_COMMANDS: tuple[CommandSpec, ...] = (
         "request",
         "request leave",
         (
-            ("--member-id", {"type": int, "required": True}),
+            int_arg("--member-id", required=True),
             (
                 "--kind",
                 {"required": True, "choices": ["holiday", "sick", "training", "unpaid", "other"]},
@@ -123,23 +126,23 @@ _LEAVE_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "approve",
         "approve (not the requester); reports diary clashes",
-        (("leave_id", {"type": int}), ("--reason", {})),
+        (id_arg("leave_id"), ("--reason", {})),
     ),
     (
         "cancel",
         "cancel a pending or approved record",
-        (("leave_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("leave_id"), reason_arg()),
     ),
     (
         "reject",
         "reject with a reason",
-        (("leave_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("leave_id"), reason_arg()),
     ),
     (
         "list",
         "list leave records",
         (
-            ("--member-id", {"type": int}),
+            int_arg("--member-id"),
             ("--status", {"choices": ["pending", "approved", "rejected", "cancelled"]}),
             ("--from", {"dest": "date_from", "help": "ISO YYYY-MM-DD"}),
             ("--to", {"dest": "date_to", "help": "ISO YYYY-MM-DD"}),
@@ -152,19 +155,19 @@ _AVAILABILITY_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "mark a member unavailable",
         (
-            ("--member-id", {"type": int, "required": True}),
+            int_arg("--member-id", required=True),
             ("--date", {"required": True, "help": "ISO YYYY-MM-DD"}),
-            ("--reason", {"required": True}),
+            reason_arg(),
             ("--start", {"help": "HH:MM; omit both times for all day"}),
             ("--end", {"help": "HH:MM"}),
         ),
     ),
-    ("remove", "remove an exception", (("exception_id", {"type": int}),)),
+    ("remove", "remove an exception", (id_arg("exception_id"),)),
     (
         "list",
         "list exceptions",
         (
-            ("--member-id", {"type": int}),
+            int_arg("--member-id"),
             ("--from", {"dest": "date_from", "help": "ISO YYYY-MM-DD"}),
         ),
     ),
@@ -172,7 +175,7 @@ _AVAILABILITY_COMMANDS: tuple[CommandSpec, ...] = (
         "calendar",
         "one crew's week",
         (
-            ("--crew-id", {"type": int, "required": True}),
+            int_arg("--crew-id", required=True),
             ("--week-start", {"required": True, "help": "Monday, ISO YYYY-MM-DD"}),
         ),
     ),
@@ -191,12 +194,12 @@ _REPORTS: tuple[CommandSpec, ...] = (
             ("--to", {"dest": "date_to", "help": "ISO YYYY-MM-DD"}),
         ),
     ),
-    ("design-variance", "actual crew minutes vs design estimate", (("--hire-id", {"type": int}),)),
+    ("design-variance", "actual crew minutes vs design estimate", (int_arg("--hire-id"),)),
     ("hire-margin", "invoiced revenue vs labour cost per hire", ()),
     (
         "leave-balance",
         "approved leave days by member/kind",
-        (("--year", {"type": int, "required": True}),),
+        (int_arg("--year", required=True),),
     ),
 )
 

@@ -23,7 +23,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    text_arg,
 )
 from standfast.job_costing import hire_costing, job_costing, margin_report, set_cost_estimate
 from standfast.money import parse_money
@@ -36,13 +39,13 @@ _BUDGET_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "create a draft budget",
         (
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             ("--start-month", {"required": True, "help": "YYYY-MM"}),
-            ("--months", {"type": int, "default": 12}),
+            int_arg("--months", default=12),
             ("--notes", {}),
         ),
     ),
-    ("show", "show a budget with lines and allocations", (("budget_id", {"type": int}),)),
+    ("show", "show a budget with lines and allocations", (id_arg("budget_id"),)),
     (
         "list",
         "list budgets with totals",
@@ -52,7 +55,7 @@ _BUDGET_COMMANDS: tuple[CommandSpec, ...] = (
         "line",
         "set one category/month amount (draft only)",
         (
-            ("budget_id", {"type": int}),
+            id_arg("budget_id"),
             ("--category", {"required": True, "choices": _CATEGORIES}),
             ("--month", {"required": True, "help": "YYYY-MM"}),
             ("--amount", {"required": True, "help": "decimal amount"}),
@@ -63,7 +66,7 @@ _BUDGET_COMMANDS: tuple[CommandSpec, ...] = (
         "spread",
         "spread a total evenly across the months",
         (
-            ("budget_id", {"type": int}),
+            id_arg("budget_id"),
             ("--category", {"required": True, "choices": _CATEGORIES}),
             ("--total", {"required": True, "help": "decimal amount"}),
         ),
@@ -72,17 +75,17 @@ _BUDGET_COMMANDS: tuple[CommandSpec, ...] = (
         "allocate",
         "set a yard cost-centre share in bp",
         (
-            ("budget_id", {"type": int}),
-            ("--yard-id", {"type": int, "required": True}),
+            id_arg("budget_id"),
+            int_arg("--yard-id", required=True),
             ("--bp", {"type": int, "required": True, "help": "0 removes the share"}),
         ),
     ),
     (
         "activate",
         "activate a draft budget (needs at least one line)",
-        (("budget_id", {"type": int}),),
+        (id_arg("budget_id"),),
     ),
-    ("close", "close an active budget", (("budget_id", {"type": int}),)),
+    ("close", "close an active budget", (id_arg("budget_id"),)),
 )
 
 _COSTING_COMMANDS: tuple[CommandSpec, ...] = (
@@ -90,8 +93,8 @@ _COSTING_COMMANDS: tuple[CommandSpec, ...] = (
         "estimate",
         "set the cost estimate for a hire or job",
         (
-            ("--hire-id", {"type": int}),
-            ("--job-id", {"type": int}),
+            int_arg("--hire-id"),
+            int_arg("--job-id"),
             ("--labour", {"default": "0", "help": "decimal amount"}),
             ("--transport", {"default": "0", "help": "decimal amount"}),
             ("--materials", {"default": "0", "help": "decimal amount"}),
@@ -99,23 +102,23 @@ _COSTING_COMMANDS: tuple[CommandSpec, ...] = (
             ("--notes", {}),
         ),
     ),
-    ("hire", "estimated vs actual cost and margin for a hire", (("hire_id", {"type": int}),)),
-    ("job", "estimated vs actual cost for a job", (("job_id", {"type": int}),)),
+    ("hire", "estimated vs actual cost and margin for a hire", (id_arg("hire_id"),)),
+    ("job", "estimated vs actual cost for a job", (id_arg("job_id"),)),
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
-    ("budget-variance", "actuals vs budget by category/month", (("budget_id", {"type": int}),)),
+    ("budget-variance", "actuals vs budget by category/month", (id_arg("budget_id"),)),
     (
         "budget-forecast",
         "rolling forecast: actuals plus budget",
-        (("budget_id", {"type": int}), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
+        (id_arg("budget_id"), ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})),
     ),
     (
         "budget-allocations",
         "budget totals split across yard cost centres",
-        (("budget_id", {"type": int}),),
+        (id_arg("budget_id"),),
     ),
-    ("costing-margin", "hire margins, worst first", (("--limit", {"type": int, "default": 50}),)),
+    ("costing-margin", "hire margins, worst first", (int_arg("--limit", default=50),)),
 )
 
 

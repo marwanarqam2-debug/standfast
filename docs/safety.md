@@ -110,6 +110,22 @@ standfast --actor sam training record --member-id 2 \
 standfast training expiring --within-days 90
 ```
 
+Courses, sessions and bookings plan the training itself. A course
+may name the certification type it supports and a validity in
+months; sessions have a capacity, bookings beyond it waitlist in
+order, and cancelling a booked place promotes the waitlist head in
+the same transaction. A member cannot be booked into overlapping
+sessions, and a past session cannot be booked. Completing a
+session records every booked member's result atomically --
+attended members get a training record with the course expiry --
+and grants certification cards only when `--grant-certifications`
+is explicit and the member passed: attendance alone still never
+grants a card. The training matrix (`training matrix`) shows each
+member against each required card type -- valid, expiring (within
+`training.warning_days`, default 90), expired, not yet valid,
+revoked or missing -- with their latest training and next booked
+session, so gaps can be booked before they bite.
+
 ## Permits to work
 
 A permit attaches to a hire, a site and/or a job (at least one; the

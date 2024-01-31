@@ -886,3 +886,27 @@ See [intake.md](intake.md).
 | `report-builder run ID [--format text\|csv\|json] [--output FILE] [--overwrite]` | Run to text/CSV/JSON, truncation reported |
 
 See [reporting-depth.md](reporting-depth.md).
+
+## Webhooks, training and the local API
+
+| Command | Purpose |
+|---|---|
+| `webhook subscribe --name NAME --url URL --event TYPE ... --secret-ref ENV_VAR [--max-attempts N]` | Subscribe to event types; secret stored as env-var reference only |
+| `webhook subscriptions [--status STATUS]` / `subscription ID` | List / show subscriptions |
+| `webhook pause ID` / `resume ID` | Pause (missed events stay missed) / resume at the audit head |
+| `webhook sync` | Queue events from new audit rows, exactly once per subscription |
+| `webhook dispatch [--limit N]` | Deliver due events, signed; the only sending command |
+| `webhook events [--status STATUS] [--subscription-id ID]` / `event ID` | Outbox events and their attempts |
+| `webhook retry ID` / `cancel ID --reason TEXT` / `test ID` | Requeue a dead letter / retire an event / queue a test event |
+| `report webhook-delivery [--as-of DATE]` | Delivery health, backoff state and dead letters |
+| `training course-add --code CODE --title TEXT [...]` / `courses` / `course CODE` / `course-status CODE STATUS` | Training course catalogue |
+| `training session-add --course CODE --date DATE --start HH:MM --end HH:MM --capacity N [...]` / `sessions` / `session ID` / `session-cancel ID --reason TEXT` | Schedule and manage sessions |
+| `training book --session-id ID --member-id ID` / `bookings --session-id ID` / `booking-cancel ID` | Book (waitlists when full), list, cancel (promotes the waitlist head) |
+| `training complete ID --result MEMBER:pass\|fail\|attended\|no_show ... [--grant-certifications]` | Record results atomically; cards only when explicitly granted |
+| `training matrix [--as-of DATE] [--warning-days N] [--crew-id ID]` | Member x required-card states |
+| `report training-matrix` / `training-sessions` / `training-expiry` | Matrix, session fill, expiry forecast by card type |
+| `document training-attendance SESSION_ID` | Attendance sheet for a completed session |
+| `api methods` | The closed JSON-RPC method registry |
+| `api serve [--host HOST] [--port N] [--token-file FILE] [--allow-non-loopback] [--max-body-bytes N]` | Serve the local API (loopback default, token required) |
+
+See [webhooks.md](webhooks.md) and [api.md](api.md).

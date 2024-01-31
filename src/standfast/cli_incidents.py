@@ -12,8 +12,13 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    as_of_arg,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.incidents import (
     INCIDENT_SEVERITIES,
@@ -31,11 +36,11 @@ from standfast.store import Database
 from standfast.validate import parse_date
 
 _SEVERITY: tuple[str, dict[str, Any]] = ("--severity", {"choices": list(INCIDENT_SEVERITIES)})
-_AS_OF: tuple[str, dict[str, Any]] = ("--as-of", {"help": "ISO date (default: today)"})
+_AS_OF: tuple[str, dict[str, Any]] = as_of_arg()
 _LINKS = (
-    ("--hire-id", {"type": int}),
-    ("--site-id", {"type": int}),
-    ("--job-id", {"type": int}),
+    int_arg("--hire-id"),
+    int_arg("--site-id"),
+    int_arg("--job-id"),
 )
 
 _INCIDENT_COMMANDS: tuple[CommandSpec, ...] = (
@@ -45,14 +50,14 @@ _INCIDENT_COMMANDS: tuple[CommandSpec, ...] = (
         (
             ("--occurred-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--severity", {"required": True, "choices": list(INCIDENT_SEVERITIES)}),
-            ("--description", {"required": True}),
-            ("--reported-by", {"required": True}),
+            text_arg("--description", required=True),
+            text_arg("--reported-by", required=True),
             ("--reported-on", {"help": "ISO date (default: today)"}),
             *_LINKS,
-            ("--injured-member-id", {"type": int}),
+            int_arg("--injured-member-id"),
             ("--injured-name", {}),
             ("--lost-time", {"action": "store_true"}),
-            ("--lost-days", {"type": int, "default": 0}),
+            int_arg("--lost-days", default=0),
             ("--notes", {}),
         ),
     ),
@@ -67,12 +72,12 @@ _INCIDENT_COMMANDS: tuple[CommandSpec, ...] = (
             ("--to", {"dest": "date_to", "help": "ISO date"}),
         ),
     ),
-    ("show", "show one incident with its actions", (("incident_id", {"type": int}),)),
+    ("show", "show one incident with its actions", (id_arg("incident_id"),)),
     (
         "status",
         "move an incident's status",
         (
-            ("incident_id", {"type": int}),
+            id_arg("incident_id"),
             ("status", {"choices": ["investigating", "closed"]}),
             ("--root-cause", {"help": "required when closing"}),
             ("--date", {"help": "closure date (default: today)"}),
@@ -85,9 +90,9 @@ _ACTION_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add an action to an incident",
         (
-            ("--incident-id", {"type": int, "required": True}),
-            ("--description", {"required": True}),
-            ("--owner", {"required": True}),
+            int_arg("--incident-id", required=True),
+            text_arg("--description", required=True),
+            text_arg("--owner", required=True),
             ("--due-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
         ),
     ),
@@ -95,7 +100,7 @@ _ACTION_COMMANDS: tuple[CommandSpec, ...] = (
         "list",
         "list actions with overdue flags",
         (
-            ("--incident-id", {"type": int}),
+            int_arg("--incident-id"),
             ("--owner", {}),
             ("--status", {"choices": ["open", "done", "cancelled"]}),
             _AS_OF,
@@ -105,7 +110,7 @@ _ACTION_COMMANDS: tuple[CommandSpec, ...] = (
         "complete",
         "complete an action",
         (
-            ("action_id", {"type": int}),
+            id_arg("action_id"),
             ("--date", {"help": "completion date (default: today)"}),
             ("--note", {}),
         ),
@@ -113,7 +118,7 @@ _ACTION_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "cancel",
         "cancel an action with a reason",
-        (("action_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("action_id"), reason_arg()),
     ),
     ("overdue", "open actions past their due date", (_AS_OF,)),
 )

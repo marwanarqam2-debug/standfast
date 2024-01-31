@@ -43,130 +43,131 @@ class Setting:
     kind: str  # "text" | "int" | "cents" | "email"
     default: Any
     description: str
+    # Inclusive bounds for int/cents settings; None means unbounded above.
+    bounds: tuple[int, int | None] = (0, None)
+
+
+def _text(key: str, default: str, description: str) -> Setting:
+    return Setting(key, "text", default, description)
+
+
+def _int(
+    key: str, default: int, description: str, bounds: tuple[int, int | None] = (0, None)
+) -> Setting:
+    return Setting(key, "int", default, description, bounds)
+
+
+def _cents(key: str, default: int, description: str) -> Setting:
+    return Setting(key, "cents", default, description)
 
 
 SETTINGS: tuple[Setting, ...] = (
-    Setting("company.name", "text", "Standfast", "company name printed on documents"),
-    Setting("company.address", "text", "", "company address printed on documents"),
-    Setting("company.tax_id", "text", "", "tax/VAT registration printed on documents"),
+    _text("company.name", "Standfast", "company name printed on documents"),
+    _text("company.address", "", "company address printed on documents"),
+    _text("company.tax_id", "", "tax/VAT registration printed on documents"),
     Setting("company.email", "email", "", "company contact email on documents"),
-    Setting("company.phone", "text", "", "company contact phone on documents"),
-    Setting("company.currency_code", "text", "", "currency code shown beside amounts"),
-    Setting("documents.footer", "text", "", "footer text printed on every document"),
-    Setting(
+    _text("company.phone", "", "company contact phone on documents"),
+    _text("company.currency_code", "", "currency code shown beside amounts"),
+    _text("documents.footer", "", "footer text printed on every document"),
+    _int(
         "defaults.tax_rate_basis_points",
-        "int",
         0,
         "default tax rate for new invoices/quotes/orders (2000 = 20%)",
     ),
-    Setting(
-        "defaults.payment_terms_days",
-        "int",
-        30,
-        "default payment terms for new customers/suppliers",
-    ),
-    Setting(
+    _int("defaults.payment_terms_days", 30, "default payment terms for new customers/suppliers"),
+    _cents(
         "defaults.transport_base_cents",
-        "cents",
         DEFAULT_BASE_CENTS,
         "default flat transport charge per trip",
     ),
-    Setting(
+    _cents(
         "defaults.transport_per_km_cents",
-        "cents",
         DEFAULT_PER_KM_CENTS,
         "default transport charge per kilometre",
     ),
-    Setting(
-        "labour.overtime_threshold_minutes",
-        "int",
-        480,
-        "worked minutes per day before overtime classification",
-    ),
-    Setting(
-        "labour.daily_cap_minutes",
-        "int",
-        960,
-        "maximum recorded minutes per member per day",
-    ),
-    Setting(
-        "labour.weekly_cap_minutes",
-        "int",
-        3600,
-        "maximum recorded minutes per member per week",
-    ),
-    Setting(
-        "dispatch.average_speed_kmh",
-        "int",
-        40,
-        "assumed average road speed for route arrival estimates",
-    ),
-    Setting(
-        "dispatch.stop_service_minutes",
-        "int",
-        30,
-        "minutes allowed at each delivery stop on a route",
-    ),
-    Setting(
-        "dispatch.daily_driving_cap_minutes",
-        "int",
-        540,
-        "maximum driving plus service minutes per driver per day",
-    ),
-    Setting(
-        "sites.require_inductions",
-        "int",
-        0,
-        "1 refuses scheduling a crew whose members lack a site induction",
-    ),
-    Setting(
-        "credit.block_poor_score",
-        "int",
-        0,
-        "1 refuses reserving hires for customers in the poor credit band",
-    ),
-    Setting(
-        "credit.watch_score",
-        "int",
-        600,
-        "scores below this put a customer on the credit watchlist",
-    ),
-    Setting(
-        "environment.diesel_co2_grams_per_litre",
-        "int",
-        2680,
-        "estimated CO2e grams per litre of diesel burned (carbon report)",
-    ),
-    Setting(
-        "environment.gate_overstay_hours",
-        "int",
-        12,
-        "hours on site before a gate movement counts as an overstay",
-    ),
-    Setting(
+    _cents(
         "defaults.transport_waiting_block_cents",
-        "cents",
         DEFAULT_WAITING_BLOCK_CENTS,
         "default charge per started 15 minutes of waiting beyond 30 included",
+    ),
+    _int(
+        "labour.overtime_threshold_minutes",
+        480,
+        "worked minutes per day before overtime classification",
+        (60, 720),
+    ),
+    _int(
+        "labour.daily_cap_minutes", 960, "maximum recorded minutes per member per day", (480, 1440)
+    ),
+    _int(
+        "labour.weekly_cap_minutes",
+        3600,
+        "maximum recorded minutes per member per week",
+        (480, 10080),
+    ),
+    _int(
+        "dispatch.average_speed_kmh",
+        40,
+        "assumed average road speed for route arrival estimates",
+        (5, 120),
+    ),
+    _int(
+        "dispatch.stop_service_minutes",
+        30,
+        "minutes allowed at each delivery stop on a route",
+        (0, 480),
+    ),
+    _int(
+        "dispatch.daily_driving_cap_minutes",
+        540,
+        "maximum driving plus service minutes per driver per day",
+        (60, 1440),
+    ),
+    _int(
+        "sites.require_inductions",
+        0,
+        "1 refuses scheduling a crew whose members lack a site induction",
+        (0, 1),
+    ),
+    _int(
+        "credit.block_poor_score",
+        0,
+        "1 refuses reserving hires for customers in the poor credit band",
+        (0, 1),
+    ),
+    _int(
+        "credit.watch_score",
+        600,
+        "scores below this put a customer on the credit watchlist",
+        (0, 1000),
+    ),
+    _int(
+        "environment.diesel_co2_grams_per_litre",
+        2680,
+        "estimated CO2e grams per litre of diesel burned (carbon report)",
+        (0, 10000),
+    ),
+    _int(
+        "environment.gate_overstay_hours",
+        12,
+        "hours on site before a gate movement counts as an overstay",
+        (1, 168),
+    ),
+    _int(
+        "training.warning_days",
+        90,
+        "days before card expiry the training matrix flags expiring",
+        (0, 365),
+    ),
+    _int(
+        "webhooks.default_max_attempts",
+        5,
+        "delivery attempts before a webhook event dead-letters",
+        (1, 10),
     ),
 )
 
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
-
-# Inclusive bounds for int settings beyond the generic non-negative.
-_INT_BOUNDS: dict[str, tuple[int, int | None]] = {
-    "labour.overtime_threshold_minutes": (60, 720),
-    "labour.daily_cap_minutes": (480, 1440),
-    "labour.weekly_cap_minutes": (480, 10080),
-    "dispatch.average_speed_kmh": (5, 120),
-    "dispatch.stop_service_minutes": (0, 480),
-    "dispatch.daily_driving_cap_minutes": (60, 1440),
-    "sites.require_inductions": (0, 1),
-    "credit.block_poor_score": (0, 1),
-    "credit.watch_score": (0, 1000),
-    "environment.diesel_co2_grams_per_litre": (0, 10000),
-    "environment.gate_overstay_hours": (1, 168),
-}
 
 
 def _definition(key: str) -> Setting:
@@ -205,7 +206,7 @@ def _validate(setting: Setting, value: Any) -> Any:
         return require_tax_rate_basis_points(value)
     if setting.key == "defaults.payment_terms_days":
         return require_payment_terms_days(value)
-    bounds = _INT_BOUNDS.get(setting.key, (0, None))
+    bounds = setting.bounds
     if value < bounds[0] or (bounds[1] is not None and value > bounds[1]):
         raise ValidationError(
             f"{setting.key} must be between {bounds[0]} and {bounds[1]}, not {value}",
@@ -238,55 +239,34 @@ def _stored(conn: sqlite3.Connection) -> dict[str, Row]:
     return {str(row["key"]): row for row in fetch_all(conn, "SELECT * FROM settings")}
 
 
+def _row(setting: Setting, stored: Row | None) -> Row:
+    return {
+        "key": setting.key,
+        "kind": setting.kind,
+        "value": _parse_stored(setting, str(stored["value"]))
+        if stored is not None
+        else setting.default,
+        "default": setting.default,
+        "source": "stored" if stored is not None else "default",
+        "description": setting.description,
+        "updated_by": stored["updated_by"] if stored is not None else None,
+        "updated_at": stored["updated_at"] if stored is not None else None,
+    }
+
+
 def get_setting(db: Database, key: str) -> Row:
     """One setting with its effective value and where it came from."""
     setting = _definition(key)
     with db.read() as conn:
         row = fetch_one(conn, "SELECT * FROM settings WHERE key = ?", (setting.key,))
-    if row is None:
-        return {
-            "key": setting.key,
-            "kind": setting.kind,
-            "value": setting.default,
-            "default": setting.default,
-            "source": "default",
-            "description": setting.description,
-            "updated_by": None,
-            "updated_at": None,
-        }
-    return {
-        "key": setting.key,
-        "kind": setting.kind,
-        "value": _parse_stored(setting, str(row["value"])),
-        "default": setting.default,
-        "source": "stored",
-        "description": setting.description,
-        "updated_by": row["updated_by"],
-        "updated_at": row["updated_at"],
-    }
+    return _row(setting, row)
 
 
 def list_settings(db: Database) -> list[Row]:
     """Every setting, effective values, in registry order."""
     with db.read() as conn:
         stored = _stored(conn)
-    rows = []
-    for setting in SETTINGS:
-        row = stored.get(setting.key)
-        rows.append(
-            {
-                "key": setting.key,
-                "kind": setting.kind,
-                "value": _parse_stored(setting, str(row["value"]))
-                if row is not None
-                else setting.default,
-                "default": setting.default,
-                "source": "stored" if row is not None else "default",
-                "description": setting.description,
-                "updated_by": row["updated_by"] if row is not None else None,
-                "updated_at": row["updated_at"] if row is not None else None,
-            }
-        )
+    rows = [_row(setting, stored.get(setting.key)) for setting in SETTINGS]
     unknown = sorted(set(stored) - set(_BY_KEY))
     if unknown:
         raise DatabaseError(

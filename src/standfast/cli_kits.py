@@ -10,7 +10,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    text_arg,
 )
 from standfast.kit_apply import (
     apply_kit_to_hire,
@@ -39,12 +42,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "define a kit (bundle) of components",
         (
             ("--code", {"required": True, "help": "speakable kit code, e.g. TOWER-6"}),
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             ("--description", {}),
             ("--discount-bp", {"type": int, "default": 0, "help": "0-10000 basis points"}),
         ),
     ),
-    ("show", "show a kit with its items", (("kit_id", {"type": int}),)),
+    ("show", "show a kit with its items", (id_arg("kit_id"),)),
     (
         "list",
         "list kits",
@@ -54,63 +57,63 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "update",
         "revise name, description or discount (code never changes)",
         (
-            ("kit_id", {"type": int}),
+            id_arg("kit_id"),
             ("--name", {}),
             ("--description", {}),
-            ("--discount-bp", {"type": int}),
+            int_arg("--discount-bp"),
         ),
     ),
     (
         "status",
         "retire or reactivate a kit",
-        (("kit_id", {"type": int}), ("status", {"choices": list(KIT_STATUSES)})),
+        (id_arg("kit_id"), ("status", {"choices": list(KIT_STATUSES)})),
     ),
     (
         "item-set",
         "set one ingredient quantity",
         (
-            ("kit_id", {"type": int}),
-            ("--sku", {"required": True}),
-            ("--quantity", {"type": int, "required": True}),
+            id_arg("kit_id"),
+            text_arg("--sku", required=True),
+            int_arg("--quantity", required=True),
         ),
     ),
     (
         "item-remove",
         "remove one ingredient",
-        (("kit_id", {"type": int}), ("--sku", {"required": True})),
+        (id_arg("kit_id"), text_arg("--sku", required=True)),
     ),
     (
         "availability",
         "whole kits buildable now, limiting ingredients named",
-        (("kit_id", {"type": int}),),
+        (id_arg("kit_id"),),
     ),
     (
         "pick-list",
         "what to pick for N kits, shortfalls explicit",
-        (("kit_id", {"type": int}), ("--quantity", {"type": int, "default": 1})),
+        (id_arg("kit_id"), int_arg("--quantity", default=1)),
     ),
     (
         "apply-hire",
         "explode kits onto a draft/reserved hire at the kit discount",
         (
-            ("kit_id", {"type": int}),
-            ("--hire-id", {"type": int, "required": True}),
-            ("--quantity", {"type": int, "default": 1}),
+            id_arg("kit_id"),
+            int_arg("--hire-id", required=True),
+            int_arg("--quantity", default=1),
         ),
     ),
     (
         "duplicate",
         "copy a kit recipe under a new code",
-        (("kit_id", {"type": int}), ("--code", {"required": True}), ("--name", {})),
+        (id_arg("kit_id"), text_arg("--code", required=True), ("--name", {})),
     ),
     (
         "price-preview",
         "what a kit would cost a customer, without applying it",
         (
-            ("kit_id", {"type": int}),
-            ("--customer-id", {"type": int, "required": True}),
-            ("--weeks", {"type": int, "default": 1}),
-            ("--quantity", {"type": int, "default": 1}),
+            id_arg("kit_id"),
+            int_arg("--customer-id", required=True),
+            int_arg("--weeks", default=1),
+            int_arg("--quantity", default=1),
             ("--on-date", {"help": "ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -118,17 +121,17 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "remove-hire",
         "undo one kit application on a draft hire",
         (
-            ("--hire-id", {"type": int, "required": True}),
-            ("--application-id", {"type": int, "required": True}),
+            int_arg("--hire-id", required=True),
+            int_arg("--application-id", required=True),
         ),
     ),
     (
         "apply-quote",
         "explode kits onto a draft quote at the kit discount",
         (
-            ("kit_id", {"type": int}),
-            ("--quote-id", {"type": int, "required": True}),
-            ("--quantity", {"type": int, "default": 1}),
+            id_arg("kit_id"),
+            int_arg("--quote-id", required=True),
+            int_arg("--quantity", default=1),
         ),
     ),
 )
@@ -138,12 +141,12 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "kit-availability-yards",
         "whole kits buildable per yard from located stock",
-        (("--kit-id", {"type": int, "required": True}),),
+        (int_arg("--kit-id", required=True),),
     ),
     (
         "kit-returns",
         "kit return completeness for a hire",
-        (("--hire-id", {"type": int, "required": True}),),
+        (int_arg("--hire-id", required=True),),
     ),
 )
 

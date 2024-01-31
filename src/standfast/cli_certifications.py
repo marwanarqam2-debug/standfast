@@ -1,4 +1,4 @@
-"""CLI commands for certification types, requirements, cards, training."""
+"""CLI commands for certification types, requirements and cards."""
 
 from __future__ import annotations
 
@@ -27,11 +27,15 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    as_of_arg,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.eligibility import crew_eligibility
-from standfast.training import expiring_training, list_training, record_training
 from standfast.validate import parse_date
 
 JOB_KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
@@ -43,8 +47,8 @@ _CERTIFICATION_TYPE_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a certification type",
         (
-            ("--code", {"required": True}),
-            ("--name", {"required": True}),
+            text_arg("--code", required=True),
+            text_arg("--name", required=True),
             ("--validity-months", {"type": int, "help": "omit for a card that never expires"}),
             ("--category", {}),
             ("--notes", {}),
@@ -63,7 +67,7 @@ _CERTIFICATION_REQUIREMENT_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "require a card for a job kind and/or role",
         (
-            ("--code", {"required": True}),
+            text_arg("--code", required=True),
             ("--job-kind", {"choices": JOB_KINDS, "help": "omit for any job kind"}),
             ("--role", {"choices": ROLES, "help": "omit for any role"}),
         ),
@@ -73,7 +77,7 @@ _CERTIFICATION_REQUIREMENT_COMMANDS: tuple[CommandSpec, ...] = (
         "list requirements",
         (("--job-kind", {"choices": JOB_KINDS}), ("--role", {"choices": ROLES})),
     ),
-    ("remove", "remove a requirement", (("requirement_id", {"type": int}),)),
+    ("remove", "remove a requirement", (id_arg("requirement_id"),)),
     ("install-standard", "install the standard requirement matrix", ()),
 )
 
@@ -82,8 +86,8 @@ _CERTIFICATION_COMMANDS: tuple[CommandSpec, ...] = (
         "grant",
         "grant a card to a crew member",
         (
-            ("--member-id", {"type": int, "required": True}),
-            ("--code", {"required": True}),
+            int_arg("--member-id", required=True),
+            text_arg("--code", required=True),
             ("--issued-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--expires-on", {"help": "printed expiry; default from type validity"}),
             ("--issuer", {}),
@@ -96,7 +100,7 @@ _CERTIFICATION_COMMANDS: tuple[CommandSpec, ...] = (
         "renew",
         "renew a card",
         (
-            ("certification_id", {"type": int}),
+            id_arg("certification_id"),
             ("--issued-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
             ("--expires-on", {}),
             ("--issuer", {}),
@@ -108,69 +112,34 @@ _CERTIFICATION_COMMANDS: tuple[CommandSpec, ...] = (
         "revoke",
         "revoke a card",
         (
-            ("certification_id", {"type": int}),
+            id_arg("certification_id"),
             ("--date", {"help": "revocation date (default: today)"}),
-            ("--reason", {"required": True}),
+            reason_arg(),
         ),
     ),
     (
         "list",
         "list cards with derived status",
         (
-            ("--member-id", {"type": int}),
-            ("--crew-id", {"type": int}),
+            int_arg("--member-id"),
+            int_arg("--crew-id"),
             ("--code", {}),
             ("--status", {"choices": ["valid", "expiring", "expired", "not_yet_valid", "revoked"]}),
-            ("--as-of", {"help": "ISO date (default: today)"}),
+            as_of_arg(),
         ),
     ),
     (
         "show",
         "show one card",
-        (("certification_id", {"type": int}), ("--as-of", {"help": "ISO date (default: today)"})),
+        (id_arg("certification_id"), as_of_arg()),
     ),
     (
         "eligibility",
         "may a crew do a job kind on a date?",
         (
-            ("--crew-id", {"type": int, "required": True}),
+            int_arg("--crew-id", required=True),
             ("--job-kind", {"required": True, "choices": JOB_KINDS}),
             ("--date", {"help": "ISO date (default: today)"}),
-        ),
-    ),
-)
-
-_TRAINING_COMMANDS: tuple[CommandSpec, ...] = (
-    (
-        "record",
-        "record completed training",
-        (
-            ("--member-id", {"type": int, "required": True}),
-            ("--title", {"required": True}),
-            ("--completed-on", {"required": True, "help": "ISO date YYYY-MM-DD"}),
-            ("--provider", {}),
-            ("--expires-on", {"help": "refresher expiry, ISO date"}),
-            ("--result", {"choices": ["pass", "fail", "attended"], "default": "attended"}),
-            ("--code", {"help": "certification type this training supports"}),
-            ("--reference", {}),
-            ("--notes", {}),
-        ),
-    ),
-    (
-        "list",
-        "list training records",
-        (
-            ("--member-id", {"type": int}),
-            ("--crew-id", {"type": int}),
-            ("--result", {"choices": ["pass", "fail", "attended"]}),
-        ),
-    ),
-    (
-        "expiring",
-        "training expired or expiring soon",
-        (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--within-days", {"type": int, "default": 90}),
         ),
     ),
 )
@@ -180,8 +149,8 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "expiring-certifications",
         "cards expired or expiring soon",
         (
-            ("--as-of", {"help": "ISO date (default: today)"}),
-            ("--within-days", {"type": int, "default": 90}),
+            as_of_arg(),
+            int_arg("--within-days", default=90),
         ),
     ),
 )
@@ -196,7 +165,6 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         _CERTIFICATION_REQUIREMENT_COMMANDS,
     )
     add_group(sub, "certification", "crew certification cards", _CERTIFICATION_COMMANDS)
-    add_group(sub, "training", "training records", _TRAINING_COMMANDS)
 
 
 def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -280,27 +248,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         crew_id=args.crew_id,
         job_kind=args.job_kind,
         on_date=optional_date(args.date, "eligibility date") or date.today(),
-    ),
-    ("training", "record"): lambda db, args, actor: record_training(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        title=args.title,
-        completed_on=parse_date(args.completed_on, field="completed date"),
-        provider=args.provider,
-        expires_on=optional_date(args.expires_on, "expiry date"),
-        result=args.result,
-        code=args.code,
-        reference=args.reference,
-        notes=args.notes,
-    ),
-    ("training", "list"): lambda db, args, actor: list_training(
-        db, member_id=args.member_id, crew_id=args.crew_id, result=args.result
-    ),
-    ("training", "expiring"): lambda db, args, actor: expiring_training(
-        db,
-        as_of=optional_date(args.as_of, "as-of date"),
-        within_days=args.within_days,
     ),
     ("report", "expiring-certifications"): lambda db, args, actor: expiring_certifications(
         db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days

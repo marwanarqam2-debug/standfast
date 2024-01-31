@@ -11,7 +11,10 @@ from standfast.cli_args import (
     CommandSpec,
     add_group,
     date_or_today,
+    id_arg,
+    int_arg,
     optional_date,
+    text_arg,
 )
 from standfast.money import parse_money
 from standfast.pricing import (
@@ -40,19 +43,19 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
         "list-create",
         "create a draft price list",
         (
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             ("--valid-from", {"help": "ISO date"}),
             ("--valid-to", {"help": "ISO date"}),
             ("--notes", {}),
         ),
     ),
     ("lists", "list price lists", (("--status", {"choices": ["draft", "active", "archived"]}),)),
-    ("list-show", "show a price list with items", (("price_list_id", {"type": int}),)),
+    ("list-show", "show a price list with items", (id_arg("price_list_id"),)),
     (
         "list-status",
         "draft/active/archived",
         (
-            ("price_list_id", {"type": int}),
+            id_arg("price_list_id"),
             ("status", {"choices": ["draft", "active", "archived"]}),
         ),
     ),
@@ -60,8 +63,8 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
         "item-set",
         "set a component rate on a list",
         (
-            ("price_list_id", {"type": int}),
-            ("--sku", {"required": True}),
+            id_arg("price_list_id"),
+            text_arg("--sku", required=True),
             ("--weekly-rate", {"required": True, "help": "decimal amount"}),
             ("--reason", {"default": "manual"}),
         ),
@@ -70,20 +73,20 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
         "item-remove",
         "remove a component rate",
         (
-            ("price_list_id", {"type": int}),
-            ("--sku", {"required": True}),
+            id_arg("price_list_id"),
+            text_arg("--sku", required=True),
             ("--reason", {"default": "manual"}),
         ),
     ),
-    ("history", "rate change history", (("--sku", {}), ("--price-list-id", {"type": int}))),
+    ("history", "rate change history", (("--sku", {}), int_arg("--price-list-id"))),
     (
         "customer",
         "assign tier, discount and price list to a customer",
         (
-            ("customer_id", {"type": int}),
+            id_arg("customer_id"),
             ("--tier", {"choices": ["standard", "trade", "contract", "partner"]}),
             ("--discount-bp", {"type": int, "help": "basis points, 1000 = 10%%"}),
-            ("--price-list-id", {"type": int}),
+            int_arg("--price-list-id"),
             ("--clear-price-list", {"action": "store_true"}),
         ),
     ),
@@ -91,15 +94,15 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
         "duration-discount",
         "set a duration discount threshold",
         (
-            ("--min-weeks", {"type": int, "required": True}),
-            ("--discount-bp", {"type": int, "required": True}),
+            int_arg("--min-weeks", required=True),
+            int_arg("--discount-bp", required=True),
             ("--label", {}),
         ),
     ),
     (
         "duration-discount-remove",
         "remove a duration discount",
-        (("--min-weeks", {"type": int, "required": True}),),
+        (int_arg("--min-weeks", required=True),),
     ),
     ("duration-discounts", "list duration discounts", ()),
     (
@@ -116,7 +119,7 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
         "list-validity",
         "move a list validity window",
         (
-            ("price_list_id", {"type": int}),
+            id_arg("price_list_id"),
             ("--valid-from", {"help": "ISO date"}),
             ("--valid-to", {"help": "ISO date"}),
             ("--clear-valid-from", {"action": "store_true"}),
@@ -126,21 +129,21 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "list-clone",
         "copy a list into a new draft",
-        (("price_list_id", {"type": int}), ("--name", {"required": True})),
+        (id_arg("price_list_id"), text_arg("--name", required=True)),
     ),
     (
         "resolve",
         "preview a resolved rate, writing nothing",
         (
-            ("--customer-id", {"type": int, "required": True}),
-            ("--sku", {"required": True}),
-            ("--weeks", {"type": int, "default": 1}),
+            int_arg("--customer-id", required=True),
+            text_arg("--sku", required=True),
+            int_arg("--weeks", default=1),
             ("--date", {"help": "ISO date, default today"}),
             ("--weekly-rate", {"help": "explicit rate override"}),
         ),
     ),
     ("tiers", "customers by pricing tier", ()),
-    ("margin", "rate vs replacement cost payback", (("--price-list-id", {"type": int}),)),
+    ("margin", "rate vs replacement cost payback", (int_arg("--price-list-id"),)),
 )
 
 

@@ -28,10 +28,12 @@ from datetime import date, timedelta
 
 from standfast import __version__
 from standfast.analytics.metrics_operations import (
+    SectionSpec,
     _by_status,
     _one,
     _section,
     budgets_section,
+    build_section,
     credit_section,
     dispatch_section,
     environment_section,
@@ -44,6 +46,8 @@ from standfast.analytics.metrics_operations import (
     sites_section,
     tagged_section,
     tenders_section,
+    training_section,
+    webhooks_section,
 )
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
@@ -208,9 +212,12 @@ def _audit(conn: sqlite3.Connection, as_of: date) -> Row:
     }
 
 
-def _pricing(conn: sqlite3.Connection) -> Row:
-    row = _one(
-        conn,
+# Commercial sections share the operations spec machinery: one row
+# per section (status table, aggregate query, integer fields), with
+# a derive hook only where a field is computed from other counts.
+_SECTIONS: dict[str, SectionSpec] = {
+    "pricing": SectionSpec(
+        "price_lists",
         "SELECT (SELECT COUNT(*) FROM price_list_items) AS items,"
         " (SELECT COUNT(*) FROM duration_discounts) AS duration_discounts,"
         " (SELECT COUNT(*) FROM customers WHERE price_list_id IS NOT NULL)"
@@ -218,35 +225,24 @@ def _pricing(conn: sqlite3.Connection) -> Row:
         " (SELECT COUNT(*) FROM customers WHERE discount_basis_points > 0)"
         "   AS customers_discounted,"
         " (SELECT COUNT(*) FROM price_change_history) AS rate_changes",
-    )
-    return _section(
-        _by_status(conn, "price_lists"),
-        items=int(row["items"]),
-        duration_discounts=int(row["duration_discounts"]),
-        customers_on_list=int(row["customers_on_list"]),
-        customers_discounted=int(row["customers_discounted"]),
-        rate_changes=int(row["rate_changes"]),
-    )
-
-
-def _notifications(conn: sqlite3.Connection) -> Row:
-    row = _one(
-        conn,
+        (
+            "items",
+            "duration_discounts",
+            "customers_on_list",
+            "customers_discounted",
+            "rate_changes",
+        ),
+    ),
+    "notifications": SectionSpec(
+        "notifications",
         "SELECT (SELECT COUNT(*) FROM notification_templates WHERE status = 'active')"
         "   AS active_templates,"
         " (SELECT COUNT(*) FROM customers WHERE notifications_opt_out = 1)"
         "   AS customers_opted_out",
-    )
-    return _section(
-        _by_status(conn, "notifications"),
-        active_templates=int(row["active_templates"]),
-        customers_opted_out=int(row["customers_opted_out"]),
-    )
-
-
-def _labour(conn: sqlite3.Connection, as_of: date) -> Row:
-    row = _one(
-        conn,
+        ("active_templates", "customers_opted_out"),
+    ),
+    "labour": SectionSpec(
+        "timesheets",
         "SELECT (SELECT COUNT(*) FROM crew_members WHERE hourly_rate_cents > 0)"
         "   AS members_with_rate,"
         " (SELECT COUNT(*) FROM leave_records WHERE status = 'approved'"
@@ -257,37 +253,26 @@ def _labour(conn: sqlite3.Connection, as_of: date) -> Row:
         " (SELECT COALESCE(SUM(e.minutes), 0) FROM timesheet_entries e"
         "   JOIN timesheets t ON t.id = e.timesheet_id"
         "   WHERE t.status IN ('approved', 'paid')) AS approved_minutes",
-        (as_of.isoformat(), as_of.isoformat()),
-    )
-    return _section(
-        _by_status(conn, "timesheets"),
-        members_with_rate=int(row["members_with_rate"]),
-        members_on_leave_today=int(row["members_on_leave_today"]),
-        approved_minutes=int(row["approved_minutes"]),
-        approved_cost_cents=int(row["approved_cost_cents"]),
-    )
-
-
-def _transfers(conn: sqlite3.Connection) -> Row:
-    row = _one(
-        conn,
+        (
+            "members_with_rate",
+            "members_on_leave_today",
+            "approved_minutes",
+            "approved_cost_cents",
+        ),
+        params=lambda as_of: (as_of.isoformat(), as_of.isoformat()),
+    ),
+    "transfers": SectionSpec(
+        "transfer_orders",
         "SELECT COALESCE(SUM(l.quantity - l.received_quantity"
         "   - l.variance_quantity), 0) AS in_transit_units,"
         " COALESCE(SUM(l.variance_quantity), 0) AS variance_units"
         " FROM transfer_order_lines l"
         " JOIN transfer_orders o ON o.id = l.transfer_order_id"
         " WHERE o.status IN ('dispatched', 'part_received', 'received')",
-    )
-    return _section(
-        _by_status(conn, "transfer_orders"),
-        in_transit_units=int(row["in_transit_units"]),
-        variance_units=int(row["variance_units"]),
-    )
-
-
-def _contracts(conn: sqlite3.Connection, as_of: date) -> Row:
-    row = _one(
-        conn,
+        ("in_transit_units", "variance_units"),
+    ),
+    "contracts": SectionSpec(
+        "contracts",
         "SELECT (SELECT COUNT(*) FROM contracts WHERE status = 'active'"
         "   AND ends_on < ?) AS expired_active,"
         " (SELECT COALESCE(SUM(committed_min_spend_cents), 0) FROM contracts"
@@ -296,56 +281,44 @@ def _contracts(conn: sqlite3.Connection, as_of: date) -> Row:
         "   WHERE status = 'accrued') AS rebate_accrued_cents,"
         " (SELECT COALESCE(SUM(rebate_cents), 0) FROM contract_rebate_accruals"
         "   WHERE status = 'credited') AS rebate_credited_cents",
-        (as_of.isoformat(),),
-    )
-    return _section(
-        _by_status(conn, "contracts"),
-        expired_active=int(row["expired_active"]),
-        committed_min_spend_cents=int(row["committed_min_spend_cents"]),
-        rebate_accrued_cents=int(row["rebate_accrued_cents"]),
-        rebate_credited_cents=int(row["rebate_credited_cents"]),
-        call_offs=_section(_by_status(conn, "call_off_orders")),
-    )
-
-
-def _assets(conn: sqlite3.Connection) -> Row:
-    row = _one(
-        conn,
+        (
+            "expired_active",
+            "committed_min_spend_cents",
+            "rebate_accrued_cents",
+            "rebate_credited_cents",
+        ),
+        params=lambda as_of: (as_of.isoformat(),),
+        derive=lambda conn, row, counts: {
+            "call_offs": _section(_by_status(conn, "call_off_orders"))
+        },
+    ),
+    "assets": SectionSpec(
+        "assets",
         "SELECT COALESCE(SUM(cost_cents), 0) AS cost_cents,"
         " COALESCE((SELECT SUM(amount_cents) FROM depreciation_entries), 0)"
         "   AS accumulated_cents"
         " FROM assets WHERE status = 'in_service'",
-    )
-    cost, accumulated = int(row["cost_cents"]), int(row["accumulated_cents"])
-    return _section(
-        _by_status(conn, "assets"),
-        cost_cents=cost,
-        accumulated_cents=accumulated,
-        book_value_cents=cost - accumulated,
-    )
-
-
-def _designs(conn: sqlite3.Connection) -> Row:
-    by_kind = {
-        str(row["kind"]): int(row["n"])
-        for row in fetch_all(conn, "SELECT kind, COUNT(*) AS n FROM designs GROUP BY kind")
-    }
-    row = _one(
-        conn,
+        ("cost_cents", "accumulated_cents"),
+        derive=lambda conn, row, counts: {
+            "book_value_cents": int(row["cost_cents"]) - int(row["accumulated_cents"])
+        },
+    ),
+    "designs": SectionSpec(
+        "designs",
         "SELECT (SELECT COUNT(*) FROM quotes WHERE design_id IS NOT NULL) AS quoted,"
         " (SELECT COUNT(*) FROM hires WHERE design_id IS NOT NULL) AS hired",
-    )
-    return _section(
-        _by_status(conn, "designs"),
-        by_kind=by_kind,
-        quoted=int(row["quoted"]),
-        hired=int(row["hired"]),
-    )
-
-
-def _insurance(conn: sqlite3.Connection, as_of: date) -> Row:
-    row = _one(
-        conn,
+        ("quoted", "hired"),
+        derive=lambda conn, row, counts: {
+            "by_kind": {
+                str(kind_row["kind"]): int(kind_row["n"])
+                for kind_row in fetch_all(
+                    conn, "SELECT kind, COUNT(*) AS n FROM designs GROUP BY kind"
+                )
+            }
+        },
+    ),
+    "insurance": SectionSpec(
+        "insurance_policies",
         "SELECT (SELECT COUNT(*) FROM insurance_policies WHERE status = 'active'"
         "   AND valid_from <= ? AND valid_to >= ?) AS policies_in_force,"
         " (SELECT COUNT(DISTINCT p.kind) FROM insurance_policies p"
@@ -357,21 +330,17 @@ def _insurance(conn: sqlite3.Connection, as_of: date) -> Row:
         "   WHERE status IN ('notified', 'assessed')) AS open_claimed_cents,"
         " (SELECT COALESCE(SUM(amount_settled_cents), 0) FROM insurance_claims"
         "   WHERE status IN ('settled', 'closed')) AS settled_cents",
-        (as_of.isoformat(),) * 5,
-    )
-    return _section(
-        _by_status(conn, "insurance_policies"),
-        claims_by_status=_by_status(conn, "insurance_claims"),
-        policies_in_force=int(row["policies_in_force"]),
-        kinds_lapsed=int(row["kinds_lapsed"]),
-        open_claimed_cents=int(row["open_claimed_cents"]),
-        settled_cents=int(row["settled_cents"]),
-    )
-
-
-def _subcontractors(conn: sqlite3.Connection, as_of: date) -> Row:
-    row = _one(
-        conn,
+        (
+            "policies_in_force",
+            "kinds_lapsed",
+            "open_claimed_cents",
+            "settled_cents",
+        ),
+        params=lambda as_of: (as_of.isoformat(),) * 5,
+        derive=lambda conn, row, counts: {"claims_by_status": _by_status(conn, "insurance_claims")},
+    ),
+    "subcontractors": SectionSpec(
+        "subcontractors",
         "SELECT (SELECT COUNT(*) FROM subcontractors WHERE status = 'active'"
         "   AND (insurance_expires_on IS NULL OR insurance_expires_on < ?))"
         "   AS insurance_not_current,"
@@ -382,22 +351,20 @@ def _subcontractors(conn: sqlite3.Connection, as_of: date) -> Row:
         "   WHERE status = 'approved') AS approved_unpaid_cents,"
         " (SELECT COALESCE(SUM(amount_cents), 0) FROM subcontractor_invoices"
         "   WHERE status = 'disputed') AS disputed_cents",
-        (as_of.isoformat(),),
-    )
-    return _section(
-        _by_status(conn, "subcontractors"),
-        work_orders_by_status=_by_status(conn, "subcontractor_work_orders"),
-        invoices_by_status=_by_status(conn, "subcontractor_invoices"),
-        insurance_not_current=int(row["insurance_not_current"]),
-        open_committed_cents=int(row["open_committed_cents"]),
-        approved_unpaid_cents=int(row["approved_unpaid_cents"]),
-        disputed_cents=int(row["disputed_cents"]),
-    )
-
-
-def _cross_hire(conn: sqlite3.Connection, as_of: date) -> Row:
-    row = _one(
-        conn,
+        (
+            "insurance_not_current",
+            "open_committed_cents",
+            "approved_unpaid_cents",
+            "disputed_cents",
+        ),
+        params=lambda as_of: (as_of.isoformat(),),
+        derive=lambda conn, row, counts: {
+            "work_orders_by_status": _by_status(conn, "subcontractor_work_orders"),
+            "invoices_by_status": _by_status(conn, "subcontractor_invoices"),
+        },
+    ),
+    "cross_hire": SectionSpec(
+        "cross_hire_orders",
         "SELECT COALESCE(SUM(received_quantity - returned_quantity"
         "   - written_off_quantity), 0) AS units_on_hand,"
         " COALESCE(SUM(CASE WHEN period_to < ?"
@@ -405,13 +372,21 @@ def _cross_hire(conn: sqlite3.Connection, as_of: date) -> Row:
         "   ELSE 0 END), 0) AS units_overdue"
         " FROM cross_hire_orders"
         " WHERE status IN ('part_received', 'received', 'part_returned')",
-        (as_of.isoformat(),),
-    )
-    return _section(
-        _by_status(conn, "cross_hire_orders"),
-        units_on_hand=int(row["units_on_hand"]),
-        units_overdue=int(row["units_overdue"]),
-    )
+        ("units_on_hand", "units_overdue"),
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
+}
+
+_pricing = build_section(_SECTIONS["pricing"])
+_notifications = build_section(_SECTIONS["notifications"])
+_labour = build_section(_SECTIONS["labour"])
+_transfers = build_section(_SECTIONS["transfers"])
+_contracts = build_section(_SECTIONS["contracts"])
+_assets = build_section(_SECTIONS["assets"])
+_designs = build_section(_SECTIONS["designs"])
+_insurance = build_section(_SECTIONS["insurance"])
+_subcontractors = build_section(_SECTIONS["subcontractors"])
+_cross_hire = build_section(_SECTIONS["cross_hire"])
 
 
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
@@ -433,13 +408,13 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "quotes": conversion_report(db),
             "inspections": _inspections(db, conn, effective),
             "invoices": _invoices(conn, effective),
-            "pricing": _pricing(conn),
-            "notifications": _notifications(conn),
+            "pricing": _pricing(conn, effective),
+            "notifications": _notifications(conn, effective),
             "labour": _labour(conn, effective),
-            "transfers": _transfers(conn),
+            "transfers": _transfers(conn, effective),
             "contracts": _contracts(conn, effective),
-            "assets": _assets(conn),
-            "designs": _designs(conn),
+            "assets": _assets(conn, effective),
+            "designs": _designs(conn, effective),
             "insurance": _insurance(conn, effective),
             "subcontractors": _subcontractors(conn, effective),
             "cross_hire": _cross_hire(conn, effective),
@@ -456,5 +431,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "intake": intake_section(conn, effective),
             "kpi": kpi_section(conn, effective),
             "reports": reports_section(conn, effective),
+            "webhooks": webhooks_section(conn, effective),
+            "training": training_section(conn, effective),
             "audit": _audit(conn, effective),
         }

@@ -27,14 +27,18 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    reason_arg,
+    text_arg,
 )
 from standfast.money import parse_money
 from standfast.validate import parse_date
 
 _KINDS = ["vehicle", "equipment", "component_batch", "other"]
-_ASSET_ID: tuple[str, dict[str, Any]] = ("asset_id", {"type": int})
-_YEAR: tuple[str, dict[str, Any]] = ("--year", {"type": int, "required": True})
+_ASSET_ID: tuple[str, dict[str, Any]] = id_arg("asset_id")
+_YEAR: tuple[str, dict[str, Any]] = int_arg("--year", required=True)
 _AS_OF: tuple[str, dict[str, Any]] = ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"})
 
 _ASSET_COMMANDS: tuple[CommandSpec, ...] = (
@@ -43,19 +47,19 @@ _ASSET_COMMANDS: tuple[CommandSpec, ...] = (
         "capitalise an asset",
         (
             ("--kind", {"required": True, "choices": _KINDS}),
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             ("--acquired", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--cost", {"required": True, "help": "decimal amount"}),
             ("--residual", {"default": "0", "help": "decimal amount"}),
-            ("--life-months", {"type": int, "required": True}),
+            int_arg("--life-months", required=True),
             (
                 "--method",
                 {"choices": ["straight_line", "reducing_balance"], "default": "straight_line"},
             ),
             ("--reducing-balance-bp", {"type": int, "help": "annual rate bp"}),
-            ("--vehicle-id", {"type": int}),
+            int_arg("--vehicle-id"),
             ("--component-sku", {}),
-            ("--quantity", {"type": int, "default": 1}),
+            int_arg("--quantity", default=1),
             ("--notes", {}),
         ),
     ),
@@ -85,23 +89,23 @@ _ASSET_COMMANDS: tuple[CommandSpec, ...] = (
             _ASSET_ID,
             ("--disposed-on", {"required": True, "help": "ISO YYYY-MM-DD"}),
             ("--proceeds", {"required": True, "help": "decimal amount"}),
-            ("--reason", {"required": True}),
+            reason_arg(),
         ),
     ),
     (
         "capitalise-receipt",
         "capitalise a received batch at purchase cost",
         (
-            ("receipt_id", {"type": int}),
-            ("--sku", {"required": True}),
-            ("--life-months", {"type": int, "required": True}),
+            id_arg("receipt_id"),
+            text_arg("--sku", required=True),
+            int_arg("--life-months", required=True),
             ("--residual", {"default": "0"}),
         ),
     ),
     (
         "register-csv",
         "write the register as CSV",
-        (("--path", {"required": True}), _AS_OF, ("--overwrite", {"action": "store_true"})),
+        (text_arg("--path", required=True), _AS_OF, ("--overwrite", {"action": "store_true"})),
     ),
 )
 
@@ -112,7 +116,7 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
         "scheduled depreciation ahead",
         (
             ("--from-period", {"required": True, "help": "YYYY-MM"}),
-            ("--months", {"type": int, "default": 12}),
+            int_arg("--months", default=12),
         ),
     ),
     ("book-value", "net book value by asset kind", (_AS_OF,)),

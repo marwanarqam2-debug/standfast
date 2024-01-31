@@ -4,7 +4,16 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, add_group, add_reports, date_or_today, make_dispatch
+from standfast.cli_args import (
+    Handler,
+    add_group,
+    add_reports,
+    date_or_today,
+    id_arg,
+    int_arg,
+    make_dispatch,
+    reason_arg,
+)
 from standfast.dispatch import (
     ROUTE_STATUSES,
     cancel_route,
@@ -42,7 +51,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "set site/yard grid coordinates (metres)",
                 (
                     ("kind", {"choices": ["site", "yard"]}),
-                    ("record_id", {"type": int}),
+                    id_arg("record_id"),
                     ("--x", {"type": int, "required": True, "help": "metres east of origin"}),
                     ("--y", {"type": int, "required": True, "help": "metres north of origin"}),
                 ),
@@ -59,13 +68,13 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "sequence deliveries into a draft route",
                 (
                     ("--date", date_arg),
-                    ("--yard-id", {"type": int, "required": True}),
+                    int_arg("--yard-id", required=True),
                     (
                         "--deliveries",
                         {"required": True, "help": "comma-separated delivery ids"},
                     ),
-                    ("--vehicle-id", {"type": int}),
-                    ("--driver-id", {"type": int}),
+                    int_arg("--vehicle-id"),
+                    int_arg("--driver-id"),
                     ("--start", {"default": "07:00", "help": "HH:MM departure"}),
                 ),
             ),
@@ -74,7 +83,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "best vehicle assignment for a day (read-only)",
                 (
                     ("--date", date_arg),
-                    ("--yard-id", {"type": int, "required": True}),
+                    int_arg("--yard-id", required=True),
                     (
                         "--deliveries",
                         {"required": True, "help": "comma-separated delivery ids"},
@@ -86,7 +95,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                     ("--start", {"default": "07:00", "help": "HH:MM departure"}),
                 ),
             ),
-            ("show", "show a route plan", (("route_id", {"type": int}),)),
+            ("show", "show a route plan", (id_arg("route_id"),)),
             (
                 "list",
                 "list route plans",
@@ -98,26 +107,26 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
             (
                 "confirm",
                 "confirm a route (checks load, windows, driving cap)",
-                (("route_id", {"type": int}),),
+                (id_arg("route_id"),),
             ),
             (
                 "complete",
                 "mark a confirmed route completed",
-                (("route_id", {"type": int}),),
+                (id_arg("route_id"),),
             ),
             (
                 "cancel",
                 "cancel a route, freeing its deliveries",
-                (("route_id", {"type": int}), ("--reason", {"required": True})),
+                (id_arg("route_id"), reason_arg()),
             ),
             (
                 "replan",
                 "cancel and re-sequence a route as a fresh draft",
                 (
-                    ("route_id", {"type": int}),
-                    ("--reason", {"required": True}),
-                    ("--vehicle-id", {"type": int}),
-                    ("--driver-id", {"type": int}),
+                    id_arg("route_id"),
+                    reason_arg(),
+                    int_arg("--vehicle-id"),
+                    int_arg("--driver-id"),
                     ("--start", {"help": "HH:MM departure"}),
                 ),
             ),
@@ -137,16 +146,16 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "log",
                 "record a fuel fill",
                 (
-                    ("--vehicle-id", {"type": int, "required": True}),
+                    int_arg("--vehicle-id", required=True),
                     ("--date", date_arg),
-                    ("--odometer-km", {"type": int, "required": True}),
+                    int_arg("--odometer-km", required=True),
                     ("--litres", {"required": True, "help": "decimal litres, e.g. 42.5"}),
                     ("--cost", {"required": True, "help": "decimal amount"}),
                     ("--full-tank", {"action": "store_true", "help": "filled to full"}),
                     ("--notes", {}),
                 ),
             ),
-            ("list", "list fuel fills", (("--vehicle-id", {"type": int}),)),
+            ("list", "list fuel fills", (int_arg("--vehicle-id"),)),
         ),
     )
 
@@ -163,12 +172,12 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
             (
                 "fuel",
                 "fuel cost and consumption per vehicle",
-                (("--vehicle-id", {"type": int}),),
+                (int_arg("--vehicle-id"),),
             ),
             (
                 "fuel-monthly",
                 "fuel cost by month for a year",
-                (("--year", {"type": int, "required": True}),),
+                (int_arg("--year", required=True),),
             ),
         ),
     )

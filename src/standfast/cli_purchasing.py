@@ -20,8 +20,13 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    as_of_arg,
+    id_arg,
+    int_arg,
     make_dispatch,
     optional_date,
+    reason_arg,
+    text_arg,
 )
 from standfast.errors import ValidationError
 from standfast.goods_receipts import (
@@ -72,9 +77,9 @@ def _parse_receipt_lines(values: list[str]) -> list[tuple[str, int]]:
     return lines
 
 
-_SUPPLIER_ID = ("supplier_id", {"type": int})
-_ORDER_ID = ("purchase_order_id", {"type": int})
-_SKU = ("--sku", {"required": True})
+_SUPPLIER_ID = id_arg("supplier_id")
+_ORDER_ID = id_arg("purchase_order_id")
+_SKU = text_arg("--sku", required=True)
 _NOTES: tuple[str, dict[str, Any]] = ("--notes", {})
 _CONTACT: tuple[tuple[str, dict[str, Any]], ...] = (
     ("--contact-name", {}),
@@ -88,7 +93,7 @@ _SUPPLIER_COMMANDS: tuple[CommandSpec, ...] = (
         "add",
         "add a supplier",
         (
-            ("--name", {"required": True}),
+            text_arg("--name", required=True),
             *_CONTACT,
             ("--payment-terms-days", {"type": int, "help": "default: settings"}),
             _NOTES,
@@ -99,7 +104,7 @@ _SUPPLIER_COMMANDS: tuple[CommandSpec, ...] = (
     (
         "update",
         "update supplier details",
-        (_SUPPLIER_ID, ("--name", {}), *_CONTACT, ("--payment-terms-days", {"type": int}), _NOTES),
+        (_SUPPLIER_ID, ("--name", {}), *_CONTACT, int_arg("--payment-terms-days"), _NOTES),
     ),
     (
         "status",
@@ -113,8 +118,8 @@ _SUPPLIER_COMMANDS: tuple[CommandSpec, ...] = (
             _SUPPLIER_ID,
             _SKU,
             ("--unit-price", {"required": True, "help": "decimal amount per unit"}),
-            ("--lead-days", {"type": int, "default": 0}),
-            ("--minimum-order-quantity", {"type": int, "default": 1}),
+            int_arg("--lead-days", default=0),
+            int_arg("--minimum-order-quantity", default=1),
             ("--supplier-sku", {}),
         ),
     ),
@@ -122,7 +127,7 @@ _SUPPLIER_COMMANDS: tuple[CommandSpec, ...] = (
         "prices",
         "list supplier prices, cheapest first",
         (
-            ("--supplier-id", {"type": int}),
+            int_arg("--supplier-id"),
             ("--sku", {}),
             ("--include-inactive", {"action": "store_true"}),
         ),
@@ -135,7 +140,7 @@ _ORDER_COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "draft a purchase order",
         (
-            ("--supplier-id", {"type": int, "required": True}),
+            int_arg("--supplier-id", required=True),
             (
                 "--tax-rate-bp",
                 {"type": int, "help": "tax rate bp, 2000 = 20%% (default: settings)"},
@@ -149,7 +154,7 @@ _ORDER_COMMANDS: tuple[CommandSpec, ...] = (
         (
             _ORDER_ID,
             _SKU,
-            ("--quantity", {"type": int, "required": True}),
+            int_arg("--quantity", required=True),
             ("--unit-price", {"help": "override the supplier price (decimal)"}),
         ),
     ),
@@ -163,7 +168,7 @@ _ORDER_COMMANDS: tuple[CommandSpec, ...] = (
                 "--status",
                 {"choices": ["draft", "sent", "part_received", "received", "cancelled"]},
             ),
-            ("--supplier-id", {"type": int}),
+            int_arg("--supplier-id"),
         ),
     ),
     (
@@ -180,7 +185,7 @@ _ORDER_COMMANDS: tuple[CommandSpec, ...] = (
         "cancel an order or its outstanding remainder",
         (
             _ORDER_ID,
-            ("--reason", {"required": True}),
+            reason_arg(),
             ("--date", {"help": "cancelled date, ISO YYYY-MM-DD (default: today)"}),
         ),
     ),
@@ -199,8 +204,8 @@ _ORDER_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 _RECEIPT_COMMANDS: tuple[CommandSpec, ...] = (
-    ("show", "show one goods receipt", (("receipt_id", {"type": int}),)),
-    ("list", "list goods receipts", (("--purchase-order-id", {"type": int}),)),
+    ("show", "show one goods receipt", (id_arg("receipt_id"),)),
+    ("list", "list goods receipts", (int_arg("--purchase-order-id"),)),
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
@@ -209,7 +214,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "purchase-order-ageing",
         "open purchase orders by age and overdue bucket",
-        (("--as-of", {"help": "ISO date (default: today)"}),),
+        (as_of_arg(),),
     ),
 )
 

@@ -34,7 +34,7 @@ def test_upgrade_v25_to_v28(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == 31
+    assert db.initialise() == 33
     with db.read() as read_conn:
         customer = read_conn.execute("SELECT name FROM customers").fetchone()
         assert customer[0] == "Acme"
@@ -47,4 +47,4 @@ def test_upgrade_v25_to_v28(tmp_path: Path) -> None:
         }
     assert {"hp_agreements", "waste_consignments", "gate_movements"} <= tables
     # Idempotent: a second initialise changes nothing.
-    assert db.initialise() == 31
+    assert db.initialise() == 33

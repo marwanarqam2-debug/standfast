@@ -10,7 +10,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    text_arg,
 )
 from standfast.tagged_reports import (
     missing_tagged_units,
@@ -36,10 +39,10 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "register",
         "name one pooled unit with a barcode/RFID code",
         (
-            ("--code", {"required": True}),
-            ("--sku", {"required": True}),
+            text_arg("--code", required=True),
+            text_arg("--sku", required=True),
             ("--serial", {}),
-            ("--location-id", {"type": int}),
+            int_arg("--location-id"),
             ("--notes", {}),
         ),
     ),
@@ -48,13 +51,13 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "register a numbered run of tags atomically",
         (
             ("--code-prefix", {"required": True, "help": "e.g. TAG-"}),
-            ("--start", {"type": int, "default": 1}),
-            ("--count", {"type": int, "required": True}),
-            ("--sku", {"required": True}),
-            ("--location-id", {"type": int}),
+            int_arg("--start", default=1),
+            int_arg("--count", required=True),
+            text_arg("--sku", required=True),
+            int_arg("--location-id"),
         ),
     ),
-    ("show", "show a tagged unit with scan history", (("unit_id", {"type": int}),)),
+    ("show", "show a tagged unit with scan history", (id_arg("unit_id"),)),
     (
         "list",
         "list tagged units",
@@ -67,22 +70,22 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "scan",
         "record a scan: out/in/inspection/damage/lost/found/retire",
         (
-            ("unit_id", {"type": int}),
+            id_arg("unit_id"),
             ("event", {"choices": [event for event in SCAN_EVENTS if event != "register"]}),
-            ("--hire-id", {"type": int}),
-            ("--location-id", {"type": int}),
+            int_arg("--hire-id"),
+            int_arg("--location-id"),
             ("--notes", {}),
         ),
     ),
     (
         "notes",
         "replace a unit's notes",
-        (("unit_id", {"type": int}), ("--notes", {"required": True})),
+        (id_arg("unit_id"), text_arg("--notes", required=True)),
     ),
     (
         "history",
         "recent scan events, optionally for one code",
-        (("--code", {}), ("--limit", {"type": int, "default": 100})),
+        (("--code", {}), int_arg("--limit", default=100)),
     ),
 )
 
@@ -97,7 +100,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "in-yard units not scanned recently",
         (
             ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
-            ("--stale-days", {"type": int, "default": 90}),
+            int_arg("--stale-days", default=90),
         ),
     ),
     ("tagged-summary", "tag counts and pool reconciliation", ()),

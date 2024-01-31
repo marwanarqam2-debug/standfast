@@ -16,6 +16,8 @@ nothing new.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
@@ -232,6 +234,72 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
     return result
 
 
+@dataclass(frozen=True)
+class _DueSpec:
+    """One customer-facing due reminder: query, template, dedupe."""
+
+    template_code: str
+    entity_type: str
+    id_field: str
+    query: str
+    params: Callable[[date, str], tuple[Any, ...]]
+    variables: Callable[[Row], dict[str, Any]]
+    dedupe_key: Callable[[Row], str]
+    due_field: str
+
+
+_DUE_SPECS: tuple[_DueSpec, ...] = (
+    _DueSpec(
+        "inspection_due",
+        "hire",
+        "hire_id",
+        "SELECT h.id AS hire_id, h.reference, h.customer_id,"
+        " COALESCE(latest.next_due_date, h.start_date) AS next_due_date"
+        " FROM hires h"
+        " LEFT JOIN (SELECT hire_id, MAX(next_due_date) AS next_due_date"
+        "            FROM inspections GROUP BY hire_id) latest"
+        "   ON latest.hire_id = h.id"
+        " WHERE h.status = 'on_hire'"
+        " AND COALESCE(latest.next_due_date, h.start_date) <= ?"
+        " ORDER BY next_due_date, h.id",
+        lambda as_of, horizon: (horizon,),
+        lambda row: {"hire_reference": row["reference"], "next_due_date": row["next_due_date"]},
+        lambda row: f"hire:{row['hire_id']}:inspection:{row['next_due_date']}",
+        "next_due_date",
+    ),
+    _DueSpec(
+        "quote_expiring",
+        "quote",
+        "id",
+        "SELECT * FROM quotes WHERE status = 'sent'"
+        " AND valid_until >= ? AND valid_until <= ? ORDER BY valid_until, id",
+        lambda as_of, horizon: (as_of.isoformat(), horizon),
+        lambda row: {"quote_reference": row["reference"], "valid_until": row["valid_until"]},
+        lambda row: f"quote:{row['id']}:expiring:{row['valid_until']}",
+        "valid_until",
+    ),
+    _DueSpec(
+        "delivery_scheduled",
+        "delivery",
+        "id",
+        "SELECT d.*, h.customer_id FROM deliveries d"
+        " JOIN hires h ON h.id = d.hire_id"
+        " WHERE d.status = 'planned' AND d.scheduled_date >= ?"
+        " AND d.scheduled_date <= ? ORDER BY d.scheduled_date, d.id",
+        lambda as_of, horizon: (as_of.isoformat(), horizon),
+        lambda row: {
+            "kind": row["kind"],
+            "delivery_reference": row["reference"],
+            "scheduled_date": row["scheduled_date"],
+            "window_start": row["window_start"],
+            "window_end": row["window_end"],
+        },
+        lambda row: f"delivery:{row['id']}:scheduled:{row['scheduled_date']}",
+        "scheduled_date",
+    ),
+)
+
+
 def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int = 7) -> Row:
     """Queue inspection-due, quote-expiring and delivery reminders."""
     actor = require_actor(actor)
@@ -242,99 +310,28 @@ def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int
     result["as_of"] = as_of.isoformat()
     result["within_days"] = within_days
     with db.transaction() as conn:
-        inspections = fetch_all(
-            conn,
-            "SELECT h.id AS hire_id, h.reference, h.customer_id,"
-            " COALESCE(latest.next_due_date, h.start_date) AS next_due_date"
-            " FROM hires h"
-            " LEFT JOIN (SELECT hire_id, MAX(next_due_date) AS next_due_date"
-            "            FROM inspections GROUP BY hire_id) latest"
-            "   ON latest.hire_id = h.id"
-            " WHERE h.status = 'on_hire'"
-            " AND COALESCE(latest.next_due_date, h.start_date) <= ?"
-            " ORDER BY next_due_date, h.id",
-            (horizon,),
-        )
-        customers = _customer_map(conn, {int(row["customer_id"]) for row in inspections})
-        for row in inspections:
-            customer = customers[int(row["customer_id"])]
-            _queue_for_customer(
-                conn,
-                db,
-                actor=actor,
-                customer=customer,
-                template_code="inspection_due",
-                variables={
-                    "hire_reference": row["reference"],
-                    "company_name": company,
-                    "customer_name": customer["name"],
-                    "next_due_date": row["next_due_date"],
-                },
-                dedupe_key=f"hire:{row['hire_id']}:inspection:{row['next_due_date']}",
-                entity_type="hire",
-                entity_id=int(row["hire_id"]),
-                due_on=str(row["next_due_date"]),
-                result=result,
-            )
-        quotes = fetch_all(
-            conn,
-            "SELECT * FROM quotes WHERE status = 'sent'"
-            " AND valid_until >= ? AND valid_until <= ? ORDER BY valid_until, id",
-            (as_of.isoformat(), horizon),
-        )
-        customers = _customer_map(conn, {int(q["customer_id"]) for q in quotes})
-        for quote in quotes:
-            customer = customers[int(quote["customer_id"])]
-            _queue_for_customer(
-                conn,
-                db,
-                actor=actor,
-                customer=customer,
-                template_code="quote_expiring",
-                variables={
-                    "quote_reference": quote["reference"],
-                    "company_name": company,
-                    "customer_name": customer["name"],
-                    "valid_until": quote["valid_until"],
-                },
-                dedupe_key=f"quote:{quote['id']}:expiring:{quote['valid_until']}",
-                entity_type="quote",
-                entity_id=int(quote["id"]),
-                due_on=str(quote["valid_until"]),
-                result=result,
-            )
-        deliveries = fetch_all(
-            conn,
-            "SELECT d.*, h.customer_id FROM deliveries d"
-            " JOIN hires h ON h.id = d.hire_id"
-            " WHERE d.status = 'planned' AND d.scheduled_date >= ?"
-            " AND d.scheduled_date <= ? ORDER BY d.scheduled_date, d.id",
-            (as_of.isoformat(), horizon),
-        )
-        customers = _customer_map(conn, {int(d["customer_id"]) for d in deliveries})
-        for delivery in deliveries:
-            customer = customers[int(delivery["customer_id"])]
-            _queue_for_customer(
-                conn,
-                db,
-                actor=actor,
-                customer=customer,
-                template_code="delivery_scheduled",
-                variables={
-                    "kind": delivery["kind"],
-                    "delivery_reference": delivery["reference"],
-                    "company_name": company,
-                    "customer_name": customer["name"],
-                    "scheduled_date": delivery["scheduled_date"],
-                    "window_start": delivery["window_start"],
-                    "window_end": delivery["window_end"],
-                },
-                dedupe_key=(f"delivery:{delivery['id']}:scheduled:{delivery['scheduled_date']}"),
-                entity_type="delivery",
-                entity_id=int(delivery["id"]),
-                due_on=str(delivery["scheduled_date"]),
-                result=result,
-            )
+        for spec in _DUE_SPECS:
+            rows = fetch_all(conn, spec.query, spec.params(as_of, horizon))
+            customers = _customer_map(conn, {int(row["customer_id"]) for row in rows})
+            for row in rows:
+                customer = customers[int(row["customer_id"])]
+                _queue_for_customer(
+                    conn,
+                    db,
+                    actor=actor,
+                    customer=customer,
+                    template_code=spec.template_code,
+                    variables={
+                        **spec.variables(row),
+                        "company_name": company,
+                        "customer_name": customer["name"],
+                    },
+                    dedupe_key=spec.dedupe_key(row),
+                    entity_type=spec.entity_type,
+                    entity_id=int(row[spec.id_field]),
+                    due_on=str(row[spec.due_field]),
+                    result=result,
+                )
     return result
 
 

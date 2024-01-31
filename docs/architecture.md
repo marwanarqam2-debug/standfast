@@ -1,7 +1,8 @@
 # Architecture
 
 Standfast is a layered, single-process Python application over one SQLite
-database file. There is no server and no network surface.
+database file. The only network surfaces are opt-in and explicit: the
+local API server and webhook dispatch, both operator-invoked.
 
 ## Layers
 
@@ -204,6 +205,21 @@ cli_kpi.py      KPI commands and reports
 report_builder.py allowlisted report spec validation, versioned CRUD
 report_run.py   bound-parameter report runs, text/CSV/JSON rendering
 cli_report_builder.py report-builder commands
+api.py          JSON-RPC dispatch over domain services (closed registry)
+api_server.py   stdlib HTTP shell: loopback, token auth, body limits
+cli_api.py      api methods/serve commands
+webhooks.py     subscriptions, closed event types, secret references
+webhook_sync.py audit trail -> outbox events, exactly once
+webhook_dispatch.py signed delivery, backoff, dead-letter
+webhook_reports.py delivery health and dead letters
+cli_webhooks.py webhook commands and delivery report
+training_courses.py course catalogue and session scheduling
+training_bookings.py capacity, waitlist promotion, clash checks
+training_completion.py atomic results, records, explicit card grants
+training_matrix.py member x required-card states, expiry forecast
+cli_training.py training records, courses, sessions, matrix commands
+schema_v32.py   migration 32 (webhook subscriptions, events, attempts)
+schema_v33.py   migration 33 (training courses, sessions, bookings)
 schema_v29.py   migration 29 (intake batches/orders/lines)
 schema_v30.py   migration 30 (KPI snapshots, values, thresholds)
 schema_v31.py   migration 31 (report definitions and history)

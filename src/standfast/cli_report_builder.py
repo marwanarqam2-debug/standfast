@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from standfast.cli_args import CommandSpec, Handler, add_group, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, add_group, id_arg, make_dispatch, text_arg
 from standfast.errors import DatabaseError, ValidationError
 from standfast.report_builder import (
     create_definition,
@@ -29,22 +29,22 @@ _SPEC_ARGS = (
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     ("catalogue", "entities and columns a report may name", ()),
-    ("create", "save a report definition", (("--name", {"required": True}), *_SPEC_ARGS)),
+    ("create", "save a report definition", (text_arg("--name", required=True), *_SPEC_ARGS)),
     ("list", "list saved reports", (("--status", {}),)),
-    ("show", "show one saved report", (("definition_id", {"type": int}),)),
+    ("show", "show one saved report", (id_arg("definition_id"),)),
     (
         "update",
         "replace a report spec (new version, history kept)",
-        (("definition_id", {"type": int}), *_SPEC_ARGS),
+        (id_arg("definition_id"), *_SPEC_ARGS),
     ),
-    ("archive", "archive a saved report", (("definition_id", {"type": int}),)),
-    ("restore", "restore an archived report", (("definition_id", {"type": int}),)),
-    ("history", "spec versions of a saved report", (("definition_id", {"type": int}),)),
+    ("archive", "archive a saved report", (id_arg("definition_id"),)),
+    ("restore", "restore an archived report", (id_arg("definition_id"),)),
+    ("history", "spec versions of a saved report", (id_arg("definition_id"),)),
     (
         "run",
         "run a saved report to text, CSV or JSON",
         (
-            ("definition_id", {"type": int}),
+            id_arg("definition_id"),
             ("--format", {"choices": ["text", "csv", "json"], "default": "text"}),
             ("--output", {"help": "write the rendering to this file (0600)"}),
             ("--overwrite", {"action": "store_true"}),

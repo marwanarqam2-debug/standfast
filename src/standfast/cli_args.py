@@ -92,3 +92,39 @@ def add_reports(report: Any, commands: tuple[CommandSpec, ...]) -> None:
     """Register report subcommands from declarative specs."""
     for spec in commands:
         _add_command(report, spec)
+
+
+# Shared argument specs: the same id/date/reason arguments recur in
+# every command group; stating them once keeps help text identical.
+ArgSpec = tuple[str, dict[str, Any]]
+
+
+def id_arg(name: str) -> ArgSpec:
+    """A positional integer id argument."""
+    return (name, {"type": int})
+
+
+def int_arg(name: str, *, required: bool = False, default: int | None = None) -> ArgSpec:
+    kwargs: dict[str, Any] = {"type": int}
+    if required:
+        kwargs["required"] = True
+    if default is not None:
+        kwargs["default"] = default
+    return (name, kwargs)
+
+
+def text_arg(name: str, *, required: bool = False, help_text: str | None = None) -> ArgSpec:
+    kwargs: dict[str, Any] = {}
+    if required:
+        kwargs["required"] = True
+    if help_text is not None:
+        kwargs["help"] = help_text
+    return (name, kwargs)
+
+
+def as_of_arg() -> ArgSpec:
+    return ("--as-of", {"help": "ISO date (default: today)"})
+
+
+def reason_arg() -> ArgSpec:
+    return ("--reason", {"required": True})

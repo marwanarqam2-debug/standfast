@@ -6,6 +6,39 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.0] - 2023-12-25
+
+### Added
+
+- Webhook outbox (migration 32): subscriptions with a closed event
+  list and secret references (environment variable names, never
+  secrets), events synced exactly once from the audit trail,
+  explicit signed dispatch (HMAC-SHA256) with exponential backoff
+  and dead-lettering, retry/cancel, delivery-health report, and
+  dead-letter ops reminders. See docs/webhooks.md.
+- Training planning (migration 33): courses, sessions and bookings
+  with capacity, waitlist promotion and clash checks; atomic
+  completion feeding training records and, only when explicit,
+  certification grants; member-by-requirement training matrix,
+  session-fill and expiry-forecast reports, attendance document,
+  and session reminders.
+- Local JSON-RPC API: closed method registry over the domain
+  services (availability, hires, quotes, invoices, metrics,
+  health, webhooks, training), bearer-token auth with a required
+  actor header, typed params, body limits, loopback bind by
+  default. See docs/api.md.
+- Settings `training.warning_days` and
+  `webhooks.default_max_attempts` (25 settings); notification
+  templates for webhook dead letters and training sessions (17);
+  export now covers 85 entities; metrics gained webhook/training
+  sections; doctor now runs 42 checks; KPIs now 27.
+
+### Changed
+
+- Notification ops/expiry/due reminders, metrics sections, the KPI
+  registry and the settings registry are spec tables: adding a
+  reminder, section, KPI or setting is adding a row.
+
 ## [0.19.0] - 2023-12-25
 
 ### Added

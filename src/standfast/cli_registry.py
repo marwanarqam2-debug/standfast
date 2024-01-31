@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from standfast import (
     cli_analytics,
+    cli_api,
     cli_assets,
     cli_backup,
     cli_budgets,
@@ -50,7 +51,9 @@ from standfast import (
     cli_system,
     cli_tagged,
     cli_tenders,
+    cli_training,
     cli_transfers,
+    cli_webhooks,
     cli_workshop,
     cli_yards,
 )
@@ -100,4 +103,7 @@ CLI_MODULES = (
     cli_intake,
     cli_kpi,
     cli_report_builder,
+    cli_webhooks,
+    cli_training,
+    cli_api,
 )

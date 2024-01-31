@@ -1,34 +1,187 @@
-"""Operations reminders: inspections due, quotes expiring, deliveries.
+"""Operations reminders queued to the company email address.
 
 Split from :mod:`standfast.notification_generators` at the
 customer-facing/operations seam; re-exported there so existing
-imports keep working.
+imports keep working. Each reminder kind is one spec row: the query
+that finds due work, how a row becomes template variables, and the
+dedupe key that makes re-running the generator a no-op. Record
+only -- nothing is sent.
 """
 
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
-from standfast.notification_generators import _result, _tally
-from standfast.notifications import queue_notification
+from standfast.notification_generators import _queue_internal, _result
 from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_all
 from standfast.validate import require_actor
 
 
-def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
-    """Queue internal reminders: stale timesheets, ageing transfers,
-    subcontractor insurance expiring within 30 days (or lapsed), and
-    cross-hire still on hand past its period end.
+@dataclass(frozen=True)
+class _OpsSpec:
+    template_code: str
+    entity_type: str
+    query: str
+    params: Callable[[date], tuple[Any, ...]]
+    variables: Callable[[Row, date], dict[str, Any]]
+    dedupe_key: Callable[[Row], str]
+    due_on: Callable[[Row, date], str]
 
-    A draft/rejected timesheet whose week has ended, and a submitted
-    sheet awaiting approval for over three days, each queue once per
-    status. Transfers in transit for over seven days queue once.
-    Subcontractor insurance queues once per expiry date, cross-hire
-    once per period end, so a renewal or extension re-arms the
-    reminder instead of being swallowed by the old dedupe key.
-    Recipient is the company email setting; without one, reminders
-    are counted as skipped, never queued to nowhere.
+
+def _iso(day: date, offset: int = 0) -> str:
+    return (day + timedelta(days=offset)).isoformat()
+
+
+_SPECS: tuple[_OpsSpec, ...] = (
+    _OpsSpec(
+        "timesheet_overdue",
+        "timesheet",
+        "SELECT t.id, t.week_start, t.status, m.name AS member_name"
+        " FROM timesheets t JOIN crew_members m ON m.id = t.member_id"
+        " WHERE (t.status IN ('draft', 'rejected') AND t.week_start <= ?)"
+        " OR (t.status = 'submitted' AND substr(t.submitted_at, 1, 10) <= ?)"
+        " ORDER BY t.week_start, t.id",
+        lambda as_of: (_iso(as_of, -7), _iso(as_of, -3)),
+        lambda row, as_of: {
+            "timesheet_id": row["id"],
+            "member_name": row["member_name"],
+            "week_start": row["week_start"],
+            "status": row["status"],
+        },
+        lambda row: f"timesheet:{row['id']}:overdue:{row['status']}",
+        lambda row, as_of: as_of.isoformat(),
+    ),
+    _OpsSpec(
+        "transfer_ageing",
+        "transfer_order",
+        "SELECT o.id, o.reference, o.dispatched_at, fy.name AS from_yard,"
+        " ty.name AS to_yard,"
+        " SUM(l.quantity - l.received_quantity - l.variance_quantity)"
+        "  AS in_transit_units"
+        " FROM transfer_orders o"
+        " JOIN yards fy ON fy.id = o.from_yard_id"
+        " JOIN yards ty ON ty.id = o.to_yard_id"
+        " JOIN transfer_order_lines l ON l.transfer_order_id = o.id"
+        " WHERE o.status IN ('dispatched', 'part_received')"
+        " AND substr(o.dispatched_at, 1, 10) <= ?"
+        " GROUP BY o.id ORDER BY o.dispatched_at, o.id",
+        lambda as_of: (_iso(as_of, -7),),
+        lambda row, as_of: {
+            "transfer_reference": row["reference"],
+            "from_yard": row["from_yard"],
+            "to_yard": row["to_yard"],
+            "in_transit_units": row["in_transit_units"],
+            "dispatched_at": str(row["dispatched_at"])[:10],
+        },
+        lambda row: f"transfer:{row['id']}:ageing",
+        lambda row, as_of: as_of.isoformat(),
+    ),
+    _OpsSpec(
+        "subcontractor_insurance_expiring",
+        "subcontractor",
+        "SELECT id, reference, name, trade, insurance_expires_on"
+        " FROM subcontractors WHERE status = 'active'"
+        " AND insurance_expires_on IS NOT NULL AND insurance_expires_on <= ?"
+        " ORDER BY insurance_expires_on, id",
+        lambda as_of: (_iso(as_of, 30),),
+        lambda row, as_of: {
+            "subcontractor_reference": row["reference"],
+            "subcontractor_name": row["name"],
+            "trade": row["trade"],
+            "insurance_expires_on": row["insurance_expires_on"],
+        },
+        lambda row: f"subcontractor:{row['id']}:insurance:{row['insurance_expires_on']}",
+        lambda row, as_of: str(row["insurance_expires_on"]),
+    ),
+    _OpsSpec(
+        "cross_hire_overdue",
+        "cross_hire_order",
+        "SELECT o.id, o.reference, o.supplier_name, o.period_to, c.sku AS sku,"
+        " o.received_quantity - o.returned_quantity - o.written_off_quantity"
+        "  AS units_on_hand"
+        " FROM cross_hire_orders o JOIN components c ON c.id = o.component_id"
+        " WHERE o.status IN ('part_received', 'received', 'part_returned')"
+        " AND o.period_to < ?"
+        " AND o.received_quantity - o.returned_quantity"
+        "     - o.written_off_quantity > 0"
+        " ORDER BY o.period_to, o.id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "cross_hire_reference": row["reference"],
+            "supplier_name": row["supplier_name"],
+            "units_on_hand": row["units_on_hand"],
+            "sku": row["sku"],
+            "period_to": row["period_to"],
+        },
+        lambda row: f"cross_hire:{row['id']}:overdue:{row['period_to']}",
+        lambda row, as_of: str(row["period_to"]),
+    ),
+    _OpsSpec(
+        "webhook_dead_letter",
+        "webhook_event",
+        "SELECT e.id, e.event_type, e.last_error, s.name AS subscription_name"
+        " FROM webhook_events e"
+        " JOIN webhook_subscriptions s ON s.id = e.subscription_id"
+        " WHERE e.status = 'dead' ORDER BY e.id",
+        lambda as_of: (),
+        lambda row, as_of: {
+            "subscription_name": row["subscription_name"],
+            "event_id": row["id"],
+            "event_type": row["event_type"],
+            "last_error": row["last_error"] or "unknown",
+        },
+        lambda row: f"webhook:{row['id']}:dead",
+        lambda row, as_of: as_of.isoformat(),
+    ),
+    _OpsSpec(
+        "training_session_reminder",
+        "training_session",
+        "SELECT s.id, s.starts_on, s.start_time, s.end_time, s.location,"
+        " c.code AS course_code, c.title AS course_title,"
+        " (SELECT COUNT(*) FROM training_bookings b WHERE b.session_id = s.id"
+        "   AND b.status = 'booked') AS booked_count,"
+        " (SELECT COUNT(*) FROM training_bookings b WHERE b.session_id = s.id"
+        "   AND b.status = 'waitlisted') AS waitlist_count"
+        " FROM training_sessions s JOIN training_courses c ON c.id = s.course_id"
+        " WHERE s.status = 'scheduled' AND s.starts_on >= ? AND s.starts_on <= ?"
+        " ORDER BY s.starts_on, s.id",
+        lambda as_of: (as_of.isoformat(), _iso(as_of, 7)),
+        lambda row, as_of: {
+            "course_code": row["course_code"],
+            "course_title": row["course_title"],
+            "starts_on": row["starts_on"],
+            "start_time": row["start_time"],
+            "end_time": row["end_time"],
+            "location": row["location"] or "the yard",
+            "booked_count": row["booked_count"],
+            "waitlist_count": row["waitlist_count"],
+        },
+        lambda row: f"training_session:{row['id']}:reminder",
+        lambda row, as_of: str(row["starts_on"]),
+    ),
+)
+
+
+def _due_rows(conn: sqlite3.Connection, as_of: date) -> list[tuple[_OpsSpec, list[Row]]]:
+    return [(spec, fetch_all(conn, spec.query, spec.params(as_of))) for spec in _SPECS]
+
+
+def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Queue internal reminders for work that needs chasing.
+
+    Stale timesheets, ageing transfers, subcontractor insurance
+    expiring within 30 days (or lapsed), cross-hire still on hand
+    past its period end, dead-lettered webhook events, and training
+    sessions starting within a week. Dedupe keys re-arm when the
+    underlying fact changes (a renewal, an extension, a new status)
+    instead of being swallowed by the old key. Recipient is the
+    company email setting; without one, reminders are counted as
+    skipped, never queued to nowhere.
     """
     actor = require_actor(actor)
     profile = company_profile(db)
@@ -36,153 +189,24 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     recipient = str(profile["email"] or "") or None
     result = _result()
     result["as_of"] = as_of.isoformat()
-    week_ended_before = (as_of - timedelta(days=7)).isoformat()
-    submitted_before = (as_of - timedelta(days=3)).isoformat()
-    dispatched_before = (as_of - timedelta(days=7)).isoformat()
-    insurance_horizon = (as_of + timedelta(days=30)).isoformat()
     with db.transaction() as conn:
-        sheets = fetch_all(
-            conn,
-            "SELECT t.id, t.week_start, t.status, t.submitted_at,"
-            " m.name AS member_name FROM timesheets t"
-            " JOIN crew_members m ON m.id = t.member_id"
-            " WHERE (t.status IN ('draft', 'rejected') AND t.week_start <= ?)"
-            " OR (t.status = 'submitted' AND substr(t.submitted_at, 1, 10) <= ?)"
-            " ORDER BY t.week_start, t.id",
-            (week_ended_before, submitted_before),
-        )
-        transfers = fetch_all(
-            conn,
-            "SELECT o.id, o.reference, o.dispatched_at,"
-            " fy.name AS from_yard, ty.name AS to_yard,"
-            " SUM(l.quantity - l.received_quantity - l.variance_quantity)"
-            "  AS in_transit_units"
-            " FROM transfer_orders o"
-            " JOIN yards fy ON fy.id = o.from_yard_id"
-            " JOIN yards ty ON ty.id = o.to_yard_id"
-            " JOIN transfer_order_lines l ON l.transfer_order_id = o.id"
-            " WHERE o.status IN ('dispatched', 'part_received')"
-            " AND substr(o.dispatched_at, 1, 10) <= ?"
-            " GROUP BY o.id ORDER BY o.dispatched_at, o.id",
-            (dispatched_before,),
-        )
-        subcontractors = fetch_all(
-            conn,
-            "SELECT id, reference, name, trade, insurance_expires_on"
-            " FROM subcontractors WHERE status = 'active'"
-            " AND insurance_expires_on IS NOT NULL"
-            " AND insurance_expires_on <= ?"
-            " ORDER BY insurance_expires_on, id",
-            (insurance_horizon,),
-        )
-        cross_hires = fetch_all(
-            conn,
-            "SELECT o.id, o.reference, o.supplier_name, o.period_to,"
-            " c.sku AS sku,"
-            " o.received_quantity - o.returned_quantity"
-            "  - o.written_off_quantity AS units_on_hand"
-            " FROM cross_hire_orders o"
-            " JOIN components c ON c.id = o.component_id"
-            " WHERE o.status IN ('part_received', 'received', 'part_returned')"
-            " AND o.period_to < ?"
-            " AND o.received_quantity - o.returned_quantity"
-            "     - o.written_off_quantity > 0"
-            " ORDER BY o.period_to, o.id",
-            (as_of.isoformat(),),
-        )
+        due = _due_rows(conn, as_of)
         if recipient is None:
-            result["skipped_no_recipient"] += (
-                len(sheets) + len(transfers) + len(subcontractors) + len(cross_hires)
-            )
+            result["skipped_no_recipient"] += sum(len(rows) for _spec, rows in due)
             return result
-        for sheet in sheets:
-            queued = queue_notification(
-                conn,
-                db,
-                actor=actor,
-                template_code="timesheet_overdue",
-                customer_id=None,
-                recipient=recipient,
-                channel="email",
-                variables={
-                    "timesheet_id": sheet["id"],
-                    "member_name": sheet["member_name"],
-                    "week_start": sheet["week_start"],
-                    "status": sheet["status"],
-                    "company_name": company,
-                },
-                dedupe_key=f"timesheet:{sheet['id']}:overdue:{sheet['status']}",
-                entity_type="timesheet",
-                entity_id=int(sheet["id"]),
-                due_on=as_of.isoformat(),
-            )
-            _tally(result, queued)
-        for transfer in transfers:
-            queued = queue_notification(
-                conn,
-                db,
-                actor=actor,
-                template_code="transfer_ageing",
-                customer_id=None,
-                recipient=recipient,
-                channel="email",
-                variables={
-                    "transfer_reference": transfer["reference"],
-                    "from_yard": transfer["from_yard"],
-                    "to_yard": transfer["to_yard"],
-                    "in_transit_units": transfer["in_transit_units"],
-                    "dispatched_at": str(transfer["dispatched_at"])[:10],
-                    "company_name": company,
-                },
-                dedupe_key=f"transfer:{transfer['id']}:ageing",
-                entity_type="transfer_order",
-                entity_id=int(transfer["id"]),
-                due_on=as_of.isoformat(),
-            )
-            _tally(result, queued)
-        for firm in subcontractors:
-            queued = queue_notification(
-                conn,
-                db,
-                actor=actor,
-                template_code="subcontractor_insurance_expiring",
-                customer_id=None,
-                recipient=recipient,
-                channel="email",
-                variables={
-                    "subcontractor_reference": firm["reference"],
-                    "subcontractor_name": firm["name"],
-                    "trade": firm["trade"],
-                    "insurance_expires_on": firm["insurance_expires_on"],
-                    "company_name": company,
-                },
-                dedupe_key=(f"subcontractor:{firm['id']}:insurance:{firm['insurance_expires_on']}"),
-                entity_type="subcontractor",
-                entity_id=int(firm["id"]),
-                due_on=str(firm["insurance_expires_on"]),
-            )
-            _tally(result, queued)
-        for order in cross_hires:
-            queued = queue_notification(
-                conn,
-                db,
-                actor=actor,
-                template_code="cross_hire_overdue",
-                customer_id=None,
-                recipient=recipient,
-                channel="email",
-                variables={
-                    "cross_hire_reference": order["reference"],
-                    "supplier_name": order["supplier_name"],
-                    "units_on_hand": order["units_on_hand"],
-                    "sku": order["sku"],
-                    "period_to": order["period_to"],
-                    "company_name": company,
-                },
-                dedupe_key=f"cross_hire:{order['id']}:overdue:{order['period_to']}",
-                entity_type="cross_hire_order",
-                entity_id=int(order["id"]),
-                due_on=str(order["period_to"]),
-            )
-            _tally(result, queued)
+        for spec, rows in due:
+            for row in rows:
+                _queue_internal(
+                    conn,
+                    db,
+                    actor=actor,
+                    recipient=recipient,
+                    template_code=spec.template_code,
+                    variables={**spec.variables(row, as_of), "company_name": company},
+                    dedupe_key=spec.dedupe_key(row),
+                    entity_type=spec.entity_type,
+                    entity_id=int(row["id"]),
+                    due_on=spec.due_on(row, as_of),
+                    result=result,
+                )
     return result

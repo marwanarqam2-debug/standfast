@@ -11,7 +11,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     date_or_today,
+    id_arg,
+    int_arg,
     make_dispatch,
+    reason_arg,
 )
 from standfast.errors import DatabaseError, ValidationError
 from standfast.intake import get_batch, get_order, import_intake, list_batches, list_orders
@@ -31,27 +34,27 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         ),
     ),
     ("batches", "list received intake batches", (("--source", {}),)),
-    ("batch", "show one batch with its orders", (("batch_id", {"type": int}),)),
+    ("batch", "show one batch with its orders", (id_arg("batch_id"),)),
     (
         "orders",
         "list intake orders",
-        (("--status", {}), ("--batch-id", {"type": int})),
+        (("--status", {}), int_arg("--batch-id")),
     ),
-    ("order", "show one intake order", (("order_id", {"type": int}),)),
+    ("order", "show one intake order", (id_arg("order_id"),)),
     (
         "accept",
         "accept a pending order into a draft hire/quote",
-        (("order_id", {"type": int}),),
+        (id_arg("order_id"),),
     ),
     (
         "reject",
         "reject a pending order with a reason",
-        (("order_id", {"type": int}), ("--reason", {"required": True})),
+        (id_arg("order_id"), reason_arg()),
     ),
     (
         "accept-batch",
         "accept every pending order in a batch",
-        (("batch_id", {"type": int}),),
+        (id_arg("batch_id"),),
     ),
 )
 
