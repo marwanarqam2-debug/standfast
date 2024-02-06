@@ -129,6 +129,8 @@ FITTING_WEIGHTS_KG: dict[str, float] = {
     "anchors": 2.5,
     "needles": 26.2,
     "ladders": 15.0,
+    "sheeting_sheets": 9.0,
+    "head_plates": 2.4,
 }
 
 #: Erection handling time per component, in minutes, used only for the
@@ -155,6 +157,12 @@ HANDLING_MINUTES: dict[str, float] = {
     "anchors": 8.0,
     "needles": 15.0,
     "ladders": 10.0,
+    "roof_beams": 15.0,
+    "rafters": 8.0,
+    "purlins": 3.0,
+    "sheeting_sheets": 6.0,
+    "props": 5.0,
+    "head_plates": 2.0,
 }
 
 #: Dismantling is estimated at this fraction of erection time: the

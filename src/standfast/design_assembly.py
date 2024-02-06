@@ -69,11 +69,28 @@ VARIANT_LABELS: dict[str, str] = {
     "anchors": "Anchors",
     "needles": "Needle beams",
     "ladders": "Access ladders",
+    "roof_beams": "Roof beams",
+    "rafters": "Rafters",
+    "purlins": "Purlins",
+    "sheeting_sheets": "Sheeting sheets",
+    "props": "Props",
+    "head_plates": "Head plates",
 }
 
 #: Items weighed by tube length in the structure, not by piece count.
 TUBE_ITEMS = frozenset(
-    {"standards", "ledgers", "transoms", "guardrails", "diagonal_bracing", "ties"}
+    {
+        "standards",
+        "ledgers",
+        "transoms",
+        "guardrails",
+        "diagonal_bracing",
+        "ties",
+        "roof_beams",
+        "rafters",
+        "purlins",
+        "props",
+    }
 )
 #: Items weighed by board length.
 BOARD_ITEMS = frozenset({"boards", "toe_boards", "landing_boards"})
