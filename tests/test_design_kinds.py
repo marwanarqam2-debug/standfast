@@ -16,6 +16,13 @@ def test_every_kind_computes_from_a_spec() -> None:
         "loading_bay": {"width_m": "4", "depth_m": "2", "height_m": "6"},
         "cantilever": {"projection_m": "2", "width_m": "4"},
         "chimney_saddle": {"chimney_width_m": "1", "chimney_depth_m": "1"},
+        "temporary_roof": {"span_m": "10", "length_m": "20"},
+        "propping": {
+            "length_m": "10",
+            "width_m": "6",
+            "height_m": "3",
+            "imposed_load_kg_per_m2": "500",
+        },
     }
     for kind, spec in specs.items():
         result = compute_design(kind, spec)
