@@ -26,6 +26,22 @@ def test_design_variant_commands(capsys, tmp_path) -> None:
             ("design", "chimney-saddle", "--chimney-width", "1", "--chimney-depth", "1"),
             "chimney_saddle",
         ),
+        (("design", "temporary-roof", "--span", "10", "--length", "20"), "temporary_roof"),
+        (
+            (
+                "design",
+                "propping",
+                "--length",
+                "10",
+                "--width",
+                "6",
+                "--height",
+                "3",
+                "--imposed-load",
+                "500",
+            ),
+            "propping",
+        ),
     ]
     for argv, kind in cases:
         code, payload = run(capsys, tmp_path, *argv, actor=None)
@@ -34,7 +50,7 @@ def test_design_variant_commands(capsys, tmp_path) -> None:
         assert "not structural certification" in payload["disclaimer"]  # type: ignore[index]
     code, payload = run(capsys, tmp_path, "design", "kinds", actor=None)
     assert code == 0
-    assert len(payload) == 6  # type: ignore[arg-type]
+    assert len(payload) == 8  # type: ignore[arg-type]
 
 
 def test_design_save_revise_compare_trace_flow(capsys, tmp_path) -> None:

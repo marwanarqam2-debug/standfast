@@ -94,6 +94,28 @@ _KIND_FLAGS: dict[str, tuple[str, list[tuple[str, str, bool, type, Any, list[str
             ("--needles", "needles", False, int, None, None),
         ],
     ),
+    "temporary_roof": (
+        "temporary-roof",
+        [
+            ("--span", "span_m", True, str, None, None),
+            ("--length", "length_m", True, str, None, None),
+            ("--pitch", "pitch_degrees", False, str, "15", None),
+            ("--eaves-height", "eaves_height_m", False, str, "6", None),
+            ("--bay-length", "bay_length_m", False, str, "2.0", None),
+            ("--sheeting", "sheeting", False, str, "corrugated", ["corrugated", "tarpaulin"]),
+        ],
+    ),
+    "propping": (
+        "propping",
+        [
+            ("--length", "length_m", True, str, None, None),
+            ("--width", "width_m", True, str, None, None),
+            ("--height", "height_m", True, str, None, None),
+            ("--imposed-load", "imposed_load_kg_per_m2", True, str, None, None),
+            ("--prop-capacity", "prop_capacity_kg", False, str, "2000", None),
+            ("--max-spacing", "max_spacing_m", False, str, "1.8", None),
+        ],
+    ),
     "chimney_saddle": (
         "chimney-saddle",
         [
