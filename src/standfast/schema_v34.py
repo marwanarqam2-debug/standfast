@@ -13,7 +13,8 @@ The same migration rebuilds ``designs`` to widen its kind CHECK
 for the temporary-roof and propping take-offs. SQLite cannot
 alter a CHECK, so the table is renamed, recreated, copied and
 dropped -- safe under the migration runner's foreign-keys-off
-plus foreign_key_check procedure.
+plus foreign_key_check procedure. legacy_alter_table stops the
+rename rewriting hires/quotes foreign keys to the old table name.
 """
 
 from __future__ import annotations
@@ -56,7 +57,9 @@ CREATE INDEX idx_compliance_due ON compliance_obligations(status, due_on);
 CREATE INDEX idx_compliance_kind ON compliance_obligations(kind, status);
 CREATE INDEX idx_compliance_owner ON compliance_obligations(owner, status);
 CREATE INDEX idx_compliance_parent ON compliance_obligations(parent_obligation_id);
+PRAGMA legacy_alter_table = ON;
 ALTER TABLE designs RENAME TO designs_pre_v34;
+PRAGMA legacy_alter_table = OFF;
 CREATE TABLE designs (
     id INTEGER PRIMARY KEY,
     reference TEXT NOT NULL UNIQUE,
