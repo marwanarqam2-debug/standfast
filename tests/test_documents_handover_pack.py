@@ -82,3 +82,9 @@ def test_pack_manifest_saves_numbered(db: Database, actor: str, tmp_path) -> Non
     result = save_document(db, actor=actor, document=document, output=tmp_path / "pack.txt")
     assert result["number"] == "HPACK-000001"
     assert "Handover Pack Manifest HPACK-000001" in (tmp_path / "pack.txt").read_text()
+
+
+def test_handover_pack_cli(cli) -> None:
+    assert cli("init")[0] == 0
+    code, _out, _ = cli("document", "handover-pack", "999")
+    assert code == 1
