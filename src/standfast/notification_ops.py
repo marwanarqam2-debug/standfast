@@ -164,6 +164,25 @@ _SPECS: tuple[_OpsSpec, ...] = (
         lambda row: f"training_session:{row['id']}:reminder",
         lambda row, as_of: str(row["starts_on"]),
     ),
+    _OpsSpec(
+        "compliance_due",
+        "compliance_obligation",
+        "SELECT id, reference, kind, title, owner, due_on"
+        " FROM compliance_obligations WHERE status = 'open'"
+        " AND due_on <= date(?, '+' || warning_days || ' days')"
+        " ORDER BY due_on, id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "obligation_reference": row["reference"],
+            "obligation_kind": row["kind"],
+            "obligation_title": row["title"],
+            "owner": row["owner"],
+            "due_on": row["due_on"],
+            "state": "overdue" if str(row["due_on"]) < as_of.isoformat() else "due soon",
+        },
+        lambda row: f"compliance:{row['id']}:{row['due_on']}",
+        lambda row, as_of: str(row["due_on"]),
+    ),
 )
 
 
@@ -177,7 +196,8 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     Stale timesheets, ageing transfers, subcontractor insurance
     expiring within 30 days (or lapsed), cross-hire still on hand
     past its period end, dead-lettered webhook events, and training
-    sessions starting within a week. Dedupe keys re-arm when the
+    sessions starting within a week, and compliance obligations
+    overdue or inside their warning window. Dedupe keys re-arm when the
     underlying fact changes (a renewal, an extension, a new status)
     instead of being swallowed by the old key. Recipient is the
     company email setting; without one, reminders are counted as
