@@ -313,6 +313,12 @@ _ENTITY_SPEC: dict[str, str] = {
         "id session_id member_id status result training_record_id certification_id "
         "booked_by booked_at decided_by decided_at cancel_reason"
     ),
+    "compliance_obligations": (
+        "id reference kind title owner due_on recurrence_months warning_days "
+        "status source_type source_key entity_type entity_id "
+        "parent_obligation_id notes created_by created_at completed_by "
+        "completed_at completion_notes cancelled_by cancelled_at cancel_reason"
+    ),
 }
 
 # entity -> (table, columns in export order)
