@@ -34,6 +34,7 @@ from standfast.analytics.metrics_operations import (
     _section,
     budgets_section,
     build_section,
+    compliance_section,
     credit_section,
     dispatch_section,
     environment_section,
@@ -433,5 +434,6 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "reports": reports_section(conn, effective),
             "webhooks": webhooks_section(conn, effective),
             "training": training_section(conn, effective),
+            "compliance": compliance_section(conn, effective),
             "audit": _audit(conn, effective),
         }
