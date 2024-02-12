@@ -316,6 +316,31 @@ _SPECS_AFTER_DESIGNS: tuple[CheckSpec, ...] = (
         "{n} attended booking(s) without a training record",
     ),
     (
+        "compliance_derived_sources_exist",
+        "SELECT COUNT(*) AS n FROM compliance_obligations o"
+        " WHERE o.source_type = 'derived' AND ("
+        "  (o.entity_type = 'insurance_policy' AND NOT EXISTS"
+        "    (SELECT 1 FROM insurance_policies p WHERE p.id = o.entity_id))"
+        "  OR (o.entity_type = 'crew_certification' AND NOT EXISTS"
+        "    (SELECT 1 FROM crew_certifications c WHERE c.id = o.entity_id))"
+        "  OR (o.entity_type = 'maintenance_schedule' AND NOT EXISTS"
+        "    (SELECT 1 FROM maintenance_schedules m WHERE m.id = o.entity_id))"
+        "  OR (o.entity_type = 'inspection' AND NOT EXISTS"
+        "    (SELECT 1 FROM inspections i WHERE i.id = o.entity_id)))",
+        "every derived compliance obligation points at a real source",
+        "{n} derived compliance obligation(s) whose source has vanished",
+    ),
+    (
+        "compliance_recurrence_chain",
+        "SELECT COUNT(*) AS n FROM compliance_obligations child"
+        " JOIN compliance_obligations parent"
+        "   ON parent.id = child.parent_obligation_id"
+        " WHERE parent.status != 'completed' OR parent.kind != child.kind"
+        " OR child.due_on <= parent.due_on",
+        "every recurring obligation follows a completed parent of its kind",
+        "{n} compliance obligation(s) with a broken recurrence chain",
+    ),
+    (
         "gate_movements_not_stale",
         "SELECT COUNT(*) AS n FROM gate_movements WHERE exited_at IS NULL AND entered_at < "
         "strftime('%Y-%m-%dT%H:%M', 'now', '-7 days')",
