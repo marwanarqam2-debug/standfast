@@ -10,10 +10,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -33,7 +33,6 @@ from standfast.compliance_reports import (
     compliance_calendar,
     compliance_months,
 )
-from standfast.validate import parse_date
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -101,61 +100,17 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("compliance", "add"): lambda db, args, actor: create_obligation(
-        db,
-        actor=actor(args),
-        kind=args.kind,
-        title=args.title,
-        owner=args.owner,
-        due_on=parse_date(args.due_on, field="due date"),
-        recurrence_months=args.recurrence_months,
-        warning_days=args.warning_days,
-        notes=args.notes,
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
-    ("compliance", "list"): lambda db, args, actor: list_obligations(
-        db,
-        kind=args.kind,
-        owner=args.owner,
-        status=args.status,
-        due_before=optional_date(args.due_before, "due-before date"),
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
-    ("compliance", "show"): lambda db, args, actor: get_obligation(
-        db, args.obligation_id, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("compliance", "complete"): lambda db, args, actor: complete_obligation(
-        db,
-        actor=actor(args),
-        obligation_id=args.obligation_id,
-        notes=args.notes,
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
-    ("compliance", "cancel"): lambda db, args, actor: cancel_obligation(
-        db,
-        actor=actor(args),
-        obligation_id=args.obligation_id,
-        reason=args.reason,
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
-    ("compliance", "sync"): lambda db, args, actor: sync_derived_obligations(
-        db, actor=actor(args), owner=args.owner
-    ),
-    ("compliance", "calendar"): lambda db, args, actor: compliance_calendar(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("report", "compliance-calendar"): lambda db, args, actor: compliance_calendar(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("report", "compliance-owners"): lambda db, args, actor: compliance_by_owner(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("report", "compliance-kinds"): lambda db, args, actor: compliance_by_kind(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("report", "compliance-months"): lambda db, args, actor: compliance_months(
-        db, as_of=optional_date(args.as_of, "as-of date"), months=args.months
-    ),
+    ("compliance", "add"): bind(create_obligation, dates=("as_of",), required_dates=("due_on",)),
+    ("compliance", "list"): bind(list_obligations, dates=("due_before", "as_of")),
+    ("compliance", "show"): bind(get_obligation, dates=("as_of",)),
+    ("compliance", "complete"): bind(complete_obligation, dates=("as_of",)),
+    ("compliance", "cancel"): bind(cancel_obligation, dates=("as_of",)),
+    ("compliance", "sync"): bind(sync_derived_obligations),
+    ("compliance", "calendar"): bind(compliance_calendar, dates=("as_of",)),
+    ("report", "compliance-calendar"): bind(compliance_calendar, dates=("as_of",)),
+    ("report", "compliance-owners"): bind(compliance_by_owner, dates=("as_of",)),
+    ("report", "compliance-kinds"): bind(compliance_by_kind, dates=("as_of",)),
+    ("report", "compliance-months"): bind(compliance_months, dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
