@@ -63,6 +63,7 @@ def bind(
     *,
     dates: tuple[str, ...] = (),
     required_dates: tuple[str, ...] = (),
+    today_dates: tuple[str, ...] = (),
     rename: dict[str, str] | None = None,
     consts: dict[str, Any] | None = None,
 ) -> Handler:
@@ -72,7 +73,7 @@ def bind(
     ``func(db, actor=actor(args), x=args.x, when=optional_date(...))``.
     The binding rule is stated once here: parameters after ``db``
     take the same-named argument, ``actor`` takes the actor
-    callable's result, ``dates``/``required_dates`` parse ISO date
+    callable's result, ``dates``/``required_dates``/``today_dates`` parse ISO date
     arguments, ``rename`` maps a parameter to a differently named
     argument, and ``consts`` supplies fixed values. A parameter
     with a default and no matching argument keeps its default.
@@ -95,6 +96,8 @@ def bind(
                     value = optional_date(value, name.replace("_", " "))
                 elif name in required_dates:
                     value = parse_date(value, field=name.replace("_", " "))
+                elif name in today_dates:
+                    value = date_or_today(value, name.replace("_", " "))
                 kwargs[name] = value
             elif parameter.default is parameter.empty:
                 raise AttributeError(f"{func.__name__} parameter {name!r} has no CLI argument")
