@@ -15,6 +15,7 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -39,7 +40,6 @@ from standfast.training_courses import (
     set_course_status,
 )
 from standfast.training_matrix import expiry_forecast, session_fill_report, training_matrix
-from standfast.validate import parse_date
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -266,93 +266,28 @@ def _matrix(
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("training", "record"): lambda db, args, actor: record_training(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        title=args.title,
-        completed_on=parse_date(args.completed_on, field="completed date"),
-        provider=args.provider,
-        expires_on=optional_date(args.expires_on, "expiry date"),
-        result=args.result,
-        code=args.code,
-        reference=args.reference,
-        notes=args.notes,
+    ("training", "record"): bind(
+        record_training, dates=("expires_on",), required_dates=("completed_on",)
     ),
-    ("training", "list"): lambda db, args, actor: list_training(
-        db, member_id=args.member_id, crew_id=args.crew_id, result=args.result
-    ),
-    ("training", "expiring"): lambda db, args, actor: expiring_training(
-        db,
-        as_of=optional_date(args.as_of, "as-of date"),
-        within_days=args.within_days,
-    ),
-    ("training", "course-add"): lambda db, args, actor: create_course(
-        db,
-        actor=actor(args),
-        code=args.code,
-        title=args.title,
-        duration_minutes=args.duration_minutes,
-        provider=args.provider,
-        certification_code=args.certification_code,
-        validity_months=args.validity_months,
-        notes=args.notes,
-    ),
-    ("training", "courses"): lambda db, args, actor: list_courses(db, status=args.status),
-    ("training", "course"): lambda db, args, actor: get_course(db, args.course_id),
-    ("training", "course-status"): lambda db, args, actor: set_course_status(
-        db, actor=actor(args), course_id=args.course_id, status=args.status
-    ),
-    ("training", "session-add"): lambda db, args, actor: schedule_session(
-        db,
-        actor=actor(args),
-        course_code=args.course_code,
-        starts_on=parse_date(args.starts_on, field="session date"),
-        start_time=args.start_time,
-        end_time=args.end_time,
-        capacity=args.capacity,
-        location=args.location,
-        trainer=args.trainer,
-        notes=args.notes,
-    ),
-    ("training", "sessions"): lambda db, args, actor: list_sessions(
-        db,
-        status=args.status,
-        course_code=args.course_code,
-        from_date=optional_date(args.from_date, "from date"),
-        to_date=optional_date(args.to_date, "to date"),
-    ),
-    ("training", "session"): lambda db, args, actor: get_session(db, args.session_id),
-    ("training", "session-cancel"): lambda db, args, actor: cancel_session(
-        db, actor=actor(args), session_id=args.session_id, reason=args.reason
-    ),
-    ("training", "session-reschedule"): lambda db, args, actor: reschedule_session(
-        db,
-        actor=actor(args),
-        session_id=args.session_id,
-        starts_on=parse_date(args.starts_on, field="session date"),
-        start_time=args.start_time,
-        end_time=args.end_time,
-        reason=args.reason,
-    ),
-    ("training", "book"): lambda db, args, actor: book_member(
-        db, actor=actor(args), session_id=args.session_id, member_id=args.member_id
-    ),
-    ("training", "bookings"): lambda db, args, actor: list_bookings(
-        db, session_id=args.session_id, member_id=args.member_id, status=args.status
-    ),
-    ("training", "booking-cancel"): lambda db, args, actor: cancel_booking(
-        db, actor=actor(args), booking_id=args.booking_id, reason=args.reason
-    ),
+    ("training", "list"): bind(list_training),
+    ("training", "expiring"): bind(expiring_training, dates=("as_of",)),
+    ("training", "course-add"): bind(create_course),
+    ("training", "courses"): bind(list_courses),
+    ("training", "course"): bind(get_course),
+    ("training", "course-status"): bind(set_course_status),
+    ("training", "session-add"): bind(schedule_session, required_dates=("starts_on",)),
+    ("training", "sessions"): bind(list_sessions, dates=("from_date", "to_date")),
+    ("training", "session"): bind(get_session),
+    ("training", "session-cancel"): bind(cancel_session),
+    ("training", "session-reschedule"): bind(reschedule_session, required_dates=("starts_on",)),
+    ("training", "book"): bind(book_member),
+    ("training", "bookings"): bind(list_bookings),
+    ("training", "booking-cancel"): bind(cancel_booking),
     ("training", "complete"): _complete,
     ("training", "matrix"): _matrix,
     ("report", "training-matrix"): _matrix,
-    ("report", "training-expiry"): lambda db, args, actor: expiry_forecast(
-        db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
-    ),
-    ("report", "training-sessions"): lambda db, args, actor: session_fill_report(
-        db, from_date=optional_date(args.from_date, "from date")
-    ),
+    ("report", "training-expiry"): bind(expiry_forecast, dates=("as_of",)),
+    ("report", "training-sessions"): bind(session_fill_report, dates=("from_date",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
