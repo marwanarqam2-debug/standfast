@@ -20,11 +20,10 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
-    date_or_today,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -235,21 +234,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         price_list_id=args.price_list_id,
         notes=args.notes,
     ),
-    ("contract", "show"): lambda db, args, actor: get_contract(
-        db, args.contract_id, as_of=optional_date(args.as_of, "as-of")
-    ),
-    ("contract", "list"): lambda db, args, actor: list_contracts(
-        db,
-        customer_id=args.customer_id,
-        status=args.status,
-        as_of=optional_date(args.as_of, "as-of"),
-    ),
-    ("contract", "activate"): lambda db, args, actor: activate_contract(
-        db, actor=actor(args), contract_id=args.contract_id
-    ),
-    ("contract", "terminate"): lambda db, args, actor: terminate_contract(
-        db, actor=actor(args), contract_id=args.contract_id, reason=args.reason
-    ),
+    ("contract", "show"): bind(get_contract, dates=("as_of",)),
+    ("contract", "list"): bind(list_contracts, dates=("as_of",)),
+    ("contract", "activate"): bind(activate_contract),
+    ("contract", "terminate"): bind(terminate_contract),
     ("contract", "rebate-tier"): lambda db, args, actor: set_rebate_tier(
         db,
         actor=actor(args),
@@ -263,41 +251,21 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         contract_id=args.contract_id,
         threshold_cents=parse_money(args.threshold, field="threshold"),
     ),
-    ("contract", "accruals"): lambda db, args, actor: list_accruals(
-        db, contract_id=args.contract_id
-    ),
+    ("contract", "accruals"): bind(list_accruals),
     ("contract", "spend"): lambda db, args, actor: contract_spend(db, **_period(args)),
     ("contract", "rebate-preview"): lambda db, args, actor: rebate_preview(db, **_period(args)),
     ("contract", "rebate-accrue"): lambda db, args, actor: accrue_rebate(
         db, actor=actor(args), **_period(args)
     ),
-    ("contract", "spend-by-month"): lambda db, args, actor: spend_by_month(
-        db, contract_id=args.contract_id
+    ("contract", "spend-by-month"): bind(spend_by_month),
+    ("contract", "commitment"): bind(commitment_report, today_dates=("as_of",)),
+    ("contract", "shortfall-invoice"): bind(shortfall_invoice, today_dates=("as_of",)),
+    ("contract", "renew"): bind(
+        renew_contract,
+        required_dates=("starts_on", "ends_on"),
+        rename={"starts_on": "starts", "ends_on": "ends"},
     ),
-    ("contract", "commitment"): lambda db, args, actor: commitment_report(
-        db, contract_id=args.contract_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("contract", "shortfall-invoice"): lambda db, args, actor: shortfall_invoice(
-        db,
-        actor=actor(args),
-        contract_id=args.contract_id,
-        as_of=date_or_today(args.as_of, "as-of"),
-    ),
-    ("contract", "renew"): lambda db, args, actor: renew_contract(
-        db,
-        actor=actor(args),
-        contract_id=args.contract_id,
-        starts_on=parse_date(args.starts, field="start date"),
-        ends_on=parse_date(args.ends, field="end date"),
-        title=args.title,
-    ),
-    ("contract", "rebate-credit"): lambda db, args, actor: credit_accrual(
-        db,
-        actor=actor(args),
-        accrual_id=args.accrual_id,
-        invoice_id=args.invoice_id,
-        issued_on=date_or_today(args.issued_on, "issued-on"),
-    ),
+    ("contract", "rebate-credit"): bind(credit_accrual, today_dates=("issued_on",)),
     ("call-off", "create"): lambda db, args, actor: create_call_off(
         db,
         actor=actor(args),
@@ -308,29 +276,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         site_id=args.site_id,
         notes=args.notes,
     ),
-    ("call-off", "show"): lambda db, args, actor: get_call_off(db, args.order_id),
-    ("call-off", "list"): lambda db, args, actor: list_call_offs(
-        db, contract_id=args.contract_id, status=args.status
-    ),
-    ("call-off", "place"): lambda db, args, actor: place_call_off(
-        db, actor=actor(args), order_id=args.order_id
-    ),
-    ("call-off", "fulfil"): lambda db, args, actor: fulfil_call_off(
-        db, actor=actor(args), order_id=args.order_id
-    ),
-    ("call-off", "add-line"): lambda db, args, actor: add_call_off_line(
-        db, actor=actor(args), order_id=args.order_id, sku=args.sku, quantity=args.quantity
-    ),
-    ("call-off", "remove-line"): lambda db, args, actor: remove_call_off_line(
-        db, actor=actor(args), order_id=args.order_id, sku=args.sku
-    ),
-    ("call-off", "cancel"): lambda db, args, actor: cancel_call_off(
-        db, actor=actor(args), order_id=args.order_id, reason=args.reason
-    ),
-    ("report", "rebate-liability"): lambda db, args, actor: rebate_liability_report(db),
-    ("report", "contract-expiry"): lambda db, args, actor: expiry_report(
-        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-    ),
+    ("call-off", "show"): bind(get_call_off),
+    ("call-off", "list"): bind(list_call_offs),
+    ("call-off", "place"): bind(place_call_off),
+    ("call-off", "fulfil"): bind(fulfil_call_off),
+    ("call-off", "add-line"): bind(add_call_off_line),
+    ("call-off", "remove-line"): bind(remove_call_off_line),
+    ("call-off", "cancel"): bind(cancel_call_off),
+    ("report", "rebate-liability"): bind(rebate_liability_report),
+    ("report", "contract-expiry"): bind(expiry_report, today_dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)

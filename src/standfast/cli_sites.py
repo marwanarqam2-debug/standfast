@@ -5,9 +5,8 @@ from __future__ import annotations
 
 from standfast.cli_args import (
     Handler,
-    date_or_today,
+    bind,
     make_dispatch,
-    optional_date,
 )
 from standfast.cli_sites_register import register, register_reports
 from standfast.site_access import (
@@ -56,78 +55,38 @@ from standfast.validate import parse_date
 __all__ = ["dispatch", "register", "register_reports"]
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("induction", "record"): lambda db, args, actor: record_induction(
-        db,
-        actor=actor(args),
-        site_id=args.site_id,
-        member_id=args.member_id,
-        inducted_on=parse_date(args.inducted, field="inducted date"),
-        expires_on=parse_date(args.expires, field="expiry date"),
-        inducted_by=args.by,
-        reference=args.reference,
+    ("induction", "record"): bind(
+        record_induction,
+        required_dates=("inducted_on", "expires_on"),
+        rename={"inducted_on": "inducted", "expires_on": "expires", "inducted_by": "by"},
     ),
-    ("induction", "show"): lambda db, args, actor: get_induction(
-        db, args.induction_id, as_of=optional_date(args.as_of, "as-of")
+    ("induction", "show"): bind(get_induction, dates=("as_of",)),
+    ("induction", "list"): bind(list_inductions, dates=("as_of",)),
+    ("induction", "revoke"): bind(
+        revoke_induction, required_dates=("revoked_on",), rename={"revoked_on": "on"}
     ),
-    ("induction", "list"): lambda db, args, actor: list_inductions(
-        db,
-        site_id=args.site_id,
-        member_id=args.member_id,
-        as_of=optional_date(args.as_of, "as-of"),
+    ("induction", "renew"): bind(
+        renew_induction,
+        required_dates=("expires_on",),
+        rename={"expires_on": "expires", "inducted_by": "by"},
     ),
-    ("induction", "revoke"): lambda db, args, actor: revoke_induction(
-        db,
-        actor=actor(args),
-        induction_id=args.induction_id,
-        revoked_on=parse_date(args.on, field="revoke date"),
-        reason=args.reason,
+    ("induction", "check-crew"): bind(
+        check_crew_inducted, today_dates=("on_date",), rename={"on_date": "date"}
     ),
-    ("induction", "renew"): lambda db, args, actor: renew_induction(
-        db,
-        actor=actor(args),
-        induction_id=args.induction_id,
-        expires_on=parse_date(args.expires, field="expiry date"),
-        inducted_by=args.by,
+    ("access", "register"): bind(register_access_item),
+    ("access", "show"): bind(get_access_item),
+    ("access", "list"): bind(list_access_items, dates=("as_of",)),
+    ("access", "issue"): bind(
+        issue_access_item,
+        dates=("due_back_on",),
+        required_dates=("issued_on",),
+        rename={"issued_on": "on", "due_back_on": "due_back"},
     ),
-    ("induction", "check-crew"): lambda db, args, actor: check_crew_inducted(
-        db,
-        site_id=args.site_id,
-        crew_id=args.crew_id,
-        on_date=date_or_today(args.date, "date"),
+    ("access", "return"): bind(
+        return_access_item, required_dates=("returned_on",), rename={"returned_on": "on"}
     ),
-    ("access", "register"): lambda db, args, actor: register_access_item(
-        db,
-        actor=actor(args),
-        site_id=args.site_id,
-        kind=args.kind,
-        label=args.label,
-        reference=args.reference,
-        notes=args.notes,
-    ),
-    ("access", "show"): lambda db, args, actor: get_access_item(db, args.item_id),
-    ("access", "list"): lambda db, args, actor: list_access_items(
-        db, site_id=args.site_id, as_of=optional_date(args.as_of, "as-of")
-    ),
-    ("access", "issue"): lambda db, args, actor: issue_access_item(
-        db,
-        actor=actor(args),
-        item_id=args.item_id,
-        member_id=args.member_id,
-        issued_on=parse_date(args.on, field="issued date"),
-        due_back_on=optional_date(args.due_back, "due back date"),
-    ),
-    ("access", "return"): lambda db, args, actor: return_access_item(
-        db,
-        actor=actor(args),
-        item_id=args.item_id,
-        returned_on=parse_date(args.on, field="returned date"),
-    ),
-    ("access", "lost"): lambda db, args, actor: report_access_lost(
-        db,
-        actor=actor(args),
-        item_id=args.item_id,
-        lost_on=parse_date(args.on, field="lost date"),
-        reason=args.reason,
+    ("access", "lost"): bind(
+        report_access_lost, required_dates=("lost_on",), rename={"lost_on": "on"}
     ),
     ("toolbox", "record"): lambda db, args, actor: record_toolbox_talk(
         db,
@@ -140,96 +99,39 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         job_id=args.job_id,
         notes=args.notes,
     ),
-    ("toolbox", "show"): lambda db, args, actor: get_toolbox_talk(db, args.talk_id),
-    ("toolbox", "list"): lambda db, args, actor: list_toolbox_talks(
-        db, site_id=args.site_id, member_id=args.member_id
+    ("toolbox", "show"): bind(get_toolbox_talk),
+    ("toolbox", "list"): bind(list_toolbox_talks),
+    ("diary", "add"): bind(
+        add_diary_entry, required_dates=("entry_date",), rename={"entry_date": "date"}
     ),
-    ("diary", "add"): lambda db, args, actor: add_diary_entry(
-        db,
-        actor=actor(args),
-        site_id=args.site_id,
-        entry_date=parse_date(args.date, field="entry date"),
-        entry=args.entry,
-        category=args.category,
-        hire_id=args.hire_id,
-        job_id=args.job_id,
+    ("diary", "list"): bind(list_diary_entries),
+    ("weather", "record"): bind(
+        record_weather_delay, required_dates=("delay_date",), rename={"delay_date": "date"}
     ),
-    ("diary", "list"): lambda db, args, actor: list_diary_entries(
-        db, site_id=args.site_id, hire_id=args.hire_id, category=args.category
+    ("weather", "list"): bind(list_weather_delays),
+    ("weather", "apply"): bind(apply_weather_reschedule),
+    ("snag", "raise"): bind(
+        raise_snag,
+        dates=("due_on",),
+        required_dates=("raised_on",),
+        rename={"raised_on": "on", "due_on": "due"},
     ),
-    ("weather", "record"): lambda db, args, actor: record_weather_delay(
-        db,
-        actor=actor(args),
-        job_id=args.job_id,
-        delay_date=parse_date(args.date, field="delay date"),
-        condition=args.condition,
-        lost_minutes=args.lost_minutes,
-        notes=args.notes,
+    ("snag", "show"): bind(get_snag),
+    ("snag", "list"): bind(list_snags, dates=("as_of",)),
+    ("snag", "start"): bind(start_snag, required_dates=("on_date",), rename={"on_date": "on"}),
+    ("snag", "rectify"): bind(rectify_snag, required_dates=("on_date",), rename={"on_date": "on"}),
+    ("snag", "verify"): bind(verify_snag, required_dates=("on_date",), rename={"on_date": "on"}),
+    ("snag", "reopen"): bind(reopen_snag, required_dates=("on_date",), rename={"on_date": "on"}),
+    ("snag", "reject"): bind(reject_snag, required_dates=("on_date",), rename={"on_date": "on"}),
+    ("report", "induction-expiry"): bind(induction_expiry_report, today_dates=("as_of",)),
+    ("report", "access-overdue"): bind(access_overdue_report, today_dates=("as_of",)),
+    ("report", "weather-delays"): bind(
+        weather_delay_report, required_dates=("date_from", "date_to")
     ),
-    ("weather", "list"): lambda db, args, actor: list_weather_delays(db, job_id=args.job_id),
-    ("weather", "apply"): lambda db, args, actor: apply_weather_reschedule(
-        db, actor=actor(args), delay_id=args.delay_id
+    ("report", "toolbox-attendance"): bind(
+        toolbox_attendance_report, required_dates=("date_from", "date_to")
     ),
-    ("snag", "raise"): lambda db, args, actor: raise_snag(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        title=args.title,
-        raised_on=parse_date(args.on, field="raised date"),
-        severity=args.severity,
-        description=args.description,
-        due_on=optional_date(args.due, "due date"),
-        assigned_to=args.assigned_to,
-    ),
-    ("snag", "show"): lambda db, args, actor: get_snag(db, args.snag_id),
-    ("snag", "list"): lambda db, args, actor: list_snags(
-        db,
-        hire_id=args.hire_id,
-        status=args.status,
-        as_of=optional_date(args.as_of, "as-of"),
-    ),
-    ("snag", "start"): lambda db, args, actor: start_snag(
-        db, actor=actor(args), snag_id=args.snag_id, on_date=parse_date(args.on, field="date")
-    ),
-    ("snag", "rectify"): lambda db, args, actor: rectify_snag(
-        db,
-        actor=actor(args),
-        snag_id=args.snag_id,
-        on_date=parse_date(args.on, field="date"),
-        notes=args.notes,
-    ),
-    ("snag", "verify"): lambda db, args, actor: verify_snag(
-        db, actor=actor(args), snag_id=args.snag_id, on_date=parse_date(args.on, field="date")
-    ),
-    ("snag", "reopen"): lambda db, args, actor: reopen_snag(
-        db, actor=actor(args), snag_id=args.snag_id, on_date=parse_date(args.on, field="date")
-    ),
-    ("snag", "reject"): lambda db, args, actor: reject_snag(
-        db,
-        actor=actor(args),
-        snag_id=args.snag_id,
-        on_date=parse_date(args.on, field="date"),
-        reason=args.reason,
-    ),
-    ("report", "induction-expiry"): lambda db, args, actor: induction_expiry_report(
-        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-    ),
-    ("report", "access-overdue"): lambda db, args, actor: access_overdue_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "weather-delays"): lambda db, args, actor: weather_delay_report(
-        db,
-        date_from=parse_date(args.date_from, field="from date"),
-        date_to=parse_date(args.date_to, field="to date"),
-    ),
-    ("report", "toolbox-attendance"): lambda db, args, actor: toolbox_attendance_report(
-        db,
-        date_from=parse_date(args.date_from, field="from date"),
-        date_to=parse_date(args.date_to, field="to date"),
-    ),
-    ("report", "snags"): lambda db, args, actor: snag_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("report", "snags"): bind(snag_report, today_dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
