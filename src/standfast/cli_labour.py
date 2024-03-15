@@ -9,10 +9,10 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
-    optional_date,
     reason_arg,
 )
 from standfast.labour_reports import (
@@ -45,7 +45,6 @@ from standfast.timesheets import (
     list_timesheets,
     remove_entry,
 )
-from standfast.validate import parse_date
 
 _TIMESHEET_COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -217,115 +216,38 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("timesheet", "crew-week"): lambda db, args, actor: create_crew_week(
-        db,
-        actor=actor(args),
-        crew_id=args.crew_id,
-        week_start=parse_date(args.week_start, field="week start"),
+    ("timesheet", "crew-week"): bind(create_crew_week, required_dates=("week_start",)),
+    ("timesheet", "create"): bind(create_timesheet, required_dates=("week_start",)),
+    ("timesheet", "add-entry"): bind(
+        add_entry, required_dates=("entry_date",), rename={"entry_date": "date"}
     ),
-    ("timesheet", "create"): lambda db, args, actor: create_timesheet(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        week_start=parse_date(args.week_start, field="week start"),
+    ("timesheet", "remove-entry"): bind(remove_entry),
+    ("timesheet", "submit"): bind(submit_timesheet),
+    ("timesheet", "approve"): bind(approve_timesheet),
+    ("timesheet", "reject"): bind(reject_timesheet),
+    ("timesheet", "pay"): bind(mark_timesheet_paid),
+    ("timesheet", "show"): bind(get_timesheet),
+    ("timesheet", "list"): bind(list_timesheets, dates=("week_start",)),
+    ("timesheet", "payroll"): bind(
+        payroll_export, required_dates=("week_start",), rename={"out_path": "out"}
     ),
-    ("timesheet", "add-entry"): lambda db, args, actor: add_entry(
-        db,
-        actor=actor(args),
-        timesheet_id=args.timesheet_id,
-        entry_date=parse_date(args.date, field="entry date"),
-        minutes=args.minutes,
-        kind=args.kind,
-        job_id=args.job_id,
-        notes=args.notes,
+    ("leave", "request"): bind(request_leave, required_dates=("starts_on", "ends_on")),
+    ("leave", "approve"): bind(decide_leave, consts={"approve": True}),
+    ("leave", "reject"): bind(decide_leave, consts={"approve": False}),
+    ("leave", "cancel"): bind(cancel_leave),
+    ("leave", "list"): bind(list_leave, dates=("date_from", "date_to")),
+    ("availability", "add"): bind(
+        add_exception,
+        required_dates=("exception_date",),
+        rename={"exception_date": "date", "start_time": "start", "end_time": "end"},
     ),
-    ("timesheet", "remove-entry"): lambda db, args, actor: remove_entry(
-        db, actor=actor(args), timesheet_id=args.timesheet_id, entry_id=args.entry_id
-    ),
-    ("timesheet", "submit"): lambda db, args, actor: submit_timesheet(
-        db, actor=actor(args), timesheet_id=args.timesheet_id
-    ),
-    ("timesheet", "approve"): lambda db, args, actor: approve_timesheet(
-        db, actor=actor(args), timesheet_id=args.timesheet_id
-    ),
-    ("timesheet", "reject"): lambda db, args, actor: reject_timesheet(
-        db, actor=actor(args), timesheet_id=args.timesheet_id, reason=args.reason
-    ),
-    ("timesheet", "pay"): lambda db, args, actor: mark_timesheet_paid(
-        db, actor=actor(args), timesheet_id=args.timesheet_id
-    ),
-    ("timesheet", "show"): lambda db, args, actor: get_timesheet(db, args.timesheet_id),
-    ("timesheet", "list"): lambda db, args, actor: list_timesheets(
-        db,
-        member_id=args.member_id,
-        week_start=optional_date(args.week_start, "week start"),
-        status=args.status,
-    ),
-    ("timesheet", "payroll"): lambda db, args, actor: payroll_export(
-        db,
-        actor=actor(args),
-        week_start=parse_date(args.week_start, field="week start"),
-        out_path=args.out,
-        overwrite=args.overwrite,
-    ),
-    ("leave", "request"): lambda db, args, actor: request_leave(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        kind=args.kind,
-        starts_on=parse_date(args.starts_on, field="leave start"),
-        ends_on=parse_date(args.ends_on, field="leave end"),
-        reason=args.reason,
-    ),
-    ("leave", "approve"): lambda db, args, actor: decide_leave(
-        db, actor=actor(args), leave_id=args.leave_id, approve=True, reason=args.reason
-    ),
-    ("leave", "reject"): lambda db, args, actor: decide_leave(
-        db, actor=actor(args), leave_id=args.leave_id, approve=False, reason=args.reason
-    ),
-    ("leave", "cancel"): lambda db, args, actor: cancel_leave(
-        db, actor=actor(args), leave_id=args.leave_id, reason=args.reason
-    ),
-    ("leave", "list"): lambda db, args, actor: list_leave(
-        db,
-        member_id=args.member_id,
-        status=args.status,
-        date_from=optional_date(args.date_from, "from date"),
-        date_to=optional_date(args.date_to, "to date"),
-    ),
-    ("availability", "add"): lambda db, args, actor: add_exception(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        exception_date=parse_date(args.date, field="exception date"),
-        reason=args.reason,
-        start_time=args.start,
-        end_time=args.end,
-    ),
-    ("availability", "remove"): lambda db, args, actor: remove_exception(
-        db, actor=actor(args), exception_id=args.exception_id
-    ),
-    ("availability", "list"): lambda db, args, actor: list_exceptions(
-        db,
-        member_id=args.member_id,
-        date_from=optional_date(args.date_from, "from date"),
-    ),
-    ("availability", "calendar"): lambda db, args, actor: availability_calendar(
-        db,
-        crew_id=args.crew_id,
-        week_start=parse_date(args.week_start, field="week start"),
-    ),
-    ("report", "labour-cost"): lambda db, args, actor: labour_cost_report(
-        db,
-        group_by=args.group_by,
-        date_from=optional_date(args.date_from, "from date"),
-        date_to=optional_date(args.date_to, "to date"),
-    ),
-    ("report", "hire-margin"): lambda db, args, actor: hire_labour_margin_report(db),
-    ("report", "design-variance"): lambda db, args, actor: design_variance_report(
-        db, hire_id=args.hire_id
-    ),
-    ("report", "leave-balance"): lambda db, args, actor: leave_balance_report(db, year=args.year),
+    ("availability", "remove"): bind(remove_exception),
+    ("availability", "list"): bind(list_exceptions, dates=("date_from",)),
+    ("availability", "calendar"): bind(availability_calendar, required_dates=("week_start",)),
+    ("report", "labour-cost"): bind(labour_cost_report, dates=("date_from", "date_to")),
+    ("report", "hire-margin"): bind(hire_labour_margin_report),
+    ("report", "design-variance"): bind(design_variance_report),
+    ("report", "leave-balance"): bind(leave_balance_report),
 }
 
 dispatch = make_dispatch(_HANDLERS)
