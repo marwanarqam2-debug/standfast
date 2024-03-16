@@ -9,7 +9,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
-    date_or_today,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -234,12 +234,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         certification_expires_on=optional_date(args.certification_expires, "certification expiry"),
         notes=args.notes,
     ),
-    ("subcontractor", "show"): lambda db, args, actor: get_subcontractor(
-        db, args.subcontractor_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("subcontractor", "list"): lambda db, args, actor: list_subcontractors(
-        db, status=args.status, trade=args.trade, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("subcontractor", "show"): bind(get_subcontractor, today_dates=("as_of",)),
+    ("subcontractor", "list"): bind(list_subcontractors, today_dates=("as_of",)),
     ("subcontractor", "update"): lambda db, args, actor: update_subcontractor(
         db,
         actor=actor(args),
@@ -251,9 +247,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         email=args.email,
         phone=args.phone,
     ),
-    ("subcontractor", "suspend"): lambda db, args, actor: suspend_subcontractor(
-        db, actor=actor(args), subcontractor_id=args.subcontractor_id, reason=args.reason
-    ),
+    ("subcontractor", "suspend"): bind(suspend_subcontractor),
     ("work-order", "issue"): lambda db, args, actor: issue_work_order(
         db,
         actor=actor(args),
@@ -264,25 +258,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         job_id=args.job_id,
         hire_id=args.hire_id,
     ),
-    ("work-order", "show"): lambda db, args, actor: get_work_order(db, args.work_order_id),
-    ("work-order", "list"): lambda db, args, actor: list_work_orders(
-        db, status=args.status, subcontractor_id=args.subcontractor_id
+    ("work-order", "show"): bind(get_work_order),
+    ("work-order", "list"): bind(list_work_orders),
+    ("work-order", "start"): bind(
+        start_work_order, required_dates=("started_on",), rename={"started_on": "started"}
     ),
-    ("work-order", "start"): lambda db, args, actor: start_work_order(
-        db,
-        actor=actor(args),
-        work_order_id=args.work_order_id,
-        started_on=parse_date(args.started, field="started date"),
+    ("work-order", "complete"): bind(
+        complete_work_order, required_dates=("completed_on",), rename={"completed_on": "completed"}
     ),
-    ("work-order", "complete"): lambda db, args, actor: complete_work_order(
-        db,
-        actor=actor(args),
-        work_order_id=args.work_order_id,
-        completed_on=parse_date(args.completed, field="completed date"),
-    ),
-    ("work-order", "cancel"): lambda db, args, actor: cancel_work_order(
-        db, actor=actor(args), work_order_id=args.work_order_id, reason=args.reason
-    ),
+    ("work-order", "cancel"): bind(cancel_work_order),
     ("sub-invoice", "receive"): lambda db, args, actor: receive_invoice(
         db,
         actor=actor(args),
@@ -292,34 +276,21 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         received_on=parse_date(args.received, field="received date"),
         due_on=parse_date(args.due, field="due date"),
     ),
-    ("sub-invoice", "show"): lambda db, args, actor: get_invoice(db, args.invoice_id),
-    ("sub-invoice", "list"): lambda db, args, actor: list_invoices(
-        db, status=args.status, subcontractor_id=args.subcontractor_id
-    ),
+    ("sub-invoice", "show"): bind(get_invoice),
+    ("sub-invoice", "list"): bind(list_invoices),
     ("sub-invoice", "match"): lambda db, args, actor: match_invoice(
         db,
         actor=actor(args),
         invoice_id=args.invoice_id,
         tolerance_cents=parse_money(args.tolerance, field="tolerance"),
     ),
-    ("sub-invoice", "approve"): lambda db, args, actor: approve_invoice(
-        db, actor=actor(args), invoice_id=args.invoice_id
+    ("sub-invoice", "approve"): bind(approve_invoice),
+    ("sub-invoice", "pay"): bind(
+        pay_invoice, required_dates=("paid_on",), rename={"paid_on": "paid"}
     ),
-    ("sub-invoice", "pay"): lambda db, args, actor: pay_invoice(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        paid_on=parse_date(args.paid, field="paid date"),
-    ),
-    ("sub-invoice", "reject"): lambda db, args, actor: reject_invoice(
-        db, actor=actor(args), invoice_id=args.invoice_id, reason=args.reason
-    ),
-    ("report", "subcontractor-spend"): lambda db, args, actor: subcontractor_spend_report(
-        db, year=args.year
-    ),
-    ("report", "subcontractor-expiry"): lambda db, args, actor: subcontractor_expiry_report(
-        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-    ),
+    ("sub-invoice", "reject"): bind(reject_invoice),
+    ("report", "subcontractor-spend"): bind(subcontractor_spend_report),
+    ("report", "subcontractor-expiry"): bind(subcontractor_expiry_report, today_dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
