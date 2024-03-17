@@ -9,7 +9,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
-    date_or_today,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -160,66 +160,25 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("kit", "create"): lambda db, args, actor: create_kit(
-        db,
-        actor=actor(args),
-        code=args.code,
-        name=args.name,
-        description=args.description,
-        discount_bp=args.discount_bp,
+    ("kit", "create"): bind(create_kit),
+    ("kit", "show"): bind(get_kit),
+    ("kit", "list"): bind(list_kits),
+    ("kit", "update"): bind(update_kit),
+    ("kit", "status"): bind(set_kit_status),
+    ("kit", "item-set"): bind(set_kit_item),
+    ("kit", "item-remove"): bind(remove_kit_item),
+    ("kit", "availability"): bind(kit_availability),
+    ("kit", "pick-list"): bind(kit_pick_list, rename={"kit_quantity": "quantity"}),
+    ("kit", "apply-hire"): bind(apply_kit_to_hire, rename={"kit_quantity": "quantity"}),
+    ("kit", "apply-quote"): bind(apply_kit_to_quote, rename={"kit_quantity": "quantity"}),
+    ("kit", "duplicate"): bind(duplicate_kit),
+    ("kit", "price-preview"): bind(
+        kit_price_preview, today_dates=("on_date",), rename={"kit_quantity": "quantity"}
     ),
-    ("kit", "show"): lambda db, args, actor: get_kit(db, args.kit_id),
-    ("kit", "list"): lambda db, args, actor: list_kits(db, status=args.status),
-    ("kit", "update"): lambda db, args, actor: update_kit(
-        db,
-        actor=actor(args),
-        kit_id=args.kit_id,
-        name=args.name,
-        description=args.description,
-        discount_bp=args.discount_bp,
-    ),
-    ("kit", "status"): lambda db, args, actor: set_kit_status(
-        db, actor=actor(args), kit_id=args.kit_id, status=args.status
-    ),
-    ("kit", "item-set"): lambda db, args, actor: set_kit_item(
-        db, actor=actor(args), kit_id=args.kit_id, sku=args.sku, quantity=args.quantity
-    ),
-    ("kit", "item-remove"): lambda db, args, actor: remove_kit_item(
-        db, actor=actor(args), kit_id=args.kit_id, sku=args.sku
-    ),
-    ("kit", "availability"): lambda db, args, actor: kit_availability(db, args.kit_id),
-    ("kit", "pick-list"): lambda db, args, actor: kit_pick_list(
-        db, args.kit_id, kit_quantity=args.quantity
-    ),
-    ("kit", "apply-hire"): lambda db, args, actor: apply_kit_to_hire(
-        db, actor=actor(args), hire_id=args.hire_id, kit_id=args.kit_id, kit_quantity=args.quantity
-    ),
-    ("kit", "apply-quote"): lambda db, args, actor: apply_kit_to_quote(
-        db,
-        actor=actor(args),
-        quote_id=args.quote_id,
-        kit_id=args.kit_id,
-        kit_quantity=args.quantity,
-    ),
-    ("kit", "duplicate"): lambda db, args, actor: duplicate_kit(
-        db, actor=actor(args), kit_id=args.kit_id, code=args.code, name=args.name
-    ),
-    ("kit", "price-preview"): lambda db, args, actor: kit_price_preview(
-        db,
-        kit_id=args.kit_id,
-        customer_id=args.customer_id,
-        on_date=date_or_today(args.on_date, "on-date"),
-        weeks=args.weeks,
-        kit_quantity=args.quantity,
-    ),
-    ("kit", "remove-hire"): lambda db, args, actor: remove_kit_from_hire(
-        db, actor=actor(args), hire_id=args.hire_id, application_id=args.application_id
-    ),
-    ("report", "kit-usage"): lambda db, args, actor: kit_usage(db),
-    ("report", "kit-availability-yards"): lambda db, args, actor: kit_availability_by_yard(
-        db, args.kit_id
-    ),
-    ("report", "kit-returns"): lambda db, args, actor: kit_return_completeness(db, args.hire_id),
+    ("kit", "remove-hire"): bind(remove_kit_from_hire),
+    ("report", "kit-usage"): bind(kit_usage),
+    ("report", "kit-availability-yards"): bind(kit_availability_by_yard),
+    ("report", "kit-returns"): bind(kit_return_completeness),
 }
 
 dispatch = make_dispatch(_HANDLERS)

@@ -9,6 +9,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    bind,
     date_or_today,
     id_arg,
     int_arg,
@@ -199,15 +200,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         valid_to=parse_date(args.valid_to, field="valid to"),
         notes=args.notes,
     ),
-    ("policy", "show"): lambda db, args, actor: get_policy(
-        db, args.policy_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("policy", "list"): lambda db, args, actor: list_policies(
-        db, kind=args.kind, state=args.state, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("policy", "cancel"): lambda db, args, actor: cancel_policy(
-        db, actor=actor(args), policy_id=args.policy_id, reason=args.reason
-    ),
+    ("policy", "show"): bind(get_policy, today_dates=("as_of",)),
+    ("policy", "list"): bind(list_policies, today_dates=("as_of",)),
+    ("policy", "cancel"): bind(cancel_policy),
     ("policy", "renew"): lambda db, args, actor: renew_policy(
         db,
         actor=actor(args),
@@ -232,13 +227,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         hire_id=args.hire_id,
         job_id=args.job_id,
     ),
-    ("claim", "show"): lambda db, args, actor: get_claim(db, args.claim_id),
-    ("claim", "list"): lambda db, args, actor: list_claims(
-        db, status=args.status, policy_id=args.policy_id
-    ),
-    ("claim", "assess"): lambda db, args, actor: assess_claim(
-        db, actor=actor(args), claim_id=args.claim_id
-    ),
+    ("claim", "show"): bind(get_claim),
+    ("claim", "list"): bind(list_claims),
+    ("claim", "assess"): bind(assess_claim),
     ("claim", "settle"): lambda db, args, actor: settle_claim(
         db,
         actor=actor(args),
@@ -249,31 +240,18 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             parse_money(args.excess, field="excess applied") if args.excess else None
         ),
     ),
-    ("claim", "reject"): lambda db, args, actor: reject_claim(
-        db, actor=actor(args), claim_id=args.claim_id, reason=args.reason
-    ),
-    ("claim", "close"): lambda db, args, actor: close_claim(
-        db,
-        actor=actor(args),
-        claim_id=args.claim_id,
-        closed_on=parse_date(args.closed_on, field="closed date"),
-    ),
-    ("report", "policy-expiry"): lambda db, args, actor: policy_expiry_report(
-        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-    ),
-    ("report", "claims-ratio"): lambda db, args, actor: claims_ratio_report(db, year=args.year),
+    ("claim", "reject"): bind(reject_claim),
+    ("claim", "close"): bind(close_claim, required_dates=("closed_on",)),
+    ("report", "policy-expiry"): bind(policy_expiry_report, today_dates=("as_of",)),
+    ("report", "claims-ratio"): bind(claims_ratio_report),
     ("report", "cover-check"): lambda db, args, actor: cover_check(
         db,
         kind=args.kind,
         value_cents=parse_money(args.value, field="value"),
         as_of=date_or_today(args.as_of, "as-of"),
     ),
-    ("report", "hire-cover"): lambda db, args, actor: hire_cover_check(
-        db, hire_id=args.hire_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "job-cover"): lambda db, args, actor: job_cover_check(
-        db, job_id=args.job_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("report", "hire-cover"): bind(hire_cover_check, today_dates=("as_of",)),
+    ("report", "job-cover"): bind(job_cover_check, today_dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
