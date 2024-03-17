@@ -20,6 +20,7 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -195,31 +196,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         raised_on=optional_date(args.date, "raised date"),
         notes=args.notes,
     ),
-    ("repair-order", "list"): lambda db, args, actor: list_repair_orders(
-        db, status=args.status, sku=args.sku
+    ("repair-order", "list"): bind(list_repair_orders),
+    ("repair-order", "show"): bind(get_repair_order),
+    ("repair-order", "start"): bind(
+        start_repair_order, dates=("started_on",), rename={"started_on": "date"}
     ),
-    ("repair-order", "show"): lambda db, args, actor: get_repair_order(db, args.repair_order_id),
-    ("repair-order", "start"): lambda db, args, actor: start_repair_order(
-        db,
-        actor=actor(args),
-        repair_order_id=args.repair_order_id,
-        started_on=optional_date(args.date, "started date"),
-    ),
-    ("repair-order", "await-parts"): lambda db, args, actor: await_parts(
-        db, actor=actor(args), repair_order_id=args.repair_order_id
-    ),
-    ("repair-order", "resume"): lambda db, args, actor: resume_repair_order(
-        db, actor=actor(args), repair_order_id=args.repair_order_id
-    ),
-    ("repair-order", "reprioritise"): lambda db, args, actor: reprioritise_repair_order(
-        db,
-        actor=actor(args),
-        repair_order_id=args.repair_order_id,
-        priority=args.priority,
-    ),
-    ("repair-order", "cancel"): lambda db, args, actor: cancel_repair_order(
-        db, actor=actor(args), repair_order_id=args.repair_order_id, reason=args.reason
-    ),
+    ("repair-order", "await-parts"): bind(await_parts),
+    ("repair-order", "resume"): bind(resume_repair_order),
+    ("repair-order", "reprioritise"): bind(reprioritise_repair_order),
+    ("repair-order", "cancel"): bind(cancel_repair_order),
     ("repair-order", "add-part"): lambda db, args, actor: add_repair_part(
         db,
         actor=actor(args),
@@ -230,9 +215,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             parse_money(args.unit_cost, field="unit cost") if args.unit_cost is not None else None
         ),
     ),
-    ("repair-order", "remove-part"): lambda db, args, actor: remove_repair_part(
-        db, actor=actor(args), repair_order_id=args.repair_order_id, sku=args.sku
-    ),
+    ("repair-order", "remove-part"): bind(remove_repair_part),
     ("repair-order", "labour"): lambda db, args, actor: log_labour(
         db,
         actor=actor(args),
@@ -244,26 +227,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             else None
         ),
     ),
-    ("repair-order", "complete"): lambda db, args, actor: complete_repair_order(
-        db,
-        actor=actor(args),
-        repair_order_id=args.repair_order_id,
-        completed_on=optional_date(args.date, "completed date"),
-        labour_minutes=args.labour_minutes,
-        to_location_id=args.to_location_id,
+    ("repair-order", "complete"): bind(
+        complete_repair_order, dates=("completed_on",), rename={"completed_on": "date"}
     ),
-    ("repair-order", "scrap"): lambda db, args, actor: scrap_repair_order(
-        db,
-        actor=actor(args),
-        repair_order_id=args.repair_order_id,
-        reason=args.reason,
-        completed_on=optional_date(args.date, "scrapped date"),
-        labour_minutes=args.labour_minutes,
+    ("repair-order", "scrap"): bind(
+        scrap_repair_order, dates=("completed_on",), rename={"completed_on": "date"}
     ),
-    ("report", "repair-queue"): lambda db, args, actor: repair_queue(
-        db,
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
+    ("report", "repair-queue"): bind(repair_queue, dates=("as_of",)),
     ("report", "repair-turnaround"): lambda db, args, actor: turnaround_report(
         db,
         date_from=(optional_date(args.date_from, "from date")),
