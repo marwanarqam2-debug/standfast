@@ -63,3 +63,57 @@ def test_superseded_design_cannot_be_quoted(db: Database, actor: str) -> None:
             hire_end_date=date(2026, 2, 16),
         )
     assert excinfo.value.code == "design_superseded"
+
+
+def test_quote_from_saved_temporary_roof(db: Database, actor: str) -> None:
+    stock_catalogue(db, actor)
+    customer = int(create_customer(db, actor=actor, name="Acme")["id"])
+    design = save_design(
+        db,
+        actor=actor,
+        name="Barn roof",
+        kind="temporary_roof",
+        spec={"span_m": "10", "length_m": "20"},
+        customer_id=customer,
+    )
+    quote = create_quote_from_saved_design(
+        db,
+        actor=actor,
+        design_id=design["id"],
+        customer_id=customer,
+        valid_until=date(2026, 2, 1),
+        hire_start_date=date(2026, 2, 2),
+        hire_end_date=date(2026, 2, 16),
+    )
+    skus = {line["sku"] for line in quote["lines"]}
+    assert {"TUBE-ROOF-BEAM", "TUBE-RAFTER", "TUBE-PURLIN", "SHEET-ROOF"} <= skus
+
+
+def test_quote_from_saved_propping(db: Database, actor: str) -> None:
+    stock_catalogue(db, actor)
+    customer = int(create_customer(db, actor=actor, name="Acme")["id"])
+    design = save_design(
+        db,
+        actor=actor,
+        name="Slab props",
+        kind="propping",
+        spec={
+            "length_m": "10",
+            "width_m": "6",
+            "height_m": "3",
+            "imposed_load_kg_per_m2": "500",
+        },
+        customer_id=customer,
+    )
+    quote = create_quote_from_saved_design(
+        db,
+        actor=actor,
+        design_id=design["id"],
+        customer_id=customer,
+        valid_until=date(2026, 2, 1),
+        hire_start_date=date(2026, 2, 2),
+        hire_end_date=date(2026, 2, 16),
+    )
+    quantities = {line["sku"]: line["quantity"] for line in quote["lines"]}
+    assert quantities["PROP-ADJUSTABLE"] == 35
+    assert quantities["HEAD-PLATE"] == 35
