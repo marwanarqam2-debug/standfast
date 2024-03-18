@@ -99,7 +99,7 @@ bespoke design rather than this estimate).
 
 ## Other design kinds
 
-The facade take-off is one of six design kinds. All share the same
+The facade take-off is one of eight design kinds. All share the same
 result shape (items, weight, crew-hours, warnings, disclaimer) and
 the same estimating rules: dimensions are exact decimals, bays and
 lifts round up, boards are whole 225 mm boards, invalid input fails
@@ -112,6 +112,8 @@ them with their spec fields.
 | Stair tower | `design stair-tower --height M` | Access tower: corner standards, treads at a 200 mm rise, boarded landings, perimeter guardrails, one tie per lift; `--flights-per-lift 2` for switchback. Priced for light (access) loading only |
 | Loading bay | `design loading-bay --width M --depth M --height M` | Gated platform for landing materials: double-boarded top platform, doubled corner standards, gates, two ties per lift, heavy loading by default |
 | Cantilever | `design cantilever --projection M --width M [--back-span M]` | Platform projecting from the building on needle beams. Ballast is computed from the overturning moment (imposed load plus a stated 25 kg/m² self-weight allowance, acting at half the projection) resisted at the back span with a factor of safety of 2, rounded up to whole 25 kg blocks; anchors are priced too. Projections over 3 m are refused |
+| Temporary roof | `design temporary-roof --span M --length M [--pitch DEG] [--sheeting corrugated\|tarpaulin]` | Pitched roof over a building or scaffold: frames at bay centres (standards, roof beams, rafters), purlin rows, whole sheeting sheets over the slope area, ledgers, transoms, bracing and ties. Always warns with a wind-uplift estimate at a stated 0.5 kN/m² assumption — the tie-down design itself is bespoke. Pitch under 10° warns about ponding; spans over 15 m warn for bespoke beams |
+| Propping | `design propping --length M --width M --height M --imposed-load KG_M2 [--prop-capacity KG] [--max-spacing M]` | Shoring grid under a slab or structure: the grid tightens row or column by row until the exact load per prop (total imposed load over prop count, kept as a fraction) is within the stated prop capacity. One head plate, base plate and sole board per prop, lacing ledgers/transoms at two levels, perimeter bracing. Warns that prop selection and foundation bearing need a competent design, and again above 6 m (buckling) or 90% utilisation |
 | Chimney saddle | `design chimney-saddle --chimney-width M --chimney-depth M` | Boarded platform ringing a stack on a pitched roof, sole boards doubled to spread load, ladder included; roof pitch over 45° warns that this is beyond a rule of thumb |
 
 ## Saved designs
@@ -135,8 +137,9 @@ with `design compare LEFT RIGHT`.
 
 `quote from-saved-design DESIGN_ID` prices a saved design of any
 kind into a draft quote (item-to-SKU mapping as for the facade,
-with standard SKUs for treads, gates, ballast, anchors, needles and
-ladders), and the quote — and the hire it converts to — carry the
+with standard SKUs for treads, gates, ballast, anchors, needles,
+ladders, roof beams, rafters, purlins, sheeting, props and head
+plates), and the quote — and the hire it converts to — carry the
 design link. `design trace DESIGN_ID` shows the whole chain:
 revisions, quotes raised, hires converted. The `doctor` command
 recomputes every saved design from its spec and flags any whose
