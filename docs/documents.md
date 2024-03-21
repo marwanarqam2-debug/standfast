@@ -3,7 +3,7 @@
 Standfast generates customer-facing documents from the records:
 hire contract summary, quote, invoice, delivery/collection/transfer
 note, handover certificate (from an inspection), statement of
-account and the customer data pack (active hires, inspections due,
+account, the handover pack and the customer data pack (active hires, inspections due,
 open snags and invoices, framework contracts, current inductions
 and crew certifications — see [sites.md](sites.md)). A document is derived every time it is rendered, so it can
 never disagree with the system of record.
@@ -16,6 +16,7 @@ standfast document invoice 12 --format html --output invoice-12.html
 standfast document handover --hire-id 7            # latest inspection
 standfast document statement 3 --date 2026-03-31   # as of a date
 standfast document customer-pack 3                 # everything current
+standfast document handover-pack 7                 # pack manifest with hashes
 ```
 
 ## Rendering
@@ -35,7 +36,7 @@ standfast document customer-pack 3                 # everything current
 Previewing burns no number: the document shows the entity reference
 (invoice/quote/hire/delivery reference). **Saving** with `--output`
 allocates the next number for that document kind (`INV-000001`,
-`QUO-…`, `HIRE-…`, `DEL-…`, `HOC-…`, `STMT-…`, `PACK-…`) inside the audit
+`QUO-…`, `HIRE-…`, `DEL-…`, `HOC-…`, `STMT-…`, `PACK-…`, `HPACK-…`) inside the audit
 transaction, renders with that number, and writes the file
 atomically with `0600` permissions, refusing to replace an existing
 file unless `--overwrite` is explicit. A refused overwrite is
@@ -43,6 +44,19 @@ checked before allocation, so it burns no number. Saving is a
 mutation: an actor is required and the save is audited with the
 number, reference, path, format and content SHA-256. Numbers are
 never reused.
+
+## Handover pack
+
+`document handover-pack HIRE_ID` is the manifest for the pack
+handed over with a scaffold: the hire contract, the handover
+certificate from the latest inspection, every non-superseded RAMS
+for the hire and every non-cancelled delivery note, each listed
+with the SHA-256 of its rendered text so the receiver can verify
+the copies match the system of record. Anything absent — no
+inspection yet, no RAMS, no deliveries — is listed under
+"Missing from pack" rather than silently omitted, and the pack
+states whether it is complete. Signature lines close the
+manifest.
 
 ## Settings and the company profile
 
