@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date
 
 from standfast.analytics.safety import expiring_certifications
 from standfast.certification_types import (
@@ -28,15 +27,14 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
-    optional_date,
     reason_arg,
     text_arg,
 )
 from standfast.eligibility import crew_eligibility
-from standfast.validate import parse_date
 
 JOB_KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
 ROLES = ["supervisor", "advanced", "scaffolder", "labourer", "driver"]
@@ -172,86 +170,32 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("certification-type", "add"): lambda db, args, actor: create_certification_type(
-        db,
-        actor=actor(args),
-        code=args.code,
-        name=args.name,
-        validity_months=args.validity_months,
-        category=args.category,
-        notes=args.notes,
-    ),
-    ("certification-type", "list"): lambda db, args, actor: list_certification_types(
-        db, status=args.status
-    ),
-    ("certification-type", "status"): lambda db, args, actor: set_certification_type_status(
-        db, actor=actor(args), code=args.code, status=args.status
-    ),
-    ("certification-requirement", "add"): lambda db, args, actor: add_certification_requirement(
-        db,
-        actor=actor(args),
-        code=args.code,
-        job_kind=args.job_kind,
-        role=args.role,
-    ),
-    ("certification-requirement", "list"): lambda db, args, actor: list_certification_requirements(
-        db, job_kind=args.job_kind, role=args.role
-    ),
+    ("certification-type", "add"): bind(create_certification_type),
+    ("certification-type", "list"): bind(list_certification_types),
+    ("certification-type", "status"): bind(set_certification_type_status),
+    ("certification-requirement", "add"): bind(add_certification_requirement),
+    ("certification-requirement", "list"): bind(list_certification_requirements),
     ("certification-requirement", "remove"): lambda db, args, actor: (
         remove_certification_requirement(db, actor=actor(args), requirement_id=args.requirement_id)
     ),
     ("certification-requirement", "install-standard"): lambda db, args, actor: (
         install_standard_requirements(db, actor=actor(args))
     ),
-    ("certification", "grant"): lambda db, args, actor: grant_certification(
-        db,
-        actor=actor(args),
-        member_id=args.member_id,
-        code=args.code,
-        issued_on=parse_date(args.issued_on, field="issued date"),
-        expires_on=optional_date(args.expires_on, "expiry date"),
-        issuer=args.issuer,
-        reference=args.reference,
-        category=args.category,
-        notes=args.notes,
+    ("certification", "grant"): bind(
+        grant_certification, dates=("expires_on",), required_dates=("issued_on",)
     ),
-    ("certification", "renew"): lambda db, args, actor: renew_certification(
-        db,
-        actor=actor(args),
-        certification_id=args.certification_id,
-        issued_on=parse_date(args.issued_on, field="issued date"),
-        expires_on=optional_date(args.expires_on, "expiry date"),
-        issuer=args.issuer,
-        reference=args.reference,
-        category=args.category,
+    ("certification", "renew"): bind(
+        renew_certification, dates=("expires_on",), required_dates=("issued_on",)
     ),
-    ("certification", "revoke"): lambda db, args, actor: revoke_certification(
-        db,
-        actor=actor(args),
-        certification_id=args.certification_id,
-        revoked_on=optional_date(args.date, "revocation date") or date.today(),
-        reason=args.reason,
+    ("certification", "revoke"): bind(
+        revoke_certification, dates=("revoked_on",), rename={"revoked_on": "date"}
     ),
-    ("certification", "list"): lambda db, args, actor: list_certifications(
-        db,
-        member_id=args.member_id,
-        crew_id=args.crew_id,
-        code=args.code,
-        status=args.status,
-        as_of=optional_date(args.as_of, "as-of date"),
+    ("certification", "list"): bind(list_certifications, dates=("as_of",)),
+    ("certification", "show"): bind(get_certification, dates=("as_of",)),
+    ("certification", "eligibility"): bind(
+        crew_eligibility, dates=("on_date",), rename={"on_date": "date"}
     ),
-    ("certification", "show"): lambda db, args, actor: get_certification(
-        db, args.certification_id, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("certification", "eligibility"): lambda db, args, actor: crew_eligibility(
-        db,
-        crew_id=args.crew_id,
-        job_kind=args.job_kind,
-        on_date=optional_date(args.date, "eligibility date") or date.today(),
-    ),
-    ("report", "expiring-certifications"): lambda db, args, actor: expiring_certifications(
-        db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
-    ),
+    ("report", "expiring-certifications"): bind(expiring_certifications, dates=("as_of",)),
 }
 
 
