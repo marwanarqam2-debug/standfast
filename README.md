@@ -22,7 +22,10 @@ reporting, a yard gate log, EDI order intake with idempotency keys,
 KPI snapshots with thresholds and alerts, a saved-report builder over
 an allowlisted catalogue, training courses with bookings, waitlists
 and a member-by-requirement matrix, a signed webhook outbox, a local
-token-authenticated JSON-RPC API, and export/import/backup/restore,
+token-authenticated JSON-RPC API, a compliance calendar fed by
+every expiry in the system, temporary-roof and propping design
+take-offs, handover pack manifests with content hashes, and
+export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are

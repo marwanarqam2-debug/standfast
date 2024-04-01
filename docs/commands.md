@@ -218,12 +218,14 @@ customer cannot close while money is owed.
 | Command | Purpose |
 |---|---|
 | `design takeoff --facade-length M --height M [--bay-length M] [--lift-height M] [--width M] [--boarded-lifts N] [--load-class light\|medium\|heavy] [--tie-pattern PATTERN]` | Component quantities, weight, imposed load and erection/dismantle crew-hours for an independent tied scaffold |
-| `design kinds` | List the six design kinds and their spec fields |
+| `design kinds` | List the eight design kinds and their spec fields |
 | `design birdcage --length M --width M --height M [--boarded-lifts N]` | Birdcage grid take-off, boarded at the top by default |
 | `design stair-tower --height M [--length M] [--width M] [--flights-per-lift 1\|2]` | Stair/access tower take-off |
 | `design loading-bay --width M --depth M --height M [--gates N]` | Loading bay take-off, double-boarded platform |
 | `design cantilever --projection M --width M [--back-span M] [--needles N]` | Cantilever take-off with ballast from the overturning moment |
 | `design chimney-saddle --chimney-width M --chimney-depth M [--roof-pitch DEG]` | Chimney saddle take-off |
+| `design temporary-roof --span M --length M [--pitch DEG] [--eaves-height M] [--bay-length M] [--sheeting corrugated\|tarpaulin]` | Temporary roof take-off with wind-uplift warning |
+| `design propping --length M --width M --height M --imposed-load KG_M2 [--prop-capacity KG] [--max-spacing M]` | Propping grid take-off, exact load per prop |
 | `design save --name NAME --kind KIND --spec-json JSON [--customer-id ID] [--site-id ID]` | Compute and save a design (spec and result together) |
 | `design list [--status draft\|final\|superseded] [--kind KIND]` | List saved designs |
 | `design show ID` | Saved design with spec and result |
@@ -424,6 +426,22 @@ Money fields are integer cents in JSON and decimal amounts in text.
 Range reports default to 1 January this year through today. See
 [reporting.md](reporting.md) for definitions and denominators.
 
+## Compliance calendar
+
+| Command | Purpose |
+|---|---|
+| `compliance add --kind KIND --title TEXT --owner NAME --due-on DATE [--recurrence-months N] [--warning-days N]` | Manual obligation (insurance, certification, maintenance, inspection, policy_review) |
+| `compliance list [--kind KIND] [--owner NAME] [--status STATUS] [--due-before DATE]` | Obligations in due order with derived state |
+| `compliance show ID` | One obligation |
+| `compliance complete ID` | Complete; recurring obligations spawn the next occurrence from the due date |
+| `compliance cancel ID --reason TEXT` | Cancel with a recorded reason |
+| `compliance sync [--owner NAME]` | Project insurance/certification/maintenance/inspection expiries into the calendar, idempotently |
+| `compliance calendar` / `report compliance-calendar` | Overdue, due-soon and later split |
+| `report compliance-owners` / `report compliance-kinds` | Open/overdue/due-soon counts by owner or kind |
+| `report compliance-months [--months N]` | Due counts by month, empty months filled |
+
+See [compliance.md](compliance.md).
+
 ## Documents and settings
 
 | Command | Purpose |
@@ -434,6 +452,7 @@ Range reports default to 1 January this year through today. See
 | `document delivery-note DELIVERY_ID ...` | Delivery/collection/transfer note with charge and proof |
 | `document handover [--inspection-id ID \| --hire-id ID] ...` | Handover certificate from an inspection (default: hire's latest) |
 | `document statement CUSTOMER_ID [--date DATE] ...` | Statement of account with running balance |
+| `document handover-pack HIRE_ID ...` | Handover pack manifest: contract, certificate, RAMS and delivery notes with SHA-256 hashes, missing items stated |
 | `settings list` / `settings get KEY` | Every setting / one setting, effective value and source |
 | `settings set KEY VALUE` | Store an override (audited); money settings take a decimal amount |
 

@@ -220,6 +220,11 @@ training_matrix.py member x required-card states, expiry forecast
 cli_training.py training records, courses, sessions, matrix commands
 schema_v32.py   migration 32 (webhook subscriptions, events, attempts)
 schema_v33.py   migration 33 (training courses, sessions, bookings)
+schema_v34.py   migration 34 (compliance obligations, design kinds)
+compliance.py   obligation lifecycle and recurrence
+compliance_derived.py  expiry projection into the calendar
+compliance_reports.py  calendar, owner/kind/month reports
+design_temporary.py    temporary roof and propping take-offs
 schema_v29.py   migration 29 (intake batches/orders/lines)
 schema_v30.py   migration 30 (KPI snapshots, values, thresholds)
 schema_v31.py   migration 31 (report definitions and history)
