@@ -81,3 +81,41 @@ def test_propping_invalid_input(kwargs: dict, code: str) -> None:
     with pytest.raises(ValidationError) as excinfo:
         propping_takeoff(**kwargs)  # type: ignore[arg-type]
     assert excinfo.value.code == code
+
+
+def test_propping_load_exactly_at_capacity_does_not_tighten() -> None:
+    # 2x2 m at 1000 kg/m2 = 4000 kg; spacing 3 m gives a 2x2 grid,
+    # so each prop carries exactly the 1000 kg capacity.
+    result = propping_takeoff(
+        length_m="2",
+        width_m="2",
+        height_m="2",
+        imposed_load_kg_per_m2="1000",
+        prop_capacity_kg="1000",
+        max_spacing_m="3",
+    )
+    assert result.quantity("props") == 4
+    assert result.extras["prop_utilisation_bp"] == 10000
+    assert any("90%" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"height_m": "12.01"},
+        {"imposed_load_kg_per_m2": "20001"},
+        {"prop_capacity_kg": "99"},
+        {"max_spacing_m": "0.49"},
+        {"max_spacing_m": "3.01"},
+    ],
+)
+def test_propping_out_of_range_refused(kwargs: dict[str, str]) -> None:
+    base = {
+        "length_m": "4",
+        "width_m": "4",
+        "height_m": "3",
+        "imposed_load_kg_per_m2": "500",
+    }
+    with pytest.raises(ValidationError) as excinfo:
+        propping_takeoff(**{**base, **kwargs})
+    assert excinfo.value.code == "dimension_out_of_range"

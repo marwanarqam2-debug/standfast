@@ -57,3 +57,31 @@ def test_temporary_roof_invalid_input(kwargs: dict, code: str) -> None:
     with pytest.raises(ValidationError) as excinfo:
         temporary_roof_takeoff(**kwargs)  # type: ignore[arg-type]
     assert excinfo.value.code == code
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"span_m": "2", "length_m": "2", "pitch_degrees": "5"},
+        {"span_m": "30", "length_m": "60", "pitch_degrees": "45"},
+        {"span_m": "10", "length_m": "10", "eaves_height_m": "30", "bay_length_m": "3"},
+    ],
+)
+def test_temporary_roof_bounds_are_inclusive(kwargs: dict[str, str]) -> None:
+    assert temporary_roof_takeoff(**kwargs).quantity("standards") > 0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"span_m": "1.99", "length_m": "10"},
+        {"span_m": "30.01", "length_m": "10"},
+        {"span_m": "10", "length_m": "10", "pitch_degrees": "4.9"},
+        {"span_m": "10", "length_m": "10", "pitch_degrees": "45.1"},
+        {"span_m": "10", "length_m": "10", "bay_length_m": "0.9"},
+    ],
+)
+def test_temporary_roof_out_of_range_refused(kwargs: dict[str, str]) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        temporary_roof_takeoff(**kwargs)
+    assert excinfo.value.code == "dimension_out_of_range"
