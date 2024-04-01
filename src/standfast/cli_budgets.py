@@ -22,7 +22,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
-    date_or_today,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -132,16 +132,9 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("budget", "create"): lambda db, args, actor: create_budget(
-        db,
-        actor=actor(args),
-        name=args.name,
-        start_month=args.start_month,
-        months=args.months,
-        notes=args.notes,
-    ),
-    ("budget", "show"): lambda db, args, actor: get_budget(db, args.budget_id),
-    ("budget", "list"): lambda db, args, actor: list_budgets(db, status=args.status),
+    ("budget", "create"): bind(create_budget),
+    ("budget", "show"): bind(get_budget),
+    ("budget", "list"): bind(list_budgets),
     ("budget", "line"): lambda db, args, actor: set_budget_line(
         db,
         actor=actor(args),
@@ -158,19 +151,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         category=args.category,
         total_cents=parse_money(args.total, field="budget total"),
     ),
-    ("budget", "allocate"): lambda db, args, actor: set_allocation(
-        db,
-        actor=actor(args),
-        budget_id=args.budget_id,
-        yard_id=args.yard_id,
-        allocation_bp=args.bp,
-    ),
-    ("budget", "activate"): lambda db, args, actor: activate_budget(
-        db, actor=actor(args), budget_id=args.budget_id
-    ),
-    ("budget", "close"): lambda db, args, actor: close_budget(
-        db, actor=actor(args), budget_id=args.budget_id
-    ),
+    ("budget", "allocate"): bind(set_allocation, rename={"allocation_bp": "bp"}),
+    ("budget", "activate"): bind(activate_budget),
+    ("budget", "close"): bind(close_budget),
     ("costing", "estimate"): lambda db, args, actor: set_cost_estimate(
         db,
         actor=actor(args),
@@ -182,14 +165,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         other_cents=parse_money(args.other, field="other estimate"),
         notes=args.notes,
     ),
-    ("costing", "hire"): lambda db, args, actor: hire_costing(db, args.hire_id),
-    ("costing", "job"): lambda db, args, actor: job_costing(db, args.job_id),
-    ("report", "budget-variance"): lambda db, args, actor: variance_report(db, args.budget_id),
-    ("report", "budget-forecast"): lambda db, args, actor: forecast_report(
-        db, args.budget_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "budget-allocations"): lambda db, args, actor: allocation_report(db, args.budget_id),
-    ("report", "costing-margin"): lambda db, args, actor: margin_report(db, limit=args.limit),
+    ("costing", "hire"): bind(hire_costing),
+    ("costing", "job"): bind(job_costing),
+    ("report", "budget-variance"): bind(variance_report),
+    ("report", "budget-forecast"): bind(forecast_report, today_dates=("as_of",)),
+    ("report", "budget-allocations"): bind(allocation_report),
+    ("report", "costing-margin"): bind(margin_report),
 }
 
 dispatch = make_dispatch(_HANDLERS)
