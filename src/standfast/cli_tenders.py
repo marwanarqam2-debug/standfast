@@ -9,7 +9,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
-    date_or_today,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -160,10 +160,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         description=args.description,
         notes=args.notes,
     ),
-    ("tender", "show"): lambda db, args, actor: get_tender(db, args.tender_id),
-    ("tender", "list"): lambda db, args, actor: list_tenders(
-        db, status=args.status, customer_id=args.customer_id
-    ),
+    ("tender", "show"): bind(get_tender),
+    ("tender", "list"): bind(list_tenders),
     ("tender", "revise"): lambda db, args, actor: revise_tender_estimate(
         db,
         actor=actor(args),
@@ -178,41 +176,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             None if args.deadline is None else parse_date(args.deadline, field="deadline")
         ),
     ),
-    ("tender", "checklist-add"): lambda db, args, actor: add_checklist_item(
-        db,
-        actor=actor(args),
-        tender_id=args.tender_id,
-        criterion=args.criterion,
-        weight=args.weight,
-    ),
-    ("tender", "checklist-defaults"): lambda db, args, actor: install_default_checklist(
-        db, actor=actor(args), tender_id=args.tender_id
-    ),
-    ("tender", "checklist-score"): lambda db, args, actor: score_checklist_item(
-        db,
-        actor=actor(args),
-        tender_id=args.tender_id,
-        criterion=args.criterion,
-        score=args.score,
-        notes=args.notes,
-    ),
-    ("tender", "submit"): lambda db, args, actor: submit_tender(
-        db,
-        actor=actor(args),
-        tender_id=args.tender_id,
-        submitted_on=date_or_today(args.submitted_on, "submitted-on"),
-    ),
-    ("tender", "decide"): lambda db, args, actor: decide_tender(
-        db,
-        actor=actor(args),
-        tender_id=args.tender_id,
-        outcome=args.outcome,
-        decided_on=date_or_today(args.decided_on, "decided-on"),
-        loss_reason=args.loss_reason,
-    ),
-    ("tender", "withdraw"): lambda db, args, actor: withdraw_tender(
-        db, actor=actor(args), tender_id=args.tender_id
-    ),
+    ("tender", "checklist-add"): bind(add_checklist_item),
+    ("tender", "checklist-defaults"): bind(install_default_checklist),
+    ("tender", "checklist-score"): bind(score_checklist_item),
+    ("tender", "submit"): bind(submit_tender, today_dates=("submitted_on",)),
+    ("tender", "decide"): bind(decide_tender, today_dates=("decided_on",)),
+    ("tender", "withdraw"): bind(withdraw_tender),
     ("tender", "convert"): lambda db, args, actor: convert_tender_to_quote(
         db,
         actor=actor(args),
@@ -223,13 +192,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         deposit_cents=parse_money(args.deposit, field="deposit"),
         tax_rate_basis_points=args.tax_rate_bp,
     ),
-    ("report", "tender-pipeline"): lambda db, args, actor: pipeline_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "tender-deadlines"): lambda db, args, actor: deadline_report(
-        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-    ),
-    ("report", "tender-win-loss"): lambda db, args, actor: win_loss_report(db),
+    ("report", "tender-pipeline"): bind(pipeline_report, today_dates=("as_of",)),
+    ("report", "tender-deadlines"): bind(deadline_report, today_dates=("as_of",)),
+    ("report", "tender-win-loss"): bind(win_loss_report),
 }
 
 dispatch = make_dispatch(_HANDLERS)
