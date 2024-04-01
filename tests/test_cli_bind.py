@@ -39,3 +39,12 @@ def test_bind_missing_parameter_is_loud() -> None:
 
     with pytest.raises(AttributeError, match="needed"):
         bind(func)("db", _args(), lambda args: "sam")
+
+
+def test_bind_today_dates_default_to_today() -> None:
+    def func(db, *, as_of):
+        return as_of
+
+    handler = bind(func, today_dates=("as_of",))
+    assert handler("db", _args(as_of=None), lambda args: "sam") == date.today()
+    assert handler("db", _args(as_of="2027-03-01"), lambda args: "sam") == date(2027, 3, 1)

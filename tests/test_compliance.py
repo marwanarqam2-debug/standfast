@@ -135,3 +135,64 @@ def test_create_refuses_bad_input(db: Database, actor: str, kwargs: dict, code: 
     with pytest.raises(ValidationError) as excinfo:
         create_obligation(db, actor=actor, **{**base, **kwargs})  # type: ignore[arg-type]
     assert excinfo.value.code == code
+
+
+def test_warning_window_boundary_is_due_soon(db: Database, actor: str) -> None:
+    edge = create_obligation(
+        db,
+        actor=actor,
+        kind="maintenance",
+        title="Edge",
+        owner="ops",
+        due_on=date(2027, 1, 24),
+        warning_days=30,
+        as_of=AS_OF,
+    )
+    beyond = create_obligation(
+        db,
+        actor=actor,
+        kind="maintenance",
+        title="Beyond",
+        owner="ops",
+        due_on=date(2027, 1, 25),
+        warning_days=30,
+        as_of=AS_OF,
+    )
+    assert edge["state"] == "due_soon"
+    assert edge["days_remaining"] == 30
+    assert beyond["state"] == "open"
+    assert beyond["days_remaining"] == 31
+
+
+def test_recurrence_from_leap_day_clamps(db: Database, actor: str) -> None:
+    obligation = create_obligation(
+        db,
+        actor=actor,
+        kind="policy_review",
+        title="Leap review",
+        owner="sam",
+        due_on=date(2028, 2, 29),
+        recurrence_months=12,
+        as_of=AS_OF,
+    )
+    done = complete_obligation(
+        db, actor=actor, obligation_id=obligation["id"], as_of=date(2028, 3, 5)
+    )
+    assert done["next_obligation"]["due_on"] == "2029-02-28"
+    assert done["next_obligation"]["parent_obligation_id"] == obligation["id"]
+
+
+def test_non_recurring_completion_spawns_nothing(db: Database, actor: str) -> None:
+    obligation = create_obligation(
+        db,
+        actor=actor,
+        kind="inspection",
+        title="One-off",
+        owner="ops",
+        due_on=date(2027, 1, 1),
+        as_of=AS_OF,
+    )
+    done = complete_obligation(db, actor=actor, obligation_id=obligation["id"], as_of=AS_OF)
+    assert done["status"] == "completed"
+    assert done["next_obligation"] is None
+    assert len(list_obligations(db, as_of=AS_OF)) == 1
