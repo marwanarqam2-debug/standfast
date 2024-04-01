@@ -20,6 +20,7 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -220,44 +221,15 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("permit", "create"): lambda db, args, actor: create_permit(
-        db,
-        actor=actor(args),
-        kind=args.kind,
-        issued_on=parse_date(args.issued_on, field="issued date"),
-        expires_on=optional_date(args.expires_on, "expiry date"),
-        hire_id=args.hire_id,
-        site_id=args.site_id,
-        job_id=args.job_id,
-        external_reference=args.external_reference,
-        issued_by=args.issued_by,
-        notes=args.notes,
+    ("permit", "create"): bind(create_permit, dates=("expires_on",), required_dates=("issued_on",)),
+    ("permit", "list"): bind(list_permits, dates=("as_of",)),
+    ("permit", "show"): bind(get_permit),
+    ("permit", "approve"): bind(
+        approve_permit, dates=("approved_on",), rename={"approved_on": "date"}
     ),
-    ("permit", "list"): lambda db, args, actor: list_permits(
-        db,
-        hire_id=args.hire_id,
-        site_id=args.site_id,
-        job_id=args.job_id,
-        kind=args.kind,
-        status=args.status,
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
-    ("permit", "show"): lambda db, args, actor: get_permit(db, args.permit_id),
-    ("permit", "approve"): lambda db, args, actor: approve_permit(
-        db,
-        actor=actor(args),
-        permit_id=args.permit_id,
-        approved_on=optional_date(args.date, "approval date"),
-    ),
-    ("permit", "cancel"): lambda db, args, actor: cancel_permit(
-        db, actor=actor(args), permit_id=args.permit_id, reason=args.reason
-    ),
-    ("permit", "revoke"): lambda db, args, actor: revoke_permit(
-        db, actor=actor(args), permit_id=args.permit_id, reason=args.reason
-    ),
-    ("permit", "expiry"): lambda db, args, actor: permit_expiry_report(
-        db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
-    ),
+    ("permit", "cancel"): bind(cancel_permit),
+    ("permit", "revoke"): bind(revoke_permit),
+    ("permit", "expiry"): bind(permit_expiry_report, dates=("as_of",)),
     ("risk-assessment", "create"): lambda db, args, actor: create_risk_assessment(
         db,
         actor=actor(args),
@@ -272,44 +244,25 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         hazards=tuple(_parse_hazard(value) for value in args.hazard or []),
         notes=args.notes,
     ),
-    ("risk-assessment", "list"): lambda db, args, actor: list_risk_assessments(
-        db,
-        hire_id=args.hire_id,
-        site_id=args.site_id,
-        job_id=args.job_id,
-        status=args.status,
-    ),
-    ("risk-assessment", "show"): lambda db, args, actor: get_risk_assessment(
-        db, args.assessment_id
-    ),
+    ("risk-assessment", "list"): bind(list_risk_assessments),
+    ("risk-assessment", "show"): bind(get_risk_assessment),
     ("risk-assessment", "hazard-add"): lambda db, args, actor: add_hazard(
         db,
         actor=actor(args),
         assessment_id=args.assessment_id,
         hazard=_parse_hazard(args.hazard),
     ),
-    ("risk-assessment", "hazard-remove"): lambda db, args, actor: remove_hazard(
-        db,
-        actor=actor(args),
-        assessment_id=args.assessment_id,
-        hazard_id=args.hazard_id,
+    ("risk-assessment", "hazard-remove"): bind(remove_hazard),
+    ("risk-assessment", "approve"): bind(
+        approve_risk_assessment, dates=("approved_on",), rename={"approved_on": "date"}
     ),
-    ("risk-assessment", "approve"): lambda db, args, actor: approve_risk_assessment(
-        db,
-        actor=actor(args),
-        assessment_id=args.assessment_id,
-        approved_on=optional_date(args.date, "approval date"),
+    ("risk-assessment", "review"): bind(
+        record_rams_review,
+        dates=("review_due_on",),
+        required_dates=("reviewed_on",),
+        rename={"reviewed_on": "date"},
     ),
-    ("risk-assessment", "review"): lambda db, args, actor: record_rams_review(
-        db,
-        actor=actor(args),
-        assessment_id=args.assessment_id,
-        reviewed_on=parse_date(args.date, field="review date"),
-        review_due_on=optional_date(args.review_due_on, "review due date"),
-    ),
-    ("report", "permit-expiry"): lambda db, args, actor: permit_expiry_report(
-        db, as_of=optional_date(args.as_of, "as-of date"), within_days=args.within_days
-    ),
+    ("report", "permit-expiry"): bind(permit_expiry_report, dates=("as_of",)),
 }
 
 

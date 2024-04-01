@@ -22,6 +22,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -139,65 +140,21 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("yard", "add"): lambda db, args, actor: create_yard(
-        db, actor=actor(args), name=args.name, address=args.address, notes=args.notes
-    ),
-    ("yard", "list"): lambda db, args, actor: list_yards(db, status=args.status),
-    ("yard", "show"): lambda db, args, actor: get_yard(db, args.yard_id),
-    ("yard", "status"): lambda db, args, actor: set_yard_status(
-        db, actor=actor(args), yard_id=args.yard_id, status=args.status
-    ),
-    ("location", "add"): lambda db, args, actor: create_location(
-        db,
-        actor=actor(args),
-        yard_id=args.yard_id,
-        code=args.code,
-        kind=args.kind,
-        capacity_units=args.capacity,
-        notes=args.notes,
-    ),
-    ("location", "list"): lambda db, args, actor: list_locations(
-        db, yard_id=args.yard_id, status=args.status
-    ),
-    ("location", "show"): lambda db, args, actor: get_location(db, args.location_id),
-    ("location", "status"): lambda db, args, actor: set_location_status(
-        db, actor=actor(args), location_id=args.location_id, status=args.status
-    ),
-    ("component-location", "put-away"): lambda db, args, actor: put_away(
-        db,
-        actor=actor(args),
-        sku=args.sku,
-        location_id=args.location_id,
-        quantity=args.quantity,
-        pool=args.pool,
-    ),
-    ("component-location", "pick"): lambda db, args, actor: pick(
-        db,
-        actor=actor(args),
-        sku=args.sku,
-        location_id=args.location_id,
-        quantity=args.quantity,
-        pool=args.pool,
-    ),
-    ("component-location", "move"): lambda db, args, actor: move(
-        db,
-        actor=actor(args),
-        sku=args.sku,
-        from_location_id=args.from_location_id,
-        to_location_id=args.to_location_id,
-        quantity=args.quantity,
-        pool=args.pool,
-    ),
-    ("component-location", "list"): lambda db, args, actor: list_component_locations(
-        db, sku=args.sku, location_id=args.location_id
-    ),
-    ("report", "stock-by-location"): lambda db, args, actor: stock_by_location(
-        db, yard_id=args.yard_id
-    ),
-    ("report", "pick-list"): lambda db, args, actor: pick_list(db, hire_id=args.hire_id),
-    ("report", "reconciliation"): lambda db, args, actor: reconciliation_report(
-        db, sku=args.sku, discrepancies_only=args.discrepancies_only
-    ),
+    ("yard", "add"): bind(create_yard),
+    ("yard", "list"): bind(list_yards),
+    ("yard", "show"): bind(get_yard),
+    ("yard", "status"): bind(set_yard_status),
+    ("location", "add"): bind(create_location, rename={"capacity_units": "capacity"}),
+    ("location", "list"): bind(list_locations),
+    ("location", "show"): bind(get_location),
+    ("location", "status"): bind(set_location_status),
+    ("component-location", "put-away"): bind(put_away),
+    ("component-location", "pick"): bind(pick),
+    ("component-location", "move"): bind(move),
+    ("component-location", "list"): bind(list_component_locations),
+    ("report", "stock-by-location"): bind(stock_by_location),
+    ("report", "pick-list"): bind(pick_list),
+    ("report", "reconciliation"): bind(reconciliation_report),
 }
 
 
