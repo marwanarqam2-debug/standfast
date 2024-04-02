@@ -29,6 +29,17 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 
 
+def default_basetemp() -> str:
+    """Pytest basetemp on disk, never the small tmpfs at /tmp.
+
+    Two gates died with ENOSPC when the operator omitted
+    ``--basetemp`` and pytest fell back to /tmp. The default now
+    lives under the repo root (gitignored); ``STANDFAST_BASETEMP``
+    or an explicit flag still wins.
+    """
+    return os.environ.get("STANDFAST_BASETEMP") or str(ROOT / ".pytest-tmp")
+
+
 def plan_chunks(files: list[Path], chunks: int) -> list[list[Path]]:
     """Assign files to ``chunks`` buckets, largest first, lightest bucket wins.
 
@@ -90,8 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--basetemp",
-        default=os.environ.get("STANDFAST_BASETEMP"),
-        help="pytest basetemp directory (keep it on disk, not tmpfs)",
+        default=default_basetemp(),
+        help="pytest basetemp directory (default: .pytest-tmp on disk, not tmpfs)",
     )
     args = parser.parse_args(argv)
 

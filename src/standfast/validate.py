@@ -153,6 +153,30 @@ def require_payment_terms_days(value: int) -> int:
     return value
 
 
+def contact_updates(
+    *,
+    contact_name: str | None,
+    email: str | None,
+    phone: str | None,
+    address: str | None,
+) -> dict[str, object]:
+    """Validated partial-update fields shared by customers/suppliers.
+
+    ``None`` means "leave unchanged"; an empty string clears the
+    field. The rules (email shape, phone length) are stated once.
+    """
+    updates: dict[str, object] = {}
+    if contact_name is not None:
+        updates["contact_name"] = optional_text(contact_name, field="contact name")
+    if email is not None:
+        updates["email"] = clean_email(email)
+    if phone is not None:
+        updates["phone"] = optional_text(phone, field="phone", max_length=50)
+    if address is not None:
+        updates["address"] = optional_text(address, field="address")
+    return updates
+
+
 def clean_email(email: str | None) -> str | None:
     """Validate an optional email address; the one home for the rule.
 

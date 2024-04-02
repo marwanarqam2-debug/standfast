@@ -60,6 +60,12 @@ DEFAULT_SKU_MAPPING: dict[str, str] = {
     "anchors": "ANCHOR-EYE",
     "needles": "NEEDLE-BEAM",
     "ladders": "LADDER-ACCESS",
+    "roof_beams": "TUBE-ROOF-BEAM",
+    "rafters": "TUBE-RAFTER",
+    "purlins": "TUBE-PURLIN",
+    "sheeting_sheets": "SHEET-ROOF",
+    "props": "PROP-ADJUSTABLE",
+    "head_plates": "HEAD-PLATE",
 }
 
 

@@ -21,6 +21,7 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -245,23 +246,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         ),
         notes=args.notes,
     ),
-    ("supplier", "list"): lambda db, args, actor: list_suppliers(db, status=args.status),
-    ("supplier", "show"): lambda db, args, actor: get_supplier(db, args.supplier_id),
-    ("supplier", "update"): lambda db, args, actor: update_supplier(
-        db,
-        actor=actor(args),
-        supplier_id=args.supplier_id,
-        name=args.name,
-        contact_name=args.contact_name,
-        email=args.email,
-        phone=args.phone,
-        address=args.address,
-        payment_terms_days=args.payment_terms_days,
-        notes=args.notes,
-    ),
-    ("supplier", "status"): lambda db, args, actor: set_supplier_status(
-        db, actor=actor(args), supplier_id=args.supplier_id, status=args.status
-    ),
+    ("supplier", "list"): bind(list_suppliers),
+    ("supplier", "show"): bind(get_supplier),
+    ("supplier", "update"): bind(update_supplier),
+    ("supplier", "status"): bind(set_supplier_status),
     ("supplier", "price"): lambda db, args, actor: set_supplier_price(
         db,
         actor=actor(args),
@@ -272,15 +260,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         minimum_order_quantity=args.minimum_order_quantity,
         supplier_sku=args.supplier_sku,
     ),
-    ("supplier", "prices"): lambda db, args, actor: list_supplier_prices(
-        db,
-        supplier_id=args.supplier_id,
-        sku=args.sku,
-        include_inactive=args.include_inactive,
-    ),
-    ("supplier", "unprice"): lambda db, args, actor: remove_supplier_price(
-        db, actor=actor(args), supplier_id=args.supplier_id, sku=args.sku
-    ),
+    ("supplier", "prices"): bind(list_supplier_prices),
+    ("supplier", "unprice"): bind(remove_supplier_price),
     ("purchase-order", "create"): lambda db, args, actor: create_purchase_order(
         db,
         actor=actor(args),
@@ -302,28 +283,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             else None
         ),
     ),
-    ("purchase-order", "remove-line"): lambda db, args, actor: remove_purchase_order_line(
-        db, actor=actor(args), purchase_order_id=args.purchase_order_id, sku=args.sku
+    ("purchase-order", "remove-line"): bind(remove_purchase_order_line),
+    ("purchase-order", "show"): bind(get_purchase_order),
+    ("purchase-order", "list"): bind(list_purchase_orders),
+    ("purchase-order", "send"): bind(
+        send_purchase_order,
+        dates=("sent_on", "expected_on"),
+        rename={"sent_on": "date", "expected_on": "expected"},
     ),
-    ("purchase-order", "show"): lambda db, args, actor: get_purchase_order(
-        db, args.purchase_order_id
-    ),
-    ("purchase-order", "list"): lambda db, args, actor: list_purchase_orders(
-        db, status=args.status, supplier_id=args.supplier_id
-    ),
-    ("purchase-order", "send"): lambda db, args, actor: send_purchase_order(
-        db,
-        actor=actor(args),
-        purchase_order_id=args.purchase_order_id,
-        sent_on=optional_date(args.date, "sent date"),
-        expected_on=optional_date(args.expected, "expected date"),
-    ),
-    ("purchase-order", "cancel"): lambda db, args, actor: cancel_purchase_order(
-        db,
-        actor=actor(args),
-        purchase_order_id=args.purchase_order_id,
-        reason=args.reason,
-        cancelled_on=optional_date(args.date, "cancelled date"),
+    ("purchase-order", "cancel"): bind(
+        cancel_purchase_order, dates=("cancelled_on",), rename={"cancelled_on": "date"}
     ),
     ("purchase-order", "receive"): lambda db, args, actor: receive_purchase_order(
         db,
@@ -334,18 +303,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         location_id=args.location_id,
         notes=args.notes,
     ),
-    ("purchase-order", "receipts"): lambda db, args, actor: list_goods_receipts(
-        db, purchase_order_id=args.purchase_order_id
-    ),
-    ("report", "reorder"): lambda db, args, actor: reorder_suggestions(db),
-    ("report", "suppliers"): lambda db, args, actor: supplier_report(db),
-    ("report", "purchase-order-ageing"): lambda db, args, actor: purchase_order_ageing(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("goods-receipt", "show"): lambda db, args, actor: get_goods_receipt(db, args.receipt_id),
-    ("goods-receipt", "list"): lambda db, args, actor: list_goods_receipts(
-        db, purchase_order_id=args.purchase_order_id
-    ),
+    ("purchase-order", "receipts"): bind(list_goods_receipts),
+    ("report", "reorder"): bind(reorder_suggestions),
+    ("report", "suppliers"): bind(supplier_report),
+    ("report", "purchase-order-ageing"): bind(purchase_order_ageing, dates=("as_of",)),
+    ("goods-receipt", "show"): bind(get_goods_receipt),
+    ("goods-receipt", "list"): bind(list_goods_receipts),
 }
 
 dispatch = make_dispatch(_HANDLERS)

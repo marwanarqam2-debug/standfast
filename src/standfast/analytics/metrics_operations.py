@@ -68,6 +68,7 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "report_definitions": ("active", "archived"),
     "webhook_events": ("queued", "delivered", "dead", "cancelled"),
     "training_bookings": ("booked", "waitlisted", "cancelled", "attended", "no_show"),
+    "compliance_obligations": ("open", "completed", "cancelled"),
 }
 
 
@@ -318,6 +319,21 @@ _SPECS: dict[str, _SectionSpec] = {
         ("active_subscriptions", "due_events", "attempts"),
         params=lambda as_of: (as_of.isoformat() + "T23:59:59+00:00",),
     ),
+    "compliance": _SectionSpec(
+        "compliance_obligations",
+        "SELECT (SELECT COUNT(*) FROM compliance_obligations"
+        "   WHERE status = 'open' AND due_on < ?) AS overdue,"
+        " (SELECT COUNT(*) FROM compliance_obligations"
+        "   WHERE status = 'open' AND due_on >= ?"
+        "   AND due_on <= date(?, '+' || warning_days || ' days')) AS due_soon,"
+        " (SELECT COUNT(*) FROM compliance_obligations"
+        "   WHERE status = 'open' AND source_type = 'derived') AS derived_open,"
+        " (SELECT MIN(due_on) FROM compliance_obligations"
+        "   WHERE status = 'open') AS next_due_on",
+        ("overdue", "due_soon", "derived_open"),
+        params=lambda as_of: (as_of.isoformat(),) * 3,
+        raw_fields=("next_due_on",),
+    ),
     "training": _SectionSpec(
         "training_bookings",
         "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
@@ -382,3 +398,4 @@ kpi_section = _make_section("kpi")
 reports_section = _make_section("reports")
 webhooks_section = _make_section("webhooks")
 training_section = _make_section("training")
+compliance_section = _make_section("compliance")

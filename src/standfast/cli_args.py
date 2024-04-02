@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from inspect import signature
 from typing import Any
 
 from standfast.validate import parse_date
@@ -55,6 +56,54 @@ def dispatch_table(
     if handler is None:
         return NOT_HANDLED
     return handler(db, args, actor)
+
+
+def bind(
+    func: Callable[..., Any],
+    *,
+    dates: tuple[str, ...] = (),
+    required_dates: tuple[str, ...] = (),
+    today_dates: tuple[str, ...] = (),
+    rename: dict[str, str] | None = None,
+    consts: dict[str, Any] | None = None,
+) -> Handler:
+    """Bind a domain function to CLI args by parameter name.
+
+    Handler tables were hundreds of lambdas restating
+    ``func(db, actor=actor(args), x=args.x, when=optional_date(...))``.
+    The binding rule is stated once here: parameters after ``db``
+    take the same-named argument, ``actor`` takes the actor
+    callable's result, ``dates``/``required_dates``/``today_dates`` parse ISO date
+    arguments, ``rename`` maps a parameter to a differently named
+    argument, and ``consts`` supplies fixed values. A parameter
+    with a default and no matching argument keeps its default.
+    """
+    parameters = list(signature(func).parameters.values())[1:]
+    renames = rename or {}
+    constants = consts or {}
+
+    def handler(db: Any, args: Any, actor: Callable[[Any], str]) -> Any:
+        kwargs: dict[str, Any] = {}
+        for parameter in parameters:
+            name = parameter.name
+            if name in constants:
+                kwargs[name] = constants[name]
+            elif name == "actor":
+                kwargs[name] = actor(args)
+            elif hasattr(args, renames.get(name, name)):
+                value = getattr(args, renames.get(name, name))
+                if name in dates:
+                    value = optional_date(value, name.replace("_", " "))
+                elif name in required_dates:
+                    value = parse_date(value, field=name.replace("_", " "))
+                elif name in today_dates:
+                    value = date_or_today(value, name.replace("_", " "))
+                kwargs[name] = value
+            elif parameter.default is parameter.empty:
+                raise AttributeError(f"{func.__name__} parameter {name!r} has no CLI argument")
+        return func(db, **kwargs)
+
+    return handler
 
 
 def make_dispatch(

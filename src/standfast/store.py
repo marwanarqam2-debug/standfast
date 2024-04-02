@@ -91,10 +91,17 @@ class Database:
             pending = [(v, s) for v, s in MIGRATIONS if v not in applied]
             if pending:
                 # All pending migrations in one transaction: a fresh
-                # database no longer pays a WAL commit per migration
-                # (22 and counting), and an upgrade is all-or-nothing
-                # rather than stopping halfway. The failing version
-                # is still named.
+                # database no longer pays a WAL commit per migration,
+                # and an upgrade is all-or-nothing rather than
+                # stopping halfway. The failing version is still
+                # named. Foreign keys are off for the duration --
+                # the documented SQLite procedure for migrations
+                # that rebuild a table (widening a CHECK), where
+                # the implicit delete on DROP would otherwise fail
+                # against referencing rows -- and integrity is
+                # proven with foreign_key_check before commit, so
+                # nothing lands unless every reference still holds.
+                conn.execute("PRAGMA foreign_keys = OFF")
                 conn.execute("BEGIN IMMEDIATE")
                 version = pending[0][0]
                 try:
@@ -105,6 +112,13 @@ class Database:
                             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                             (version, self.now_iso()),
                         )
+                    violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+                    if violations:
+                        raise DatabaseError(
+                            f"migration {version} left {len(violations)} foreign-key "
+                            "violation(s) and was rolled back",
+                            code="migration_failed",
+                        )
                     conn.execute("COMMIT")
                 except sqlite3.Error as exc:
                     conn.execute("ROLLBACK")
@@ -112,6 +126,11 @@ class Database:
                         f"migration {version} failed and was rolled back: {exc}",
                         code="migration_failed",
                     ) from exc
+                except BaseException:
+                    conn.execute("ROLLBACK")
+                    raise
+                finally:
+                    conn.execute("PRAGMA foreign_keys = ON")
             return max(known)
         finally:
             conn.close()

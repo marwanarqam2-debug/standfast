@@ -79,3 +79,10 @@ def test_chunk_command_defers_coverage_floor() -> None:
     assert "--cov-append" in command
     assert "--basetemp=basetemp-dir" in command
     assert command[-2:] == [str(path.relative_to(gate.ROOT)) for path in bucket]
+
+
+def test_default_basetemp_is_on_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("STANDFAST_BASETEMP", raising=False)
+    assert gate.default_basetemp() == str(gate.ROOT / ".pytest-tmp")
+    monkeypatch.setenv("STANDFAST_BASETEMP", "/elsewhere/on-disk")
+    assert gate.default_basetemp() == "/elsewhere/on-disk"

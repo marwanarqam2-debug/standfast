@@ -9,6 +9,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
+    bind,
     date_or_today,
     id_arg,
     int_arg,
@@ -184,12 +185,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         interest_rate_bp=args.rate_bp,
         notes=args.notes,
     ),
-    ("hire-purchase", "list"): lambda db, args, actor: list_agreements(
-        db, status=args.status, customer_id=args.customer_id
-    ),
-    ("hire-purchase", "show"): lambda db, args, actor: get_agreement(
-        db, args.agreement_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("hire-purchase", "list"): bind(list_agreements),
+    ("hire-purchase", "show"): bind(get_agreement, today_dates=("as_of",)),
     ("hire-purchase", "add-line"): lambda db, args, actor: add_line(
         db,
         actor=actor(args),
@@ -200,21 +197,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             parse_money(args.unit_price, field="unit price") if args.unit_price else None
         ),
     ),
-    ("hire-purchase", "remove-line"): lambda db, args, actor: remove_line(
-        db, actor=actor(args), agreement_id=args.agreement_id, sku=args.sku
+    ("hire-purchase", "remove-line"): bind(remove_line),
+    ("hire-purchase", "activate"): bind(
+        activate_agreement, today_dates=("activated_on",), rename={"activated_on": "on"}
     ),
-    ("hire-purchase", "activate"): lambda db, args, actor: activate_agreement(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        activated_on=date_or_today(args.on, "on"),
-    ),
-    ("hire-purchase", "cancel"): lambda db, args, actor: cancel_agreement(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        cancelled_on=date_or_today(args.on, "on"),
-        reason=args.reason,
+    ("hire-purchase", "cancel"): bind(
+        cancel_agreement, today_dates=("cancelled_on",), rename={"cancelled_on": "on"}
     ),
     ("hire-purchase", "pay"): lambda db, args, actor: record_payment(
         db,
@@ -226,28 +214,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         method=args.method,
         reference_text=args.reference,
     ),
-    ("hire-purchase", "default"): lambda db, args, actor: mark_defaulted(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        as_of=date_or_today(args.as_of, "as-of"),
-        reason=args.reason,
-        grace_days=args.grace_days,
-    ),
-    ("hire-purchase", "reinstate"): lambda db, args, actor: reinstate_agreement(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        as_of=date_or_today(args.as_of, "as-of"),
-    ),
-    ("hire-purchase", "settlement-quote"): lambda db, args, actor: settlement_quote(
-        db, args.agreement_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("hire-purchase", "settle"): lambda db, args, actor: settle_agreement(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        settled_on=date_or_today(args.on, "on"),
+    ("hire-purchase", "default"): bind(mark_defaulted, today_dates=("as_of",)),
+    ("hire-purchase", "reinstate"): bind(reinstate_agreement, today_dates=("as_of",)),
+    ("hire-purchase", "settlement-quote"): bind(settlement_quote, today_dates=("as_of",)),
+    ("hire-purchase", "settle"): bind(
+        settle_agreement, today_dates=("settled_on",), rename={"settled_on": "on"}
     ),
     ("hire-purchase", "repossess"): lambda db, args, actor: repossess_agreement(
         db,
@@ -257,18 +228,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         reason=args.reason,
         damaged=_parse_damaged(args.damaged),
     ),
-    ("report", "hp-arrears"): lambda db, args, actor: arrears_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "hp-portfolio"): lambda db, args, actor: portfolio_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "hp-exposure"): lambda db, args, actor: customer_exposure(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "hp-due"): lambda db, args, actor: due_report(
-        db, as_of=date_or_today(args.as_of, "as-of"), within_days=args.within_days
-    ),
+    ("report", "hp-arrears"): bind(arrears_report, today_dates=("as_of",)),
+    ("report", "hp-portfolio"): bind(portfolio_report, today_dates=("as_of",)),
+    ("report", "hp-exposure"): bind(customer_exposure, today_dates=("as_of",)),
+    ("report", "hp-due"): bind(due_report, today_dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)

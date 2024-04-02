@@ -12,7 +12,6 @@ points) and passes them through.
 from __future__ import annotations
 
 import argparse
-from datetime import date
 from typing import Any
 
 from standfast.analytics.core import customer_exposure
@@ -22,6 +21,7 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -215,31 +215,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         kind=args.kind,
         weeks=args.weeks,
     ),
-    ("invoice", "remove-line"): lambda db, args, actor: remove_invoice_line(
-        db, actor=actor(args), invoice_id=args.invoice_id, line_id=args.line_id
-    ),
-    ("invoice", "show"): lambda db, args, actor: get_invoice(
-        db, args.invoice_id, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("invoice", "list"): lambda db, args, actor: list_invoices(
-        db,
-        customer_id=args.customer_id,
-        status=args.status,
-        as_of=optional_date(args.as_of, "as-of date"),
-    ),
-    ("invoice", "issue"): lambda db, args, actor: issue_invoice(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        issued_on=optional_date(args.date, "issue date"),
-    ),
-    ("invoice", "void"): lambda db, args, actor: void_invoice(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        reason=args.reason,
-        voided_on=optional_date(args.date, "void date"),
-    ),
+    ("invoice", "remove-line"): bind(remove_invoice_line),
+    ("invoice", "show"): bind(get_invoice, dates=("as_of",)),
+    ("invoice", "list"): bind(list_invoices, dates=("as_of",)),
+    ("invoice", "issue"): bind(issue_invoice, dates=("issued_on",), rename={"issued_on": "date"}),
+    ("invoice", "void"): bind(void_invoice, dates=("voided_on",), rename={"voided_on": "date"}),
     ("invoice", "pay"): lambda db, args, actor: record_payment(
         db,
         actor=actor(args),
@@ -257,22 +237,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         reason=args.reason,
         issued_on=optional_date(args.date, "credit note date"),
     ),
-    ("report", "ageing"): lambda db, args, actor: ageing_report(
-        db,
-        as_of=optional_date(args.as_of, "as-of date") or date.today(),
-        customer_id=args.customer_id,
-    ),
-    ("report", "exposure"): lambda db, args, actor: customer_exposure(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
-    ("report", "overdue-invoices"): lambda db, args, actor: overdue_invoices(
-        db,
-        as_of=optional_date(args.as_of, "as-of date") or date.today(),
-        customer_id=args.customer_id,
-    ),
-    ("customer", "statement"): lambda db, args, actor: customer_statement(
-        db, args.customer_id, as_of=optional_date(args.as_of, "as-of date")
-    ),
+    ("report", "ageing"): bind(ageing_report, dates=("as_of",)),
+    ("report", "exposure"): bind(customer_exposure, dates=("as_of",)),
+    ("report", "overdue-invoices"): bind(overdue_invoices, dates=("as_of",)),
+    ("customer", "statement"): bind(customer_statement, dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)

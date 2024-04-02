@@ -135,6 +135,13 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "room.\n\n{company_name}",
     ),
     _email(
+        "compliance_due",
+        "Compliance {obligation_reference} {state}: {obligation_title}",
+        "Compliance obligation {obligation_reference} ({obligation_kind}) "
+        "{obligation_title} owned by {owner} is {state}, due {due_on}. "
+        "Complete it or record why it slips.\n\n{company_name}",
+    ),
+    _email(
         "tagged_missing",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
         "Tagged unit {tag_code} ({sku}) was scanned out on hire "

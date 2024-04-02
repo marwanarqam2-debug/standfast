@@ -14,6 +14,7 @@ from standfast.cli_args import (
     CommandSpec,
     Handler,
     add_group,
+    bind,
     date_or_today,
     id_arg,
     int_arg,
@@ -170,50 +171,19 @@ def _reminders(fn: Any) -> Handler:
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("notify", "install-defaults"): lambda db, args, actor: install_default_templates(
-        db, actor=actor(args)
-    ),
-    ("notify", "templates"): lambda db, args, actor: list_templates(db, status=args.status),
-    ("notify", "template-create"): lambda db, args, actor: create_template(
-        db,
-        actor=actor(args),
-        code=args.code,
-        channel=args.channel,
-        subject=args.subject,
-        body=args.body,
-    ),
-    ("notify", "template-retire"): lambda db, args, actor: retire_template(
-        db, actor=actor(args), code=args.code
-    ),
-    ("notify", "template-update"): lambda db, args, actor: update_template(
-        db,
-        actor=actor(args),
-        code=args.code,
-        subject=args.subject,
-        body=args.body,
-        channel=args.channel,
-    ),
-    ("notify", "summary"): lambda db, args, actor: outbox_summary(db),
-    ("notify", "list"): lambda db, args, actor: list_notifications(
-        db, status=args.status, customer_id=args.customer_id
-    ),
-    ("notify", "show"): lambda db, args, actor: get_notification(db, args.notification_id),
-    ("notify", "render"): lambda db, args, actor: render_notification(
-        db,
-        actor=actor(args),
-        notification_id=args.notification_id,
-        escape_html=args.escape_html,
-    ),
-    ("notify", "mark-sent"): lambda db, args, actor: mark_sent(
-        db, actor=actor(args), notification_id=args.notification_id
-    ),
-    ("notify", "cancel"): lambda db, args, actor: cancel_notification(
-        db, actor=actor(args), notification_id=args.notification_id, reason=args.reason
-    ),
+    ("notify", "install-defaults"): bind(install_default_templates),
+    ("notify", "templates"): bind(list_templates),
+    ("notify", "template-create"): bind(create_template),
+    ("notify", "template-retire"): bind(retire_template),
+    ("notify", "template-update"): bind(update_template),
+    ("notify", "summary"): bind(outbox_summary),
+    ("notify", "list"): bind(list_notifications),
+    ("notify", "show"): bind(get_notification),
+    ("notify", "render"): bind(render_notification),
+    ("notify", "mark-sent"): bind(mark_sent),
+    ("notify", "cancel"): bind(cancel_notification),
     ("notify", "queue"): _queue,
-    ("notify", "invoice-issued"): lambda db, args, actor: queue_invoice_issued(
-        db, actor=actor(args), invoice_id=args.invoice_id
-    ),
+    ("notify", "invoice-issued"): bind(queue_invoice_issued),
     ("notify", "dunning"): _reminders(run_dunning),
     ("notify", "contract-reminders"): _reminders(run_contract_reminders),
     ("notify", "policy-reminders"): _reminders(run_policy_reminders),
@@ -221,18 +191,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "ops-reminders"): _reminders(run_ops_reminders),
     ("notify", "credit-reminders"): _reminders(run_credit_reminders),
     ("notify", "hp-reminders"): _reminders(run_hp_reminders),
-    ("notify", "due-reminders"): lambda db, args, actor: run_due_reminders(
-        db,
-        actor=actor(args),
-        as_of=date_or_today(args.as_of, "as of"),
-        within_days=args.within_days,
-    ),
-    ("notify", "preferences"): lambda db, args, actor: set_contact_preferences(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        contact_channel=args.channel,
-        notifications_opt_out=args.opt_out,
+    ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
+    ("notify", "preferences"): bind(
+        set_contact_preferences,
+        rename={"contact_channel": "channel", "notifications_opt_out": "opt_out"},
     ),
 }
 

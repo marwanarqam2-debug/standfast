@@ -25,6 +25,7 @@ from standfast.receivables import outstanding_balance_cents
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     clean_email,
+    contact_updates,
     optional_text,
     require_actor,
     require_payment_terms_days,
@@ -142,14 +143,9 @@ def update_customer(
     updates: dict[str, object] = {}
     if name is not None:
         updates["name"] = require_text(name, field="customer name")
-    if contact_name is not None:
-        updates["contact_name"] = optional_text(contact_name, field="contact name")
-    if email is not None:
-        updates["email"] = clean_email(email)
-    if phone is not None:
-        updates["phone"] = optional_text(phone, field="phone", max_length=50)
-    if address is not None:
-        updates["address"] = optional_text(address, field="address")
+    updates.update(
+        contact_updates(contact_name=contact_name, email=email, phone=phone, address=address)
+    )
     if credit_limit_cents is not None:
         updates["credit_limit_cents"] = require_non_negative_cents(
             credit_limit_cents, field="credit limit"

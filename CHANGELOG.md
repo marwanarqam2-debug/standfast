@@ -6,6 +6,37 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.21.0] - 2023-12-25
+
+### Added
+
+- Two design kinds (eight total): temporary roof (span/pitch/
+  sheeting take-off with a stated-assumption wind-uplift warning)
+  and propping/shoring (grid tightened until the exact load per
+  prop is within stated capacity, head/base plates, lacing and
+  bracing). Both carry the estimating-aid disclaimer, save and
+  revise like other kinds, and quote from saved designs with
+  standard SKUs. See docs/design.md.
+- Compliance calendar (migration 34): obligations with a closed
+  kind list (insurance, certification, maintenance, inspection,
+  policy review), owner, due date, recurrence and warning window;
+  derived obligations synced idempotently from policy, certification,
+  maintenance and inspection expiries; completion spawns the next
+  occurrence from the due date; calendar/owner/kind/month reports,
+  due reminders, doctor checks, export entity and metrics section.
+  See docs/compliance.md.
+- Handover pack document: manifest of the hire contract, latest
+  handover certificate, RAMS and delivery notes with SHA-256
+  hashes, missing items stated, per-kind numbering (HPACK-).
+  See docs/documents.md.
+
+### Changed
+
+- CLI handler tables bind domain functions to arguments by
+  parameter name (`cli_args.bind`) instead of hundreds of lambdas;
+  customer/supplier contact updates share one validator; the
+  chunked test gate defaults its basetemp onto disk.
+
 ## [0.20.0] - 2023-12-25
 
 ### Added

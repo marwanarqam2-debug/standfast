@@ -8,7 +8,7 @@ from standfast.cli_args import (
     Handler,
     add_group,
     add_reports,
-    date_or_today,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
@@ -189,14 +189,7 @@ def _litres_millilitres(text: str) -> int:
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("grid", "set"): lambda db, args, actor: set_grid(
-        db,
-        actor=actor(args),
-        kind=args.kind,
-        record_id=args.record_id,
-        x_metres=args.x,
-        y_metres=args.y,
-    ),
+    ("grid", "set"): bind(set_grid, rename={"x_metres": "x", "y_metres": "y"}),
     ("route", "plan"): lambda db, args, actor: plan_route(
         db,
         actor=actor(args),
@@ -215,33 +208,19 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         vehicle_ids=_ids(args.vehicles),
         start_time=args.start,
     ),
-    ("route", "show"): lambda db, args, actor: get_route(db, args.route_id),
+    ("route", "show"): bind(get_route),
     ("route", "list"): lambda db, args, actor: list_routes(
         db,
         plan_date=parse_date(args.date, field="plan date") if args.date else None,
         status=args.status,
     ),
-    ("route", "confirm"): lambda db, args, actor: confirm_route(
-        db, actor=actor(args), route_id=args.route_id
+    ("route", "confirm"): bind(confirm_route),
+    ("route", "complete"): bind(complete_route),
+    ("route", "cancel"): bind(cancel_route),
+    ("route", "replan"): bind(
+        replan_route, rename={"driver_member_id": "driver_id", "start_time": "start"}
     ),
-    ("route", "complete"): lambda db, args, actor: complete_route(
-        db, actor=actor(args), route_id=args.route_id
-    ),
-    ("route", "cancel"): lambda db, args, actor: cancel_route(
-        db, actor=actor(args), route_id=args.route_id, reason=args.reason
-    ),
-    ("route", "replan"): lambda db, args, actor: replan_route(
-        db,
-        actor=actor(args),
-        route_id=args.route_id,
-        reason=args.reason,
-        vehicle_id=args.vehicle_id,
-        driver_member_id=args.driver_id,
-        start_time=args.start,
-    ),
-    ("route", "board"): lambda db, args, actor: dispatch_board(
-        db, on_date=date_or_today(args.date, "date")
-    ),
+    ("route", "board"): bind(dispatch_board, today_dates=("on_date",), rename={"on_date": "date"}),
     ("fuel", "log"): lambda db, args, actor: log_fuel(
         db,
         actor=actor(args),
@@ -253,12 +232,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         full_tank=args.full_tank,
         notes=args.notes,
     ),
-    ("fuel", "list"): lambda db, args, actor: list_fuel_logs(db, vehicle_id=args.vehicle_id),
-    ("report", "driver-hours"): lambda db, args, actor: driver_hours_report(
-        db, on_date=date_or_today(args.date, "date")
+    ("fuel", "list"): bind(list_fuel_logs),
+    ("report", "driver-hours"): bind(
+        driver_hours_report, today_dates=("on_date",), rename={"on_date": "date"}
     ),
-    ("report", "fuel"): lambda db, args, actor: fuel_report(db, vehicle_id=args.vehicle_id),
-    ("report", "fuel-monthly"): lambda db, args, actor: fuel_monthly_report(db, year=args.year),
+    ("report", "fuel"): bind(fuel_report),
+    ("report", "fuel-monthly"): bind(fuel_monthly_report),
 }
 
 dispatch = make_dispatch(_HANDLERS)

@@ -28,6 +28,7 @@ from standfast.documents.commercial import (
 )
 from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
+from standfast.documents.handover_pack import handover_pack_document
 from standfast.documents.operations import (
     cross_hire_note_document,
     delivery_note_document,
@@ -38,21 +39,71 @@ from standfast.documents.operations import (
 )
 from standfast.store import Database
 
-_KINDS = (
-    ("hire-contract", "hire_id", "hire contract summary"),
-    ("invoice", "invoice_id", "invoice document"),
-    ("quote", "quote_id", "quote document"),
-    ("delivery-note", "delivery_id", "delivery/collection/transfer note"),
-    ("statement", "customer_id", "statement of account"),
-    ("transfer-note", "order_id", "yard-to-yard transfer note"),
-    ("framework-contract", "contract_id", "framework contract summary"),
-    ("work-order", "work_order_id", "subcontractor work order"),
-    ("cross-hire-note", "order_id", "cross-hire note to the owning firm"),
-    ("customer-pack", "customer_id", "customer data pack"),
-    ("tender-bid", "tender_id", "tender bid summary"),
-    ("budget-variance", "budget_id", "budget variance report"),
-    ("hp-statement", "agreement_id", "hire-purchase statement"),
-    ("training-attendance", "session_id", "training attendance sheet"),
+#: subcommand -> (id argument, builder, date keyword, help text)
+_BUILDERS = (
+    ("hire-contract", "hire_id", hire_contract_document, "issued_on", "hire contract summary"),
+    ("invoice", "invoice_id", invoice_document, "issued_on", "invoice document"),
+    ("quote", "quote_id", quote_document, "issued_on", "quote document"),
+    (
+        "delivery-note",
+        "delivery_id",
+        delivery_note_document,
+        "issued_on",
+        "delivery/collection/transfer note",
+    ),
+    ("statement", "customer_id", statement_document, "as_of", "statement of account"),
+    (
+        "transfer-note",
+        "order_id",
+        transfer_note_document,
+        "issued_on",
+        "yard-to-yard transfer note",
+    ),
+    (
+        "framework-contract",
+        "contract_id",
+        framework_contract_document,
+        "issued_on",
+        "framework contract summary",
+    ),
+    (
+        "work-order",
+        "work_order_id",
+        subcontractor_work_order_document,
+        "issued_on",
+        "subcontractor work order",
+    ),
+    (
+        "cross-hire-note",
+        "order_id",
+        cross_hire_note_document,
+        "issued_on",
+        "cross-hire note to the owning firm",
+    ),
+    ("customer-pack", "customer_id", customer_pack_document, "as_of", "customer data pack"),
+    ("tender-bid", "tender_id", tender_bid_document, "issued_on", "tender bid summary"),
+    (
+        "budget-variance",
+        "budget_id",
+        budget_variance_document,
+        "issued_on",
+        "budget variance report",
+    ),
+    ("hp-statement", "agreement_id", hp_statement_document, "issued_on", "hire-purchase statement"),
+    (
+        "training-attendance",
+        "session_id",
+        training_attendance_document,
+        "issued_on",
+        "training attendance sheet",
+    ),
+    (
+        "handover-pack",
+        "hire_id",
+        handover_pack_document,
+        "issued_on",
+        "handover pack manifest with hashes",
+    ),
 )
 
 
@@ -60,7 +111,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     document = sub.add_parser("document", help="generated documents").add_subparsers(
         dest="subcommand", required=True
     )
-    for name, id_name, help_text in _KINDS:
+    for name, id_name, _builder, _date_kwarg, help_text in _BUILDERS:
         parser = document.add_parser(name, help=help_text)
         parser.add_argument(id_name, type=int)
         _document_arguments(parser)
@@ -89,38 +140,21 @@ def dispatch(
         return NOT_HANDLED
     issued_on = optional_date(args.date, "issue date")
     builders = {
-        "hire-contract": lambda: hire_contract_document(db, args.hire_id, issued_on=issued_on),
-        "invoice": lambda: invoice_document(db, args.invoice_id, issued_on=issued_on),
-        "quote": lambda: quote_document(db, args.quote_id, issued_on=issued_on),
-        "delivery-note": lambda: delivery_note_document(db, args.delivery_id, issued_on=issued_on),
-        "statement": lambda: statement_document(db, args.customer_id, as_of=issued_on),
-        "transfer-note": lambda: transfer_note_document(db, args.order_id, issued_on=issued_on),
-        "framework-contract": lambda: framework_contract_document(
-            db, args.contract_id, issued_on=issued_on
-        ),
-        "work-order": lambda: subcontractor_work_order_document(
-            db, args.work_order_id, issued_on=issued_on
-        ),
-        "cross-hire-note": lambda: cross_hire_note_document(db, args.order_id, issued_on=issued_on),
-        "customer-pack": lambda: customer_pack_document(db, args.customer_id, as_of=issued_on),
-        "tender-bid": lambda: tender_bid_document(db, args.tender_id, issued_on=issued_on),
-        "budget-variance": lambda: budget_variance_document(
-            db, args.budget_id, issued_on=issued_on
-        ),
-        "hp-statement": lambda: hp_statement_document(db, args.agreement_id, issued_on=issued_on),
-        "training-attendance": lambda: training_attendance_document(
-            db, args.session_id, issued_on=issued_on
-        ),
-        "handover": lambda: handover_certificate_document(
+        name: (builder, id_name, date_kwarg)
+        for name, id_name, builder, date_kwarg, _help in _BUILDERS
+    }
+    if args.subcommand not in builders and args.subcommand != "handover":
+        return NOT_HANDLED
+    if args.subcommand == "handover":
+        document = handover_certificate_document(
             db,
             inspection_id=args.inspection_id,
             hire_id=args.hire_id,
             issued_on=issued_on,
-        ),
-    }
-    if args.subcommand not in builders:
-        return NOT_HANDLED
-    document = builders[args.subcommand]()
+        )
+    else:
+        builder, id_name, date_kwarg = builders[args.subcommand]
+        document = builder(db, getattr(args, id_name), **{date_kwarg: issued_on})
     if args.output:
         return save_document(
             db,

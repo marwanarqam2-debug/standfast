@@ -32,6 +32,12 @@ CATEGORIES = {
     "anchors": "fitting",
     "needles": "tube",
     "ladders": "fitting",
+    "roof_beams": "tube",
+    "rafters": "tube",
+    "purlins": "tube",
+    "sheeting_sheets": "board",
+    "props": "fitting",
+    "head_plates": "fitting",
 }
 
 
