@@ -11,10 +11,10 @@ from standfast.cli_args import (
     add_group,
     add_reports,
     as_of_arg,
+    bind,
     id_arg,
     int_arg,
     make_dispatch,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -155,37 +155,19 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         {"event_type": event_type} for event_type in SUBSCRIBABLE_EVENT_TYPES
     ],
     ("webhook", "subscribe"): _subscribe,
-    ("webhook", "subscriptions"): lambda db, args, actor: list_subscriptions(
-        db, status=args.status
-    ),
-    ("webhook", "subscription"): lambda db, args, actor: get_subscription(db, args.subscription_id),
+    ("webhook", "subscriptions"): bind(list_subscriptions),
+    ("webhook", "subscription"): bind(get_subscription),
     ("webhook", "update"): _update,
-    ("webhook", "pause"): lambda db, args, actor: set_subscription_status(
-        db, actor=actor(args), subscription_id=args.subscription_id, status="paused"
-    ),
-    ("webhook", "resume"): lambda db, args, actor: set_subscription_status(
-        db, actor=actor(args), subscription_id=args.subscription_id, status="active"
-    ),
-    ("webhook", "sync"): lambda db, args, actor: sync_webhooks(db, actor=actor(args)),
-    ("webhook", "test"): lambda db, args, actor: queue_test_event(
-        db, actor=actor(args), subscription_id=args.subscription_id
-    ),
-    ("webhook", "dispatch"): lambda db, args, actor: dispatch_webhooks(
-        db, actor=actor(args), limit=args.limit
-    ),
-    ("webhook", "events"): lambda db, args, actor: list_events(
-        db, status=args.status, subscription_id=args.subscription_id, limit=args.limit
-    ),
-    ("webhook", "event"): lambda db, args, actor: get_event(db, args.event_id),
-    ("webhook", "retry"): lambda db, args, actor: retry_event(
-        db, actor=actor(args), event_id=args.event_id
-    ),
-    ("webhook", "cancel"): lambda db, args, actor: cancel_event(
-        db, actor=actor(args), event_id=args.event_id, reason=args.reason
-    ),
-    ("report", "webhook-delivery"): lambda db, args, actor: delivery_report(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
+    ("webhook", "pause"): bind(set_subscription_status, consts={"status": "paused"}),
+    ("webhook", "resume"): bind(set_subscription_status, consts={"status": "active"}),
+    ("webhook", "sync"): bind(sync_webhooks),
+    ("webhook", "test"): bind(queue_test_event),
+    ("webhook", "dispatch"): bind(dispatch_webhooks),
+    ("webhook", "events"): bind(list_events),
+    ("webhook", "event"): bind(get_event),
+    ("webhook", "retry"): bind(retry_event),
+    ("webhook", "cancel"): bind(cancel_event),
+    ("report", "webhook-delivery"): bind(delivery_report, dates=("as_of",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
