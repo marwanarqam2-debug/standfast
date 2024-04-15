@@ -34,14 +34,14 @@ from standfast.store import Database, Row, fetch_all
 from standfast.validate import require_actor
 
 
-def _signed(account_id: int, amount_cents: int, memo: str | None = None) -> JournalLine:
+def signed_line(account_id: int, amount_cents: int, memo: str | None = None) -> JournalLine:
     """Positive = debit, negative = credit, zero drops out at posting."""
     if amount_cents >= 0:
         return (account_id, amount_cents, 0, memo)
     return (account_id, 0, -amount_cents, memo)
 
 
-class _Candidate:
+class Candidate:
     def __init__(
         self,
         source_type: str,
@@ -59,12 +59,12 @@ class _Candidate:
         self.lines = lines
 
 
-def _invoice_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
+def invoice_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     ar = system_account_id(conn, "accounts_receivable")
     deposits = system_account_id(conn, "customer_deposits")
     revenue = system_account_id(conn, "hire_revenue")
     tax = system_account_id(conn, "tax_payable")
-    candidates: list[_Candidate] = []
+    candidates: list[Candidate] = []
     invoices = fetch_all(
         conn,
         "SELECT * FROM invoices WHERE status = 'issued'"
@@ -72,14 +72,14 @@ def _invoice_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
     )
     for invoice in invoices:
         lines = [
-            _signed(ar, int(invoice["total_cents"])),
-            _signed(deposits, int(invoice["deposit_applied_cents"])),
-            _signed(revenue, -int(invoice["subtotal_cents"])),
-            _signed(tax, -int(invoice["tax_cents"])),
+            signed_line(ar, int(invoice["total_cents"])),
+            signed_line(deposits, int(invoice["deposit_applied_cents"])),
+            signed_line(revenue, -int(invoice["subtotal_cents"])),
+            signed_line(tax, -int(invoice["tax_cents"])),
         ]
         if invoice["status"] == "issued":
             candidates.append(
-                _Candidate(
+                Candidate(
                     "invoice",
                     int(invoice["id"]),
                     f"invoice:{invoice['id']}",
@@ -93,7 +93,7 @@ def _invoice_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
             # not seen it yet) and its reversal, so the pair nets to
             # zero in the open instead of vanishing.
             candidates.append(
-                _Candidate(
+                Candidate(
                     "invoice",
                     int(invoice["id"]),
                     f"invoice:{invoice['id']}",
@@ -104,7 +104,7 @@ def _invoice_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
             )
             reversal = [(account, credit, debit, memo) for account, debit, credit, memo in lines]
             candidates.append(
-                _Candidate(
+                Candidate(
                     "invoice_void",
                     int(invoice["id"]),
                     f"invoice_void:{invoice['id']}",
@@ -116,10 +116,10 @@ def _invoice_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
     return candidates
 
 
-def _payment_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
+def payment_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     cash = system_account_id(conn, "cash")
     ar = system_account_id(conn, "accounts_receivable")
-    candidates: list[_Candidate] = []
+    candidates: list[Candidate] = []
     for payment in fetch_all(
         conn,
         "SELECT p.*, i.reference AS invoice_reference FROM payments p"
@@ -127,22 +127,22 @@ def _payment_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
     ):
         amount = int(payment["amount_cents"])
         candidates.append(
-            _Candidate(
+            Candidate(
                 "payment",
                 int(payment["id"]),
                 f"payment:{payment['id']}",
                 date.fromisoformat(str(payment["paid_on"])),
                 f"Payment against invoice {payment['invoice_reference']} ({payment['method']})",
-                [_signed(cash, amount), _signed(ar, -amount)],
+                [signed_line(cash, amount), signed_line(ar, -amount)],
             )
         )
     return candidates
 
 
-def _credit_note_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
+def credit_note_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     revenue = system_account_id(conn, "hire_revenue")
     ar = system_account_id(conn, "accounts_receivable")
-    candidates: list[_Candidate] = []
+    candidates: list[Candidate] = []
     for note in fetch_all(
         conn,
         "SELECT c.*, i.reference AS invoice_reference FROM credit_notes c"
@@ -150,7 +150,7 @@ def _credit_note_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
     ):
         amount = int(note["amount_cents"])
         candidates.append(
-            _Candidate(
+            Candidate(
                 "credit_note",
                 int(note["id"]),
                 f"credit_note:{note['id']}",
@@ -158,18 +158,25 @@ def _credit_note_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
                 f"Credit note {note['reference']} against invoice"
                 f" {note['invoice_reference']}: {note['reason']}"
                 " (tax not split on the source record)",
-                [_signed(revenue, amount), _signed(ar, -amount)],
+                [signed_line(revenue, amount), signed_line(ar, -amount)],
             )
         )
     return candidates
 
 
-def derive_candidates(conn: sqlite3.Connection) -> list[_Candidate]:
+def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     """Every derivable candidate, oldest source first per kind."""
+    from standfast.journal_derive_assets import (
+        depreciation_candidates,
+        hp_candidates,
+    )
+
     return [
-        *_invoice_candidates(conn),
-        *_payment_candidates(conn),
-        *_credit_note_candidates(conn),
+        *invoice_candidates(conn),
+        *payment_candidates(conn),
+        *credit_note_candidates(conn),
+        *hp_candidates(conn),
+        *depreciation_candidates(conn),
     ]
 
 

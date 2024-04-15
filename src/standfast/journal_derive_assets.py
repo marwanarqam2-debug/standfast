@@ -1,0 +1,127 @@
+"""Journal derivation: hire-purchase and depreciation.
+
+Hire-purchase posting rules:
+
+* activation: Dr hire-purchase receivable (financed + interest),
+  Dr customer deposits (deposit, releasing the liability booked
+  when the deposit was paid), Cr hire revenue (cash price), Cr
+  interest income (total interest). Interest is recognised up
+  front because the schedule freezes it at activation; the memo
+  states that plainly rather than pretending to accrue it.
+* deposit payment: Dr cash, Cr customer deposits.
+* instalment / settlement payment: Dr cash, Cr hire-purchase
+  receivable.
+* early settlement: the rebate (receivable still owed minus the
+  settlement figure) reverses interest income: Dr interest
+  income, Cr hire-purchase receivable, so the receivable closes
+  at exactly zero.
+
+Depreciation: Dr depreciation expense, Cr accumulated
+depreciation, dated the last day of the period month.
+"""
+
+from __future__ import annotations
+
+import calendar
+import sqlite3
+from datetime import date
+
+from standfast.accounts import system_account_id
+from standfast.journal_derive import Candidate, signed_line
+from standfast.store import fetch_all, fetch_one
+
+
+def hp_candidates(conn: sqlite3.Connection) -> list[Candidate]:
+    cash = system_account_id(conn, "cash")
+    receivable = system_account_id(conn, "hp_receivable")
+    deposits = system_account_id(conn, "customer_deposits")
+    revenue = system_account_id(conn, "hire_revenue")
+    interest = system_account_id(conn, "interest_income")
+    candidates: list[Candidate] = []
+    agreements = fetch_all(
+        conn,
+        "SELECT * FROM hp_agreements WHERE activated_on IS NOT NULL ORDER BY id",
+    )
+    for agreement in agreements:
+        candidates.append(
+            Candidate(
+                "hp_agreement",
+                int(agreement["id"]),
+                f"hp_agreement:{agreement['id']}",
+                date.fromisoformat(str(agreement["activated_on"])),
+                f"Hire-purchase {agreement['reference']} activated"
+                " (interest recognised at activation, per frozen schedule)",
+                [
+                    signed_line(receivable, int(agreement["total_payable_cents"])),
+                    signed_line(deposits, int(agreement["deposit_cents"])),
+                    signed_line(revenue, -int(agreement["cash_price_cents"])),
+                    signed_line(interest, -int(agreement["total_interest_cents"])),
+                ],
+            )
+        )
+        if agreement["status"] == "settled" and agreement["settlement_cents"] is not None:
+            paid = fetch_one(
+                conn,
+                "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM hp_payments"
+                " WHERE agreement_id = ? AND kind = 'instalment'",
+                (agreement["id"],),
+            )
+            owed_before = int(agreement["total_payable_cents"]) - int(paid["total"] if paid else 0)
+            rebate = owed_before - int(agreement["settlement_cents"])
+            if rebate != 0:
+                candidates.append(
+                    Candidate(
+                        "hp_settlement",
+                        int(agreement["id"]),
+                        f"hp_settlement:{agreement['id']}",
+                        date.fromisoformat(str(agreement["settled_on"])),
+                        f"Hire-purchase {agreement['reference']} early-settlement"
+                        " rebate reversing interest income",
+                        [signed_line(interest, rebate), signed_line(receivable, -rebate)],
+                    )
+                )
+    for payment in fetch_all(
+        conn,
+        "SELECT p.*, a.reference AS agreement_reference FROM hp_payments p"
+        " JOIN hp_agreements a ON a.id = p.agreement_id ORDER BY p.id",
+    ):
+        amount = int(payment["amount_cents"])
+        credit_account = deposits if payment["kind"] == "deposit" else receivable
+        candidates.append(
+            Candidate(
+                "hp_payment",
+                int(payment["id"]),
+                f"hp_payment:{payment['id']}",
+                date.fromisoformat(str(payment["paid_on"])),
+                f"Hire-purchase {payment['agreement_reference']} {payment['kind']} payment",
+                [signed_line(cash, amount), signed_line(credit_account, -amount)],
+            )
+        )
+    return candidates
+
+
+def depreciation_candidates(conn: sqlite3.Connection) -> list[Candidate]:
+    expense = system_account_id(conn, "depreciation_expense")
+    accumulated = system_account_id(conn, "accumulated_depreciation")
+    candidates: list[Candidate] = []
+    for entry in fetch_all(
+        conn,
+        "SELECT d.*, a.reference AS asset_reference, a.name AS asset_name"
+        " FROM depreciation_entries d JOIN assets a ON a.id = d.asset_id"
+        " ORDER BY d.id",
+    ):
+        year, month = (int(part) for part in str(entry["period_month"]).split("-"))
+        entry_date = date(year, month, calendar.monthrange(year, month)[1])
+        amount = int(entry["amount_cents"])
+        candidates.append(
+            Candidate(
+                "depreciation",
+                int(entry["id"]),
+                f"depreciation:{entry['id']}",
+                entry_date,
+                f"Depreciation {entry['asset_reference']} {entry['asset_name']}"
+                f" for {entry['period_month']}",
+                [signed_line(expense, amount), signed_line(accumulated, -amount)],
+            )
+        )
+    return candidates
