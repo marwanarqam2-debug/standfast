@@ -35,6 +35,7 @@ _TABLES = frozenset(
         "invoices",
         "jobs",
         "journal_entries",
+        "pay_runs",
         "permits",
         "purchase_orders",
         "quotes",
