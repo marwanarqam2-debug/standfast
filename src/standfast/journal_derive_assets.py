@@ -1,4 +1,4 @@
-"""Journal derivation: hire-purchase and depreciation.
+"""Journal derivation: hire-purchase, depreciation, pay runs.
 
 Hire-purchase posting rules:
 
@@ -122,6 +122,30 @@ def depreciation_candidates(conn: sqlite3.Connection) -> list[Candidate]:
                 f"Depreciation {entry['asset_reference']} {entry['asset_name']}"
                 f" for {entry['period_month']}",
                 [signed_line(expense, amount), signed_line(accumulated, -amount)],
+            )
+        )
+    return candidates
+
+
+def pay_run_candidates(conn: sqlite3.Connection) -> list[Candidate]:
+    """Paid pay runs: Dr payroll expense, Cr wages/deductions payable."""
+    expense = system_account_id(conn, "payroll_expense")
+    wages = system_account_id(conn, "wages_payable")
+    deductions = system_account_id(conn, "deductions_payable")
+    candidates: list[Candidate] = []
+    for run in fetch_all(conn, "SELECT * FROM pay_runs WHERE status = 'paid' ORDER BY id"):
+        candidates.append(
+            Candidate(
+                "pay_run",
+                int(run["id"]),
+                f"pay_run:{run['id']}",
+                date.fromisoformat(str(run["pay_date"])),
+                f"Pay run {run['reference']} paid ({run['payment_method']})",
+                [
+                    signed_line(expense, int(run["gross_cents"])),
+                    signed_line(wages, -int(run["net_cents"])),
+                    signed_line(deductions, -int(run["deductions_cents"])),
+                ],
             )
         )
     return candidates

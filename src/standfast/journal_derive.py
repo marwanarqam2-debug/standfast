@@ -169,6 +169,7 @@ def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     from standfast.journal_derive_assets import (
         depreciation_candidates,
         hp_candidates,
+        pay_run_candidates,
     )
 
     return [
@@ -177,6 +178,7 @@ def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
         *credit_note_candidates(conn),
         *hp_candidates(conn),
         *depreciation_candidates(conn),
+        *pay_run_candidates(conn),
     ]
 
 
