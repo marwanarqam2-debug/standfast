@@ -24,6 +24,7 @@ _TABLES = frozenset(
         "cross_hire_orders",
         "credit_notes",
         "deliveries",
+        "erection_plans",
         "designs",
         "goods_receipts",
         "hires",

@@ -74,7 +74,7 @@ def test_migration_34_upgrades_v33_database_keeping_designs(tmp_path) -> None:
     conn.commit()
     conn.close()
     database = Database(path)
-    assert database.initialise() == 36
+    assert database.initialise() == 37
     with database.read() as read_conn:
         rows = fetch_all(read_conn, "SELECT reference, kind FROM designs")
         assert rows == [{"reference": "DSN-000001", "kind": "birdcage"}]
