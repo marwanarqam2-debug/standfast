@@ -142,6 +142,21 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Complete it or record why it slips.\n\n{company_name}",
     ),
     _email(
+        "payroll_due",
+        "Pay run {pay_run_reference} is {status}, pay date {pay_date}",
+        "Pay run {pay_run_reference} for {period_start} to {period_end} is "
+        "{status} with net pay {net_pay} due {pay_date}. Approve and pay it, "
+        "or cancel it with a reason.\n\n{company_name}",
+    ),
+    _email(
+        "erection_step_due",
+        "Erection {plan_reference} step {sequence} {state}: {step_title}",
+        "Erection plan {plan_reference} ({plan_name}) step {sequence} "
+        "{step_title} is {state}, planned to end {planned_end}. "
+        "{hold_point_note}Progress the step or record the delay."
+        "\n\n{company_name}",
+    ),
+    _email(
         "tagged_missing",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
         "Tagged unit {tag_code} ({sku}) was scanned out on hire "

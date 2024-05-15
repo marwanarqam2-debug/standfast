@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from standfast.money import format_money
 from standfast.notification_generators import _queue_internal, _result
 from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_all
@@ -165,6 +166,50 @@ _SPECS: tuple[_OpsSpec, ...] = (
         lambda row, as_of: str(row["starts_on"]),
     ),
     _OpsSpec(
+        "payroll_due",
+        "pay_run",
+        "SELECT id, reference, period_start, period_end, pay_date, status,"
+        " net_cents FROM pay_runs WHERE status IN ('draft', 'approved')"
+        " AND pay_date <= date(?, '+3 days') ORDER BY pay_date, id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "pay_run_reference": row["reference"],
+            "period_start": row["period_start"],
+            "period_end": row["period_end"],
+            "pay_date": row["pay_date"],
+            "status": row["status"],
+            "net_pay": format_money(int(row["net_cents"])),
+        },
+        lambda row: f"pay_run:{row['id']}:{row['status']}:{row['pay_date']}",
+        lambda row, as_of: str(row["pay_date"]),
+    ),
+    _OpsSpec(
+        "erection_step_due",
+        "erection_step",
+        "SELECT s.id, s.sequence, s.title, s.planned_end, s.status,"
+        " s.hold_point, p.reference AS plan_reference, p.name AS plan_name"
+        " FROM erection_steps s JOIN erection_plans p ON p.id = s.plan_id"
+        " WHERE p.status = 'active' AND s.status IN ('pending', 'in_progress')"
+        " AND s.planned_end <= date(?, '+3 days')"
+        " ORDER BY s.planned_end, s.id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "plan_reference": row["plan_reference"],
+            "plan_name": row["plan_name"],
+            "sequence": row["sequence"],
+            "step_title": row["title"],
+            "planned_end": row["planned_end"],
+            "state": "overdue" if str(row["planned_end"]) < as_of.isoformat() else "due soon",
+            "hold_point_note": (
+                "This is a hold point: completion needs an inspection sign-off. "
+                if row["hold_point"]
+                else ""
+            ),
+        },
+        lambda row: f"erection_step:{row['id']}:{row['status']}:{row['planned_end']}",
+        lambda row, as_of: str(row["planned_end"]),
+    ),
+    _OpsSpec(
         "compliance_due",
         "compliance_obligation",
         "SELECT id, reference, kind, title, owner, due_on"
@@ -196,7 +241,8 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     Stale timesheets, ageing transfers, subcontractor insurance
     expiring within 30 days (or lapsed), cross-hire still on hand
     past its period end, dead-lettered webhook events, and training
-    sessions starting within a week, and compliance obligations
+    sessions starting within a week, unpaid pay runs near their pay date,
+    erection steps due or overdue, and compliance obligations
     overdue or inside their warning window. Dedupe keys re-arm when the
     underlying fact changes (a renewal, an extension, a new status)
     instead of being swallowed by the old key. Recipient is the
