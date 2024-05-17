@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
     text_arg,
 )
@@ -122,14 +118,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "erection", "erection plans and sequenced steps", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("erection", "plan-add"): bind(
         create_plan, required_dates=("planned_start", "planned_end"), dates=("as_of",)
@@ -150,4 +138,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "erection-hold-points"): bind(hold_points_report, dates=("as_of",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("erection", "erection plans and sequenced steps", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.accounts import (
     ACCOUNT_STATUSES,
     ACCOUNT_TYPES,
@@ -17,12 +15,10 @@ from standfast.accounts import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
-    make_dispatch,
     reason_arg,
     text_arg,
 )
@@ -132,14 +128,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "journal", "accounting journal and chart of accounts", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("journal", "accounts-install"): bind(install_standard_accounts),
     ("journal", "accounts-list"): bind(list_accounts),
@@ -160,4 +148,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "journal-unposted"): bind(unposted_report, dates=("through_date",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("journal", "accounting journal and chart of accounts", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

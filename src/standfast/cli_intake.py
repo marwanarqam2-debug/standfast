@@ -8,12 +8,10 @@ from pathlib import Path
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
+    cli_module,
     date_or_today,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
 )
 from standfast.errors import DatabaseError, ValidationError
@@ -66,14 +64,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
         (("--as-of", {"dest": "as_of"}),),
     ),
 )
-
-
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "intake", "EDI order intake", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
 
 
 def _import(db: Database, args: argparse.Namespace, actor: str) -> Row:
@@ -132,4 +122,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("intake", "EDI order intake", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

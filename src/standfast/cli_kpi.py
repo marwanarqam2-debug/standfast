@@ -8,10 +8,8 @@ from collections.abc import Callable
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
+    cli_module,
     date_or_today,
-    make_dispatch,
     optional_date,
 )
 from standfast.kpi import capture_snapshot, get_snapshot, list_kpi_definitions, list_snapshots
@@ -61,14 +59,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
     ("kpi-trend", "KPI trend over captured snapshots", _TREND_ARGS),
     ("kpi-alerts", "KPI threshold alerts (exit 1 on breach)", (_AS_OF,)),
 )
-
-
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "kpi", "KPI snapshots and thresholds", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
 
 
 def _capture(
@@ -123,4 +113,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("kpi", "KPI snapshots and thresholds", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

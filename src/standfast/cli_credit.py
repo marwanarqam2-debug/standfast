@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
+    cli_module,
     date_or_today,
     id_arg,
-    make_dispatch,
 )
 from standfast.credit import (
     apply_recommended_limit,
@@ -53,14 +49,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "credit", "customer credit scoring", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("credit", "score"): lambda db, args, actor: score_customer(
         db, args.customer_id, as_of=date_or_today(args.as_of, "as-of")
@@ -88,4 +76,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("credit", "customer credit scoring", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)
