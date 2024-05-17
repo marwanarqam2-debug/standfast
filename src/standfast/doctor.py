@@ -23,6 +23,7 @@ import json
 import sqlite3
 
 from standfast.design_kinds import compute_design
+from standfast.doctor_finance import FINANCE_SPECS
 from standfast.errors import StandfastError
 from standfast.health import health_check
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -388,6 +389,9 @@ def _record_checks(conn: sqlite3.Connection) -> list[Row]:
         "hp_agreements",
         "waste_consignments",
         "intake_batches",
+        "journal_entries",
+        "pay_runs",
+        "erection_plans",
     ):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")
@@ -454,6 +458,7 @@ def doctor_report(db: Database) -> Row:
                 *_record_checks(conn),
                 *_design_checks(conn),
                 *_run_specs(conn, _SPECS_AFTER_DESIGNS),
+                *_run_specs(conn, FINANCE_SPECS),
             ]
     except sqlite3.Error as exc:
         return {
