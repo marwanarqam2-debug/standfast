@@ -69,6 +69,9 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "webhook_events": ("queued", "delivered", "dead", "cancelled"),
     "training_bookings": ("booked", "waitlisted", "cancelled", "attended", "no_show"),
     "compliance_obligations": ("open", "completed", "cancelled"),
+    "journal_periods": ("open", "locked"),
+    "pay_runs": ("draft", "approved", "paid", "cancelled"),
+    "erection_plans": ("draft", "active", "completed", "cancelled"),
 }
 
 
@@ -334,6 +337,54 @@ _SPECS: dict[str, _SectionSpec] = {
         params=lambda as_of: (as_of.isoformat(),) * 3,
         raw_fields=("next_due_on",),
     ),
+    "accounting": _SectionSpec(
+        "journal_periods",
+        "SELECT (SELECT COUNT(*) FROM chart_of_accounts WHERE status = 'active')"
+        "   AS active_accounts,"
+        " (SELECT COUNT(*) FROM journal_entries) AS journal_entries,"
+        " (SELECT COALESCE(SUM(total_cents), 0) FROM journal_entries)"
+        "   AS journal_total_cents,"
+        " (SELECT MAX(entry_date) FROM journal_entries) AS latest_entry_date",
+        ("active_accounts", "journal_entries", "journal_total_cents"),
+        raw_fields=("latest_entry_date",),
+    ),
+    "payroll": _SectionSpec(
+        "pay_runs",
+        "SELECT (SELECT COUNT(*) FROM deduction_rules WHERE status = 'active')"
+        "   AS active_deduction_rules,"
+        " (SELECT COALESCE(SUM(net_cents), 0) FROM pay_runs"
+        "   WHERE status IN ('draft', 'approved')) AS unpaid_net_cents,"
+        " (SELECT COALESCE(SUM(net_cents), 0) FROM pay_runs"
+        "   WHERE status = 'paid' AND substr(pay_date, 1, 4) = substr(?, 1, 4))"
+        "   AS paid_net_year_cents,"
+        " (SELECT COUNT(*) FROM timesheets t WHERE t.status = 'approved'"
+        "   AND NOT EXISTS (SELECT 1 FROM pay_run_timesheets prt"
+        "     WHERE prt.timesheet_id = t.id)) AS approved_unpaid_timesheets",
+        (
+            "active_deduction_rules",
+            "unpaid_net_cents",
+            "paid_net_year_cents",
+            "approved_unpaid_timesheets",
+        ),
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
+    "erection": _SectionSpec(
+        "erection_plans",
+        "SELECT (SELECT COUNT(*) FROM erection_steps s"
+        "   JOIN erection_plans p ON p.id = s.plan_id"
+        "   WHERE p.status = 'active'"
+        "   AND s.status IN ('pending', 'in_progress')"
+        "   AND s.planned_end < ?) AS overdue_steps,"
+        " (SELECT COUNT(*) FROM erection_steps s"
+        "   JOIN erection_plans p ON p.id = s.plan_id"
+        "   WHERE p.status = 'active' AND s.hold_point = 1"
+        "   AND s.status IN ('pending', 'in_progress'))"
+        "   AS outstanding_hold_points,"
+        " (SELECT COUNT(*) FROM erection_steps WHERE status = 'completed')"
+        "   AS completed_steps",
+        ("overdue_steps", "outstanding_hold_points", "completed_steps"),
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
     "training": _SectionSpec(
         "training_bookings",
         "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
@@ -399,3 +450,6 @@ reports_section = _make_section("reports")
 webhooks_section = _make_section("webhooks")
 training_section = _make_section("training")
 compliance_section = _make_section("compliance")
+accounting_section = _make_section("accounting")
+payroll_section = _make_section("payroll")
+erection_section = _make_section("erection")
