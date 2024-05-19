@@ -11,20 +11,17 @@ points) and passes them through.
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from standfast.analytics.core import customer_exposure
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -173,14 +170,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "invoice", "invoices, payments and credit notes", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 def _tax_rate(db: Any, args: Any) -> int:
     return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
 
@@ -243,4 +232,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("customer", "statement"): bind(customer_statement, dates=("as_of",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("invoice", "invoices, payments and credit notes", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

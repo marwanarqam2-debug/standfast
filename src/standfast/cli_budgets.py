@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.budget_reports import allocation_report, forecast_report, variance_report
 from standfast.budgets import (
     COST_CATEGORIES,
@@ -20,12 +18,10 @@ from standfast.budgets import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     text_arg,
 )
 from standfast.job_costing import hire_costing, job_costing, margin_report, set_cost_estimate
@@ -122,15 +118,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "budget", "budgets and cost-centre allocations", _BUDGET_COMMANDS)
-    add_group(sub, "costing", "job costing and margins", _COSTING_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("budget", "create"): bind(create_budget),
     ("budget", "show"): bind(get_budget),
@@ -173,4 +160,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "costing-margin"): bind(margin_report),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("budget", "budgets and cost-centre allocations", _BUDGET_COMMANDS),
+        ("costing", "job costing and margins", _COSTING_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     date_or_today,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
     text_arg,
 )
@@ -177,15 +173,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "policy", "insurance policies", _POLICY_COMMANDS)
-    add_group(sub, "claim", "insurance claims", _CLAIM_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("policy", "create"): lambda db, args, actor: create_policy(
         db,
@@ -254,4 +241,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "job-cover"): bind(job_cover_check, today_dates=("as_of",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("policy", "insurance policies", _POLICY_COMMANDS),
+        ("claim", "insurance claims", _CLAIM_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

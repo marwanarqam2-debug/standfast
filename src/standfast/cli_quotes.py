@@ -17,10 +17,9 @@ from standfast.analytics.metrics import collect_metrics
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
 )
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
@@ -183,14 +182,6 @@ _QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "quote", "quotes and conversion to hires", _QUOTE_COMMANDS)
-    metrics = sub.add_parser(
-        "metrics", help="operational metrics snapshot (hires, stock, revenue, audit)"
-    )
-    metrics.add_argument("--as-of", help="ISO date (default: today)")
-
-
 def _tax_rate(db: Any, args: Any) -> int:
     return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
 
@@ -285,4 +276,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("quote", "quotes and conversion to hires", _QUOTE_COMMANDS),),
+    reports=None,
+    handlers=_HANDLERS,
+)

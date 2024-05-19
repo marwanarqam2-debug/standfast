@@ -10,12 +10,10 @@ from standfast.analytics.safety import incident_rate_report
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -136,15 +134,6 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "incident", "incidents and near misses", _INCIDENT_COMMANDS)
-    add_group(sub, "corrective-action", "corrective actions from incidents", _ACTION_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORT_COMMANDS)
-
-
 def _incident_rate(db: Database, args: argparse.Namespace) -> Any:
     today = date.today()
     return incident_rate_report(
@@ -226,4 +215,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("incident", "incidents and near misses", _INCIDENT_COMMANDS),
+        ("corrective-action", "corrective actions from incidents", _ACTION_COMMANDS),
+    ),
+    reports=_REPORT_COMMANDS,
+    handlers=_HANDLERS,
+)
