@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
+    cli_module,
     date_or_today,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
 )
 from standfast.errors import ValidationError
@@ -135,14 +132,6 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "transfer", "yard-to-yard transfer orders", _TRANSFER_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORT_COMMANDS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("transfer", "create"): lambda db, args, actor: create_transfer(
         db,
@@ -190,4 +179,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("transfer", "yard-to-yard transfer orders", _TRANSFER_COMMANDS),),
+    reports=_REPORT_COMMANDS,
+    handlers=_HANDLERS,
+)

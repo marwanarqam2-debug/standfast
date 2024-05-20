@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -209,16 +205,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "subcontractor", "subcontractor firms", _SUBCONTRACTOR_COMMANDS)
-    add_group(sub, "work-order", "subcontractor work orders", _WORK_ORDER_COMMANDS)
-    add_group(sub, "sub-invoice", "subcontractor invoices", _SUB_INVOICE_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "create"): lambda db, args, actor: create_subcontractor(
         db,
@@ -293,4 +279,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "subcontractor-expiry"): bind(subcontractor_expiry_report, today_dates=("as_of",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("subcontractor", "subcontractor firms", _SUBCONTRACTOR_COMMANDS),
+        ("work-order", "subcontractor work orders", _WORK_ORDER_COMMANDS),
+        ("sub-invoice", "subcontractor invoices", _SUB_INVOICE_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

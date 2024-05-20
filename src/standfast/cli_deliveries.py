@@ -16,10 +16,9 @@ from typing import Any
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -232,10 +231,6 @@ _DELIVERY_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "delivery", "plan and run deliveries", _DELIVERY_COMMANDS)
-
-
 def _note(db: Any, args: Any, actor: Any) -> Any:
     del actor
     note = delivery_note(db, args.delivery_id)
@@ -328,4 +323,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("delivery", "note"): _note,
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("delivery", "plan and run deliveries", _DELIVERY_COMMANDS),),
+    reports=None,
+    handlers=_HANDLERS,
+)
