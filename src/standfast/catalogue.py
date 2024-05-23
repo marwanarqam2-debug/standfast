@@ -22,7 +22,7 @@ from standfast.customers import get_customer
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.receivables import outstanding_balance_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_one, filtered_rows
 from standfast.validate import (
     clean_email,
     contact_updates,
@@ -111,12 +111,12 @@ def list_customers(db: Database, *, status: str | None = None) -> list[Row]:
         raise ValidationError(
             f"status must be one of {', '.join(CUSTOMER_STATUSES)}", code="status_invalid"
         )
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT * FROM customers WHERE (? IS NULL OR status = ?) ORDER BY name, id",
-            (status, status),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM customers",
+        filters={"status = ?": status},
+        suffix=" ORDER BY name, id",
+    )
 
 
 def update_customer(
@@ -262,9 +262,9 @@ def create_site(
 
 
 def list_sites(db: Database, *, customer_id: int | None = None) -> list[Row]:
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT * FROM sites WHERE (? IS NULL OR customer_id = ?) ORDER BY name, id",
-            (customer_id, customer_id),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM sites",
+        filters={"customer_id = ?": customer_id},
+        suffix=" ORDER BY name, id",
+    )

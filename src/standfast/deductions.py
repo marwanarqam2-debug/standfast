@@ -16,8 +16,8 @@ from fractions import Fraction
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import round_half_up
-from standfast.store import Database, Row, fetch_all, require_row
-from standfast.validate import require_actor, require_choice, require_text
+from standfast.store import Database, Row, filtered_rows, require_row
+from standfast.validate import choice_or_none, require_actor, require_choice, require_text
 
 DEDUCTION_KINDS = ("bp", "flat")
 DEDUCTION_STATUSES = ("active", "archived")
@@ -125,18 +125,14 @@ def add_deduction_rule(
 
 
 def list_deduction_rules(db: Database, *, status: str | None = None) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(require_choice(status, DEDUCTION_STATUSES, field="deduction status"))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            f"SELECT * FROM deduction_rules{where} ORDER BY code, id",  # noqa: S608
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM deduction_rules",
+        filters={
+            "status = ?": choice_or_none(status, DEDUCTION_STATUSES, field="deduction status")
+        },
+        suffix=" ORDER BY code, id",
+    )
 
 
 def archive_deduction_rule(db: Database, *, actor: str, rule_id: int) -> Row:

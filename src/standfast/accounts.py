@@ -15,8 +15,8 @@ import re
 import sqlite3
 
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
-from standfast.validate import require_actor, require_choice, require_text
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
+from standfast.validate import choice_or_none, require_actor, require_choice, require_text
 
 ACCOUNT_TYPES = ("asset", "liability", "equity", "revenue", "expense")
 NORMAL_BALANCES = ("debit", "credit")
@@ -151,21 +151,15 @@ def add_account(
 def list_accounts(
     db: Database, *, account_type: str | None = None, status: str | None = None
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if account_type is not None:
-        clauses.append("account_type = ?")
-        params.append(require_choice(account_type, ACCOUNT_TYPES, field="account type"))
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(require_choice(status, ACCOUNT_STATUSES, field="account status"))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            f"SELECT * FROM chart_of_accounts{where} ORDER BY code, id",  # noqa: S608
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM chart_of_accounts",
+        filters={
+            "account_type = ?": choice_or_none(account_type, ACCOUNT_TYPES, field="account type"),
+            "status = ?": choice_or_none(status, ACCOUNT_STATUSES, field="account status"),
+        },
+        suffix=" ORDER BY code, id",
+    )
 
 
 def get_account(db: Database, account_id: int) -> Row:

@@ -17,8 +17,13 @@ from datetime import date
 from standfast.deductions import deduction_amount
 from standfast.errors import ConflictError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, require_row
-from standfast.validate import optional_text, require_actor, require_choice, require_date_range
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.validate import (
+    choice_or_none,
+    optional_text,
+    require_actor,
+    require_date_range,
+)
 
 PAY_RUN_STATUSES = ("draft", "approved", "paid", "cancelled")
 PAYMENT_METHODS = ("bank_transfer", "cash", "cheque", "other")
@@ -66,18 +71,12 @@ def get_pay_run(db: Database, pay_run_id: int) -> Row:
 
 
 def list_pay_runs(db: Database, *, status: str | None = None) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(require_choice(status, PAY_RUN_STATUSES, field="pay run status"))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            f"SELECT * FROM pay_runs{where} ORDER BY pay_date, id",  # noqa: S608
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM pay_runs",
+        filters={"status = ?": choice_or_none(status, PAY_RUN_STATUSES, field="pay run status")},
+        suffix=" ORDER BY pay_date, id",
+    )
 
 
 def create_pay_run(

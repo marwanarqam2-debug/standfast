@@ -17,7 +17,7 @@ from datetime import date
 from standfast.accounts import account_row
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import require_actor, require_text
 
 SOURCE_TYPES = (
@@ -156,32 +156,23 @@ def list_entries(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if source_type is not None:
-        if source_type not in SOURCE_TYPES:
-            raise ValidationError(
-                f"source type must be one of {', '.join(SOURCE_TYPES)}: {source_type!r}",
-                code="journal_source_invalid",
-            )
-        clauses.append("source_type = ?")
-        params.append(source_type)
-    if date_from is not None:
-        clauses.append("entry_date >= ?")
-        params.append(date_from.isoformat())
-    if date_to is not None:
-        clauses.append("entry_date <= ?")
-        params.append(date_to.isoformat())
+    if source_type is not None and source_type not in SOURCE_TYPES:
+        raise ValidationError(
+            f"source type must be one of {', '.join(SOURCE_TYPES)}: {source_type!r}",
+            code="journal_source_invalid",
+        )
     if date_from is not None and date_to is not None and date_to < date_from:
         raise ValidationError("date-to is before date-from", code="date_range_invalid")
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            f"SELECT * FROM journal_entries{where}"  # noqa: S608
-            " ORDER BY entry_date, id",
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM journal_entries",
+        filters={
+            "source_type = ?": source_type,
+            "entry_date >= ?": date_from.isoformat() if date_from else None,
+            "entry_date <= ?": date_to.isoformat() if date_to else None,
+        },
+        suffix=" ORDER BY entry_date, id",
+    )
 
 
 def parse_manual_line(spec: str) -> tuple[str, str, int]:

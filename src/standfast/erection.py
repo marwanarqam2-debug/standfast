@@ -16,8 +16,9 @@ from datetime import date
 
 from standfast.errors import ConflictError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
+    choice_or_none,
     optional_text,
     require_actor,
     require_choice,
@@ -179,22 +180,17 @@ def list_plans(
     hire_id: int | None = None,
     as_of: date | None = None,
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(require_choice(status, PLAN_STATUSES, field="plan status"))
-    if hire_id is not None:
-        clauses.append("hire_id = ?")
-        params.append(hire_id)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     effective = as_of or date.today()
+    plans = filtered_rows(
+        db,
+        "SELECT * FROM erection_plans",
+        filters={
+            "status = ?": choice_or_none(status, PLAN_STATUSES, field="plan status"),
+            "hire_id = ?": hire_id,
+        },
+        suffix=" ORDER BY planned_start, id",
+    )
     with db.read() as conn:
-        plans = fetch_all(
-            conn,
-            f"SELECT * FROM erection_plans{where} ORDER BY planned_start, id",  # noqa: S608
-            tuple(params),
-        )
         return [plan_row(conn, int(plan["id"]), as_of=effective) for plan in plans]
 
 

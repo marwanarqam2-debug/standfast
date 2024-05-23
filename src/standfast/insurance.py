@@ -15,8 +15,9 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
+    choice_or_none,
     optional_text,
     require_actor,
     require_choice,
@@ -148,18 +149,12 @@ def list_policies(
     as_of: date | None = None,
 ) -> list[Row]:
     effective = as_of or date.today()
-    clauses: list[str] = []
-    params: list[object] = []
-    if kind is not None:
-        clauses.append("kind = ?")
-        params.append(require_choice(kind, POLICY_KINDS, field="policy kind"))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            f"SELECT * FROM insurance_policies{where} ORDER BY valid_to, id",  # noqa: S608
-            tuple(params),
-        )
+    rows = filtered_rows(
+        db,
+        "SELECT * FROM insurance_policies",
+        filters={"kind = ?": choice_or_none(kind, POLICY_KINDS, field="policy kind")},
+        suffix=" ORDER BY valid_to, id",
+    )
     decorated = [_decorate(row, effective) for row in rows]
     if state is not None:
         clean_state = require_choice(
