@@ -12,7 +12,7 @@ from datetime import date
 from fractions import Fraction
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows
 from standfast.validate import optional_text, require_actor
 
 
@@ -96,15 +96,13 @@ def log_fuel(
 
 
 def list_fuel_logs(db: Database, *, vehicle_id: int | None = None) -> list[Row]:
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT f.*, v.registration AS vehicle_registration FROM fuel_logs f"
-            " JOIN vehicles v ON v.id = f.vehicle_id"
-            " WHERE (? IS NULL OR f.vehicle_id = ?)"
-            " ORDER BY f.logged_on, f.odometer_km, f.id",
-            (vehicle_id, vehicle_id),
-        )
+    return filtered_rows(
+        db,
+        "SELECT f.*, v.registration AS vehicle_registration FROM fuel_logs f"
+        " JOIN vehicles v ON v.id = f.vehicle_id",
+        filters={"f.vehicle_id = ?": vehicle_id},
+        suffix=" ORDER BY f.logged_on, f.odometer_km, f.id",
+    )
 
 
 def _segment(rows: list[Row]) -> Row | None:
