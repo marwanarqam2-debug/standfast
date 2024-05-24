@@ -191,12 +191,19 @@ def cli_module(
     groups: tuple[GroupSpec, ...],
     reports: tuple[CommandSpec, ...] | None,
     handlers: dict[tuple[str, str | None], Handler],
+    standalone: tuple[CommandSpec, ...] = (),
 ) -> tuple[Callable[[Any], None], Callable[[Any], None], Handler]:
-    """Build (register, register_reports, dispatch) from module data."""
+    """Build (register, register_reports, dispatch) from module data.
+
+    ``standalone`` commands register at the top level without
+    subcommands (the ``metrics`` snapshot is the one example).
+    """
 
     def register(sub: Any) -> None:
         for group, help_text, commands in groups:
             add_group(sub, group, help_text, commands)
+        for spec in standalone:
+            _add_command(sub, spec)
 
     def register_reports(report: Any) -> None:
         if reports is not None:

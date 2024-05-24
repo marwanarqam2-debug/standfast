@@ -929,3 +929,34 @@ See [reporting-depth.md](reporting-depth.md).
 | `api serve [--host HOST] [--port N] [--token-file FILE] [--allow-non-loopback] [--max-body-bytes N]` | Serve the local API (loopback default, token required) |
 
 See [webhooks.md](webhooks.md) and [api.md](api.md).
+
+## Accounting, payroll and erection planning
+
+| Command | Purpose |
+|---|---|
+| `journal accounts-install` / `accounts-list [--account-type TYPE] [--status STATUS]` | Standard chart of accounts / list |
+| `journal accounts-add --code CODE --name TEXT --account-type TYPE --normal-balance debit\|credit` | Add a chart account |
+| `journal derive [--through-date DATE]` | Derive balanced entries from invoices, payments, credit notes, HP, depreciation and paid pay runs (idempotent) |
+| `journal list [--source-type TYPE] [--date-from DATE] [--date-to DATE]` / `show ID` | Journal entries with lines |
+| `journal manual --entry-date DATE --memo TEXT --line CODE:debit:CENTS ...` | Post a manual balanced entry |
+| `journal periods` / `period-lock --period-month YYYY-MM --reason TEXT` / `period-unlock ...` | Month locking; unlock needs a different actor |
+| `journal export-csv --path FILE [--date-from DATE] [--date-to DATE] [--overwrite]` | Formula-guarded journal CSV (0600) |
+| `report trial-balance [--as-of DATE]` / `account-ledger --account-code CODE` | Signed trial balance / account ledger with running balance |
+| `report journal-summary` / `journal-unposted` | Entries by source/month; pending and locked-blocked derivation candidates |
+| `payroll deductions-add --code CODE --name TEXT --kind bp\|flat [--rate-bp N] [--flat-cents N] [--cap-cents N]` | Configured deduction rule (no tax tables) |
+| `payroll deductions-list [--status STATUS]` / `deductions-archive ID` | List / archive deduction rules |
+| `payroll create --period-start DATE --period-end DATE --pay-date DATE` | Draft pay run from approved timesheets |
+| `payroll list [--status STATUS]` / `show ID` | Pay runs with lines and deductions |
+| `payroll approve ID` / `pay ID [--method METHOD] [--reference TEXT]` / `cancel ID --reason TEXT` | Segregated approval; pay marks timesheets paid; cancel frees them |
+| `document payslip LINE_ID` | Member payslip with configured-deduction basis |
+| `report payroll-ytd --year YYYY` / `payroll-deductions` / `payroll-unpaid` / `payroll-summary` | Paid YTD, deduction totals, unpaid approved sheets, run summary |
+| `erection plan-add --name TEXT --planned-start DATE --planned-end DATE [--design-id ID] [--hire-id ID] [--site-id ID] [--crew-id ID]` | Draft erection plan |
+| `erection step-add PLAN_ID --title TEXT --planned-start DATE --planned-end DATE --weight-bp N [--kind KIND] [--hold-point] [--crew-id ID] [--kit-id ID]` | Weighted sequenced step |
+| `erection plan-list [--status STATUS] [--hire-id ID]` / `plan-show ID` | Plans with exact progress in basis points |
+| `erection plan-activate ID` | Activate (step weights must sum to 10000bp) |
+| `erection step-start ID` / `step-complete ID [--inspection-id ID] [--signoff-by NAME] [--delay-reason TEXT]` | Sequence-gated steps; hold points need inspection sign-off |
+| `erection step-skip ID --reason TEXT` / `plan-complete ID` / `plan-cancel ID --reason TEXT` | Skip non-hold-point step; close plan |
+| `report erection-progress` / `erection-delays` / `erection-hold-points` | Progress, late/overdue steps with reasons, outstanding hold points |
+
+See [accounting.md](accounting.md), [payroll.md](payroll.md) and
+[erection.md](erection.md).

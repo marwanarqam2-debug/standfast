@@ -281,4 +281,11 @@ register, register_reports, dispatch = cli_module(
     groups=(("quote", "quotes and conversion to hires", _QUOTE_COMMANDS),),
     reports=None,
     handlers=_HANDLERS,
+    standalone=(
+        (
+            "metrics",
+            "operational metrics snapshot (hires, stock, revenue, audit)",
+            (("--as-of", {"help": "ISO date (default: today)"}),),
+        ),
+    ),
 )
