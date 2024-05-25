@@ -6,6 +6,46 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.22.0] - 2023-12-25
+
+### Added
+
+- Accounting journal (migration 35): chart of accounts with closed
+  types and system keys, balanced double-entry posting through one
+  path, idempotent derivation from invoices, payments, credit
+  notes, hire-purchase, depreciation and paid pay runs (unique
+  source keys, never double-posted, locked-period candidates
+  reported blocked rather than backdated), manual entries, month
+  period locking with segregated unlock, trial balance signed by
+  normal balance, account ledger, unposted report and
+  formula-guarded CSV export. See docs/accounting.md.
+- Payroll (migration 36): configured deduction rules (basis points
+  of gross or flat cents, optional cap; labelled configured data,
+  no tax-table claims), pay runs from approved timesheets with
+  exact gross/deductions/net, segregated approval, payment marking
+  timesheets paid atomically, cancellation freeing timesheets,
+  payslip document, year-to-date/deduction/unpaid reports and due
+  reminders. See docs/payroll.md.
+- Erection planning (migration 37): plans linked to design, hire,
+  site and crew; sequenced steps with basis-point weights summing
+  to exactly 10000 before activation; sequence gating; hold points
+  requiring inspection sign-off (failed or wrong-hire inspections
+  refused, named sign-off segregated); delay reasons for late
+  completion; progress/delay/hold-point reports and reminders.
+  See docs/erection.md.
+- Export entities for journal, payroll and erection (97 total),
+  five doctor integrity checks (49 total), accounting/payroll/
+  erection metrics sections, and payroll/erection notification
+  templates (20 total).
+
+### Changed
+
+- CLI registry modules are data (`cli_args.cli_module` builds
+  register/register_reports/dispatch, including standalone
+  commands); list services share `store.filtered_rows` and
+  `validate.choice_or_none` instead of repeating clause boilerplate;
+  one CSV row renderer serves every export.
+
 ## [0.21.0] - 2023-12-25
 
 ### Added
