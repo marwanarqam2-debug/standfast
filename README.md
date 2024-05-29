@@ -24,8 +24,13 @@ an allowlisted catalogue, training courses with bookings, waitlists
 and a member-by-requirement matrix, a signed webhook outbox, a local
 token-authenticated JSON-RPC API, a compliance calendar fed by
 every expiry in the system, temporary-roof and propping design
-take-offs, handover pack manifests with content hashes, and
-export/import/backup/restore,
+take-offs, handover pack manifests with content hashes, a
+double-entry accounting journal derived idempotently from invoices,
+payments, credit notes, hire-purchase, depreciation and paid pay
+runs with period locking and a trial balance, payroll pay runs from
+approved timesheets with yard-configured deductions and payslips,
+erection planning with weighted sequenced steps and inspection
+hold points, and export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are

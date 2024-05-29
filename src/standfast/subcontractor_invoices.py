@@ -15,9 +15,9 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractor_work import _work_order_row
-from standfast.validate import require_actor, require_choice, require_text
+from standfast.validate import choice_or_none, require_actor, require_text
 
 SUB_INVOICE_STATUSES = ("received", "matched", "disputed", "approved", "paid", "rejected")
 
@@ -113,26 +113,19 @@ def get_invoice(db: Database, invoice_id: int) -> Row:
 def list_invoices(
     db: Database, *, status: str | None = None, subcontractor_id: int | None = None
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("i.status = ?")
-        params.append(require_choice(status, SUB_INVOICE_STATUSES, field="status"))
-    if subcontractor_id is not None:
-        clauses.append("i.subcontractor_id = ?")
-        params.append(subcontractor_id)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT i.*, s.name AS subcontractor_name,"  # noqa: S608  # noqa: S608
-            " w.reference AS work_order_reference, w.agreed_price_cents"
-            " FROM subcontractor_invoices i"
-            " JOIN subcontractors s ON s.id = i.subcontractor_id"
-            f" JOIN subcontractor_work_orders w ON w.id = i.work_order_id{where}"
-            " ORDER BY i.due_on, i.id",
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT i.*, s.name AS subcontractor_name,"
+        " w.reference AS work_order_reference, w.agreed_price_cents"
+        " FROM subcontractor_invoices i"
+        " JOIN subcontractors s ON s.id = i.subcontractor_id"
+        " JOIN subcontractor_work_orders w ON w.id = i.work_order_id",
+        filters={
+            "i.status = ?": choice_or_none(status, SUB_INVOICE_STATUSES, field="status"),
+            "i.subcontractor_id = ?": subcontractor_id,
+        },
+        suffix=" ORDER BY i.due_on, i.id",
+    )
 
 
 def match_invoice(db: Database, *, actor: str, invoice_id: int, tolerance_cents: int = 0) -> Row:

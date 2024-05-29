@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import date
 
-from standfast.data_export import guard_formula_cell
+from standfast.data_export import render_rows_csv
 from standfast.dates import add_month_starts, month_label, parse_period
 from standfast.depreciation import schedule_for_asset
 from standfast.errors import ValidationError
@@ -91,18 +89,14 @@ def export_register_csv(
         "disposal_proceeds_cents",
         "disposal_gain_loss_cents",
     ]
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(columns)
-    for row in rows:
-        accumulated = int(row["accumulated_cents"])
-        values = {
+    values = [
+        {
             **row,
-            "accumulated_cents": accumulated,
-            "book_value_cents": int(row["cost_cents"]) - accumulated,
+            "book_value_cents": int(row["cost_cents"]) - int(row["accumulated_cents"]),
         }
-        writer.writerow([guard_formula_cell(values[column]) for column in columns])
-    written = write_private_file(path, buffer.getvalue(), overwrite=overwrite)
+        for row in rows
+    ]
+    written = write_private_file(path, render_rows_csv(columns, values), overwrite=overwrite)
     with db.transaction() as conn:
         db.audit(
             conn,

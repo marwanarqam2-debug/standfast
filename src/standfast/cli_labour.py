@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
 )
 from standfast.labour_reports import (
@@ -203,18 +199,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "timesheet", "crew timesheets and payroll", _TIMESHEET_COMMANDS)
-    add_group(sub, "leave", "crew leave records", _LEAVE_COMMANDS)
-    add_group(
-        sub, "availability", "partial-day unavailability and calendars", _AVAILABILITY_COMMANDS
-    )
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("timesheet", "crew-week"): bind(create_crew_week, required_dates=("week_start",)),
     ("timesheet", "create"): bind(create_timesheet, required_dates=("week_start",)),
@@ -250,4 +234,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "leave-balance"): bind(leave_balance_report),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("timesheet", "crew timesheets and payroll", _TIMESHEET_COMMANDS),
+        ("leave", "crew leave records", _LEAVE_COMMANDS),
+        ("availability", "partial-day unavailability and calendars", _AVAILABILITY_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

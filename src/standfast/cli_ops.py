@@ -10,17 +10,14 @@ parses arguments (including the ``severity:description`` defect and
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
     as_of_arg,
+    cli_module,
     date_or_today,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     text_arg,
 )
@@ -266,13 +263,6 @@ _INSPECTION_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "crew", "manage scaffolding crews", _CREW_COMMANDS)
-    add_group(sub, "vehicle", "manage vehicles", _VEHICLE_COMMANDS)
-    add_group(sub, "job", "schedule and run jobs", _JOB_COMMANDS)
-    add_group(sub, "inspection", "statutory scaffold inspections", _INSPECTION_COMMANDS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("crew", "add"): lambda db, a, actor: create_crew(
         db, actor=actor(a), name=a.name, members=_parse_members(a.member), notes=a.notes
@@ -380,4 +370,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("crew", "manage scaffolding crews", _CREW_COMMANDS),
+        ("vehicle", "manage vehicles", _VEHICLE_COMMANDS),
+        ("job", "schedule and run jobs", _JOB_COMMANDS),
+        ("inspection", "statutory scaffold inspections", _INSPECTION_COMMANDS),
+    ),
+    reports=None,
+    handlers=_HANDLERS,
+)

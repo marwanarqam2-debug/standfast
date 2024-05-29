@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     text_arg,
 )
 from standfast.tagged_reports import (
@@ -113,14 +109,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "tag", "tagged units (serialised high-value items)", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("tag", "register"): bind(register_tagged_unit, rename={"yard_location_id": "location_id"}),
     ("tag", "register-range"): bind(
@@ -138,4 +126,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "tagged-labels"): bind(tagged_labels),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("tag", "tagged units (serialised high-value items)", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

@@ -7,8 +7,6 @@ them through.
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.analytics.workshop import (
     repair_queue,
     repair_vs_replacement,
@@ -17,13 +15,11 @@ from standfast.analytics.workshop import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -172,14 +168,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "repair-order", "workshop repair orders", _REPAIR_ORDER_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("repair-order", "raise"): lambda db, args, actor: raise_repair_order(
         db,
@@ -247,4 +235,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(("repair-order", "workshop repair orders", _REPAIR_ORDER_COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

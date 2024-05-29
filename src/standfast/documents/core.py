@@ -47,6 +47,7 @@ DOCUMENT_KINDS = (
     "hp_statement",
     "training_attendance",
     "handover_pack",
+    "payslip",
 )
 
 _NUMBER_PREFIX = {
@@ -66,6 +67,7 @@ _NUMBER_PREFIX = {
     "hp_statement": "HPS",
     "training_attendance": "TRN-ATT",
     "handover_pack": "HPACK",
+    "payslip": "PAYSLIP",
 }
 
 FORMATS = ("text", "html", "json")

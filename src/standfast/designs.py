@@ -17,7 +17,7 @@ from typing import Any
 from standfast.design_kinds import DESIGN_KINDS, compute_design
 from standfast.errors import NotFoundError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import require_actor, require_text
 
 DESIGN_STATUSES = ("draft", "final", "superseded")
@@ -155,20 +155,12 @@ def list_designs(
         )
     if kind is not None and kind not in DESIGN_KINDS:
         raise ValidationError(f"unknown design kind: {kind!r}", code="design_kind_invalid")
-    clauses: list[str] = []
-    params: list[Any] = []
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(status)
-    if kind is not None:
-        clauses.append("kind = ?")
-        params.append(kind)
-    if customer_id is not None:
-        clauses.append("customer_id = ?")
-        params.append(customer_id)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        rows = fetch_all(conn, f"SELECT * FROM designs{where} ORDER BY id", params)  # noqa: S608
+    rows = filtered_rows(
+        db,
+        "SELECT * FROM designs",
+        filters={"status = ?": status, "kind = ?": kind, "customer_id = ?": customer_id},
+        suffix=" ORDER BY id",
+    )
     return [_present(row) for row in rows]
 
 

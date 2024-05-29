@@ -18,7 +18,7 @@ from standfast.depreciation import schedule_for_asset
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -160,13 +160,13 @@ def list_assets(db: Database, *, status: str | None = None, kind: str | None = N
         raise ValidationError("status must be in_service or disposed", code="status_invalid")
     if kind is not None:
         require_choice(kind, ASSET_KINDS, field="asset kind")
+    ids = filtered_rows(
+        db,
+        "SELECT id FROM assets",
+        filters={"status = ?": status, "kind = ?": kind},
+        suffix=" ORDER BY id",
+    )
     with db.read() as conn:
-        ids = fetch_all(
-            conn,
-            "SELECT id FROM assets WHERE (? IS NULL OR status = ?)"
-            " AND (? IS NULL OR kind = ?) ORDER BY id",
-            (status, status, kind, kind),
-        )
         return [_asset_row(conn, int(row["id"])) for row in ids]
 
 

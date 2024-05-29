@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
 from datetime import datetime
 
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
 )
 from standfast.dates import parse_datetime
 from standfast.gate import list_movements, on_site, record_entry, record_exit
@@ -68,14 +65,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "gate", "yard gate movements", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 def _at(value: str | None) -> datetime:
     if value:
         return parse_datetime(value, field="at")
@@ -125,4 +114,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("gate", "yard gate movements", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

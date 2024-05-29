@@ -225,6 +225,27 @@ compliance.py   obligation lifecycle and recurrence
 compliance_derived.py  expiry projection into the calendar
 compliance_reports.py  calendar, owner/kind/month reports
 design_temporary.py    temporary roof and propping take-offs
+schema_v35.py   migration 35 (chart of accounts, journal, periods)
+accounts.py     chart of accounts, standard install, system keys
+journal.py      balanced posting core, manual entries
+journal_derive.py derivation scan: invoices, payments, credit notes
+journal_derive_assets.py derivation: hire-purchase, depreciation, pay runs
+journal_periods.py month locking with segregated unlock
+journal_reports.py trial balance, ledger, summary, CSV export
+cli_journal.py  journal commands and accounting reports
+schema_v36.py   migration 36 (deduction rules, pay runs, lines)
+deductions.py   configured deduction rules, exact amounts
+payroll.py      pay run creation from approved timesheets
+payroll_lifecycle.py segregated approve, pay, cancel
+payroll_reports.py year-to-date, deduction totals, unpaid ageing
+cli_payroll.py  payroll commands and reports
+documents/payslip.py payslip document from a pay-run line
+schema_v37.py   migration 37 (erection plans and steps)
+erection.py     plans, weighted steps, exact progress
+erection_lifecycle.py sequence gating, hold-point sign-off
+erection_reports.py progress, delays, outstanding hold points
+cli_erection.py erection commands and reports
+doctor_finance.py doctor checks for journal/payroll/erection
 schema_v29.py   migration 29 (intake batches/orders/lines)
 schema_v30.py   migration 30 (KPI snapshots, values, thresholds)
 schema_v31.py   migration 31 (report definitions and history)

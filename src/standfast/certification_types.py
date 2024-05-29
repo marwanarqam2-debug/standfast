@@ -23,7 +23,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.jobs import JOB_KINDS
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -150,15 +150,14 @@ def set_certification_type_status(db: Database, *, actor: str, code: str, status
 def list_certification_types(db: Database, *, status: str | None = None) -> list[Row]:
     if status is not None:
         status = require_choice(status, CERTIFICATION_TYPE_STATUSES, field="type status")
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT t.*, COUNT(c.id) AS cards_held FROM certification_types t"
-            " LEFT JOIN crew_certifications c ON c.certification_type_id = t.id"
-            " AND c.revoked_on IS NULL"
-            " WHERE (? IS NULL OR t.status = ?) GROUP BY t.id ORDER BY t.code",
-            (status, status),
-        )
+    return filtered_rows(
+        db,
+        "SELECT t.*, COUNT(c.id) AS cards_held FROM certification_types t"
+        " LEFT JOIN crew_certifications c ON c.certification_type_id = t.id"
+        " AND c.revoked_on IS NULL",
+        filters={"t.status = ?": status},
+        suffix=" GROUP BY t.id ORDER BY t.code",
+    )
 
 
 def _requirement_row(conn: sqlite3.Connection, requirement_id: int) -> Row:

@@ -12,13 +12,11 @@ from collections.abc import Callable
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -217,14 +215,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "training", "training records, courses and sessions", _COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 def _parse_results(raw: list[str] | None) -> dict[int, str]:
     results: dict[int, str] = {}
     for item in raw or []:
@@ -290,4 +280,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "training-sessions"): bind(session_fill_report, dates=("from_date",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("training", "training records, courses and sessions", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

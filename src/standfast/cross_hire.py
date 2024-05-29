@@ -21,11 +21,11 @@ from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.validate import (
+    choice_or_none,
     optional_text,
     require_actor,
-    require_choice,
     require_date_range,
     require_positive_int,
     require_sku,
@@ -175,25 +175,18 @@ def list_cross_hire(
     sku: str | None = None,
     as_of: date | None = None,
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("x.status = ?")
-        params.append(require_choice(status, CROSS_HIRE_STATUSES, field="status"))
-    if sku is not None:
-        clauses.append("c.sku = ?")
-        params.append(require_sku(sku))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            "SELECT x.*, c.sku, c.name AS component_name, c.replacement_cost_cents,"  # noqa: S608
-            " h.reference AS hire_reference FROM cross_hire_orders x"
-            " JOIN components c ON c.id = x.component_id"
-            f" LEFT JOIN hires h ON h.id = x.hire_id{where}"
-            " ORDER BY x.period_to, x.id",
-            tuple(params),
-        )
+    rows = filtered_rows(
+        db,
+        "SELECT x.*, c.sku, c.name AS component_name, c.replacement_cost_cents,"
+        " h.reference AS hire_reference FROM cross_hire_orders x"
+        " JOIN components c ON c.id = x.component_id"
+        " LEFT JOIN hires h ON h.id = x.hire_id",
+        filters={
+            "x.status = ?": choice_or_none(status, CROSS_HIRE_STATUSES, field="status"),
+            "c.sku = ?": require_sku(sku) if sku is not None else None,
+        },
+        suffix=" ORDER BY x.period_to, x.id",
+    )
     return [_decorate(row, as_of or date.today()) for row in rows]
 
 

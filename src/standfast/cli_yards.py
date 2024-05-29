@@ -9,8 +9,6 @@ only parses arguments and passes them through.
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.analytics.yard import (
     list_component_locations,
     pick_list,
@@ -20,12 +18,10 @@ from standfast.analytics.yard import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     text_arg,
 )
 from standfast.yard_stock import move, pick, put_away
@@ -129,16 +125,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "yard", "manage yards", _YARD_COMMANDS)
-    add_group(sub, "location", "manage yard locations", _LOCATION_COMMANDS)
-    add_group(sub, "component-location", "where components are shelved", _STOCK_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("yard", "add"): bind(create_yard),
     ("yard", "list"): bind(list_yards),
@@ -158,4 +144,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("yard", "manage yards", _YARD_COMMANDS),
+        ("location", "manage yard locations", _LOCATION_COMMANDS),
+        ("component-location", "where components are shelved", _STOCK_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

@@ -22,7 +22,7 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 REVENUE_CATEGORIES = ("hire_revenue", "transport_revenue", "other_revenue")
@@ -168,18 +168,14 @@ def get_budget(db: Database, budget_id: int) -> Row:
 def list_budgets(db: Database, *, status: str | None = None) -> list[Row]:
     if status is not None:
         require_choice(status, BUDGET_STATUSES, field="budget status")
-    sql = (
+    return filtered_rows(
+        db,
         "SELECT b.*, COALESCE(SUM(l.amount_cents), 0) AS lines_total_cents,"
         " COUNT(l.id) AS line_count FROM budgets b"
-        " LEFT JOIN budget_lines l ON l.budget_id = b.id"
+        " LEFT JOIN budget_lines l ON l.budget_id = b.id",
+        filters={"b.status = ?": status},
+        suffix=" GROUP BY b.id ORDER BY b.start_month, b.id",
     )
-    params: tuple[object, ...] = ()
-    if status is not None:
-        sql += " WHERE b.status = ?"
-        params = (status,)
-    sql += " GROUP BY b.id ORDER BY b.start_month, b.id"
-    with db.read() as conn:
-        return fetch_all(conn, sql, params)
 
 
 def set_budget_line(

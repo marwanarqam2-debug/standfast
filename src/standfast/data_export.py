@@ -48,6 +48,7 @@ __all__ = [
     "guard_formula_cell",
     "render_csv",
     "render_json",
+    "render_rows_csv",
     "write_export_file",
 ]
 
@@ -154,14 +155,14 @@ def guard_formula_cell(value: Any) -> Any:
     return value
 
 
-def render_csv(entity: str, rows: list[Row]) -> str:
-    """One entity as CSV text: stable header, deterministic rows.
+def render_rows_csv(columns: list[str] | tuple[str, ...], rows: list[Row]) -> str:
+    """Rows as CSV text under ``columns``: stable header, guarded cells.
 
-    Standard CSV quoting handles commas, quotes and newlines; ``None``
-    becomes an empty cell. Formula-looking text is guarded by
-    :func:`guard_formula_cell`.
+    The one CSV shape Standfast writes -- entity export, asset
+    register, payroll and journal exports all render through here,
+    so formula guarding and ``None`` handling cannot drift apart.
+    Standard CSV quoting handles commas, quotes and newlines.
     """
-    columns = export_columns(entity)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(columns)
@@ -173,6 +174,11 @@ def render_csv(entity: str, rows: list[Row]) -> str:
             ]
         )
     return buffer.getvalue()
+
+
+def render_csv(entity: str, rows: list[Row]) -> str:
+    """One export entity as CSV text (see :func:`render_rows_csv`)."""
+    return render_rows_csv(export_columns(entity), rows)
 
 
 def export_csv(db: Database, *, actor: str, entity: str) -> Row:

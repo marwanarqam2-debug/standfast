@@ -8,13 +8,11 @@ always reconcile with each other.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from datetime import date
 from pathlib import Path
 
-from standfast.data_export import guard_formula_cell
+from standfast.data_export import render_rows_csv
 from standfast.errors import ValidationError
 from standfast.files import write_private_file
 from standfast.store import Database, Row, fetch_all
@@ -229,12 +227,7 @@ def payroll_export(
             row["total_minutes"] = total_minutes
             row["total_cost_cents"] = total_cost
             rows.append(row)
-        buffer = io.StringIO(newline="")
-        writer = csv.writer(buffer, lineterminator="\n")
-        writer.writerow(PAYROLL_COLUMNS)
-        for row in rows:
-            writer.writerow([guard_formula_cell(row[column]) for column in PAYROLL_COLUMNS])
-        content = buffer.getvalue()
+        content = render_rows_csv(PAYROLL_COLUMNS, rows)
         db.audit(
             conn,
             actor=actor,

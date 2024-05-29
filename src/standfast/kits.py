@@ -19,7 +19,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -140,12 +140,10 @@ def list_kits(db: Database, *, status: str | None = None) -> list[Row]:
         raise ValidationError(
             f"status must be one of {', '.join(KIT_STATUSES)}", code="status_invalid"
         )
+    rows = filtered_rows(
+        db, "SELECT * FROM kits", filters={"status = ?": status}, suffix=" ORDER BY code"
+    )
     with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            "SELECT * FROM kits WHERE (? IS NULL OR status = ?) ORDER BY code",
-            (status, status),
-        )
         return [_enrich(conn, row) for row in rows]
 
 

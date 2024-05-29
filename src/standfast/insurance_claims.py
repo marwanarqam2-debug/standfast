@@ -16,8 +16,8 @@ from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.insurance import _policy_row
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import require_actor, require_choice, require_text
+from standfast.store import Database, Row, fetch_one, filtered_rows
+from standfast.validate import choice_or_none, require_actor, require_text
 
 CLAIM_STATUSES = ("notified", "assessed", "settled", "rejected", "closed")
 OPEN_CLAIM_STATUSES = ("notified", "assessed")
@@ -130,23 +130,16 @@ def get_claim(db: Database, claim_id: int) -> Row:
 def list_claims(
     db: Database, *, status: str | None = None, policy_id: int | None = None
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("c.status = ?")
-        params.append(require_choice(status, CLAIM_STATUSES, field="claim status"))
-    if policy_id is not None:
-        clauses.append("c.policy_id = ?")
-        params.append(policy_id)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT c.*, p.reference AS policy_reference, p.kind AS policy_kind"  # noqa: S608
-            f" FROM insurance_claims c JOIN insurance_policies p ON p.id = c.policy_id{where}"
-            " ORDER BY c.notified_on, c.id",
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT c.*, p.reference AS policy_reference, p.kind AS policy_kind"
+        " FROM insurance_claims c JOIN insurance_policies p ON p.id = c.policy_id",
+        filters={
+            "c.status = ?": choice_or_none(status, CLAIM_STATUSES, field="claim status"),
+            "c.policy_id = ?": policy_id,
+        },
+        suffix=" ORDER BY c.notified_on, c.id",
+    )
 
 
 def assess_claim(db: Database, *, actor: str, claim_id: int) -> Row:

@@ -37,6 +37,7 @@ from standfast.documents.operations import (
     training_attendance_document,
     transfer_note_document,
 )
+from standfast.documents.payslip import payslip_document
 from standfast.store import Database
 
 #: subcommand -> (id argument, builder, date keyword, help text)
@@ -97,6 +98,7 @@ _BUILDERS = (
         "issued_on",
         "training attendance sheet",
     ),
+    ("payslip", "pay_run_line_id", payslip_document, "issued_on", "member payslip"),
     (
         "handover-pack",
         "hire_id",

@@ -22,8 +22,14 @@ from datetime import date
 from standfast.dates import add_months
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, require_row
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.store import Database, Row, filtered_rows, require_row
+from standfast.validate import (
+    choice_or_none,
+    optional_text,
+    require_actor,
+    require_choice,
+    require_text,
+)
 
 OBLIGATION_KINDS = (
     "insurance",
@@ -175,27 +181,19 @@ def list_obligations(
     due_before: date | None = None,
     as_of: date | None = None,
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if kind is not None:
-        clauses.append("kind = ?")
-        params.append(require_choice(kind, OBLIGATION_KINDS, field="obligation kind"))
-    if owner is not None:
-        clauses.append("owner = ?")
-        params.append(require_text(owner, field="obligation owner", max_length=120))
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(require_choice(status, OBLIGATION_STATUSES, field="obligation status"))
-    if due_before is not None:
-        clauses.append("due_on <= ?")
-        params.append(due_before.isoformat())
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            f"SELECT * FROM compliance_obligations{where} ORDER BY due_on, id",  # noqa: S608
-            tuple(params),
-        )
+    rows = filtered_rows(
+        db,
+        "SELECT * FROM compliance_obligations",
+        filters={
+            "kind = ?": choice_or_none(kind, OBLIGATION_KINDS, field="obligation kind"),
+            "owner = ?": require_text(owner, field="obligation owner", max_length=120)
+            if owner is not None
+            else None,
+            "status = ?": choice_or_none(status, OBLIGATION_STATUSES, field="obligation status"),
+            "due_on <= ?": due_before.isoformat() if due_before is not None else None,
+        },
+        suffix=" ORDER BY due_on, id",
+    )
     effective = as_of or date.today()
     return [_decorate(row, effective) for row in rows]
 

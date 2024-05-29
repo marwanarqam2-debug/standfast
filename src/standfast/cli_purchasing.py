@@ -7,7 +7,6 @@ receipt lines -- and passes them through.
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from standfast.analytics.purchasing import (
@@ -18,13 +17,11 @@ from standfast.analytics.purchasing import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -220,16 +217,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "supplier", "manage suppliers", _SUPPLIER_COMMANDS)
-    add_group(sub, "purchase-order", "buy replacement stock", _ORDER_COMMANDS)
-    add_group(sub, "goods-receipt", "goods receipts", _RECEIPT_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("supplier", "add"): lambda db, args, actor: create_supplier(
         db,
@@ -311,4 +298,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("goods-receipt", "list"): bind(list_goods_receipts),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("supplier", "manage suppliers", _SUPPLIER_COMMANDS),
+        ("purchase-order", "buy replacement stock", _ORDER_COMMANDS),
+        ("goods-receipt", "goods receipts", _RECEIPT_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

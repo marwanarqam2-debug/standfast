@@ -177,3 +177,36 @@ def as_of_arg() -> ArgSpec:
 
 def reason_arg() -> ArgSpec:
     return ("--reason", {"required": True})
+
+
+# A registry module is data: its groups, its reports, its handlers.
+# ``cli_module`` builds the three callables the registry expects so
+# each module states that data once instead of repeating the same
+# register/register_reports/dispatch boilerplate.
+GroupSpec = tuple[str, str, tuple[CommandSpec, ...]]
+
+
+def cli_module(
+    *,
+    groups: tuple[GroupSpec, ...],
+    reports: tuple[CommandSpec, ...] | None,
+    handlers: dict[tuple[str, str | None], Handler],
+    standalone: tuple[CommandSpec, ...] = (),
+) -> tuple[Callable[[Any], None], Callable[[Any], None], Handler]:
+    """Build (register, register_reports, dispatch) from module data.
+
+    ``standalone`` commands register at the top level without
+    subcommands (the ``metrics`` snapshot is the one example).
+    """
+
+    def register(sub: Any) -> None:
+        for group, help_text, commands in groups:
+            add_group(sub, group, help_text, commands)
+        for spec in standalone:
+            _add_command(sub, spec)
+
+    def register_reports(report: Any) -> None:
+        if reports is not None:
+            add_reports(report, reports)
+
+    return register, register_reports, make_dispatch(handlers)

@@ -28,7 +28,7 @@ from fractions import Fraction
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents, round_half_up
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 TENDER_STATUSES = ("draft", "submitted", "won", "lost", "withdrawn")
@@ -191,23 +191,13 @@ def list_tenders(
 ) -> list[Row]:
     if status is not None:
         require_choice(status, TENDER_STATUSES, field="tender status")
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("t.status = ?")
-        params.append(status)
-    if customer_id is not None:
-        clauses.append("t.customer_id = ?")
-        params.append(customer_id)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            "SELECT t.*, c.name AS customer_name FROM tenders t"  # noqa: S608 - fixed clauses
-            f" JOIN customers c ON c.id = t.customer_id{where}"
-            " ORDER BY t.deadline_date, t.id",
-            tuple(params),
-        )
+    rows = filtered_rows(
+        db,
+        "SELECT t.*, c.name AS customer_name FROM tenders t"
+        " JOIN customers c ON c.id = t.customer_id",
+        filters={"t.status = ?": status, "t.customer_id = ?": customer_id},
+        suffix=" ORDER BY t.deadline_date, t.id",
+    )
     for row in rows:
         row["weighted_value_cents"] = weighted_value_cents(
             int(row["estimated_value_cents"]), int(row["win_probability_bp"])

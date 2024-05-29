@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from standfast.api import list_methods
 from standfast.api_server import DEFAULT_MAX_BODY_BYTES, load_token, serve_api
-from standfast.cli_args import CommandSpec, Handler, add_group, int_arg, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, cli_module, int_arg
 from standfast.store import Database
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -35,10 +35,6 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "api", "local JSON-RPC API", _COMMANDS)
-
-
 def _serve(
     db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
 ) -> object:
@@ -60,4 +56,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("api", "serve"): _serve,
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("api", "local JSON-RPC API", _COMMANDS),),
+    reports=None,
+    handlers=_HANDLERS,
+)

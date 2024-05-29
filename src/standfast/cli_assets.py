@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from standfast.asset_reports import (
@@ -24,12 +23,10 @@ from standfast.assets import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
+    cli_module,
     date_or_today,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
     text_arg,
 )
@@ -124,14 +121,6 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "asset", "fixed asset register", _ASSET_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORT_COMMANDS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("asset", "create"): lambda db, args, actor: create_asset(
         db,
@@ -192,4 +181,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(("asset", "fixed asset register", _ASSET_COMMANDS),),
+    reports=_REPORT_COMMANDS,
+    handlers=_HANDLERS,
+)

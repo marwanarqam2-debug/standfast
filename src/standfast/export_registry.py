@@ -319,6 +319,47 @@ _ENTITY_SPEC: dict[str, str] = {
         "parent_obligation_id notes created_by created_at completed_by "
         "completed_at completion_notes cancelled_by cancelled_at cancel_reason"
     ),
+    "chart_of_accounts": (
+        "id code name account_type normal_balance system_key status "
+        "created_by created_at archived_by archived_at"
+    ),
+    "journal_periods": (
+        "id period_month status locked_by locked_at lock_reason unlocked_by "
+        "unlocked_at unlock_reason created_by created_at"
+    ),
+    "journal_entries": (
+        "id reference entry_date source_type source_id source_key memo "
+        "total_cents created_by created_at"
+    ),
+    "journal_lines": "id entry_id account_id debit_cents credit_cents memo",
+    "deduction_rules": (
+        "id code name kind rate_bp flat_cents cap_cents status created_by "
+        "created_at archived_by archived_at"
+    ),
+    "pay_runs": (
+        "id reference period_start period_end pay_date status gross_cents "
+        "deductions_cents net_cents notes created_by created_at approved_by "
+        "approved_at paid_by paid_at payment_method payment_reference "
+        "cancelled_by cancelled_at cancel_reason"
+    ),
+    "pay_run_lines": ("id pay_run_id member_id minutes gross_cents deductions_cents net_cents"),
+    "pay_run_line_deductions": (
+        "id pay_run_line_id deduction_rule_id code name kind rate_bp "
+        "flat_cents cap_cents amount_cents"
+    ),
+    "pay_run_timesheets": "id pay_run_id timesheet_id",
+    "erection_plans": (
+        "id reference name design_id hire_id site_id crew_id status "
+        "planned_start planned_end actual_start actual_end notes created_by "
+        "created_at completed_by completed_at cancelled_by cancelled_at "
+        "cancel_reason"
+    ),
+    "erection_steps": (
+        "id plan_id sequence title kind planned_start planned_end "
+        "actual_start actual_end weight_bp status hold_point inspection_id "
+        "signoff_by signoff_at crew_id kit_id delay_reason skip_reason notes "
+        "created_by created_at"
+    ),
 }
 
 # entity -> (table, columns in export order)
@@ -358,6 +399,9 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "webhook_events": ("webhook_attempts", "event_id", "attempts"),
     "training_courses": ("training_sessions", "course_id", "sessions"),
     "training_sessions": ("training_bookings", "session_id", "bookings"),
+    "journal_entries": ("journal_lines", "entry_id", "lines"),
+    "pay_runs": ("pay_run_lines", "pay_run_id", "lines"),
+    "erection_plans": ("erection_steps", "plan_id", "steps"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(

@@ -14,9 +14,9 @@ from datetime import date
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractors import _subcontractor_row, require_workable
-from standfast.validate import require_actor, require_choice, require_text
+from standfast.validate import choice_or_none, require_actor, require_text
 
 WORK_ORDER_STATUSES = ("issued", "in_progress", "completed", "cancelled")
 
@@ -119,24 +119,17 @@ def list_work_orders(
     status: str | None = None,
     subcontractor_id: int | None = None,
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("w.status = ?")
-        params.append(require_choice(status, WORK_ORDER_STATUSES, field="status"))
-    if subcontractor_id is not None:
-        clauses.append("w.subcontractor_id = ?")
-        params.append(subcontractor_id)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT w.*, s.name AS subcontractor_name"  # noqa: S608
-            " FROM subcontractor_work_orders w"
-            f" JOIN subcontractors s ON s.id = w.subcontractor_id{where}"
-            " ORDER BY w.scheduled_date, w.id",
-            tuple(params),
-        )
+    return filtered_rows(
+        db,
+        "SELECT w.*, s.name AS subcontractor_name"
+        " FROM subcontractor_work_orders w"
+        " JOIN subcontractors s ON s.id = w.subcontractor_id",
+        filters={
+            "w.status = ?": choice_or_none(status, WORK_ORDER_STATUSES, field="status"),
+            "w.subcontractor_id = ?": subcontractor_id,
+        },
+        suffix=" ORDER BY w.scheduled_date, w.id",
+    )
 
 
 def start_work_order(db: Database, *, actor: str, work_order_id: int, started_on: date) -> Row:

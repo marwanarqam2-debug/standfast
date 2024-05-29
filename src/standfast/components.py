@@ -15,7 +15,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -158,12 +158,12 @@ def list_components(db: Database, *, category: str | None = None) -> list[Row]:
         raise ValidationError(
             f"category must be one of {', '.join(CATEGORIES)}", code="category_invalid"
         )
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT * FROM component_availability WHERE (? IS NULL OR category = ?) ORDER BY sku",
-            (category, category),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM component_availability",
+        filters={"category = ?": category},
+        suffix=" ORDER BY sku",
+    )
 
 
 def adjust_stock(db: Database, *, actor: str, sku: str, delta: int, reason: str) -> Row:

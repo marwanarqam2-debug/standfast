@@ -21,7 +21,7 @@ import sqlite3
 from standfast.errors import NotFoundError, ValidationError
 from standfast.intake_parse import ParsedOrder, parse_orders
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import require_actor, require_choice, require_text
 
 ORDER_STATUSES = ("pending", "accepted", "rejected", "duplicate", "invalid")
@@ -263,12 +263,12 @@ def import_intake(
 
 
 def list_batches(db: Database, *, source_name: str | None = None) -> list[Row]:
-    with db.read() as conn:
-        return fetch_all(
-            conn,
-            "SELECT * FROM intake_batches WHERE (? IS NULL OR source_name = ?) ORDER BY id",
-            (source_name, source_name),
-        )
+    return filtered_rows(
+        db,
+        "SELECT * FROM intake_batches",
+        filters={"source_name = ?": source_name},
+        suffix=" ORDER BY id",
+    )
 
 
 def _batch_row(conn: sqlite3.Connection, batch_id: int) -> Row:

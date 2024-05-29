@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.analytics.safety import expiring_certifications
 from standfast.certification_types import (
     add_certification_requirement,
@@ -24,13 +22,11 @@ from standfast.certifications import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
-    add_reports,
     as_of_arg,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
     text_arg,
 )
@@ -154,21 +150,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "certification-type", "certification card types", _CERTIFICATION_TYPE_COMMANDS)
-    add_group(
-        sub,
-        "certification-requirement",
-        "which roles need which cards",
-        _CERTIFICATION_REQUIREMENT_COMMANDS,
-    )
-    add_group(sub, "certification", "crew certification cards", _CERTIFICATION_COMMANDS)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(report, _REPORTS)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("certification-type", "add"): bind(create_certification_type),
     ("certification-type", "list"): bind(list_certification_types),
@@ -199,4 +180,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
 }
 
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("certification-type", "certification card types", _CERTIFICATION_TYPE_COMMANDS),
+        (
+            "certification-requirement",
+            "which roles need which cards",
+            _CERTIFICATION_REQUIREMENT_COMMANDS,
+        ),
+        ("certification", "crew certification cards", _CERTIFICATION_COMMANDS),
+    ),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

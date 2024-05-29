@@ -247,3 +247,30 @@ def require_row(
     if row is None:
         raise NotFoundError(message, code=code)
     return row
+
+
+def filtered_rows(
+    db: Database,
+    base_sql: str,
+    *,
+    filters: dict[str, Any] | None = None,
+    suffix: str = "",
+) -> list[Row]:
+    """Run a list query with optional equality/range filters.
+
+    ``filters`` maps a clause template (``"status = ?"``,
+    ``"due_on <= ?"``) to its bound value; ``None`` values skip
+    the clause. ``base_sql``, clause templates and ``suffix`` are
+    caller constants, never input; values are bound parameters.
+    This replaces the clauses/params/where boilerplate every
+    ``list_*`` service used to repeat.
+    """
+    clauses: list[str] = []
+    params: list[Any] = []
+    for clause, value in (filters or {}).items():
+        if value is not None:
+            clauses.append(clause)
+            params.append(value)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    with db.read() as conn:
+        return fetch_all(conn, f"{base_sql}{where}{suffix}", tuple(params))

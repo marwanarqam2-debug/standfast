@@ -8,7 +8,6 @@ returns :data:`NOT_HANDLED`.
 
 from __future__ import annotations
 
-import argparse
 from datetime import date
 from typing import Any
 
@@ -34,10 +33,9 @@ from standfast.catalogue import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     optional_date,
     reason_arg,
     text_arg,
@@ -276,14 +274,6 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "customer", "manage customers", _CUSTOMER_COMMANDS)
-    add_group(sub, "site", "manage customer sites", _SITE_COMMANDS)
-    add_group(sub, "component", "manage the component catalogue", _COMPONENT_COMMANDS)
-    add_group(sub, "stock", "stock reports", _STOCK_COMMANDS)
-    add_group(sub, "hire", "manage hire contracts", _HIRE_COMMANDS)
-
-
 def _optional_money(value: str | None, field: str) -> int | None:
     return parse_money(value, field=field) if value is not None else None
 
@@ -478,4 +468,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire", "quote"): _hire_quote,
 }
 
-dispatch = make_dispatch(_HANDLERS)
+
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("customer", "manage customers", _CUSTOMER_COMMANDS),
+        ("site", "manage customer sites", _SITE_COMMANDS),
+        ("component", "manage the component catalogue", _COMPONENT_COMMANDS),
+        ("stock", "stock reports", _STOCK_COMMANDS),
+        ("hire", "manage hire contracts", _HIRE_COMMANDS),
+    ),
+    reports=None,
+    handlers=_HANDLERS,
+)

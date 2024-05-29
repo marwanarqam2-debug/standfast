@@ -14,12 +14,12 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
+    choice_or_none,
     clean_email,
     optional_text,
     require_actor,
-    require_choice,
     require_text,
 )
 
@@ -148,21 +148,17 @@ def list_subcontractors(
     trade: str | None = None,
     as_of: date | None = None,
 ) -> list[Row]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if status is not None:
-        clauses.append("status = ?")
-        params.append(require_choice(status, SUBCONTRACTOR_STATUSES, field="status"))
-    if trade is not None:
-        clauses.append("trade = ?")
-        params.append(require_text(trade, field="trade", max_length=100))
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            f"SELECT * FROM subcontractors{where} ORDER BY name, id",  # noqa: S608
-            tuple(params),
-        )
+    rows = filtered_rows(
+        db,
+        "SELECT * FROM subcontractors",
+        filters={
+            "status = ?": choice_or_none(status, SUBCONTRACTOR_STATUSES, field="status"),
+            "trade = ?": require_text(trade, field="trade", max_length=100)
+            if trade is not None
+            else None,
+        },
+        suffix=" ORDER BY name, id",
+    )
     return [_decorate(row, as_of or date.today()) for row in rows]
 
 

@@ -103,6 +103,11 @@ def require_choice(value: str, choices: tuple[str, ...], *, field: str) -> str:
     return cleaned
 
 
+def choice_or_none(value: str | None, choices: tuple[str, ...], *, field: str) -> str | None:
+    """Validate an optional choice filter: ``None`` stays ``None``."""
+    return None if value is None else require_choice(value, choices, field=field)
+
+
 _TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
