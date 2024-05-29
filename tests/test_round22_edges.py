@@ -41,7 +41,7 @@ def test_upgrade_v34_to_v37(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.initialise() == 37
+    assert db.initialise() == MIGRATIONS[-1][0]
     with db.read() as read_conn:
         tables = {
             r[0] for r in read_conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -57,7 +57,7 @@ def test_upgrade_v34_to_v37(tmp_path: Path) -> None:
         "erection_plans",
         "erection_steps",
     } <= tables
-    assert db.initialise() == 37
+    assert db.initialise() == MIGRATIONS[-1][0]
 
 
 def test_manual_entry_into_locked_period_refused(db: Database) -> None:
