@@ -6,7 +6,8 @@ remain the system of record for *how many* units exist; locations say
 tied together by one explicit reconciliation rule, per component:
 
 * serviceable units expected in yards =
-  ``stock_total - stock_damaged - stock_lost - on-hire outstanding
+  ``stock_total - stock_damaged - stock_lost - stock_quarantined
+  - on-hire outstanding
   - in-transit``. Reserved units are still physically in the yard,
   so they count; units out on hire or on a truck between yards
   (dispatched transfer orders, see :mod:`standfast.transfers`) do
@@ -73,6 +74,7 @@ def expected_in_yards(conn: sqlite3.Connection, component: Row, pool: str) -> in
         int(component["stock_total"])
         - int(component["stock_damaged"])
         - int(component["stock_lost"])
+        - int(component["stock_quarantined"])
         - on_hire_outstanding(conn, int(component["id"]))
         - in_transit
     )
