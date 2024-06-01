@@ -2,7 +2,8 @@
 
 A component is a stocked line the yard hires out by quantity -- steel
 tubes, couplers, scaffold boards, ladders. Stock is tracked in four
-pools: owned (``stock_total``), damaged awaiting repair, lost, and
+pools: owned (``stock_total``), damaged awaiting repair, lost,
+quarantined after a failed component test, and
 committed to live hires. Availability is always derived from those
 pools in SQL, never stored, so it cannot drift from the hire lines
 that explain it. Split from :mod:`standfast.catalogue` (customers and
@@ -183,11 +184,17 @@ def adjust_stock(db: Database, *, actor: str, sku: str, delta: int, reason: str)
         if row is None:
             raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
         new_total = int(row["stock_total"]) + delta
-        floor = int(row["stock_damaged"]) + int(row["stock_lost"]) + int(row["committed"])
+        floor = (
+            int(row["stock_damaged"])
+            + int(row["stock_lost"])
+            + int(row["stock_quarantined"])
+            + int(row["committed"])
+            + int(row["hp_committed"])
+        )
         if new_total < floor:
             raise ConflictError(
                 f"stock for {clean_sku} cannot fall to {new_total}: {floor} unit(s) are "
-                "committed, damaged or lost",
+                "committed, damaged, lost or quarantined",
                 code="stock_below_commitments",
             )
         conn.execute("UPDATE components SET stock_total = ? WHERE id = ?", (new_total, row["id"]))

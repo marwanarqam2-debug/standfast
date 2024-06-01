@@ -34,10 +34,11 @@ CheckSpec = tuple[str, str, str, str]
 _SPECS_BEFORE_RECORDS: tuple[CheckSpec, ...] = (
     (
         "stock_pools_coherent",
-        "SELECT COUNT(*) AS n FROM components WHERE stock_damaged + stock_lost > stock_total "
-        "OR stock_damaged < 0 OR stock_lost < 0 OR stock_total < 0",
-        "damaged + lost never exceeds owned stock",
-        "{n} component(s) with damaged + lost exceeding owned stock",
+        "SELECT COUNT(*) AS n FROM components WHERE stock_damaged + stock_lost "
+        "+ stock_quarantined > stock_total OR stock_damaged < 0 "
+        "OR stock_lost < 0 OR stock_quarantined < 0 OR stock_total < 0",
+        "damaged + lost + quarantined never exceeds owned stock",
+        "{n} component(s) with damaged + lost + quarantined exceeding owned stock",
     ),
     (
         "availability_non_negative",
