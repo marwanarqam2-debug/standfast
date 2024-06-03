@@ -20,6 +20,7 @@ _ENTITY_SPEC: dict[str, str] = {
     "sites": ("id customer_id name address access_notes grid_x_metres grid_y_metres created_at"),
     "components": (
         "id sku name category description stock_total stock_damaged stock_lost "
+        "stock_quarantined "
         "weekly_hire_rate_cents replacement_cost_cents weight_grams volume_litres "
         "status reorder_point created_at"
     ),
