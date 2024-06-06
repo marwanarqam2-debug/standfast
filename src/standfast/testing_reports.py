@@ -83,14 +83,12 @@ def _due_rows(db: Database, *, as_of: date, sku: str | None) -> list[Row]:
     return rows
 
 
-def testing_due_report(
-    db: Database, *, as_of: date | None = None, sku: str | None = None
-) -> list[Row]:
+def due_report(db: Database, *, as_of: date | None = None, sku: str | None = None) -> list[Row]:
     """Every governed component/regime pair with its due state."""
     return _due_rows(db, as_of=as_of or date.today(), sku=require_sku(sku) if sku else None)
 
 
-def testing_overdue_report(db: Database, *, as_of: date | None = None) -> list[Row]:
+def overdue_report(db: Database, *, as_of: date | None = None) -> list[Row]:
     """Only never-tested and overdue pairs, worst first."""
     return [
         row
@@ -123,7 +121,7 @@ def quarantine_report(db: Database) -> list[Row]:
     return rows
 
 
-def testing_summary_report(db: Database, *, category: str | None = None) -> list[Row]:
+def summary_report(db: Database, *, category: str | None = None) -> list[Row]:
     """Pass/fail totals per component kind, exact basis points."""
     clean_category = choice_or_none(category, CATEGORIES, field="category")
     with db.read() as conn:
