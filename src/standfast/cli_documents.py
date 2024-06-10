@@ -38,6 +38,7 @@ from standfast.documents.operations import (
     transfer_note_document,
 )
 from standfast.documents.payslip import payslip_document
+from standfast.documents.test_certificate import test_certificate_document
 from standfast.store import Database
 
 #: subcommand -> (id argument, builder, date keyword, help text)
@@ -99,6 +100,13 @@ _BUILDERS = (
         "training attendance sheet",
     ),
     ("payslip", "pay_run_line_id", payslip_document, "issued_on", "member payslip"),
+    (
+        "test-certificate",
+        "test_id",
+        test_certificate_document,
+        "issued_on",
+        "component batch test certificate",
+    ),
     (
         "handover-pack",
         "hire_id",
