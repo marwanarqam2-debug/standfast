@@ -125,7 +125,12 @@ def load_delivery(
             int(chosen_vehicle),
             date.fromisoformat(str(delivery["scheduled_date"])),
         )
-        check_driver(conn, int(chosen_driver) if chosen_driver is not None else None)
+        check_driver(
+            conn,
+            int(chosen_driver) if chosen_driver is not None else None,
+            vehicle_id=int(chosen_vehicle),
+            on_date=date.fromisoformat(str(delivery["scheduled_date"])),
+        )
         check_delivery_conflicts(
             conn,
             scheduled_date=date.fromisoformat(str(delivery["scheduled_date"])),
@@ -260,7 +265,12 @@ def dispatch_delivery(
                 f"delivery {delivery['reference']} has no driver to dispatch with",
                 code="delivery_driver_required",
             )
-        check_driver(conn, int(chosen_driver))
+        check_driver(
+            conn,
+            int(chosen_driver),
+            vehicle_id=int(delivery["vehicle_id"]) if delivery["vehicle_id"] else None,
+            on_date=date.fromisoformat(str(delivery["scheduled_date"])),
+        )
         check_delivery_conflicts(
             conn,
             scheduled_date=date.fromisoformat(str(delivery["scheduled_date"])),

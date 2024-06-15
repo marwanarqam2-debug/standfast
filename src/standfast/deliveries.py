@@ -26,6 +26,7 @@ from datetime import date
 
 from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.fleet import check_driver_licence
 from standfast.jobs import check_crew_vehicle
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -238,8 +239,18 @@ def _resolve_lines(
     return resolved
 
 
-def check_driver(conn: sqlite3.Connection, driver_member_id: int | None) -> Row | None:
-    """Validate a driver assignment: an active driver in an active crew."""
+def check_driver(
+    conn: sqlite3.Connection,
+    driver_member_id: int | None,
+    *,
+    vehicle_id: int | None = None,
+    on_date: date | None = None,
+) -> Row | None:
+    """Validate a driver assignment: active driver, active crew, licence.
+
+    With a vehicle and date, the licence gate applies too (opt-in
+    by record: see :func:`standfast.fleet.check_driver_licence`).
+    """
     if driver_member_id is None:
         return None
     member = fetch_one(
@@ -267,6 +278,7 @@ def check_driver(conn: sqlite3.Connection, driver_member_id: int | None) -> Row 
             f"crew {member['crew_name']!r} is inactive and cannot take deliveries",
             code="crew_inactive",
         )
+    check_driver_licence(conn, driver_member_id, vehicle_id=vehicle_id, on_date=on_date)
     return member
 
 
@@ -365,7 +377,7 @@ def plan_delivery(
             require_active_yard(conn, to_yard_id)
 
         check_crew_vehicle(conn, None, vehicle_id, scheduled_date)
-        check_driver(conn, driver_member_id)
+        check_driver(conn, driver_member_id, vehicle_id=vehicle_id, on_date=scheduled_date)
         check_delivery_conflicts(
             conn,
             scheduled_date=scheduled_date,

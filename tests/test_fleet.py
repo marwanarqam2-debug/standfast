@@ -169,3 +169,34 @@ def test_licence_duplicate_and_revoke(db: Database) -> None:
         issued_on=date(2026, 12, 25),
         expires_on=date(2031, 1, 1),
     )
+
+
+def test_out_of_service_blocks_job_scheduling(db: Database) -> None:
+    from standfast.catalogue import create_customer
+    from standfast.jobs import schedule_job
+
+    customer = create_customer(db, actor="sam", name="Acme")
+
+    crew = create_crew(db, actor="sam", name="Beta", members=[("Dee Driver", "driver")])
+    vehicle = create_vehicle(db, actor="sam", registration="SF24 BBB", kind="truck")
+    record_inspection(
+        db,
+        actor="sam",
+        vehicle_id=int(vehicle["id"]),
+        inspector="pat",
+        inspected_on=DAY,
+        defects=[("brakes", "critical", "pedal to floor")],
+    )
+    with pytest.raises(ConflictError) as excinfo:
+        schedule_job(
+            db,
+            actor="sam",
+            kind="deliver",
+            scheduled_date=DAY,
+            start_time="08:00",
+            end_time="10:00",
+            customer_id=int(customer["id"]),
+            crew_id=int(crew["id"]),
+            vehicle_id=int(vehicle["id"]),
+        )
+    assert excinfo.value.code == "vehicle_out_of_service"
