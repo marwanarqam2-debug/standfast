@@ -27,6 +27,7 @@ from standfast import (
     cli_documents,
     cli_environment,
     cli_erection,
+    cli_fleet,
     cli_forecasting,
     cli_gate,
     cli_hp,
@@ -115,5 +116,6 @@ CLI_MODULES = (
     cli_webhooks,
     cli_training,
     cli_testing,
+    cli_fleet,
     cli_api,
 )
