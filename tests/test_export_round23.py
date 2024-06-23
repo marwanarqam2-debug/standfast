@@ -1,0 +1,47 @@
+"""Export includes testing, fleet and requests entities."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from standfast.catalogue import create_component
+from standfast.data_export import export_json
+from standfast.store import Database
+from standfast.testing import create_regime, record_test
+
+
+def test_export_testing_entities(db: Database, actor: str) -> None:
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-48-3M",
+        name="Steel tube",
+        category="tube",
+        stock_total=100,
+    )
+    regime = create_regime(
+        db,
+        actor=actor,
+        code="VIS-TUBE",
+        name="Visual tube",
+        kind="visual",
+        method="visual inspection",
+        interval_days=180,
+        category="tube",
+    )
+    record_test(
+        db,
+        actor=actor,
+        sku="TUBE-48-3M",
+        quantity_tested=10,
+        quantity_failed=2,
+        tester="pat",
+        tested_on=date(2026, 12, 25),
+        regime_id=regime["id"],
+    )
+    envelope = export_json(db, actor=actor)
+    assert envelope["counts"]["test_regimes"] == 1
+    assert envelope["counts"]["component_tests"] == 1
+    exported = envelope["entities"]["component_tests"][0]
+    assert exported["quantity_failed"] == 2
+    assert exported["reference"].startswith("TEST-")

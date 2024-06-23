@@ -361,6 +361,15 @@ _ENTITY_SPEC: dict[str, str] = {
         "signoff_by signoff_at crew_id kit_id delay_reason skip_reason notes "
         "created_by created_at"
     ),
+    "test_regimes": (
+        "id code name component_id category kind method interval_days "
+        "sample_bp status notes created_by created_at retired_by retired_at"
+    ),
+    "component_tests": (
+        "id reference component_id regime_id kind method tested_on source_pool "
+        "quantity_tested quantity_passed quantity_failed tester notes "
+        "created_by created_at"
+    ),
 }
 
 # entity -> (table, columns in export order)
