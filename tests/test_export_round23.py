@@ -45,3 +45,36 @@ def test_export_testing_entities(db: Database, actor: str) -> None:
     exported = envelope["entities"]["component_tests"][0]
     assert exported["quantity_failed"] == 2
     assert exported["reference"].startswith("TEST-")
+
+
+def test_export_fleet_entities(db: Database, actor: str) -> None:
+    from standfast.fleet import record_inspection, record_licence
+    from standfast.workforce import create_crew, create_vehicle
+
+    crew = create_crew(db, actor=actor, name="Alpha", members=[("Dee Driver", "driver")])
+    vehicle = create_vehicle(db, actor=actor, registration="SF24 AAA", kind="truck")
+    record_inspection(
+        db,
+        actor=actor,
+        vehicle_id=vehicle["id"],
+        inspector="pat",
+        inspected_on=date(2026, 12, 25),
+        defects=[("brakes", "critical", "pedal to floor")],
+    )
+    record_licence(
+        db,
+        actor=actor,
+        member_id=crew["members"][0]["id"],
+        category="C",
+        licence_number="LIC-2",
+        issued_on=date(2020, 1, 1),
+        expires_on=date(2030, 1, 1),
+    )
+    envelope = export_json(db, actor=actor)
+    assert len(envelope["counts"]) == 102
+    assert envelope["counts"]["vehicle_inspections"] == 1
+    assert envelope["counts"]["vehicle_defects"] == 1
+    assert envelope["counts"]["driver_licences"] == 1
+    inspection = envelope["entities"]["vehicle_inspections"][0]
+    assert inspection["result"] == "fail"
+    assert inspection["defects"][0]["severity"] == "critical"

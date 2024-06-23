@@ -370,6 +370,19 @@ _ENTITY_SPEC: dict[str, str] = {
         "quantity_tested quantity_passed quantity_failed tester notes "
         "created_by created_at"
     ),
+    "vehicle_inspections": (
+        "id reference vehicle_id inspected_on inspector odometer_km result "
+        "notes created_by created_at"
+    ),
+    "vehicle_defects": (
+        "id inspection_id vehicle_id item severity description status "
+        "maintenance_schedule_id rectified_on rectified_by rectification_notes "
+        "created_by created_at"
+    ),
+    "driver_licences": (
+        "id member_id category licence_number issued_on expires_on status "
+        "notes created_by created_at revoked_by revoked_at revoke_reason"
+    ),
 }
 
 # entity -> (table, columns in export order)
@@ -412,6 +425,7 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "journal_entries": ("journal_lines", "entry_id", "lines"),
     "pay_runs": ("pay_run_lines", "pay_run_id", "lines"),
     "erection_plans": ("erection_steps", "plan_id", "steps"),
+    "vehicle_inspections": ("vehicle_defects", "inspection_id", "defects"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
