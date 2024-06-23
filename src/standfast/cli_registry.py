@@ -49,6 +49,7 @@ from standfast import (
     cli_purchasing,
     cli_quotes,
     cli_report_builder,
+    cli_requests,
     cli_settings,
     cli_sites,
     cli_stocktake,
@@ -117,5 +118,6 @@ CLI_MODULES = (
     cli_training,
     cli_testing,
     cli_fleet,
+    cli_requests,
     cli_api,
 )
