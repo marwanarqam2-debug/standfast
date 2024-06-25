@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.analytics.metrics import collect_metrics
-from standfast.catalogue import create_component
+from standfast.catalogue import create_component, create_customer
 from standfast.fleet import record_inspection, record_licence
+from standfast.requests import create_request
 from standfast.store import Database
 from standfast.testing import create_regime, record_test
 from standfast.workforce import create_crew, create_vehicle
@@ -81,3 +82,30 @@ def test_fleet_metrics_section(db: Database, actor: str) -> None:
     assert fleet["licences_active"] == 1
     assert fleet["licences_expiring_90_days"] == 1
     assert fleet["inspections_last_7_days"] == 1
+
+
+def test_requests_metrics_section(db: Database, actor: str) -> None:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    create_request(
+        db,
+        actor=actor,
+        customer_id=customer["id"],
+        kind="repair",
+        title="Old",
+        requested_on=date(2026, 12, 1),
+        priority="urgent",
+    )
+    create_request(
+        db,
+        actor=actor,
+        customer_id=customer["id"],
+        kind="inspection",
+        title="Fresh",
+        requested_on=DAY,
+    )
+    requests = collect_metrics(db, as_of=DAY)["requests"]
+    assert requests["total"] == 2
+    assert requests["open_requests"] == 2
+    assert requests["sla_breached_open"] == 1
+    assert requests["open_urgent"] == 1
+    assert requests["by_status"]["new"] == 2

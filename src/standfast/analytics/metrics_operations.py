@@ -439,6 +439,23 @@ _SPECS: dict[str, _SectionSpec] = {
         status_column="result",
         base_key="by_result",
     ),
+    "requests": _SectionSpec(
+        "service_requests",
+        "SELECT (SELECT COUNT(*) FROM service_requests"
+        "   WHERE status IN ('new', 'triaged', 'scheduled')) AS open_requests,"
+        " (SELECT COUNT(*) FROM service_requests"
+        "   WHERE status IN ('new', 'triaged', 'scheduled')"
+        "   AND sla_due_on < ?) AS sla_breached_open,"
+        " (SELECT COUNT(*) FROM service_requests WHERE status = 'completed'"
+        "   AND completed_on <= sla_due_on) AS sla_met,"
+        " (SELECT COUNT(*) FROM service_requests WHERE status = 'completed'"
+        "   AND completed_on > sla_due_on) AS sla_missed,"
+        " (SELECT COUNT(*) FROM service_requests"
+        "   WHERE status IN ('new', 'triaged', 'scheduled')"
+        "   AND priority = 'urgent') AS open_urgent",
+        ("open_requests", "sla_breached_open", "sla_met", "sla_missed", "open_urgent"),
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
     "training": _SectionSpec(
         "training_bookings",
         "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
@@ -509,3 +526,4 @@ payroll_section = _make_section("payroll")
 erection_section = _make_section("erection")
 testing_section = _make_section("testing")
 fleet_section = _make_section("fleet")
+requests_section = _make_section("requests")
