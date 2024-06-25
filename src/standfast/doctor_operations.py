@@ -29,4 +29,33 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "every regime test matches its regime's kind, method and target",
         "{n} batch test(s) inconsistent with their test regime",
     ),
+    (
+        "vehicle_inspection_results",
+        "SELECT COUNT(*) AS n FROM vehicle_inspections i WHERE"
+        " (i.result = 'fail' AND NOT EXISTS (SELECT 1 FROM vehicle_defects d"
+        "   WHERE d.inspection_id = i.id AND d.severity IN ('major', 'critical')))"
+        " OR (i.result = 'pass' AND EXISTS (SELECT 1 FROM vehicle_defects d"
+        "   WHERE d.inspection_id = i.id AND d.severity IN ('major', 'critical')))",
+        "every inspection result matches its defect severities",
+        "{n} vehicle inspection(s) whose result contradicts their defects",
+    ),
+    (
+        "vehicle_defect_consistency",
+        "SELECT COUNT(*) AS n FROM vehicle_defects d"
+        " JOIN vehicle_inspections i ON i.id = d.inspection_id"
+        " LEFT JOIN maintenance_schedules m ON m.id = d.maintenance_schedule_id"
+        " WHERE d.vehicle_id != i.vehicle_id"
+        " OR (m.id IS NOT NULL AND (m.vehicle_id IS NULL"
+        "     OR m.vehicle_id != d.vehicle_id))",
+        "every defect belongs to its inspection's vehicle and schedule",
+        "{n} vehicle defect(s) pointing at the wrong vehicle or schedule",
+    ),
+    (
+        "driver_licence_holders",
+        "SELECT COUNT(*) AS n FROM driver_licences l"
+        " JOIN crew_members m ON m.id = l.member_id"
+        " WHERE l.status = 'active' AND (m.role != 'driver' OR m.active = 0)",
+        "every active licence belongs to an active driver",
+        "{n} active licence(s) held by non-drivers or inactive members",
+    ),
 )
