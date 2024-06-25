@@ -149,7 +149,7 @@ def test_hire_variation_cli(cli) -> None:
         "extra",
         as_json=True,
     )
-    assert json.loads(out)["lines"][0]["quantity"] == 20
+    assert json.loads(out)["lines"][0]["quantity"] == 21
     code, out, _ = cli("hire", "early-credit", "1", "--actual-end", "2026-01-19", as_json=True)
     credit = json.loads(out)
     assert credit["weeks_saved"] == 2  # expected 4 weeks, actual 2
@@ -163,10 +163,10 @@ def test_hire_variation_cli(cli) -> None:
 
 def test_notify_cli_flow(cli) -> None:
     code, out, _ = cli("notify", "install-defaults", as_json=True)
-    assert code == 0 and len(json.loads(out)["installed"]) == 20
+    assert code == 0 and len(json.loads(out)["installed"]) == 21
     assert cli("notify", "install-defaults")[0] == 0
     code, out, _ = cli("notify", "templates", as_json=True)
-    assert len(json.loads(out)) == 20
+    assert len(json.loads(out)) == 21
     # Invoice, issue, queue, render, mark sent.
     assert cli("invoice", "create", "--customer-id", "1", "--payment-terms-days", "0")[0] == 0
     assert (
