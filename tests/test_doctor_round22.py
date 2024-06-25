@@ -1,4 +1,4 @@
-"""Doctor journal/payroll/erection checks (49 checks)."""
+"""Doctor journal/payroll/erection checks (51 checks)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_doctor_finance_checks_pass(db: Database, actor: str) -> None:
     )
     _active_plan(db)
     report = doctor_report(db)
-    assert len(report["checks"]) == 49
+    assert len(report["checks"]) == 51
     names = {check["name"] for check in report["checks"]}
     assert {
         "journal_entries_balanced",
