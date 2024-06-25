@@ -40,6 +40,7 @@ from standfast.analytics.metrics_operations import (
     dispatch_section,
     environment_section,
     erection_section,
+    fleet_section,
     gate_section,
     hire_purchase_section,
     intake_section,
@@ -443,5 +444,6 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "payroll": payroll_section(conn, effective),
             "erection": erection_section(conn, effective),
             "testing": testing_section(conn, effective),
+            "fleet": fleet_section(conn, effective),
             "audit": _audit(conn, effective),
         }

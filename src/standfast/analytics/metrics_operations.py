@@ -408,6 +408,37 @@ _SPECS: dict[str, _SectionSpec] = {
         ),
         params=lambda as_of: ((as_of - timedelta(days=29)).isoformat(),),
     ),
+    "fleet": _SectionSpec(
+        "vehicle_inspections",
+        "SELECT (SELECT COUNT(*) FROM vehicle_defects WHERE status = 'open')"
+        "   AS open_defects,"
+        " (SELECT COUNT(*) FROM vehicle_defects WHERE status = 'open'"
+        "   AND severity = 'critical') AS open_critical_defects,"
+        " (SELECT COUNT(DISTINCT vehicle_id) FROM vehicle_defects"
+        "   WHERE status = 'open' AND severity = 'critical')"
+        "   AS vehicles_out_of_service,"
+        " (SELECT COUNT(*) FROM driver_licences WHERE status = 'active')"
+        "   AS licences_active,"
+        " (SELECT COUNT(*) FROM driver_licences WHERE status = 'active'"
+        "   AND expires_on >= ? AND expires_on <= ?) AS licences_expiring_90_days,"
+        " (SELECT COUNT(*) FROM vehicle_inspections WHERE inspected_on >= ?)"
+        "   AS inspections_last_7_days",
+        (
+            "open_defects",
+            "open_critical_defects",
+            "vehicles_out_of_service",
+            "licences_active",
+            "licences_expiring_90_days",
+            "inspections_last_7_days",
+        ),
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of + timedelta(days=90)).isoformat(),
+            (as_of - timedelta(days=6)).isoformat(),
+        ),
+        status_column="result",
+        base_key="by_result",
+    ),
     "training": _SectionSpec(
         "training_bookings",
         "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
@@ -477,3 +508,4 @@ accounting_section = _make_section("accounting")
 payroll_section = _make_section("payroll")
 erection_section = _make_section("erection")
 testing_section = _make_section("testing")
+fleet_section = _make_section("fleet")

@@ -6,8 +6,10 @@ from datetime import date
 
 from standfast.analytics.metrics import collect_metrics
 from standfast.catalogue import create_component
+from standfast.fleet import record_inspection, record_licence
 from standfast.store import Database
 from standfast.testing import create_regime, record_test
+from standfast.workforce import create_crew, create_vehicle
 
 DAY = date(2026, 12, 25)
 
@@ -49,3 +51,33 @@ def test_testing_metrics_section(db: Database, actor: str) -> None:
     assert testing["units_failed"] == 2
     assert testing["units_quarantined"] == 2
     assert testing["tests_last_30_days"] == 1
+
+
+def test_fleet_metrics_section(db: Database, actor: str) -> None:
+    crew = create_crew(db, actor=actor, name="Alpha", members=[("Dee Driver", "driver")])
+    vehicle = create_vehicle(db, actor=actor, registration="SF24 AAA", kind="truck")
+    record_inspection(
+        db,
+        actor=actor,
+        vehicle_id=vehicle["id"],
+        inspector="pat",
+        inspected_on=DAY,
+        defects=[("brakes", "critical", "pedal"), ("mirror", "minor", "scratch")],
+    )
+    record_licence(
+        db,
+        actor=actor,
+        member_id=crew["members"][0]["id"],
+        category="C",
+        licence_number="LIC-2",
+        issued_on=date(2020, 1, 1),
+        expires_on=date(2027, 2, 1),
+    )
+    fleet = collect_metrics(db, as_of=DAY)["fleet"]
+    assert fleet["by_result"] == {"pass": 0, "fail": 1}
+    assert fleet["open_defects"] == 2
+    assert fleet["open_critical_defects"] == 1
+    assert fleet["vehicles_out_of_service"] == 1
+    assert fleet["licences_active"] == 1
+    assert fleet["licences_expiring_90_days"] == 1
+    assert fleet["inspections_last_7_days"] == 1
