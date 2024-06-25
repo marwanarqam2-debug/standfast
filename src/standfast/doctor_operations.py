@@ -58,4 +58,21 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "every active licence belongs to an active driver",
         "{n} active licence(s) held by non-drivers or inactive members",
     ),
+    (
+        "service_request_sla_dates",
+        "SELECT COUNT(*) AS n FROM service_requests"
+        " WHERE sla_due_on != date(requested_on, '+' || sla_days || ' days')",
+        "every request SLA due date is requested date plus its SLA days",
+        "{n} service request(s) whose SLA due date does not reconcile",
+    ),
+    (
+        "service_request_conversions",
+        "SELECT COUNT(*) AS n FROM service_requests WHERE"
+        " (status = 'scheduled' AND scheduled_job_id IS NULL)"
+        " OR (scheduled_job_id IS NOT NULL AND converted_hire_id IS NOT NULL)"
+        " OR (kind = 'extend' AND status = 'completed'"
+        "     AND converted_hire_id IS NOT NULL AND converted_hire_id != hire_id)",
+        "every converted request links exactly one outcome",
+        "{n} service request(s) with incoherent conversion links",
+    ),
 )

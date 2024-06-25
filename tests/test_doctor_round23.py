@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.catalogue import create_component
+from standfast.catalogue import create_component, create_customer
 from standfast.doctor import doctor_report
 from standfast.fleet import record_inspection, record_licence
+from standfast.requests import create_request
 from standfast.store import Database
 from standfast.testing import create_regime, record_test
 from standfast.workforce import create_crew, create_vehicle
@@ -49,7 +50,7 @@ def test_doctor_testing_checks_clean_then_dirty(db: Database, actor: str) -> Non
         regime_id=regime["id"],
     )
     report = doctor_report(db)
-    assert len(report["checks"]) == 54
+    assert len(report["checks"]) == 56
     assert _problems(db) == set()
     with db.transaction() as conn:
         conn.execute("UPDATE component_tests SET kind = 'load'")
@@ -83,3 +84,22 @@ def test_doctor_fleet_checks_clean_then_dirty(db: Database, actor: str) -> None:
     problems = _problems(db)
     assert "vehicle_inspection_results" in problems
     assert "driver_licence_holders" in problems
+
+
+def test_doctor_request_checks_clean_then_dirty(db: Database, actor: str) -> None:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    create_request(
+        db,
+        actor=actor,
+        customer_id=customer["id"],
+        kind="repair",
+        title="Fix",
+        requested_on=DAY,
+    )
+    assert _problems(db) == set()
+    with db.transaction() as conn:
+        conn.execute("UPDATE service_requests SET sla_due_on = '2027-01-01'")
+        conn.execute("UPDATE service_requests SET status = 'scheduled'")
+    problems = _problems(db)
+    assert "service_request_sla_dates" in problems
+    assert "service_request_conversions" in problems
