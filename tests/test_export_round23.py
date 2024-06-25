@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.catalogue import create_component
+from standfast.catalogue import create_component, create_customer
 from standfast.data_export import export_json
+from standfast.fleet import record_inspection, record_licence
+from standfast.requests import create_request
 from standfast.store import Database
 from standfast.testing import create_regime, record_test
+from standfast.workforce import create_crew, create_vehicle
 
 
 def test_export_testing_entities(db: Database, actor: str) -> None:
@@ -48,9 +51,6 @@ def test_export_testing_entities(db: Database, actor: str) -> None:
 
 
 def test_export_fleet_entities(db: Database, actor: str) -> None:
-    from standfast.fleet import record_inspection, record_licence
-    from standfast.workforce import create_crew, create_vehicle
-
     crew = create_crew(db, actor=actor, name="Alpha", members=[("Dee Driver", "driver")])
     vehicle = create_vehicle(db, actor=actor, registration="SF24 AAA", kind="truck")
     record_inspection(
@@ -71,10 +71,28 @@ def test_export_fleet_entities(db: Database, actor: str) -> None:
         expires_on=date(2030, 1, 1),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 102
+    assert len(envelope["counts"]) == 103
     assert envelope["counts"]["vehicle_inspections"] == 1
     assert envelope["counts"]["vehicle_defects"] == 1
     assert envelope["counts"]["driver_licences"] == 1
     inspection = envelope["entities"]["vehicle_inspections"][0]
     assert inspection["result"] == "fail"
     assert inspection["defects"][0]["severity"] == "critical"
+
+
+def test_export_service_requests(db: Database, actor: str) -> None:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    create_request(
+        db,
+        actor=actor,
+        customer_id=customer["id"],
+        kind="repair",
+        title="Bent guardrail",
+        requested_on=date(2026, 12, 25),
+    )
+    envelope = export_json(db, actor=actor)
+    assert len(envelope["counts"]) == 103
+    assert envelope["counts"]["service_requests"] == 1
+    exported = envelope["entities"]["service_requests"][0]
+    assert exported["reference"] == "REQ-000001"
+    assert exported["sla_due_on"] == "2026-12-28"

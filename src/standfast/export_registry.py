@@ -383,6 +383,14 @@ _ENTITY_SPEC: dict[str, str] = {
         "id member_id category licence_number issued_on expires_on status "
         "notes created_by created_at revoked_by revoked_at revoke_reason"
     ),
+    "service_requests": (
+        "id reference customer_id hire_id site_id kind priority status title "
+        "description requested_on requested_by sla_due_on sla_days "
+        "extend_to_date triaged_by triaged_at scheduled_job_id "
+        "converted_hire_id completed_on completed_by outcome_notes "
+        "cancelled_on cancel_reason rejected_on reject_reason created_by "
+        "created_at"
+    ),
 }
 
 # entity -> (table, columns in export order)
