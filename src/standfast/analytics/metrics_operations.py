@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from standfast.hires import HIRE_STATUSES
@@ -72,6 +72,9 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "journal_periods": ("open", "locked"),
     "pay_runs": ("draft", "approved", "paid", "cancelled"),
     "erection_plans": ("draft", "active", "completed", "cancelled"),
+    "test_regimes": ("active", "retired"),
+    "vehicle_inspections": ("pass", "fail"),
+    "service_requests": ("new", "triaged", "scheduled", "completed", "cancelled", "rejected"),
 }
 
 
@@ -385,6 +388,26 @@ _SPECS: dict[str, _SectionSpec] = {
         ("overdue_steps", "outstanding_hold_points", "completed_steps"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
+    "testing": _SectionSpec(
+        "test_regimes",
+        "SELECT (SELECT COUNT(*) FROM component_tests) AS batch_tests,"
+        " (SELECT COALESCE(SUM(quantity_tested), 0) FROM component_tests)"
+        "   AS units_tested,"
+        " (SELECT COALESCE(SUM(quantity_failed), 0) FROM component_tests)"
+        "   AS units_failed,"
+        " (SELECT COALESCE(SUM(stock_quarantined), 0) FROM components)"
+        "   AS units_quarantined,"
+        " (SELECT COUNT(*) FROM component_tests WHERE tested_on >= ?)"
+        "   AS tests_last_30_days",
+        (
+            "batch_tests",
+            "units_tested",
+            "units_failed",
+            "units_quarantined",
+            "tests_last_30_days",
+        ),
+        params=lambda as_of: ((as_of - timedelta(days=29)).isoformat(),),
+    ),
     "training": _SectionSpec(
         "training_bookings",
         "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
@@ -453,3 +476,4 @@ compliance_section = _make_section("compliance")
 accounting_section = _make_section("accounting")
 payroll_section = _make_section("payroll")
 erection_section = _make_section("erection")
+testing_section = _make_section("testing")
