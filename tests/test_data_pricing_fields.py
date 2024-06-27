@@ -91,7 +91,7 @@ def test_export_includes_pricing_and_notification_entities(db: Database, actor: 
     install_default_templates(db, actor=actor)
     envelope = export_json(db, actor=actor)
     assert envelope["entities"]["price_lists"][0]["items"][0]["weekly_rate_cents"] == 800
-    assert envelope["counts"]["notification_templates"] == 22
+    assert envelope["counts"]["notification_templates"] == 23
     assert envelope["counts"]["notifications"] == 0
     csv_result = export_csv(db, actor=actor, entity="price_list_items")
     assert "weekly_rate_cents" in str(csv_result["content"]).splitlines()[0]

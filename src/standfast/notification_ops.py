@@ -277,6 +277,30 @@ _SPECS: tuple[_OpsSpec, ...] = (
         lambda row, as_of: str(row["expires_on"]),
     ),
     _OpsSpec(
+        "service_request_sla",
+        "service_request",
+        "SELECT r.id, r.reference, r.kind, r.priority, r.title, r.sla_due_on,"
+        " c.name AS customer_name FROM service_requests r"
+        " JOIN customers c ON c.id = r.customer_id"
+        " WHERE r.status IN ('new', 'triaged', 'scheduled')"
+        " AND r.sla_due_on <= date(?, '+1 day')"
+        " ORDER BY r.sla_due_on, r.id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "request_reference": row["reference"],
+            "request_kind": row["kind"],
+            "priority": row["priority"],
+            "request_title": row["title"],
+            "customer_name": row["customer_name"],
+            "sla_due_on": row["sla_due_on"],
+            "state": (
+                "SLA breached" if str(row["sla_due_on"]) < as_of.isoformat() else "SLA due soon"
+            ),
+        },
+        lambda row: f"service_request:{row['id']}:sla:{row['sla_due_on']}",
+        lambda row, as_of: str(row["sla_due_on"]),
+    ),
+    _OpsSpec(
         "compliance_due",
         "compliance_obligation",
         "SELECT id, reference, kind, title, owner, due_on"

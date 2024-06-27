@@ -171,6 +171,13 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "to drive beyond that date.\n\n{company_name}",
     ),
     _email(
+        "service_request_sla",
+        "Service request {request_reference} {state}: {request_title}",
+        "Request {request_reference} ({request_kind}, {priority}) from "
+        "{customer_name} is {state}; SLA due {sla_due_on}. Triage, convert "
+        "or complete it.\n\n{company_name}",
+    ),
+    _email(
         "tagged_missing",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
         "Tagged unit {tag_code} ({sku}) was scanned out on hire "
