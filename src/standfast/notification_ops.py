@@ -258,6 +258,25 @@ _SPECS: tuple[_OpsSpec, ...] = (
         lambda row, as_of: as_of.isoformat(),
     ),
     _OpsSpec(
+        "driver_licence_expiring",
+        "driver_licence",
+        "SELECT l.id, l.category, l.licence_number, l.expires_on,"
+        " m.name AS member_name FROM driver_licences l"
+        " JOIN crew_members m ON m.id = l.member_id"
+        " WHERE l.status = 'active' AND l.expires_on <= date(?, '+90 days')"
+        " ORDER BY l.expires_on, l.id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "member_name": row["member_name"],
+            "category": row["category"],
+            "licence_number": row["licence_number"],
+            "expires_on": row["expires_on"],
+            "state": "expired" if str(row["expires_on"]) < as_of.isoformat() else "expiring",
+        },
+        lambda row: f"driver_licence:{row['id']}:{row['expires_on']}",
+        lambda row, as_of: str(row["expires_on"]),
+    ),
+    _OpsSpec(
         "compliance_due",
         "compliance_obligation",
         "SELECT id, reference, kind, title, owner, due_on"

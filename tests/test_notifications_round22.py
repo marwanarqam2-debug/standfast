@@ -17,7 +17,7 @@ from test_payroll import MONDAY, approved_sheet
 def test_payroll_and_erection_reminders(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     codes = {row["code"] for row in list_templates(db)}
-    assert len(codes) == 21
+    assert len(codes) == 22
     assert {"payroll_due", "erection_step_due"} <= codes
     set_setting(db, actor=actor, key="company.email", value="ops@example.invalid")
     approved_sheet(db)

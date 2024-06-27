@@ -164,6 +164,13 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Batch-test the yard pool or retire the regime.\n\n{company_name}",
     ),
     _email(
+        "driver_licence_expiring",
+        "Driver licence {state}: {member_name} category {category} ends {expires_on}",
+        "{member_name}'s category {category} licence {licence_number} is "
+        "{state}, expiring {expires_on}. Renew it before they are rostered "
+        "to drive beyond that date.\n\n{company_name}",
+    ),
+    _email(
         "tagged_missing",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
         "Tagged unit {tag_code} ({sku}) was scanned out on hire "
