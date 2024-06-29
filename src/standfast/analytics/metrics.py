@@ -40,7 +40,6 @@ from standfast.analytics.metrics_operations import (
     dispatch_section,
     environment_section,
     erection_section,
-    fleet_section,
     gate_section,
     hire_purchase_section,
     intake_section,
@@ -48,13 +47,16 @@ from standfast.analytics.metrics_operations import (
     kpi_section,
     payroll_section,
     reports_section,
-    requests_section,
     sites_section,
     tagged_section,
     tenders_section,
+    webhooks_section,
+)
+from standfast.analytics.metrics_yard import (
+    fleet_section,
+    requests_section,
     testing_section,
     training_section,
-    webhooks_section,
 )
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
