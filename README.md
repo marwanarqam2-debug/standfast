@@ -30,7 +30,12 @@ payments, credit notes, hire-purchase, depreciation and paid pay
 runs with period locking and a trial balance, payroll pay runs from
 approved timesheets with yard-configured deductions and payslips,
 erection planning with weighted sequenced steps and inspection
-hold points, and export/import/backup/restore,
+hold points, component batch testing with test regimes and a
+quarantine pool that failed units cannot be hired from, vehicle
+inspections with defect severities and an out-of-service gate,
+driver licence categories checked at scheduling, customer service
+requests with frozen SLA targets converting to jobs or hire
+extensions, and export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are

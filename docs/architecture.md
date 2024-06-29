@@ -246,6 +246,20 @@ erection_lifecycle.py sequence gating, hold-point sign-off
 erection_reports.py progress, delays, outstanding hold points
 cli_erection.py erection commands and reports
 doctor_finance.py doctor checks for journal/payroll/erection
+schema_v38.py   migration 38 (test regimes, batch tests, quarantine pool)
+testing.py      regimes, batch tests, atomic quarantine moves
+testing_reports.py due/overdue, quarantine, summary reports
+cli_testing.py  testing commands and reports
+documents/test_certificate.py batch test certificate document
+schema_v39.py   migration 39 (vehicle inspections, defects, licences)
+fleet.py        inspections, defects, licences, scheduling gates
+fleet_reports.py vehicle cost, licence, defect, inspection-age reports
+cli_fleet.py    fleet commands and reports
+schema_v40.py   migration 40 (service requests with SLA)
+requests.py     request workflow, SLA freeze, conversion to job/extension
+request_reports.py ageing buckets and SLA attainment
+cli_requests.py request commands and reports
+doctor_operations.py doctor checks for testing/fleet/requests
 schema_v29.py   migration 29 (intake batches/orders/lines)
 schema_v30.py   migration 30 (KPI snapshots, values, thresholds)
 schema_v31.py   migration 31 (report definitions and history)
@@ -346,6 +360,18 @@ is also covered end-to-end through the real entry point.
   counter, and approval -- never by a counter or the submitter --
   applies location and pool adjustments atomically, refusing a stale
   snapshot rather than erasing movements (see data.md).
+- Batch test failures move units into the quarantine pool in the
+  same transaction as the test record; quarantined units are
+  subtracted from availability, yard reconciliation and stocktake
+  floors, and only a passing retest returns them (see testing.md).
+- An open critical vehicle defect takes the vehicle out of service
+  (derived, never a stored flag) and blocks job/delivery
+  scheduling; driver licence enforcement is opt-in — grandfathered
+  until the first licence record exists, then category- and
+  date-checked at scheduling (see fleet.md).
+- A service request freezes its SLA due date at creation and
+  converts exactly once, to a scheduled job or a hire extension
+  variation, keeping the link to its outcome (see requests.md).
 - A vehicle or driver cannot be promised to overlapping deliveries
   or diary jobs; loading refuses overload to the gram and vehicles
   with no recorded payload. Transport charges are integer cents
