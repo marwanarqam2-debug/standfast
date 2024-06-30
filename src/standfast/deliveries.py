@@ -25,8 +25,8 @@ from collections.abc import Sequence
 from datetime import date
 
 from standfast.delivery_conflicts import check_delivery_conflicts
+from standfast.delivery_driver import check_driver
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.fleet import check_driver_licence
 from standfast.jobs import check_crew_vehicle
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -237,49 +237,6 @@ def _resolve_lines(
     if not resolved:
         raise ValidationError("the delivery has no lines to carry", code="delivery_no_lines")
     return resolved
-
-
-def check_driver(
-    conn: sqlite3.Connection,
-    driver_member_id: int | None,
-    *,
-    vehicle_id: int | None = None,
-    on_date: date | None = None,
-) -> Row | None:
-    """Validate a driver assignment: active driver, active crew, licence.
-
-    With a vehicle and date, the licence gate applies too (opt-in
-    by record: see :func:`standfast.fleet.check_driver_licence`).
-    """
-    if driver_member_id is None:
-        return None
-    member = fetch_one(
-        conn,
-        "SELECT m.*, cr.name AS crew_name, cr.status AS crew_status"
-        " FROM crew_members m JOIN crews cr ON cr.id = m.crew_id WHERE m.id = ?",
-        (driver_member_id,),
-    )
-    if member is None:
-        raise NotFoundError(
-            f"crew member {driver_member_id} does not exist", code="crew_member_not_found"
-        )
-    if not int(member["active"]):
-        raise ConflictError(
-            f"crew member {member['name']!r} is inactive and cannot drive",
-            code="driver_inactive",
-        )
-    if member["role"] != "driver":
-        raise ConflictError(
-            f"crew member {member['name']!r} is a {member['role']}, not a driver",
-            code="driver_role_invalid",
-        )
-    if member["crew_status"] != "active":
-        raise ConflictError(
-            f"crew {member['crew_name']!r} is inactive and cannot take deliveries",
-            code="crew_inactive",
-        )
-    check_driver_licence(conn, driver_member_id, vehicle_id=vehicle_id, on_date=on_date)
-    return member
 
 
 def plan_delivery(

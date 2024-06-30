@@ -19,8 +19,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime
 
-from standfast.deliveries import check_driver, delivery_row
+from standfast.deliveries import delivery_row
 from standfast.delivery_conflicts import check_delivery_conflicts
+from standfast.delivery_driver import check_driver
 from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.hire_returns import return_items

@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.deliveries import check_driver, delivery_row
+from standfast.deliveries import delivery_row
 from standfast.delivery_conflicts import check_delivery_conflicts
+from standfast.delivery_driver import check_driver
 from standfast.delivery_lifecycle import (
     check_delivery_transition,
     reprice_waiting,
