@@ -31,11 +31,14 @@ from standfast.errors import (
     StateError,
     ValidationError,
 )
+from standfast.fleet_reports import defect_report, licence_report
 from standfast.health import health_check
 from standfast.hires import create_hire, get_hire, list_hires
 from standfast.quotes import create_quote, get_quote, list_quotes
 from standfast.receivables import get_invoice, list_invoices
+from standfast.requests import get_request, list_requests
 from standfast.store import Database, Row
+from standfast.testing_reports import due_report, overdue_report
 from standfast.training_bookings import book_member
 from standfast.training_courses import list_sessions
 from standfast.training_matrix import training_matrix
@@ -305,6 +308,52 @@ METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
         True,
         ("session_id", "member_id"),
         "book a member onto a session (waitlists when full)",
+    ),
+    "requests.list": (
+        lambda db, params, actor: list_requests(
+            db,
+            status=params.optional_str("status"),
+            kind=params.optional_str("kind"),
+            customer_id=params.optional_int("customer_id"),
+            as_of=params.optional_date("as_of"),
+        ),
+        False,
+        ("status", "kind", "customer_id", "as_of"),
+        "list customer service requests",
+    ),
+    "requests.get": (
+        lambda db, params, actor: get_request(
+            db, params.require_int("id"), as_of=params.optional_date("as_of")
+        ),
+        False,
+        ("id", "as_of"),
+        "one service request with SLA state",
+    ),
+    "testing.due": (
+        lambda db, params, actor: due_report(
+            db, as_of=params.optional_date("as_of"), sku=params.optional_str("sku")
+        ),
+        False,
+        ("as_of", "sku"),
+        "component test due states by regime",
+    ),
+    "testing.overdue": (
+        lambda db, params, actor: overdue_report(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "never-tested and overdue component tests",
+    ),
+    "fleet.defects": (
+        lambda db, params, actor: defect_report(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "open vehicle defects by severity and age",
+    ),
+    "fleet.licences": (
+        lambda db, params, actor: licence_report(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "driver licence states and gaps",
     ),
     "training.matrix": (
         lambda db, params, actor: training_matrix(
