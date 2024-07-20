@@ -86,3 +86,31 @@ def test_testing_due_method(db: Database, actor: str) -> None:
     assert status == 200
     assert envelope["result"][0]["sku"] == "TUBE-48-3M"
     assert envelope["result"][0]["state"] == "never_tested"
+
+
+def test_request_create_and_convert_methods(db: Database, actor: str) -> None:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    status, envelope = rpc(
+        db,
+        "requests.create",
+        {
+            "customer_id": customer["id"],
+            "kind": "repair",
+            "title": "Bent guardrail",
+            "requested_on": "2026-12-25",
+        },
+    )
+    assert status == 200
+    request_id = envelope["result"]["id"]
+    status, envelope = rpc(
+        db, "requests.convert", {"id": request_id, "scheduled_date": "2026-12-28"}
+    )
+    assert status == 200
+    assert envelope["result"]["status"] == "scheduled"
+    assert envelope["result"]["job_reference"]
+    # Second conversion is a domain error with its stable code.
+    status, envelope = rpc(
+        db, "requests.convert", {"id": request_id, "scheduled_date": "2026-12-29"}
+    )
+    assert status != 200
+    assert envelope["error"]["data"]["code"] == "request_transition_invalid"
