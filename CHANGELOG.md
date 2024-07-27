@@ -6,6 +6,39 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.0] - 2023-12-25
+
+### Added
+
+- Component testing (migration 38): test regimes targeting a
+  component or category (component-specific shadows category),
+  closed test kinds, method and interval, sample size in basis
+  points; batch test records moving failures into a quarantine
+  pool atomically (retest passes release exactly), quarantine
+  subtracted from availability, yard reconciliation and stocktake
+  floors; derived due/overdue states (never tested is due
+  immediately), quarantine and summary reports, batch test
+  certificate document and due reminders. See docs/testing.md.
+- Fleet depth (migration 39): vehicle inspections with derived
+  pass/fail from defect severities, defects linked to maintenance
+  schedules, open critical defects taking the vehicle out of
+  service at job/delivery/planner scheduling, driver licence
+  categories with a per-driver opt-in expiry/category gate, and a
+  vehicle cost report combining fuel, maintenance and
+  depreciation in exact cents. See docs/fleet.md.
+- Customer service requests (migration 40): extend, off-hire,
+  inspection, repair, collection and other kinds; priority-scaled
+  SLA targets frozen at creation; new/triaged/scheduled/completed
+  workflow with reasoned cancel/reject; conversion exactly once
+  to a scheduled job or a hire extension variation; ageing
+  buckets and SLA attainment reports and reminders. See
+  docs/requests.md.
+- Export entities for testing, fleet and requests (103 total),
+  metrics sections and KPIs (32 total), seven doctor integrity
+  checks (56 total), three notification templates (23 total),
+  day-board sections, compliance obligations for licence expiry,
+  webhook events and JSON-RPC methods for the new domains.
+
 ## [0.22.0] - 2023-12-25
 
 ### Added
