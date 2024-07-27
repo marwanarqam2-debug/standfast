@@ -30,8 +30,10 @@ or a log. Event types are `hire.created`, `hire.reserved`,
 `hire.dispatched`, `hire.closed`, `hire.cancelled`,
 `quote.created`, `quote.accepted`, `quote.converted`,
 `invoice.issued`, `invoice.payment_recorded`,
-`delivery.completed`, `job.completed`, `certification.granted`
-and `intake.accepted`. `webhook test ID` queues a synthetic
+`delivery.completed`, `job.completed`, `certification.granted`,
+`intake.accepted`, `component_test.recorded`,
+`vehicle_inspection.recorded`, `service_request.created` and
+`service_request.converted`. `webhook test ID` queues a synthetic
 `webhook.test` event to prove a receiver works.
 
 A new subscription starts at the audit head: history is not
