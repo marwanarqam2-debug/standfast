@@ -1,7 +1,7 @@
 """Derived compliance obligations: sync from expiries that exist.
 
 The calendar would be a second place to type dates the system
-already knows -- policy end dates, card expiries, maintenance due
+already knows -- policy end dates, card and licence expiries, maintenance due
 dates, statutory inspection dues -- and second copies drift.
 ``sync_derived_obligations`` projects those expiries into
 obligations keyed by ``source_key``: re-syncing updates a moved
@@ -50,6 +50,14 @@ _SOURCES: tuple[tuple[str, str, str], ...] = (
         " COALESCE(equipment_name, asset_kind) || ')' AS title"
         " FROM maintenance_schedules"
         " WHERE status = 'active' AND next_due_on IS NOT NULL",
+    ),
+    (
+        "driver_licence",
+        "certification",
+        "SELECT l.id AS entity_id, l.expires_on AS due_on,"
+        " 'Renew category ' || l.category || ' licence for ' || m.name AS title"
+        " FROM driver_licences l JOIN crew_members m ON m.id = l.member_id"
+        " WHERE l.status = 'active'",
     ),
     (
         "inspection",

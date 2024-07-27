@@ -328,6 +328,8 @@ _SPECS_AFTER_DESIGNS: tuple[CheckSpec, ...] = (
         "    (SELECT 1 FROM crew_certifications c WHERE c.id = o.entity_id))"
         "  OR (o.entity_type = 'maintenance_schedule' AND NOT EXISTS"
         "    (SELECT 1 FROM maintenance_schedules m WHERE m.id = o.entity_id))"
+        "  OR (o.entity_type = 'driver_licence' AND NOT EXISTS"
+        "    (SELECT 1 FROM driver_licences l WHERE l.id = o.entity_id))"
         "  OR (o.entity_type = 'inspection' AND NOT EXISTS"
         "    (SELECT 1 FROM inspections i WHERE i.id = o.entity_id)))",
         "every derived compliance obligation points at a real source",
