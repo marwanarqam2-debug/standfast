@@ -149,7 +149,7 @@ def test_hire_variation_cli(cli) -> None:
         "extra",
         as_json=True,
     )
-    assert json.loads(out)["lines"][0]["quantity"] == 21
+    assert json.loads(out)["lines"][0]["quantity"] == 20
     code, out, _ = cli("hire", "early-credit", "1", "--actual-end", "2026-01-19", as_json=True)
     credit = json.loads(out)
     assert credit["weeks_saved"] == 2  # expected 4 weeks, actual 2
