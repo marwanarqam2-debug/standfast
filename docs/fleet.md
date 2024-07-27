@@ -42,9 +42,9 @@ python -m standfast --db yard.db --actor sam report inspection-age --as-of 2026-
 ## Driver licences
 
 Licence categories are the closed list `B`, `BE`, `C1`, `C`, `CE`,
-`D1`, `D`. Enforcement is opt-in, like the certification matrix:
-while no licence records exist at all, drivers are grandfathered.
-Once any licence is recorded, a driver assigned to a vehicle must
+`D1`, `D`. Enforcement is opt-in per driver, like the
+certification matrix: a driver with no licence records at all is
+grandfathered. Once a driver has any licence recorded, they must
 hold an active licence, valid on the day, in a category the
 vehicle kind requires — flatbeds need `C1`/`C`/`CE`, trucks need
 `C`/`CE`, and pickups, vans and other vehicles accept any recorded

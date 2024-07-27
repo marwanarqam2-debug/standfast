@@ -105,8 +105,8 @@ def check_driver_licence(
 ) -> None:
     """Licence gate for one driver/vehicle/date, opt-in by record.
 
-    No licence rows at all means grandfathered. Otherwise the
-    member needs an active licence in a category the vehicle kind
+    No licence rows for the member means grandfathered.
+    Otherwise the member needs an active licence in a category the vehicle kind
     requires, issued on or before and expiring on or after the day.
     """
     if vehicle_id is None or on_date is None:
