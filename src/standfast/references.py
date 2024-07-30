@@ -20,6 +20,7 @@ _TABLES = frozenset(
         "budgets",
         "call_off_orders",
         "compliance_obligations",
+        "component_tests",
         "contracts",
         "cross_hire_orders",
         "credit_notes",
@@ -43,6 +44,7 @@ _TABLES = frozenset(
         "repair_orders",
         "risk_assessments",
         "route_plans",
+        "service_requests",
         "snags",
         "stocktakes",
         "subcontractor_invoices",
@@ -50,6 +52,7 @@ _TABLES = frozenset(
         "subcontractors",
         "tenders",
         "transfer_orders",
+        "vehicle_inspections",
         "waste_consignments",
     }
 )

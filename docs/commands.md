@@ -960,3 +960,29 @@ See [webhooks.md](webhooks.md) and [api.md](api.md).
 
 See [accounting.md](accounting.md), [payroll.md](payroll.md) and
 [erection.md](erection.md).
+
+## Component testing, fleet and service requests
+
+| Command | Purpose |
+|---|---|
+| `testing regime-add --code CODE --name TEXT --kind KIND --method TEXT --interval-days N (--sku SKU \| --category CAT) [--sample-bp N]` | Test regime for a component or category |
+| `testing regime-list [--status STATUS] [--category CAT]` / `regime-show ID` / `regime-retire ID` | List, show, retire regimes |
+| `testing record --sku SKU --quantity-tested N --quantity-failed N --tester NAME [--regime-id ID] [--kind KIND --method TEXT] [--source-pool serviceable\|quarantine]` | Batch test; failures move to quarantine atomically |
+| `testing list [--sku SKU]` / `show ID` | Batch test records |
+| `document test-certificate ID` | Batch test certificate document |
+| `report testing-due` / `testing-overdue` / `quarantine` / `testing-summary` | Due states, overdue, quarantine pool, summary |
+| `fleet inspect --vehicle-id ID --inspector NAME [--defect item\|severity\|description]...` | Vehicle inspection; result derived from severities |
+| `fleet inspections [--vehicle-id ID] [--result pass\|fail]` / `defects [--vehicle-id ID] [--status STATUS] [--severity SEV]` | Inspections and defects |
+| `fleet defect-link ID --maintenance-schedule-id ID` / `defect-rectify ID --rectified-by NAME` | Link defect to maintenance; rectify (clears out-of-service) |
+| `fleet licence-add --member-id ID --category CAT --licence-number TEXT --issued-on DATE --expires-on DATE` | Driver licence record |
+| `fleet licences [--member-id ID] [--status STATUS]` / `licence-revoke ID --reason TEXT` | List, revoke licences |
+| `report vehicle-cost --period-start DATE --period-end DATE` | Fuel + maintenance + depreciation per vehicle |
+| `report licences` / `vehicle-defects` / `inspection-age` | Licence states, open defects, inspection age |
+| `request add --customer-id ID --kind KIND --title TEXT [--hire-id ID] [--priority P] [--sla-days N] [--extend-to-date DATE]` | Customer service request with frozen SLA |
+| `request list [--status STATUS] [--kind KIND] [--customer-id ID]` / `show ID` | List, show requests |
+| `request triage ID` / `convert ID [--scheduled-date DATE] [--job-kind KIND]` | Triage; convert to job or hire extension (once) |
+| `request complete ID [--outcome-notes TEXT]` / `cancel ID --reason TEXT` / `reject ID --reason TEXT` | Close a request |
+| `report request-ageing` / `request-ageing-summary` / `request-sla --period-start DATE --period-end DATE` | Ageing buckets and SLA attainment |
+
+See [testing.md](testing.md), [fleet.md](fleet.md) and
+[requests.md](requests.md).

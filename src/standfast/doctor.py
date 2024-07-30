@@ -24,6 +24,7 @@ import sqlite3
 
 from standfast.design_kinds import compute_design
 from standfast.doctor_finance import FINANCE_SPECS
+from standfast.doctor_operations import OPERATIONS_SPECS
 from standfast.errors import StandfastError
 from standfast.health import health_check
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -34,10 +35,11 @@ CheckSpec = tuple[str, str, str, str]
 _SPECS_BEFORE_RECORDS: tuple[CheckSpec, ...] = (
     (
         "stock_pools_coherent",
-        "SELECT COUNT(*) AS n FROM components WHERE stock_damaged + stock_lost > stock_total "
-        "OR stock_damaged < 0 OR stock_lost < 0 OR stock_total < 0",
-        "damaged + lost never exceeds owned stock",
-        "{n} component(s) with damaged + lost exceeding owned stock",
+        "SELECT COUNT(*) AS n FROM components WHERE stock_damaged + stock_lost "
+        "+ stock_quarantined > stock_total OR stock_damaged < 0 "
+        "OR stock_lost < 0 OR stock_quarantined < 0 OR stock_total < 0",
+        "damaged + lost + quarantined never exceeds owned stock",
+        "{n} component(s) with damaged + lost + quarantined exceeding owned stock",
     ),
     (
         "availability_non_negative",
@@ -326,6 +328,8 @@ _SPECS_AFTER_DESIGNS: tuple[CheckSpec, ...] = (
         "    (SELECT 1 FROM crew_certifications c WHERE c.id = o.entity_id))"
         "  OR (o.entity_type = 'maintenance_schedule' AND NOT EXISTS"
         "    (SELECT 1 FROM maintenance_schedules m WHERE m.id = o.entity_id))"
+        "  OR (o.entity_type = 'driver_licence' AND NOT EXISTS"
+        "    (SELECT 1 FROM driver_licences l WHERE l.id = o.entity_id))"
         "  OR (o.entity_type = 'inspection' AND NOT EXISTS"
         "    (SELECT 1 FROM inspections i WHERE i.id = o.entity_id)))",
         "every derived compliance obligation points at a real source",
@@ -392,6 +396,9 @@ def _record_checks(conn: sqlite3.Connection) -> list[Row]:
         "journal_entries",
         "pay_runs",
         "erection_plans",
+        "component_tests",
+        "vehicle_inspections",
+        "service_requests",
     ):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")
@@ -459,6 +466,7 @@ def doctor_report(db: Database) -> Row:
                 *_design_checks(conn),
                 *_run_specs(conn, _SPECS_AFTER_DESIGNS),
                 *_run_specs(conn, FINANCE_SPECS),
+                *_run_specs(conn, OPERATIONS_SPECS),
             ]
     except sqlite3.Error as exc:
         return {

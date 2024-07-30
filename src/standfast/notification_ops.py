@@ -210,6 +210,97 @@ _SPECS: tuple[_OpsSpec, ...] = (
         lambda row, as_of: str(row["planned_end"]),
     ),
     _OpsSpec(
+        "component_test_due",
+        "component",
+        "SELECT c.id, c.sku, r.code AS regime_code, r.kind AS test_kind,"
+        " r.method, r.interval_days,"
+        " (SELECT MAX(t.tested_on) FROM component_tests t"
+        "   WHERE t.component_id = c.id AND t.kind = r.kind) AS last_tested_on"
+        " FROM test_regimes r JOIN components c"
+        "   ON (r.component_id = c.id OR r.category = c.category)"
+        " WHERE r.status = 'active' AND c.status = 'active'"
+        " AND ((SELECT MAX(t.tested_on) FROM component_tests t"
+        "        WHERE t.component_id = c.id AND t.kind = r.kind) IS NULL"
+        "      OR date((SELECT MAX(t.tested_on) FROM component_tests t"
+        "        WHERE t.component_id = c.id AND t.kind = r.kind),"
+        "        '+' || r.interval_days || ' days') <= date(?, '+30 days'))"
+        " ORDER BY c.sku, r.code",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "sku": row["sku"],
+            "regime_code": row["regime_code"],
+            "test_kind": row["test_kind"],
+            "method": row["method"],
+            "interval_days": row["interval_days"],
+            "next_due_on": (
+                "immediately (never tested)"
+                if row["last_tested_on"] is None
+                else _iso(
+                    date.fromisoformat(str(row["last_tested_on"])),
+                    int(row["interval_days"]),
+                )
+            ),
+            "state": (
+                "overdue"
+                if row["last_tested_on"] is None
+                or _iso(
+                    date.fromisoformat(str(row["last_tested_on"])),
+                    int(row["interval_days"]),
+                )
+                < as_of.isoformat()
+                else "due soon"
+            ),
+        },
+        lambda row: (
+            f"component_test_due:{row['regime_code']}:{row['id']}:"
+            f"{row['last_tested_on'] or 'never'}"
+        ),
+        lambda row, as_of: as_of.isoformat(),
+    ),
+    _OpsSpec(
+        "driver_licence_expiring",
+        "driver_licence",
+        "SELECT l.id, l.category, l.licence_number, l.expires_on,"
+        " m.name AS member_name FROM driver_licences l"
+        " JOIN crew_members m ON m.id = l.member_id"
+        " WHERE l.status = 'active' AND l.expires_on <= date(?, '+90 days')"
+        " ORDER BY l.expires_on, l.id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "member_name": row["member_name"],
+            "category": row["category"],
+            "licence_number": row["licence_number"],
+            "expires_on": row["expires_on"],
+            "state": "expired" if str(row["expires_on"]) < as_of.isoformat() else "expiring",
+        },
+        lambda row: f"driver_licence:{row['id']}:{row['expires_on']}",
+        lambda row, as_of: str(row["expires_on"]),
+    ),
+    _OpsSpec(
+        "service_request_sla",
+        "service_request",
+        "SELECT r.id, r.reference, r.kind, r.priority, r.title, r.sla_due_on,"
+        " c.name AS customer_name FROM service_requests r"
+        " JOIN customers c ON c.id = r.customer_id"
+        " WHERE r.status IN ('new', 'triaged', 'scheduled')"
+        " AND r.sla_due_on <= date(?, '+1 day')"
+        " ORDER BY r.sla_due_on, r.id",
+        lambda as_of: (as_of.isoformat(),),
+        lambda row, as_of: {
+            "request_reference": row["reference"],
+            "request_kind": row["kind"],
+            "priority": row["priority"],
+            "request_title": row["title"],
+            "customer_name": row["customer_name"],
+            "sla_due_on": row["sla_due_on"],
+            "state": (
+                "SLA breached" if str(row["sla_due_on"]) < as_of.isoformat() else "SLA due soon"
+            ),
+        },
+        lambda row: f"service_request:{row['id']}:sla:{row['sla_due_on']}",
+        lambda row, as_of: str(row["sla_due_on"]),
+    ),
+    _OpsSpec(
         "compliance_due",
         "compliance_obligation",
         "SELECT id, reference, kind, title, owner, due_on"

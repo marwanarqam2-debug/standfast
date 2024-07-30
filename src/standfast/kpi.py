@@ -186,6 +186,36 @@ KPIS: tuple[Kpi, ...] = (
         "members waitlisted for a training place",
         "training.waitlisted",
     ),
+    _plain_kpi(
+        "units_quarantined",
+        "units",
+        "units held in quarantine after failed batch tests",
+        "testing.units_quarantined",
+    ),
+    _plain_kpi(
+        "vehicles_out_of_service",
+        "vehicles",
+        "vehicles blocked by an open critical defect",
+        "fleet.vehicles_out_of_service",
+    ),
+    _plain_kpi(
+        "requests_open",
+        "requests",
+        "customer service requests still open",
+        "requests.open_requests",
+    ),
+    _plain_kpi(
+        "requests_sla_breached",
+        "requests",
+        "open service requests past their SLA due date",
+        "requests.sla_breached_open",
+    ),
+    _ratio_kpi(
+        "request_sla_attainment_bp",
+        "SLA-met over decided service requests",
+        "requests.sla_met",
+        ("requests.sla_met", "requests.sla_missed", "requests.sla_breached_open"),
+    ),
 )
 
 KPI_KEYS: tuple[str, ...] = tuple(kpi.key for kpi in KPIS)

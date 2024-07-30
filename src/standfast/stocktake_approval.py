@@ -251,7 +251,12 @@ def _plan_adjustments(conn: sqlite3.Connection, lines: list[Row]) -> list[Row]:
         damaged_variance = damaged[component_id]
         new_total = int(availability["stock_total"]) + serviceable_variance + damaged_variance
         new_damaged = int(availability["stock_damaged"]) + damaged_variance
-        floor = new_damaged + int(availability["stock_lost"]) + int(availability["committed"])
+        floor = (
+            new_damaged
+            + int(availability["stock_lost"])
+            + int(availability["stock_quarantined"])
+            + int(availability["committed"])
+        )
         if new_damaged < 0 or new_total < floor:
             raise ConflictError(
                 f"approving would take {skus[component_id]} to stock_total {new_total} "

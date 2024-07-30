@@ -343,6 +343,7 @@ def _create(
         stock_total=data["stock_total"],
         stock_damaged=data["stock_damaged"],
         stock_lost=data["stock_lost"],
+        stock_quarantined=data["stock_quarantined"],
         committed=0,
         sku=data["sku"],
     )
@@ -360,10 +361,16 @@ def _create(
         reorder_point=data["reorder_point"],
         description=data.get("description"),
     )
-    if data["stock_damaged"] or data["stock_lost"]:
+    if data["stock_damaged"] or data["stock_lost"] or data["stock_quarantined"]:
         conn.execute(
-            "UPDATE components SET stock_damaged = ?, stock_lost = ? WHERE id = ?",
-            (data["stock_damaged"], data["stock_lost"], row["id"]),
+            "UPDATE components SET stock_damaged = ?, stock_lost = ?,"
+            " stock_quarantined = ? WHERE id = ?",
+            (
+                data["stock_damaged"],
+                data["stock_lost"],
+                data["stock_quarantined"],
+                row["id"],
+            ),
         )
         db.audit(
             conn,
@@ -376,6 +383,7 @@ def _create(
                 "stock_total": data["stock_total"],
                 "stock_damaged": data["stock_damaged"],
                 "stock_lost": data["stock_lost"],
+                "stock_quarantined": data["stock_quarantined"],
             },
         )
         row = fetch_one(conn, "SELECT * FROM components WHERE id = ?", (row["id"],)) or row
@@ -384,21 +392,33 @@ def _create(
     return row
 
 
+_STOCK_POOLS = ("stock_total", "stock_damaged", "stock_lost", "stock_quarantined")
+
+
 def _check_stock_pools(
-    *, stock_total: int, stock_damaged: int, stock_lost: int, committed: int, sku: str
+    *,
+    stock_total: int,
+    stock_damaged: int,
+    stock_lost: int,
+    stock_quarantined: int,
+    committed: int,
+    sku: str,
 ) -> None:
-    for field, value in (
-        ("stock_total", stock_total),
-        ("stock_damaged", stock_damaged),
-        ("stock_lost", stock_lost),
-    ):
+    pools = {
+        "stock_total": stock_total,
+        "stock_damaged": stock_damaged,
+        "stock_lost": stock_lost,
+        "stock_quarantined": stock_quarantined,
+    }
+    for field, value in pools.items():
         if value < 0:
             raise ValidationError(f"{field} must not be negative", code="int_negative")
-    floor = stock_damaged + stock_lost + committed
+    floor = stock_damaged + stock_lost + stock_quarantined + committed
     if stock_total < floor:
         raise ConflictError(
             f"stock_total {stock_total} for {sku} is below damaged {stock_damaged} + "
-            f"lost {stock_lost} + committed {committed}",
+            f"lost {stock_lost} + quarantined {stock_quarantined}"
+            f" + committed {committed}",
             code="stock_below_commitments",
         )
 
@@ -437,11 +457,7 @@ def _update_existing(
             )
         return row
     # components: catalogue fields, stock pools, then status
-    stock_fields = {
-        key: fields.pop(key)
-        for key in ("stock_total", "stock_damaged", "stock_lost")
-        if key in fields
-    }
+    stock_fields = {key: fields.pop(key) for key in _STOCK_POOLS if key in fields}
     if fields:
         row = update_component(db, actor=actor, sku=str(existing["sku"]), **fields)
     if stock_fields:
@@ -449,17 +465,14 @@ def _update_existing(
             conn, "SELECT * FROM component_availability WHERE id = ?", (existing["id"],)
         )
         assert availability is not None
-        final = {
-            "stock_total": stock_fields.get("stock_total", int(availability["stock_total"])),
-            "stock_damaged": stock_fields.get("stock_damaged", int(availability["stock_damaged"])),
-            "stock_lost": stock_fields.get("stock_lost", int(availability["stock_lost"])),
-        }
+        final = {key: stock_fields.get(key, int(availability[key])) for key in _STOCK_POOLS}
         _check_stock_pools(
             **final, committed=int(availability["committed"]), sku=str(existing["sku"])
         )
         conn.execute(
-            "UPDATE components SET stock_total = ?, stock_damaged = ?, stock_lost = ? WHERE id = ?",
-            (final["stock_total"], final["stock_damaged"], final["stock_lost"], existing["id"]),
+            "UPDATE components SET stock_total = ?, stock_damaged = ?, stock_lost = ?,"
+            " stock_quarantined = ? WHERE id = ?",
+            (*(final[key] for key in _STOCK_POOLS), existing["id"]),
         )
         db.audit(
             conn,
@@ -469,11 +482,7 @@ def _update_existing(
             entity_id=int(existing["id"]),
             detail={
                 "sku": existing["sku"],
-                "from": {
-                    "stock_total": availability["stock_total"],
-                    "stock_damaged": availability["stock_damaged"],
-                    "stock_lost": availability["stock_lost"],
-                },
+                "from": {key: availability[key] for key in _STOCK_POOLS},
                 "to": final,
             },
         )

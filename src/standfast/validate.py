@@ -103,6 +103,17 @@ def require_choice(value: str, choices: tuple[str, ...], *, field: str) -> str:
     return cleaned
 
 
+def require_upper_choice(value: str, choices: tuple[str, ...], *, field: str) -> str:
+    """Like :func:`require_choice` for codes stored uppercase (licences)."""
+    cleaned = value.strip().upper()
+    if cleaned not in choices:
+        raise ValidationError(
+            f"{field} must be one of {', '.join(choices)}: {value!r}",
+            code=f"{field.replace(' ', '_')}_invalid",
+        )
+    return cleaned
+
+
 def choice_or_none(value: str | None, choices: tuple[str, ...], *, field: str) -> str | None:
     """Validate an optional choice filter: ``None`` stays ``None``."""
     return None if value is None else require_choice(value, choices, field=field)

@@ -157,6 +157,27 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "\n\n{company_name}",
     ),
     _email(
+        "component_test_due",
+        "Component test {state}: {sku} under regime {regime_code}",
+        "{sku} is {state} for a {test_kind} test under regime {regime_code} "
+        "({method}, every {interval_days} days); next due {next_due_on}. "
+        "Batch-test the yard pool or retire the regime.\n\n{company_name}",
+    ),
+    _email(
+        "driver_licence_expiring",
+        "Driver licence {state}: {member_name} category {category} ends {expires_on}",
+        "{member_name}'s category {category} licence {licence_number} is "
+        "{state}, expiring {expires_on}. Renew it before they are rostered "
+        "to drive beyond that date.\n\n{company_name}",
+    ),
+    _email(
+        "service_request_sla",
+        "Service request {request_reference} {state}: {request_title}",
+        "Request {request_reference} ({request_kind}, {priority}) from "
+        "{customer_name} is {state}; SLA due {sla_due_on}. Triage, convert "
+        "or complete it.\n\n{company_name}",
+    ),
+    _email(
         "tagged_missing",
         "Tagged unit {tag_code} missing from hire {hire_reference}",
         "Tagged unit {tag_code} ({sku}) was scanned out on hire "

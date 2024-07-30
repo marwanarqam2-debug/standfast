@@ -12,6 +12,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError
+from standfast.fleet import check_vehicle_in_service
 from standfast.leave import crew_unavailability
 from standfast.store import fetch_all, fetch_one
 
@@ -30,6 +31,7 @@ def check_crew_vehicle(
     With ``scheduled_date`` given, a vehicle past a safety-critical
     maintenance due date is refused for that date (see
     :func:`standfast.maintenance.check_vehicle_maintenance`), and a
+    a vehicle with open critical defects is out of service, and a
     crew with a member on approved leave (or under an availability
     exception overlapping the window, when times are given) is
     refused naming every unavailable member. With ``job_kind`` and a
@@ -67,6 +69,7 @@ def check_crew_vehicle(
                 f"vehicle {vehicle['registration']} is {vehicle['status']} and cannot take jobs",
                 code="vehicle_not_active",
             )
+        check_vehicle_in_service(conn, vehicle_id)
         if scheduled_date is not None:
             from standfast.maintenance import check_vehicle_maintenance
 

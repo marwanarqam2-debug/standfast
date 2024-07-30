@@ -72,6 +72,9 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "journal_periods": ("open", "locked"),
     "pay_runs": ("draft", "approved", "paid", "cancelled"),
     "erection_plans": ("draft", "active", "completed", "cancelled"),
+    "test_regimes": ("active", "retired"),
+    "vehicle_inspections": ("pass", "fail"),
+    "service_requests": ("new", "triaged", "scheduled", "completed", "cancelled", "rejected"),
 }
 
 
@@ -385,17 +388,6 @@ _SPECS: dict[str, _SectionSpec] = {
         ("overdue_steps", "outstanding_hold_points", "completed_steps"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
-    "training": _SectionSpec(
-        "training_bookings",
-        "SELECT (SELECT COUNT(*) FROM training_courses WHERE status = 'active')"
-        "   AS active_courses,"
-        " (SELECT COUNT(*) FROM training_sessions WHERE status = 'scheduled'"
-        "   AND starts_on >= ?) AS upcoming_sessions,"
-        " (SELECT COUNT(*) FROM training_bookings WHERE status = 'waitlisted')"
-        "   AS waitlisted",
-        ("active_courses", "upcoming_sessions", "waitlisted"),
-        params=lambda as_of: (as_of.isoformat(),),
-    ),
 }
 
 
@@ -448,7 +440,6 @@ intake_section = _make_section("intake")
 kpi_section = _make_section("kpi")
 reports_section = _make_section("reports")
 webhooks_section = _make_section("webhooks")
-training_section = _make_section("training")
 compliance_section = _make_section("compliance")
 accounting_section = _make_section("accounting")
 payroll_section = _make_section("payroll")

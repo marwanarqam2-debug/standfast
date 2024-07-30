@@ -72,6 +72,7 @@ FIELD_SPECS: dict[str, tuple[Field, ...]] = {
         Field("stock_total", "int", default=0),
         Field("stock_damaged", "int", default=0),
         Field("stock_lost", "int", default=0),
+        Field("stock_quarantined", "int", default=0),
         Field("weekly_hire_rate_cents", "int", default=0),
         Field("replacement_cost_cents", "int", default=0),
         Field("weight_grams", "int", default=0),

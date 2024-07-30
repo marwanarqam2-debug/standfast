@@ -3,7 +3,8 @@
 A board composes existing read models -- diary jobs, deliveries,
 inspections due, permits expiring, maintenance due, crew away,
 transfers in transit, policies expiring, routes, overdue snags,
-inductions expiring and access items overdue -- for
+inductions expiring, access items overdue, component tests
+overdue, vehicles out of service and SLA-breached requests -- for
 one date (or a Monday week of dates). It computes nothing new and
 writes nothing; each section is exactly what its own report returns,
 so the board can never disagree with the underlying reports.
@@ -18,14 +19,17 @@ from standfast.cross_hire_reports import cross_hire_overdue_report
 from standfast.deliveries import list_deliveries
 from standfast.diary import list_jobs
 from standfast.errors import ValidationError
+from standfast.fleet_reports import defect_report
 from standfast.inspections import inspection_due
 from standfast.insurance_reports import expired_policies, policy_expiry_report
 from standfast.permits import permit_expiry_report
+from standfast.request_reports import ageing_report
 from standfast.site_access import access_overdue_report
 from standfast.site_ops import induction_expiry_report
 from standfast.site_snags import list_snags
 from standfast.store import Database, Row, fetch_all
 from standfast.subcontractor_reports import subcontractor_expiry_report
+from standfast.testing_reports import overdue_report as testing_overdue_report
 from standfast.timesheets import monday_of
 from standfast.transfer_reports import transfer_ageing
 
@@ -131,6 +135,15 @@ def day_board(db: Database, *, on_date: date) -> Row:
         ("snags_overdue", snags_overdue),
         ("inductions_expiring", induction_expiry_report(db, as_of=on_date, within_days=14)),
         ("access_overdue", access_overdue_report(db, as_of=on_date)),
+        ("testing_overdue", testing_overdue_report(db, as_of=on_date)),
+        (
+            "vehicles_out_of_service",
+            [row for row in defect_report(db, as_of=on_date) if row["out_of_service"]],
+        ),
+        (
+            "requests_sla_breached",
+            [row for row in ageing_report(db, as_of=on_date) if row["sla_state"] == "breached"],
+        ),
     ]
     board: Row = {
         "date": on_date.isoformat(),

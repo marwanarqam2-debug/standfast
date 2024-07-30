@@ -31,11 +31,14 @@ from standfast.errors import (
     StateError,
     ValidationError,
 )
+from standfast.fleet_reports import defect_report, licence_report
 from standfast.health import health_check
 from standfast.hires import create_hire, get_hire, list_hires
 from standfast.quotes import create_quote, get_quote, list_quotes
 from standfast.receivables import get_invoice, list_invoices
+from standfast.requests import convert_request, create_request, get_request, list_requests
 from standfast.store import Database, Row
+from standfast.testing_reports import due_report, overdue_report
 from standfast.training_bookings import book_member
 from standfast.training_courses import list_sessions
 from standfast.training_matrix import training_matrix
@@ -305,6 +308,100 @@ METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
         True,
         ("session_id", "member_id"),
         "book a member onto a session (waitlists when full)",
+    ),
+    "requests.list": (
+        lambda db, params, actor: list_requests(
+            db,
+            status=params.optional_str("status"),
+            kind=params.optional_str("kind"),
+            customer_id=params.optional_int("customer_id"),
+            as_of=params.optional_date("as_of"),
+        ),
+        False,
+        ("status", "kind", "customer_id", "as_of"),
+        "list customer service requests",
+    ),
+    "requests.get": (
+        lambda db, params, actor: get_request(
+            db, params.require_int("id"), as_of=params.optional_date("as_of")
+        ),
+        False,
+        ("id", "as_of"),
+        "one service request with SLA state",
+    ),
+    "testing.due": (
+        lambda db, params, actor: due_report(
+            db, as_of=params.optional_date("as_of"), sku=params.optional_str("sku")
+        ),
+        False,
+        ("as_of", "sku"),
+        "component test due states by regime",
+    ),
+    "testing.overdue": (
+        lambda db, params, actor: overdue_report(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "never-tested and overdue component tests",
+    ),
+    "fleet.defects": (
+        lambda db, params, actor: defect_report(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "open vehicle defects by severity and age",
+    ),
+    "fleet.licences": (
+        lambda db, params, actor: licence_report(db, as_of=params.optional_date("as_of")),
+        False,
+        ("as_of",),
+        "driver licence states and gaps",
+    ),
+    "requests.create": (
+        lambda db, params, actor: create_request(
+            db,
+            actor=actor,
+            customer_id=params.require_int("customer_id"),
+            kind=params.require_str("kind"),
+            title=params.require_str("title"),
+            hire_id=params.optional_int("hire_id"),
+            site_id=params.optional_int("site_id"),
+            priority=params.optional_str("priority") or "normal",
+            description=params.optional_str("description"),
+            requested_on=params.optional_date("requested_on"),
+            requested_by=params.optional_str("requested_by"),
+            sla_days=params.optional_int("sla_days"),
+            extend_to_date=params.optional_date("extend_to_date"),
+        ),
+        True,
+        (
+            "customer_id",
+            "kind",
+            "title",
+            "hire_id",
+            "site_id",
+            "priority",
+            "description",
+            "requested_on",
+            "requested_by",
+            "sla_days",
+            "extend_to_date",
+        ),
+        "record a customer service request",
+    ),
+    "requests.convert": (
+        lambda db, params, actor: convert_request(
+            db,
+            actor=actor,
+            request_id=params.require_int("id"),
+            scheduled_date=params.optional_date("scheduled_date"),
+            start_time=params.optional_str("start_time") or "08:00",
+            end_time=params.optional_str("end_time") or "10:00",
+            crew_id=params.optional_int("crew_id"),
+            vehicle_id=params.optional_int("vehicle_id"),
+            job_kind=params.optional_str("job_kind"),
+        ),
+        True,
+        ("id", "scheduled_date", "start_time", "end_time", "crew_id", "vehicle_id", "job_kind"),
+        "convert a request to a job or hire extension",
     ),
     "training.matrix": (
         lambda db, params, actor: training_matrix(

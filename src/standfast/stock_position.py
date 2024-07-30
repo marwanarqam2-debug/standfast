@@ -18,6 +18,7 @@ _INT_KEYS = (
     "stock_total",
     "stock_damaged",
     "stock_lost",
+    "stock_quarantined",
     "serviceable_on_hand",
     "committed_demand",
     "available",
@@ -44,8 +45,9 @@ def stock_positions(conn: sqlite3.Connection) -> list[Row]:
         " FROM supplier_components sc JOIN suppliers s ON s.id = sc.supplier_id"
         " WHERE sc.status = 'active' AND s.status = 'active')"
         " SELECT ca.id AS component_id, ca.sku, ca.name AS component_name,"
-        "  ca.stock_total, ca.stock_damaged, ca.stock_lost,"
-        "  ca.stock_total - ca.stock_damaged - ca.stock_lost AS serviceable_on_hand,"
+        "  ca.stock_total, ca.stock_damaged, ca.stock_lost, ca.stock_quarantined,"
+        "  ca.stock_total - ca.stock_damaged - ca.stock_lost"
+        "  - ca.stock_quarantined AS serviceable_on_hand,"
         "  ca.committed AS committed_demand, ca.available,"
         "  COALESCE(oo.qty, 0) AS on_order, ca.reorder_point,"
         "  ca.replacement_cost_cents,"

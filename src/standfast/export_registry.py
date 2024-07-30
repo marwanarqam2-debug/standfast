@@ -20,6 +20,7 @@ _ENTITY_SPEC: dict[str, str] = {
     "sites": ("id customer_id name address access_notes grid_x_metres grid_y_metres created_at"),
     "components": (
         "id sku name category description stock_total stock_damaged stock_lost "
+        "stock_quarantined "
         "weekly_hire_rate_cents replacement_cost_cents weight_grams volume_litres "
         "status reorder_point created_at"
     ),
@@ -360,6 +361,36 @@ _ENTITY_SPEC: dict[str, str] = {
         "signoff_by signoff_at crew_id kit_id delay_reason skip_reason notes "
         "created_by created_at"
     ),
+    "test_regimes": (
+        "id code name component_id category kind method interval_days "
+        "sample_bp status notes created_by created_at retired_by retired_at"
+    ),
+    "component_tests": (
+        "id reference component_id regime_id kind method tested_on source_pool "
+        "quantity_tested quantity_passed quantity_failed tester notes "
+        "created_by created_at"
+    ),
+    "vehicle_inspections": (
+        "id reference vehicle_id inspected_on inspector odometer_km result "
+        "notes created_by created_at"
+    ),
+    "vehicle_defects": (
+        "id inspection_id vehicle_id item severity description status "
+        "maintenance_schedule_id rectified_on rectified_by rectification_notes "
+        "created_by created_at"
+    ),
+    "driver_licences": (
+        "id member_id category licence_number issued_on expires_on status "
+        "notes created_by created_at revoked_by revoked_at revoke_reason"
+    ),
+    "service_requests": (
+        "id reference customer_id hire_id site_id kind priority status title "
+        "description requested_on requested_by sla_due_on sla_days "
+        "extend_to_date triaged_by triaged_at scheduled_job_id "
+        "converted_hire_id completed_on completed_by outcome_notes "
+        "cancelled_on cancel_reason rejected_on reject_reason created_by "
+        "created_at"
+    ),
 }
 
 # entity -> (table, columns in export order)
@@ -402,6 +433,7 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "journal_entries": ("journal_lines", "entry_id", "lines"),
     "pay_runs": ("pay_run_lines", "pay_run_id", "lines"),
     "erection_plans": ("erection_steps", "plan_id", "steps"),
+    "vehicle_inspections": ("vehicle_defects", "inspection_id", "defects"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(

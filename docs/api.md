@@ -63,6 +63,10 @@ is no generic table access.
 | `training.matrix` | no | member x required-card matrix |
 | `webhooks.sync` | yes | queue events from new audit rows |
 | `training.book` | yes | book a member onto a session |
+| `requests.list` / `requests.get` | no | service requests with SLA state |
+| `requests.create` / `requests.convert` | yes | record a request; convert to job/extension |
+| `testing.due` / `testing.overdue` | no | component test due states |
+| `fleet.defects` / `fleet.licences` | no | open defects; licence states and gaps |
 
 Mutating methods go through the same domain services as the CLI,
 so validation, credit checks, audit rows and webhook events behave

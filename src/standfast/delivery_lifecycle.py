@@ -19,8 +19,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime
 
-from standfast.deliveries import check_driver, delivery_row
+from standfast.deliveries import delivery_row
 from standfast.delivery_conflicts import check_delivery_conflicts
+from standfast.delivery_driver import check_driver
 from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.hire_returns import return_items
@@ -125,7 +126,12 @@ def load_delivery(
             int(chosen_vehicle),
             date.fromisoformat(str(delivery["scheduled_date"])),
         )
-        check_driver(conn, int(chosen_driver) if chosen_driver is not None else None)
+        check_driver(
+            conn,
+            int(chosen_driver) if chosen_driver is not None else None,
+            vehicle_id=int(chosen_vehicle),
+            on_date=date.fromisoformat(str(delivery["scheduled_date"])),
+        )
         check_delivery_conflicts(
             conn,
             scheduled_date=date.fromisoformat(str(delivery["scheduled_date"])),
@@ -260,7 +266,12 @@ def dispatch_delivery(
                 f"delivery {delivery['reference']} has no driver to dispatch with",
                 code="delivery_driver_required",
             )
-        check_driver(conn, int(chosen_driver))
+        check_driver(
+            conn,
+            int(chosen_driver),
+            vehicle_id=int(delivery["vehicle_id"]) if delivery["vehicle_id"] else None,
+            on_date=date.fromisoformat(str(delivery["scheduled_date"])),
+        )
         check_delivery_conflicts(
             conn,
             scheduled_date=date.fromisoformat(str(delivery["scheduled_date"])),
