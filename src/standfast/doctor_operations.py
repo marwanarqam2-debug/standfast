@@ -1,8 +1,8 @@
 """Doctor checks for testing, fleet and service-request integrity.
 
-Split from :mod:`standfast.doctor` so neither module grows past
-the size cap; the spec shape is doctor's ``CheckSpec`` tuple of
-(name, counting SQL, ok detail, problem detail with ``{n}``).
+Kept apart from :mod:`standfast.doctor` for the size cap; specs
+use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
+problem detail with ``{n}``.
 """
 
 from __future__ import annotations

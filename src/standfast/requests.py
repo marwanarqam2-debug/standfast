@@ -15,6 +15,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
+from standfast.customers import require_site_for_customer
 from standfast.errors import StateError, ValidationError
 from standfast.hire_variations import extend_hire
 from standfast.jobs import JOB_KINDS, schedule_job
@@ -160,17 +161,7 @@ def create_request(
             if site_id is None and hire["site_id"] is not None:
                 site_id = int(hire["site_id"])
         if site_id is not None:
-            site = require_row(
-                conn,
-                "SELECT * FROM sites WHERE id = ?",
-                (site_id,),
-                f"site {site_id} does not exist",
-                code="site_not_found",
-            )
-            if int(site["customer_id"]) != customer_id:
-                raise ValidationError(
-                    "site belongs to a different customer", code="request_site_mismatch"
-                )
+            require_site_for_customer(conn, site_id=site_id, customer_id=customer_id)
         cursor = conn.execute(
             "INSERT INTO service_requests (reference, customer_id, hire_id, site_id,"
             " kind, priority, title, description, requested_on, requested_by,"
