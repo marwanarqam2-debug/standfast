@@ -14,7 +14,7 @@ import sqlite3
 from datetime import date
 
 from standfast.dates import add_month_starts, month_label, parse_period
-from standfast.depreciation import schedule
+from standfast.depreciation import schedule_for_asset
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
@@ -151,16 +151,7 @@ def get_asset(db: Database, asset_id: int) -> Row:
             "SELECT * FROM depreciation_entries WHERE asset_id = ? ORDER BY period_month",
             (asset_id,),
         )
-        row["schedule"] = schedule(
-            acquired_on=date.fromisoformat(str(row["acquired_on"])),
-            cost_cents=int(row["cost_cents"]),
-            residual_cents=int(row["residual_cents"]),
-            life_months=int(row["life_months"]),
-            method=str(row["method"]),
-            reducing_balance_bp=(
-                int(row["reducing_balance_bp"]) if row["reducing_balance_bp"] is not None else None
-            ),
-        )
+        row["schedule"] = schedule_for_asset(row)
         return row
 
 
@@ -198,18 +189,7 @@ def run_depreciation(db: Database, *, actor: str, period: str) -> Row:
             if asset["status"] == "disposed":
                 skipped_disposed += 1
                 continue
-            plan = schedule(
-                acquired_on=date.fromisoformat(str(asset["acquired_on"])),
-                cost_cents=int(asset["cost_cents"]),
-                residual_cents=int(asset["residual_cents"]),
-                life_months=int(asset["life_months"]),
-                method=str(asset["method"]),
-                reducing_balance_bp=(
-                    int(asset["reducing_balance_bp"])
-                    if asset["reducing_balance_bp"] is not None
-                    else None
-                ),
-            )
+            plan = schedule_for_asset(asset)
             due = next((row for row in plan if row["period_month"] == label), None)
             if due is None:
                 skipped_outside += 1

@@ -20,7 +20,7 @@ import pathlib
 import re
 import sys
 
-MAX_DUPLICATED_SHINGLE_SHARE = 0.0030  # 0.30%, measured 0.28% at v0.13
+MAX_DUPLICATED_SHINGLE_SHARE = 0.0028  # 0.28%, measured 0.27% in round 19
 MAX_DUPLICATED_FUNCTION_BODIES = 0  # last duplicate deleted in round 13
 
 
