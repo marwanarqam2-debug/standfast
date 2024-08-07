@@ -4,13 +4,14 @@ from datetime import date
 
 import pytest
 
-from standfast.errors import ValidationError
+from standfast.errors import StateError, ValidationError
 from standfast.validate import (
     parse_date,
     require_actor,
     require_date_range,
     require_positive_int,
     require_sku,
+    require_status,
     require_text,
 )
 
@@ -54,3 +55,12 @@ def test_require_date_range() -> None:
     with pytest.raises(ValidationError) as raised:
         require_date_range(date(2026, 1, 2), date(2026, 1, 1), start_field="a", end_field="b")
     assert raised.value.code == "date_range_invalid"
+
+
+def test_require_status_allows_listed_and_refuses_others() -> None:
+    require_status({"status": "draft"}, ("draft", "sent"), "no", code="x_state")
+    with pytest.raises(StateError) as raised:
+        require_status({"status": "closed"}, ("draft",), "record is closed", code="x_state")
+    assert raised.value.code == "x_state"
+    assert raised.value.exit_code == 1
+    assert raised.value.message == "record is closed"

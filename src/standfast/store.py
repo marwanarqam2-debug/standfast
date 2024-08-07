@@ -194,13 +194,21 @@ class Database:
     def audit(
         self,
         conn: sqlite3.Connection,
-        *,
         actor: str,
         action: str,
         entity_type: str,
         entity_id: int | None,
         detail: dict[str, Any] | None = None,
     ) -> None:
+        """Record one mutation in the audit trail, in its transaction.
+
+        Positional like a log call -- ``db.audit(conn, actor,
+        "hire.create", "hire", hire_id, {...})`` -- because every
+        mutation in the system writes one and the keyword form made
+        each of those sites an eight-line block restating the field
+        names. The actor is re-validated here so no caller can audit
+        anonymously by forgetting its own check.
+        """
         conn.execute(
             "INSERT INTO audit_log (actor, action, entity_type, entity_id, detail, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
@@ -274,3 +282,17 @@ def filtered_rows(
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     with db.read() as conn:
         return fetch_all(conn, f"{base_sql}{where}{suffix}", tuple(params))
+
+
+def fetch_required(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = ()) -> Row:
+    """Fetch a row the caller has just written or already proven.
+
+    Replaces the fetch/assert/return triple that followed inserts
+    and updates across the domain modules. A missing row here is a
+    programming error, not user input, so it raises ``AssertionError``
+    with the query named rather than a typed domain error.
+    """
+    row = fetch_one(conn, sql, params)
+    if row is None:
+        raise AssertionError(f"expected row missing for query: {sql}")
+    return row

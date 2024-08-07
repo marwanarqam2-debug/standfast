@@ -6,7 +6,14 @@ import stat
 import pytest
 
 from standfast.errors import DatabaseError, NotFoundError
-from standfast.store import MIGRATIONS, Database, fetch_all, fetch_one, require_row
+from standfast.store import (
+    MIGRATIONS,
+    Database,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    require_row,
+)
 
 
 def test_initialise_creates_private_database_and_is_idempotent(tmp_path) -> None:
@@ -362,3 +369,14 @@ def test_require_row_returns_row_or_raises_typed(tmp_path) -> None:
             assert "99" in str(exc)
         else:  # pragma: no cover
             raise AssertionError("expected NotFoundError")
+
+
+def test_fetch_required_returns_row_and_asserts_when_missing(db: Database) -> None:
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES (?, ?)",
+            ("Acme", db.now_iso()),
+        )
+        assert fetch_required(conn, "SELECT name FROM customers") == {"name": "Acme"}
+        with pytest.raises(AssertionError, match="expected row missing"):
+            fetch_required(conn, "SELECT name FROM customers WHERE id = ?", (999,))

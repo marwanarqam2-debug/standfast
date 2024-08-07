@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from standfast.errors import ValidationError
+from standfast.errors import StateError, ValidationError
 
 _SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,63}$")
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -203,3 +203,21 @@ def clean_email(email: str | None) -> str | None:
     if cleaned is not None and not _EMAIL_PATTERN.match(cleaned):
         raise ValidationError(f"email is not valid: {email!r}", code="email_invalid")
     return cleaned
+
+
+def require_status(
+    row: dict[str, object],
+    allowed: tuple[str, ...],
+    message: str,
+    *,
+    code: str,
+) -> None:
+    """Refuse a lifecycle transition from a status that forbids it.
+
+    Every lifecycle used to repeat the same if/raise block with its
+    own message and stable code; those stay with the caller, the
+    mechanics live here. The message is built by the caller because
+    it names the record (``hire H-0001 is closed and cannot ...``).
+    """
+    if row["status"] not in allowed:
+        raise StateError(message, code=code)
