@@ -118,11 +118,11 @@ def create_component(
         component_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="component.create",
-            entity_type="component",
-            entity_id=component_id,
-            detail={"sku": clean_sku, "stock_total": stock_total},
+            actor,
+            "component.create",
+            "component",
+            component_id,
+            {"sku": clean_sku, "stock_total": stock_total},
         )
         row = _component_by_id(conn, component_id)
     assert row is not None
@@ -200,11 +200,11 @@ def adjust_stock(db: Database, *, actor: str, sku: str, delta: int, reason: str)
         conn.execute("UPDATE components SET stock_total = ? WHERE id = ?", (new_total, row["id"]))
         db.audit(
             conn,
-            actor=actor,
-            action="component.stock_adjust",
-            entity_type="component",
-            entity_id=int(row["id"]),
-            detail={"sku": clean_sku, "delta": delta, "reason": clean_reason},
+            actor,
+            "component.stock_adjust",
+            "component",
+            int(row["id"]),
+            {"sku": clean_sku, "delta": delta, "reason": clean_reason},
         )
         updated = _component_by_id(conn, int(row["id"]))
     assert updated is not None
@@ -251,11 +251,11 @@ def repair_stock(db: Database, *, actor: str, sku: str, quantity: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component.repair",
-            entity_type="component",
-            entity_id=int(row["id"]),
-            detail={"sku": clean_sku, "quantity": quantity},
+            actor,
+            "component.repair",
+            "component",
+            int(row["id"]),
+            {"sku": clean_sku, "quantity": quantity},
         )
         updated = _component_by_id(conn, int(row["id"]))
     assert updated is not None
@@ -284,11 +284,11 @@ def set_reorder_point(db: Database, *, actor: str, sku: str, reorder_point: int)
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component.reorder_point",
-            entity_type="component",
-            entity_id=int(row["id"]),
-            detail={
+            actor,
+            "component.reorder_point",
+            "component",
+            int(row["id"]),
+            {
                 "sku": clean_sku,
                 "from": row["reorder_point"],
                 "to": reorder_point,
@@ -364,11 +364,11 @@ def update_component(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component.update",
-            entity_type="component",
-            entity_id=int(row["id"]),
-            detail={"sku": clean_sku, "fields": sorted(updates)},
+            actor,
+            "component.update",
+            "component",
+            int(row["id"]),
+            {"sku": clean_sku, "fields": sorted(updates)},
         )
         updated = _component_by_id(conn, int(row["id"]))
     assert updated is not None
@@ -402,11 +402,11 @@ def set_component_status(db: Database, *, actor: str, sku: str, status: str) -> 
         conn.execute("UPDATE components SET status = ? WHERE id = ?", (status, row["id"]))
         db.audit(
             conn,
-            actor=actor,
-            action="component.status",
-            entity_type="component",
-            entity_id=int(row["id"]),
-            detail={"sku": clean_sku, "from": row["status"], "to": status},
+            actor,
+            "component.status",
+            "component",
+            int(row["id"]),
+            {"sku": clean_sku, "from": row["status"], "to": status},
         )
         updated = _component_by_id(conn, int(row["id"]))
     assert updated is not None

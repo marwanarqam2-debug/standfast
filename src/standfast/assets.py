@@ -134,11 +134,11 @@ def create_asset(
         reference = assign_reference(conn, "assets", asset_id, "FA")
         db.audit(
             conn,
-            actor=actor,
-            action="asset.create",
-            entity_type="asset",
-            entity_id=asset_id,
-            detail={"reference": reference, "kind": clean_kind, "cost_cents": cost_cents},
+            actor,
+            "asset.create",
+            "asset",
+            asset_id,
+            {"reference": reference, "kind": clean_kind, "cost_cents": cost_cents},
         )
         return _asset_row(conn, asset_id)
 
@@ -226,11 +226,11 @@ def run_depreciation(db: Database, *, actor: str, period: str) -> Row:
         total = sum(int(row["amount_cents"]) for row in created)
         db.audit(
             conn,
-            actor=actor,
-            action="asset.depreciation_run",
-            entity_type="asset",
-            entity_id=None,
-            detail={"period_month": label, "posted": len(created), "total_cents": total},
+            actor,
+            "asset.depreciation_run",
+            "asset",
+            None,
+            {"period_month": label, "posted": len(created), "total_cents": total},
         )
     return {
         "period_month": label,
@@ -277,11 +277,11 @@ def dispose_asset(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="asset.dispose",
-            entity_type="asset",
-            entity_id=asset_id,
-            detail={
+            actor,
+            "asset.dispose",
+            "asset",
+            asset_id,
+            {
                 "reference": row["reference"],
                 "proceeds_cents": proceeds_cents,
                 "gain_loss_cents": gain_loss,
@@ -354,11 +354,11 @@ def capitalise_from_receipt(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="asset.capitalise_receipt",
-            entity_type="asset",
-            entity_id=int(asset["id"]),
-            detail={"receipt_id": receipt_id, "sku": clean_sku, "quantity": quantity},
+            actor,
+            "asset.capitalise_receipt",
+            "asset",
+            int(asset["id"]),
+            {"receipt_id": receipt_id, "sku": clean_sku, "quantity": quantity},
         )
         return asset
 

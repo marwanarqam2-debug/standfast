@@ -100,11 +100,11 @@ def export_register_csv(
     with db.transaction() as conn:
         db.audit(
             conn,
-            actor=actor,
-            action="asset.register_export",
-            entity_type="asset",
-            entity_id=None,
-            detail={"path": str(path), "as_of": as_of.isoformat(), "assets": len(rows)},
+            actor,
+            "asset.register_export",
+            "asset",
+            None,
+            {"path": str(path), "as_of": as_of.isoformat(), "assets": len(rows)},
         )
     return {**written, "as_of": as_of.isoformat(), "asset_count": len(rows)}
 

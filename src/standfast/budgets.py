@@ -129,11 +129,11 @@ def create_budget(
         assign_reference(conn, "budgets", budget_id, "BUD")
         db.audit(
             conn,
-            actor=actor,
-            action="budget.create",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"name": clean_name, "start_month": start_month, "months": months},
+            actor,
+            "budget.create",
+            "budget",
+            budget_id,
+            {"name": clean_name, "start_month": start_month, "months": months},
         )
         return _budget_row(conn, budget_id)
 
@@ -220,11 +220,11 @@ def set_budget_line(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="budget.line_set",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"category": category, "month": month, "amount_cents": amount_cents},
+            actor,
+            "budget.line_set",
+            "budget",
+            budget_id,
+            {"category": category, "month": month, "amount_cents": amount_cents},
         )
         row = fetch_one(
             conn,
@@ -318,11 +318,11 @@ def set_allocation(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="budget.allocation_set",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"yard_id": yard_id, "allocation_bp": allocation_bp},
+            actor,
+            "budget.allocation_set",
+            "budget",
+            budget_id,
+            {"yard_id": yard_id, "allocation_bp": allocation_bp},
         )
         return {
             "budget_id": budget_id,
@@ -360,14 +360,7 @@ def _transition(db: Database, *, actor: str, budget_id: int, target: str) -> Row
                 "UPDATE budgets SET status = 'closed', closed_by = ?, closed_at = ? WHERE id = ?",
                 (actor, db.now_iso(), budget_id),
             )
-        db.audit(
-            conn,
-            actor=actor,
-            action=f"budget.{target}",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"from": current},
-        )
+        db.audit(conn, actor, f"budget.{target}", "budget", budget_id, {"from": current})
         return _budget_row(conn, budget_id)
 
 
