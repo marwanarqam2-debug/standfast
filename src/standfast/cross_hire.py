@@ -149,11 +149,11 @@ def create_cross_hire(
         reference = assign_reference(conn, "cross_hire_orders", order_id, "XHO")
         db.audit(
             conn,
-            actor=actor,
-            action="cross_hire.create",
-            entity_type="cross_hire_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "cross_hire.create",
+            "cross_hire_order",
+            order_id,
+            {
                 "reference": reference,
                 "supplier_name": clean_supplier,
                 "sku": clean_sku,
@@ -222,11 +222,11 @@ def receive_cross_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="cross_hire.receive",
-            entity_type="cross_hire_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "quantity": quantity},
+            actor,
+            "cross_hire.receive",
+            "cross_hire_order",
+            order_id,
+            {"reference": order["reference"], "quantity": quantity},
         )
         return _decorate(_order_row(conn, order_id), date.today())
 
@@ -300,11 +300,11 @@ def return_cross_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="cross_hire.return",
-            entity_type="cross_hire_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "cross_hire.return",
+            "cross_hire_order",
+            order_id,
+            {
                 "reference": order["reference"],
                 "quantity": quantity,
                 "written_off_quantity": written_off_quantity,
@@ -335,11 +335,11 @@ def cancel_cross_hire(db: Database, *, actor: str, order_id: int, reason: str) -
         )
         db.audit(
             conn,
-            actor=actor,
-            action="cross_hire.cancel",
-            entity_type="cross_hire_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "reason": clean_reason},
+            actor,
+            "cross_hire.cancel",
+            "cross_hire_order",
+            order_id,
+            {"reference": order["reference"], "reason": clean_reason},
         )
         return _decorate(_order_row(conn, order_id), date.today())
 
@@ -376,11 +376,11 @@ def extend_cross_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="cross_hire.extend",
-            entity_type="cross_hire_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "cross_hire.extend",
+            "cross_hire_order",
+            order_id,
+            {
                 "reference": order["reference"],
                 "old_period_to": order["period_to"],
                 "new_period_to": new_period_to.isoformat(),

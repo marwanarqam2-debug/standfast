@@ -226,11 +226,11 @@ def accrue_rebate(
         accrual_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="contract.rebate_accrue",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={
+            actor,
+            "contract.rebate_accrue",
+            "contract",
+            contract_id,
+            {
                 "accrual_id": accrual_id,
                 "period_start": period_start.isoformat(),
                 "period_end": period_end.isoformat(),
@@ -307,11 +307,11 @@ def credit_accrual(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.rebate_credit",
-            entity_type="contract",
-            entity_id=int(accrual["contract_id"]),
-            detail={
+            actor,
+            "contract.rebate_credit",
+            "contract",
+            int(accrual["contract_id"]),
+            {
                 "accrual_id": accrual_id,
                 "invoice_id": invoice_id,
                 "credit_note_id": credit_note_id,
@@ -415,11 +415,11 @@ def shortfall_invoice(db: Database, *, actor: str, contract_id: int, as_of: date
         )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.shortfall_invoice",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={"invoice_id": int(invoice["id"]), "shortfall_cents": shortfall},
+            actor,
+            "contract.shortfall_invoice",
+            "contract",
+            contract_id,
+            {"invoice_id": int(invoice["id"]), "shortfall_cents": shortfall},
         )
         return load_invoice(conn, int(invoice["id"])) | {"lines": updated["lines"]}
 

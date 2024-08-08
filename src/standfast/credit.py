@@ -215,11 +215,11 @@ def snapshot_credit(db: Database, *, actor: str, customer_id: int, as_of: date) 
         snapshot_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="credit.snapshot",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={"score": result["score"], "band": result["band"], "as_of": as_of.isoformat()},
+            actor,
+            "credit.snapshot",
+            "customer",
+            customer_id,
+            {"score": result["score"], "band": result["band"], "as_of": as_of.isoformat()},
         )
         row = fetch_one(conn, "SELECT * FROM credit_score_snapshots WHERE id = ?", (snapshot_id,))
         assert row is not None
@@ -314,11 +314,11 @@ def apply_recommended_limit(db: Database, *, actor: str, customer_id: int, as_of
         )
         db.audit(
             conn,
-            actor=actor,
-            action="credit.apply_recommended_limit",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={
+            actor,
+            "credit.apply_recommended_limit",
+            "customer",
+            customer_id,
+            {
                 "old_limit_cents": old_limit,
                 "new_limit_cents": new_limit,
                 "score": result["score"],

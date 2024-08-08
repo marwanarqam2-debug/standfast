@@ -388,11 +388,11 @@ def plan_delivery(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.plan",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.plan",
+            "delivery",
+            delivery_id,
+            {
                 "reference": reference,
                 "kind": clean_kind,
                 "hire_id": hire_id,

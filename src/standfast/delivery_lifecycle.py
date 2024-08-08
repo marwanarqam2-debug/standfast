@@ -198,11 +198,11 @@ def load_delivery(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.load",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.load",
+            "delivery",
+            delivery_id,
+            {
                 "reference": delivery["reference"],
                 "vehicle_id": int(chosen_vehicle),
                 "driver_member_id": int(chosen_driver) if chosen_driver is not None else None,
@@ -236,11 +236,11 @@ def unload_delivery(db: Database, *, actor: str, delivery_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.unload",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={"reference": delivery["reference"]},
+            actor,
+            "delivery.unload",
+            "delivery",
+            delivery_id,
+            {"reference": delivery["reference"]},
         )
         return delivery_row(conn, delivery_id)
 
@@ -289,11 +289,11 @@ def dispatch_delivery(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.dispatch",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.dispatch",
+            "delivery",
+            delivery_id,
+            {
                 "reference": delivery["reference"],
                 "driver_member_id": int(chosen_driver),
             },
@@ -447,11 +447,11 @@ def complete_delivery(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.complete",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.complete",
+            "delivery",
+            delivery_id,
+            {
                 "reference": delivery["reference"],
                 "received_by": clean_received_by,
                 "delivered_quantity": sum(quantities.values()),

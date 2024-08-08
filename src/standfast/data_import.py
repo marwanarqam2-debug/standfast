@@ -128,11 +128,11 @@ def import_rows(
                 raise _DryRunRollback
             db.audit(
                 conn,
-                actor=actor,
-                action="data.import",
-                entity_type="import",
-                entity_id=None,
-                detail={
+                actor,
+                "data.import",
+                "import",
+                None,
+                {
                     "entity": entity,
                     "source": source_name,
                     "on_duplicate": on_duplicate,
@@ -374,11 +374,11 @@ def _create(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component.import_stock",
-            entity_type="component",
-            entity_id=int(row["id"]),
-            detail={
+            actor,
+            "component.import_stock",
+            "component",
+            int(row["id"]),
+            {
                 "sku": row["sku"],
                 "stock_total": data["stock_total"],
                 "stock_damaged": data["stock_damaged"],
@@ -476,11 +476,11 @@ def _update_existing(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component.import_stock",
-            entity_type="component",
-            entity_id=int(existing["id"]),
-            detail={
+            actor,
+            "component.import_stock",
+            "component",
+            int(existing["id"]),
+            {
                 "sku": existing["sku"],
                 "from": {key: availability[key] for key in _STOCK_POOLS},
                 "to": final,

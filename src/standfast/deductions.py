@@ -115,11 +115,11 @@ def add_deduction_rule(
         rule_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.deduction_rule_add",
-            entity_type="deduction_rule",
-            entity_id=rule_id,
-            detail={"code": clean_code, "kind": clean_kind},
+            actor,
+            "payroll.deduction_rule_add",
+            "deduction_rule",
+            rule_id,
+            {"code": clean_code, "kind": clean_kind},
         )
         return rule_row(conn, rule_id)
 
@@ -151,10 +151,10 @@ def archive_deduction_rule(db: Database, *, actor: str, rule_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.deduction_rule_archive",
-            entity_type="deduction_rule",
-            entity_id=rule_id,
-            detail={"code": row["code"]},
+            actor,
+            "payroll.deduction_rule_archive",
+            "deduction_rule",
+            rule_id,
+            {"code": row["code"]},
         )
         return rule_row(conn, rule_id)

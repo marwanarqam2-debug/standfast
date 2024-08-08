@@ -122,11 +122,11 @@ def _transition(
             conn.execute("UPDATE route_plans SET status = ? WHERE id = ?", (target, route_id))
         db.audit(
             conn,
-            actor=actor,
-            action=f"route.{action}",
-            entity_type="route_plan",
-            entity_id=route_id,
-            detail={"from": row["status"], "to": target, "reason": reason},
+            actor,
+            f"route.{action}",
+            "route_plan",
+            route_id,
+            {"from": row["status"], "to": target, "reason": reason},
         )
     return get_route(db, route_id)
 
