@@ -143,11 +143,11 @@ def record_entry(
         advisory = induction_advisory(conn, site_id=site_id, member_id=member_id, on=entered_at)
         db.audit(
             conn,
-            actor=actor,
-            action="gate.entry",
-            entity_type="gate_movement",
-            entity_id=movement_id,
-            detail={"kind": kind, "subject": subject, "induction": advisory["induction"]},
+            actor,
+            "gate.entry",
+            "gate_movement",
+            movement_id,
+            {"kind": kind, "subject": subject, "induction": advisory["induction"]},
         )
     return {**get_movement(db, movement_id), **advisory}
 
@@ -183,11 +183,11 @@ def record_exit(db: Database, *, actor: str, movement_id: int, exited_at: dateti
         )
         db.audit(
             conn,
-            actor=actor,
-            action="gate.exit",
-            entity_type="gate_movement",
-            entity_id=movement_id,
-            detail={"exited_at": format_datetime(exited_at)},
+            actor,
+            "gate.exit",
+            "gate_movement",
+            movement_id,
+            {"exited_at": format_datetime(exited_at)},
         )
     return get_movement(db, movement_id)
 

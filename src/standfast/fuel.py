@@ -73,11 +73,11 @@ def log_fuel(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="fuel.log",
-            entity_type="vehicle",
-            entity_id=vehicle_id,
-            detail={
+            actor,
+            "fuel.log",
+            "vehicle",
+            vehicle_id,
+            {
                 "fuel_log_id": log_id,
                 "odometer_km": odometer_km,
                 "litres_millilitres": litres_millilitres,

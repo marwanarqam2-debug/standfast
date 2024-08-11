@@ -45,11 +45,11 @@ def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.plan_activate",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={"steps": plan["step_count"]},
+            actor,
+            "erection.plan_activate",
+            "erection_plan",
+            plan_id,
+            {"steps": plan["step_count"]},
         )
         return plan_row(conn, plan_id, as_of=effective)
 
@@ -93,11 +93,11 @@ def start_step(db: Database, *, actor: str, step_id: int, as_of: date | None = N
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_start",
-            entity_type="erection_plan",
-            entity_id=int(step["plan_id"]),
-            detail={"step_id": step_id, "sequence": step["sequence"]},
+            actor,
+            "erection.step_start",
+            "erection_plan",
+            int(step["plan_id"]),
+            {"step_id": step_id, "sequence": step["sequence"]},
         )
         return step_row(conn, step_id)
 
@@ -181,11 +181,11 @@ def complete_step(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_complete",
-            entity_type="erection_plan",
-            entity_id=int(step["plan_id"]),
-            detail={
+            actor,
+            "erection.step_complete",
+            "erection_plan",
+            int(step["plan_id"]),
+            {
                 "step_id": step_id,
                 "sequence": step["sequence"],
                 "hold_point": bool(step["hold_point"]),
@@ -222,11 +222,11 @@ def skip_step(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_skip",
-            entity_type="erection_plan",
-            entity_id=int(step["plan_id"]),
-            detail={"step_id": step_id, "reason": clean_reason},
+            actor,
+            "erection.step_skip",
+            "erection_plan",
+            int(step["plan_id"]),
+            {"step_id": step_id, "reason": clean_reason},
         )
         return step_row(conn, step_id)
 
@@ -249,11 +249,11 @@ def complete_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.plan_complete",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={
+            actor,
+            "erection.plan_complete",
+            "erection_plan",
+            plan_id,
+            {
                 "progress_bp": plan["progress_bp"],
                 "resolved_bp": plan["resolved_bp"],
             },
@@ -280,11 +280,6 @@ def cancel_plan(
             (actor, db.now_iso(), clean_reason, plan_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="erection.plan_cancel",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={"reason": clean_reason},
+            conn, actor, "erection.plan_cancel", "erection_plan", plan_id, {"reason": clean_reason}
         )
         return plan_row(conn, plan_id, as_of=effective)

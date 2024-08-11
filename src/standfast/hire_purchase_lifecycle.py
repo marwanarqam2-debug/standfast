@@ -94,11 +94,11 @@ def activate_agreement(db: Database, *, actor: str, agreement_id: int, activated
             )
         db.audit(
             conn,
-            actor=actor,
-            action="hp.activate",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"activated_on": activated_on.isoformat()},
+            actor,
+            "hp.activate",
+            "hp_agreement",
+            agreement_id,
+            {"activated_on": activated_on.isoformat()},
         )
     return get_agreement(db, agreement_id, as_of=activated_on)
 
@@ -123,11 +123,11 @@ def cancel_agreement(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hp.cancel",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={
+            actor,
+            "hp.cancel",
+            "hp_agreement",
+            agreement_id,
+            {
                 "reason": reason,
                 # Any deposit taken is refund-due; the payment rows stay
                 # as the record of what must go back.
@@ -224,11 +224,11 @@ def record_payment(
                 completed = True
         db.audit(
             conn,
-            actor=actor,
-            action=f"hp.payment.{kind}",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={
+            actor,
+            f"hp.payment.{kind}",
+            "hp_agreement",
+            agreement_id,
+            {
                 "amount_cents": amount_cents,
                 "paid_on": paid_on.isoformat(),
                 "completed": completed,
@@ -298,12 +298,7 @@ def mark_defaulted(
             (as_of.isoformat(), reason, agreement_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="hp.default",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"reason": reason, **detail},
+            conn, actor, "hp.default", "hp_agreement", agreement_id, {"reason": reason, **detail}
         )
     return get_agreement(db, agreement_id, as_of=as_of)
 
@@ -332,12 +327,7 @@ def reinstate_agreement(db: Database, *, actor: str, agreement_id: int, as_of: d
             (agreement_id,),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="hp.reinstate",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"as_of": as_of.isoformat()},
+            conn, actor, "hp.reinstate", "hp_agreement", agreement_id, {"as_of": as_of.isoformat()}
         )
     return get_agreement(db, agreement_id, as_of=as_of)
 
@@ -403,14 +393,7 @@ def settle_agreement(
                 (settled_on.isoformat(), agreement_id),
             )
             action = "hp.complete"
-        db.audit(
-            conn,
-            actor=actor,
-            action=action,
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail=figure,
-        )
+        db.audit(conn, actor, action, "hp_agreement", agreement_id, figure)
     return get_agreement(db, agreement_id, as_of=settled_on)
 
 
@@ -470,10 +453,10 @@ def repossess_agreement(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hp.repossess",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"reason": reason, "damaged": damaged},
+            actor,
+            "hp.repossess",
+            "hp_agreement",
+            agreement_id,
+            {"reason": reason, "damaged": damaged},
         )
     return get_agreement(db, agreement_id, as_of=repossessed_on)

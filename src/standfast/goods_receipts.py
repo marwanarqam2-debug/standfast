@@ -209,11 +209,11 @@ def receive_purchase_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="goods_receipt.create",
-            entity_type="goods_receipt",
-            entity_id=receipt_id,
-            detail={
+            actor,
+            "goods_receipt.create",
+            "goods_receipt",
+            receipt_id,
+            {
                 "reference": reference,
                 "purchase_order": order["reference"],
                 "received_on": received.isoformat(),
@@ -223,11 +223,11 @@ def receive_purchase_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.receive",
-            entity_type="purchase_order",
-            entity_id=purchase_order_id,
-            detail={
+            actor,
+            "purchase_order.receive",
+            "purchase_order",
+            purchase_order_id,
+            {
                 "reference": order["reference"],
                 "receipt": reference,
                 "from": order["status"],

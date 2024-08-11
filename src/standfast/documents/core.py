@@ -274,11 +274,11 @@ def _allocate_number_conn(
     allocated = f"{_NUMBER_PREFIX[kind]}-{number:06d}"
     db.audit(
         conn,
-        actor=actor,
-        action="document.number",
-        entity_type="document",
-        entity_id=None,
-        detail={"kind": kind, "number": allocated, "reference": reference},
+        actor,
+        "document.number",
+        "document",
+        None,
+        {"kind": kind, "number": allocated, "reference": reference},
     )
     return allocated
 
@@ -345,11 +345,11 @@ def save_document(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="document.save",
-            entity_type="document",
-            entity_id=None,
-            detail={
+            actor,
+            "document.save",
+            "document",
+            None,
+            {
                 "kind": document["kind"],
                 "number": document["number"],
                 "reference": document["reference"],

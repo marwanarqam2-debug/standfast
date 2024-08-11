@@ -206,11 +206,11 @@ def create_agreement(
         agreement = _recompute(conn, agreement_row(conn, agreement_id))
         db.audit(
             conn,
-            actor=actor,
-            action="hp.create",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"reference": agreement["reference"], "customer_id": customer_id},
+            actor,
+            "hp.create",
+            "hp_agreement",
+            agreement_id,
+            {"reference": agreement["reference"], "customer_id": customer_id},
         )
     return get_agreement(db, agreement_id)
 
@@ -238,11 +238,11 @@ def add_line(
         _recompute(conn, agreement)
         db.audit(
             conn,
-            actor=actor,
-            action="hp.line_add",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"sku": sku, "quantity": quantity},
+            actor,
+            "hp.line_add",
+            "hp_agreement",
+            agreement_id,
+            {"sku": sku, "quantity": quantity},
         )
     return get_agreement(db, agreement_id)
 
@@ -271,14 +271,7 @@ def remove_line(db: Database, *, actor: str, agreement_id: int, sku: str) -> Row
                 code="hp_lines_empty",
             )
         _recompute(conn, agreement)
-        db.audit(
-            conn,
-            actor=actor,
-            action="hp.line_remove",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"sku": sku},
-        )
+        db.audit(conn, actor, "hp.line_remove", "hp_agreement", agreement_id, {"sku": sku})
     return get_agreement(db, agreement_id)
 
 

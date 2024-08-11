@@ -63,11 +63,11 @@ def set_grid(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"{kind}.grid",
-            entity_type=kind,
-            entity_id=record_id,
-            detail={"x_metres": x_metres, "y_metres": y_metres},
+            actor,
+            f"{kind}.grid",
+            kind,
+            record_id,
+            {"x_metres": x_metres, "y_metres": y_metres},
         )
         updated = fetch_one(conn, f"SELECT * FROM {table} WHERE id = ?", (record_id,))  # noqa: S608
     assert updated is not None
@@ -304,11 +304,11 @@ def plan_route(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="route.plan",
-            entity_type="route_plan",
-            entity_id=route_id,
-            detail={
+            actor,
+            "route.plan",
+            "route_plan",
+            route_id,
+            {
                 "reference": reference,
                 "plan_date": plan_date.isoformat(),
                 "deliveries": delivery_ids,
