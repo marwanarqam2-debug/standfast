@@ -28,7 +28,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   audit lifecycles run on the shared transition helper; the
   KPI registry is one spec table in its own module and doctor
   has one error-report shape. Duplication measured under the
-  0.20% ceiling.
+  0.19% ceiling, ratcheted down from 0.20%.
 
 ## [0.37.0] - 2023-12-27
 
@@ -56,7 +56,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   generators; quality generators split to their own module.
 - One policy-terms validation rule and the shared `customer_row`
   lookup replace duplicated copies; duplication back under the
-  0.20% ceiling.
+  0.19% ceiling, ratcheted down from 0.20%.
 
 ## [0.36.1] - 2023-12-27
 
