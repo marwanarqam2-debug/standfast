@@ -286,11 +286,11 @@ def capture_snapshot(db: Database, *, actor: str, as_of: date, replace: bool = F
             )
         db.audit(
             conn,
-            actor=actor,
-            action="kpi.capture" if created else "kpi.replace",
-            entity_type="kpi_snapshot",
-            entity_id=snapshot_id,
-            detail={"as_of": as_of.isoformat(), "kpi_count": len(extracted)},
+            actor,
+            "kpi.capture" if created else "kpi.replace",
+            "kpi_snapshot",
+            snapshot_id,
+            {"as_of": as_of.isoformat(), "kpi_count": len(extracted)},
         )
         snapshot = _snapshot_row(conn, snapshot_id)
     snapshot["created"] = created

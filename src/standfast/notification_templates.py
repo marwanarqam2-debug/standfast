@@ -250,11 +250,11 @@ def create_template(
         template_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="notification_template.create",
-            entity_type="notification_template",
-            entity_id=template_id,
-            detail={"code": clean_code, "channel": channel},
+            actor,
+            "notification_template.create",
+            "notification_template",
+            template_id,
+            {"code": clean_code, "channel": channel},
         )
         row = fetch_one(conn, "SELECT * FROM notification_templates WHERE id = ?", (template_id,))
         assert row is not None
@@ -278,11 +278,11 @@ def install_default_templates(db: Database, *, actor: str) -> Row:
         if installed:
             db.audit(
                 conn,
-                actor=actor,
-                action="notification_template.install_defaults",
-                entity_type="notification_template",
-                entity_id=None,
-                detail={"installed": installed},
+                actor,
+                "notification_template.install_defaults",
+                "notification_template",
+                None,
+                {"installed": installed},
             )
     return {"installed": installed, "templates": list_templates(db)}
 
@@ -310,11 +310,11 @@ def retire_template(db: Database, *, actor: str, code: str) -> Row:
             )
         db.audit(
             conn,
-            actor=actor,
-            action="notification_template.retire",
-            entity_type="notification_template",
-            entity_id=None,
-            detail={"code": code},
+            actor,
+            "notification_template.retire",
+            "notification_template",
+            None,
+            {"code": code},
         )
         row = fetch_one(conn, "SELECT * FROM notification_templates WHERE code = ?", (code,))
         assert row is not None
@@ -366,11 +366,11 @@ def update_template(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification_template.update",
-            entity_type="notification_template",
-            entity_id=int(template["id"]),
-            detail={"code": code},
+            actor,
+            "notification_template.update",
+            "notification_template",
+            int(template["id"]),
+            {"code": code},
         )
         row = fetch_one(
             conn, "SELECT * FROM notification_templates WHERE id = ?", (template["id"],)

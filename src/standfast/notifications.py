@@ -97,11 +97,11 @@ def queue_notification(
     notification_id = int(cursor.lastrowid or 0)
     db.audit(
         conn,
-        actor=actor,
-        action="notification.queue",
-        entity_type="notification",
-        entity_id=notification_id,
-        detail={"template_code": template_code, "channel": channel, "dedupe_key": dedupe_key},
+        actor,
+        "notification.queue",
+        "notification",
+        notification_id,
+        {"template_code": template_code, "channel": channel, "dedupe_key": dedupe_key},
     )
     return _notification_row(conn, notification_id)
 
@@ -134,11 +134,11 @@ def render_notification(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification.render",
-            entity_type="notification",
-            entity_id=notification_id,
-            detail={"template_code": row["template_code"]},
+            actor,
+            "notification.render",
+            "notification",
+            notification_id,
+            {"template_code": row["template_code"]},
         )
         return _notification_row(conn, notification_id)
 
@@ -160,11 +160,11 @@ def mark_sent(db: Database, *, actor: str, notification_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification.sent",
-            entity_type="notification",
-            entity_id=notification_id,
-            detail={"template_code": row["template_code"], "channel": row["channel"]},
+            actor,
+            "notification.sent",
+            "notification",
+            notification_id,
+            {"template_code": row["template_code"], "channel": row["channel"]},
         )
         return _notification_row(conn, notification_id)
 
@@ -185,11 +185,11 @@ def cancel_notification(db: Database, *, actor: str, notification_id: int, reaso
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification.cancel",
-            entity_type="notification",
-            entity_id=notification_id,
-            detail={"reason": clean_reason},
+            actor,
+            "notification.cancel",
+            "notification",
+            notification_id,
+            {"reason": clean_reason},
         )
         return _notification_row(conn, notification_id)
 
@@ -244,11 +244,11 @@ def set_contact_preferences(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="customer.contact_preferences",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={
+            actor,
+            "customer.contact_preferences",
+            "customer",
+            customer_id,
+            {
                 "contact_channel": contact_channel,
                 "notifications_opt_out": notifications_opt_out,
             },

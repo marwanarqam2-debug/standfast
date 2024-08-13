@@ -87,11 +87,11 @@ def apply_kit_to_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.apply_hire",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "kit.apply_hire",
+            "hire",
+            hire_id,
+            {
                 "kit_code": kit["code"],
                 "kit_quantity": kit_quantity,
                 "discount_bp": kit["discount_bp"],
@@ -141,11 +141,11 @@ def apply_kit_to_quote(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.apply_quote",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={
+            actor,
+            "kit.apply_quote",
+            "quote",
+            quote_id,
+            {
                 "kit_code": kit["code"],
                 "kit_quantity": kit_quantity,
                 "discount_bp": kit["discount_bp"],
@@ -366,11 +366,11 @@ def remove_kit_from_hire(db: Database, *, actor: str, hire_id: int, application_
         conn.execute("DELETE FROM hire_kit_applications WHERE id = ?", (application_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="kit.remove_hire",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "kit.remove_hire",
+            "hire",
+            hire_id,
+            {
                 "kit_code": kit["code"],
                 "kit_quantity": application["kit_quantity"],
                 "application_id": application_id,

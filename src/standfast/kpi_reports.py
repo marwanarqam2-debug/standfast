@@ -51,11 +51,11 @@ def set_threshold(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kpi.threshold_set",
-            entity_type="kpi_threshold",
-            entity_id=None,
-            detail={"kpi_key": definition.key, "min_value": min_value, "max_value": max_value},
+            actor,
+            "kpi.threshold_set",
+            "kpi_threshold",
+            None,
+            {"kpi_key": definition.key, "min_value": min_value, "max_value": max_value},
         )
         row = fetch_one(conn, "SELECT * FROM kpi_thresholds WHERE kpi_key = ?", (definition.key,))
     assert row is not None
@@ -73,12 +73,7 @@ def clear_threshold(db: Database, *, actor: str, kpi_key: str) -> Row:
                 f"no threshold set for KPI {definition.key}", code="kpi_threshold_missing"
             )
         db.audit(
-            conn,
-            actor=actor,
-            action="kpi.threshold_clear",
-            entity_type="kpi_threshold",
-            entity_id=None,
-            detail={"kpi_key": definition.key},
+            conn, actor, "kpi.threshold_clear", "kpi_threshold", None, {"kpi_key": definition.key}
         )
     return {"kpi_key": definition.key, "cleared": True}
 

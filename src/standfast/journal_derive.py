@@ -233,11 +233,11 @@ def derive_journal(db: Database, *, actor: str, through_date: date | None = None
             posted[candidate.source_type] = posted.get(candidate.source_type, 0) + 1
         db.audit(
             conn,
-            actor=actor,
-            action="journal.derive",
-            entity_type="journal",
-            entity_id=None,
-            detail={
+            actor,
+            "journal.derive",
+            "journal",
+            None,
+            {
                 "posted": posted,
                 "blocked": len(blocked),
                 "skipped_zero": skipped_zero,

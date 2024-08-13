@@ -74,11 +74,11 @@ def lock_period(db: Database, *, actor: str, period_month: str, reason: str) -> 
             )
         db.audit(
             conn,
-            actor=actor,
-            action="journal.period_lock",
-            entity_type="journal_period",
-            entity_id=None,
-            detail={"period_month": month, "reason": clean_reason},
+            actor,
+            "journal.period_lock",
+            "journal_period",
+            None,
+            {"period_month": month, "reason": clean_reason},
         )
         row = fetch_one(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
         assert row is not None
@@ -108,11 +108,11 @@ def unlock_period(db: Database, *, actor: str, period_month: str, reason: str) -
         )
         db.audit(
             conn,
-            actor=actor,
-            action="journal.period_unlock",
-            entity_type="journal_period",
-            entity_id=None,
-            detail={"period_month": month, "reason": clean_reason},
+            actor,
+            "journal.period_unlock",
+            "journal_period",
+            None,
+            {"period_month": month, "reason": clean_reason},
         )
         row = fetch_one(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
         assert row is not None

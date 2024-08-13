@@ -230,11 +230,11 @@ def payroll_export(
         content = render_rows_csv(PAYROLL_COLUMNS, rows)
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.payroll_export",
-            entity_type="timesheet",
-            entity_id=None,
-            detail={
+            actor,
+            "timesheet.payroll_export",
+            "timesheet",
+            None,
+            {
                 "week_start": week_start.isoformat(),
                 "sheets": len(rows),
                 "total_cost_cents": sum(int(row["total_cost_cents"]) for row in rows),

@@ -227,10 +227,10 @@ def export_journal_csv(
     with db.transaction() as conn:
         db.audit(
             conn,
-            actor=actor,
-            action="journal.export_csv",
-            entity_type="journal",
-            entity_id=None,
-            detail={"path": str(path), "lines": len(rows)},
+            actor,
+            "journal.export_csv",
+            "journal",
+            None,
+            {"path": str(path), "lines": len(rows)},
         )
     return {**written, "line_count": len(rows)}
