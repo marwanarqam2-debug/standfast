@@ -109,11 +109,11 @@ def notify_claim(
         reference = assign_reference(conn, "insurance_claims", claim_id, "CLM")
         db.audit(
             conn,
-            actor=actor,
-            action="claim.notify",
-            entity_type="insurance_claim",
-            entity_id=claim_id,
-            detail={
+            actor,
+            "claim.notify",
+            "insurance_claim",
+            claim_id,
+            {
                 "reference": reference,
                 "policy_id": policy_id,
                 "amount_claimed_cents": amount_claimed_cents,
@@ -159,11 +159,11 @@ def assess_claim(db: Database, *, actor: str, claim_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="claim.assess",
-            entity_type="insurance_claim",
-            entity_id=claim_id,
-            detail={"reference": claim["reference"]},
+            actor,
+            "claim.assess",
+            "insurance_claim",
+            claim_id,
+            {"reference": claim["reference"]},
         )
         return _claim_row(conn, claim_id)
 
@@ -225,11 +225,11 @@ def settle_claim(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="claim.settle",
-            entity_type="insurance_claim",
-            entity_id=claim_id,
-            detail={
+            actor,
+            "claim.settle",
+            "insurance_claim",
+            claim_id,
+            {
                 "reference": claim["reference"],
                 "amount_settled_cents": amount_settled_cents,
                 "excess_applied_cents": excess,
@@ -255,11 +255,11 @@ def reject_claim(db: Database, *, actor: str, claim_id: int, reason: str) -> Row
         )
         db.audit(
             conn,
-            actor=actor,
-            action="claim.reject",
-            entity_type="insurance_claim",
-            entity_id=claim_id,
-            detail={"reference": claim["reference"], "reason": clean_reason},
+            actor,
+            "claim.reject",
+            "insurance_claim",
+            claim_id,
+            {"reference": claim["reference"], "reason": clean_reason},
         )
         return _claim_row(conn, claim_id)
 
@@ -282,10 +282,10 @@ def close_claim(db: Database, *, actor: str, claim_id: int, closed_on: date) -> 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="claim.close",
-            entity_type="insurance_claim",
-            entity_id=claim_id,
-            detail={"reference": claim["reference"]},
+            actor,
+            "claim.close",
+            "insurance_claim",
+            claim_id,
+            {"reference": claim["reference"]},
         )
         return _claim_row(conn, claim_id)

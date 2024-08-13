@@ -240,11 +240,11 @@ def import_intake(
             stored_summaries.append(summary)
         db.audit(
             conn,
-            actor=actor,
-            action="intake.import",
-            entity_type="intake_batch",
-            entity_id=batch_id,
-            detail={
+            actor,
+            "intake.import",
+            "intake_batch",
+            batch_id,
+            {
                 "reference": reference,
                 "source_name": source,
                 "format": format.strip().lower(),

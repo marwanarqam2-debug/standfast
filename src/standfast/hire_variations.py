@@ -88,11 +88,11 @@ def extend_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hire.extend",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.extend",
+            "hire",
+            hire_id,
+            {
                 "reference": hire["reference"],
                 "from": current_end.isoformat(),
                 "to": new_expected_end.isoformat(),
@@ -161,11 +161,11 @@ def vary_line_quantity(
             _credit_check(conn, hire, end=date.fromisoformat(str(hire["expected_end_date"])))
         db.audit(
             conn,
-            actor=actor,
-            action="hire.variation",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.variation",
+            "hire",
+            hire_id,
+            {
                 "sku": clean_sku,
                 "from_quantity": int(line["quantity"]),
                 "to_quantity": quantity,

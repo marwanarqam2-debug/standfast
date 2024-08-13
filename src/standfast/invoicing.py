@@ -269,11 +269,11 @@ def create_invoice(
         invoice = load_invoice(conn, invoice_id)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.create",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"], "customer_id": customer_id},
+            actor,
+            "invoice.create",
+            "invoice",
+            invoice_id,
+            {"reference": invoice["reference"], "customer_id": customer_id},
         )
         invoice["lines"] = []
         return invoice
@@ -359,11 +359,11 @@ def add_invoice_line(
         invoice = load_invoice(conn, invoice_id)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.line_add",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"line_id": line_id, "kind": kind, "description": clean_description},
+            actor,
+            "invoice.line_add",
+            "invoice",
+            invoice_id,
+            {"line_id": line_id, "kind": kind, "description": clean_description},
         )
         invoice["lines"] = invoice_lines(conn, invoice_id)
         return invoice
@@ -383,14 +383,7 @@ def remove_invoice_line(db: Database, *, actor: str, invoice_id: int, line_id: i
             )
         recompute_invoice_totals(conn, invoice_id)
         invoice = load_invoice(conn, invoice_id)
-        db.audit(
-            conn,
-            actor=actor,
-            action="invoice.line_remove",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"line_id": line_id},
-        )
+        db.audit(conn, actor, "invoice.line_remove", "invoice", invoice_id, {"line_id": line_id})
         invoice["lines"] = invoice_lines(conn, invoice_id)
         return invoice
 
@@ -421,11 +414,11 @@ def issue_invoice(
         invoice = load_invoice(conn, invoice_id, as_of=issued)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.issue",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "invoice.issue",
+            "invoice",
+            invoice_id,
+            {
                 "reference": invoice["reference"],
                 "issued_on": issued.isoformat(),
                 "due_on": due.isoformat(),
@@ -474,11 +467,11 @@ def void_invoice(
         invoice = load_invoice(conn, invoice_id, as_of=voided)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.void",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"], "reason": clean_reason},
+            actor,
+            "invoice.void",
+            "invoice",
+            invoice_id,
+            {"reference": invoice["reference"], "reason": clean_reason},
         )
         invoice["lines"] = invoice_lines(conn, invoice_id)
         return invoice

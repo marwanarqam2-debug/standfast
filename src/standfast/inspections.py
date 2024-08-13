@@ -160,11 +160,11 @@ def record_inspection(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="inspection.record",
-            entity_type="inspection",
-            entity_id=inspection_id,
-            detail={
+            actor,
+            "inspection.record",
+            "inspection",
+            inspection_id,
+            {
                 "hire_id": hire_id,
                 "hire_reference": hire["reference"],
                 "result": clean_result,
@@ -196,11 +196,11 @@ def resolve_defect(db: Database, *, actor: str, defect_id: int, note: str | None
         )
         db.audit(
             conn,
-            actor=actor,
-            action="inspection.defect_resolve",
-            entity_type="inspection",
-            entity_id=int(defect["inspection_id"]),
-            detail={"defect_id": defect_id, "severity": defect["severity"]},
+            actor,
+            "inspection.defect_resolve",
+            "inspection",
+            int(defect["inspection_id"]),
+            {"defect_id": defect_id, "severity": defect["severity"]},
         )
         updated = fetch_one(conn, "SELECT * FROM inspection_defects WHERE id = ?", (defect_id,))
     assert updated is not None

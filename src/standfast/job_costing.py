@@ -113,11 +113,11 @@ def set_cost_estimate(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="cost_estimate.set",
-            entity_type="hire" if hire_id is not None else "job",
-            entity_id=subject,
-            detail={"estimate_id": estimate_id},
+            actor,
+            "cost_estimate.set",
+            "hire" if hire_id is not None else "job",
+            subject,
+            {"estimate_id": estimate_id},
         )
         row = fetch_one(conn, "SELECT * FROM job_cost_estimates WHERE id = ?", (estimate_id,))
         assert row is not None

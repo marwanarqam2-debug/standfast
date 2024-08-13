@@ -138,11 +138,11 @@ def create_hire(
         reference = assign_reference(conn, "hires", hire_id, "SF")
         db.audit(
             conn,
-            actor=actor,
-            action="hire.create",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": reference, "customer_id": customer_id, "contract_id": contract_id},
+            actor,
+            "hire.create",
+            "hire",
+            hire_id,
+            {"reference": reference, "customer_id": customer_id, "contract_id": contract_id},
         )
         return _hire_row(conn, hire_id)
 
@@ -226,11 +226,11 @@ def add_line(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hire.line_add",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.line_add",
+            "hire",
+            hire_id,
+            {
                 "sku": clean_sku,
                 "quantity": quantity,
                 "weekly_rate_cents": rate,
@@ -262,14 +262,7 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
                 f"hire {hire['reference']} has no line for {clean_sku}",
                 code="hire_line_not_found",
             )
-        db.audit(
-            conn,
-            actor=actor,
-            action="hire.line_remove",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"sku": clean_sku},
-        )
+        db.audit(conn, actor, "hire.line_remove", "hire", hire_id, {"sku": clean_sku})
 
 
 def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
@@ -342,11 +335,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
         conn.execute("UPDATE hires SET status = 'reserved' WHERE id = ?", (hire_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="hire.reserve",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": hire["reference"], "credit_advisory": advisory},
+            actor,
+            "hire.reserve",
+            "hire",
+            hire_id,
+            {"reference": hire["reference"], "credit_advisory": advisory},
         )
         reserved = _hire_row(conn, hire_id)
         reserved["credit_advisory"] = advisory
@@ -361,11 +354,11 @@ def _transition(db: Database, *, actor: str, hire_id: int, target: str, action: 
         conn.execute("UPDATE hires SET status = ? WHERE id = ?", (target, hire_id))
         db.audit(
             conn,
-            actor=actor,
-            action=action,
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": hire["reference"], "from": hire["status"], "to": target},
+            actor,
+            action,
+            "hire",
+            hire_id,
+            {"reference": hire["reference"], "from": hire["status"], "to": target},
         )
         return _hire_row(conn, hire_id)
 
@@ -389,11 +382,11 @@ def close_hire(db: Database, *, actor: str, hire_id: int) -> Row:
         conn.execute("UPDATE hires SET status = 'closed' WHERE id = ?", (hire_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="hire.close",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": hire["reference"], "from": hire["status"], "to": "closed"},
+            actor,
+            "hire.close",
+            "hire",
+            hire_id,
+            {"reference": hire["reference"], "from": hire["status"], "to": "closed"},
         )
         return _hire_row(conn, hire_id)
 
