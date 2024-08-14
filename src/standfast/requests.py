@@ -188,11 +188,11 @@ def create_request(
         reference = assign_reference(conn, "service_requests", request_id, "REQ")
         db.audit(
             conn,
-            actor=actor,
-            action="service_request.create",
-            entity_type="service_request",
-            entity_id=request_id,
-            detail={
+            actor,
+            "service_request.create",
+            "service_request",
+            request_id,
+            {
                 "reference": reference,
                 "kind": clean_kind,
                 "priority": clean_priority,
@@ -261,11 +261,11 @@ def _transition(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"service_request.{action}",
-            entity_type="service_request",
-            entity_id=request_id,
-            detail={"reference": row["reference"], **(detail or {})},
+            actor,
+            f"service_request.{action}",
+            "service_request",
+            request_id,
+            {"reference": row["reference"], **(detail or {})},
         )
         updated = _request_row(conn, request_id, as_of=as_of or date.today())
     return updated
@@ -432,11 +432,11 @@ def convert_request(
             detail = {"scheduled_job_id": int(job["id"]), "job_kind": mapped}
         db.audit(
             conn,
-            actor=actor,
-            action="service_request.convert",
-            entity_type="service_request",
-            entity_id=request_id,
-            detail={"reference": row["reference"], "kind": kind, **detail},
+            actor,
+            "service_request.convert",
+            "service_request",
+            request_id,
+            {"reference": row["reference"], "kind": kind, **detail},
         )
         updated = _request_row(conn, request_id, as_of=date.today())
     return updated

@@ -92,12 +92,7 @@ def create_price_list(
         )
         price_list_id = int(cursor.lastrowid or 0)
         db.audit(
-            conn,
-            actor=actor,
-            action="price_list.create",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"name": clean_name},
+            conn, actor, "price_list.create", "price_list", price_list_id, {"name": clean_name}
         )
         return _price_list_row(conn, price_list_id)
 
@@ -115,11 +110,11 @@ def set_price_list_status(db: Database, *, actor: str, price_list_id: int, statu
         conn.execute("UPDATE price_lists SET status = ? WHERE id = ?", (status, price_list_id))
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.status",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"from": row["status"], "to": status},
+            actor,
+            "price_list.status",
+            "price_list",
+            price_list_id,
+            {"from": row["status"], "to": status},
         )
         return _price_list_row(conn, price_list_id)
 
@@ -228,11 +223,11 @@ def set_price_list_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.item_set",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={
+            actor,
+            "price_list.item_set",
+            "price_list",
+            price_list_id,
+            {
                 "sku": clean_sku,
                 "old_rate_cents": old_rate,
                 "new_rate_cents": weekly_rate_cents,
@@ -291,11 +286,11 @@ def remove_price_list_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.item_remove",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"sku": clean_sku, "reason": clean_reason},
+            actor,
+            "price_list.item_remove",
+            "price_list",
+            price_list_id,
+            {"sku": clean_sku, "reason": clean_reason},
         )
         return {"price_list_id": price_list_id, "removed_sku": clean_sku}
 
@@ -365,11 +360,11 @@ def set_customer_pricing(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="customer.pricing",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={
+            actor,
+            "customer.pricing",
+            "customer",
+            customer_id,
+            {
                 "pricing_tier": pricing_tier,
                 "discount_basis_points": discount_basis_points,
                 "price_list_id": price_list_id,
@@ -425,10 +420,10 @@ def update_price_list_validity(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.validity",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"valid_from": new_from, "valid_to": new_to},
+            actor,
+            "price_list.validity",
+            "price_list",
+            price_list_id,
+            {"valid_from": new_from, "valid_to": new_to},
         )
         return _price_list_row(conn, price_list_id)

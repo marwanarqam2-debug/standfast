@@ -154,11 +154,11 @@ def run_definition(
         rows = rows[: int(spec["row_limit"])]
         db.audit(
             conn,
-            actor=actor,
-            action="report.run",
-            entity_type="report_definition",
-            entity_id=definition_id,
-            detail={
+            actor,
+            "report.run",
+            "report_definition",
+            definition_id,
+            {
                 "name": definition["name"],
                 "version": definition["version"],
                 "format": cleaned,

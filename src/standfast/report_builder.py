@@ -270,11 +270,11 @@ def create_definition(db: Database, *, actor: str, name: str, spec: Any) -> Row:
         _write_spec(conn, db, actor=actor, definition_id=definition_id, version=1, spec=normalized)
         db.audit(
             conn,
-            actor=actor,
-            action="report.create",
-            entity_type="report_definition",
-            entity_id=definition_id,
-            detail={"name": clean_name, "entity": normalized["entity"]},
+            actor,
+            "report.create",
+            "report_definition",
+            definition_id,
+            {"name": clean_name, "entity": normalized["entity"]},
         )
         return _definition_row(conn, definition_id)
 
@@ -320,11 +320,11 @@ def update_definition(db: Database, *, actor: str, definition_id: int, spec: Any
         )
         db.audit(
             conn,
-            actor=actor,
-            action="report.update",
-            entity_type="report_definition",
-            entity_id=definition_id,
-            detail={"name": current["name"], "version": version},
+            actor,
+            "report.update",
+            "report_definition",
+            definition_id,
+            {"name": current["name"], "version": version},
         )
         return _definition_row(conn, definition_id)
 
@@ -346,11 +346,11 @@ def set_definition_status(db: Database, *, actor: str, definition_id: int, statu
         )
         db.audit(
             conn,
-            actor=actor,
-            action="report.archive" if status == "archived" else "report.restore",
-            entity_type="report_definition",
-            entity_id=definition_id,
-            detail={"name": current["name"]},
+            actor,
+            "report.archive" if status == "archived" else "report.restore",
+            "report_definition",
+            definition_id,
+            {"name": current["name"]},
         )
         return _definition_row(conn, definition_id)
 

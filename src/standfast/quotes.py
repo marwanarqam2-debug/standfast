@@ -191,11 +191,11 @@ def create_quote(
         reference = assign_reference(conn, "quotes", quote_id, "Q")
         db.audit(
             conn,
-            actor=actor,
-            action="quote.create",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={
+            actor,
+            "quote.create",
+            "quote",
+            quote_id,
+            {
                 "reference": reference,
                 "customer_id": customer_id,
                 "valid_until": valid_until.isoformat(),
@@ -357,11 +357,11 @@ def add_quote_line(
         updated = load_quote(conn, quote_id)
         db.audit(
             conn,
-            actor=actor,
-            action="quote.line_add",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={
+            actor,
+            "quote.line_add",
+            "quote",
+            quote_id,
+            {
                 "line_id": line_id,
                 "kind": clean_kind,
                 "sku": clean_sku,
@@ -387,14 +387,7 @@ def remove_quote_line(db: Database, *, actor: str, quote_id: int, line_id: int) 
             )
         recompute_quote_totals(conn, quote_id)
         updated = load_quote(conn, quote_id)
-        db.audit(
-            conn,
-            actor=actor,
-            action="quote.line_remove",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={"line_id": line_id},
-        )
+        db.audit(conn, actor, "quote.line_remove", "quote", quote_id, {"line_id": line_id})
         return updated
 
 
@@ -417,12 +410,5 @@ def _apply_transition(
         (*updates.values(), quote_id),
     )
     updated = load_quote(conn, quote_id)
-    db.audit(
-        conn,
-        actor=actor,
-        action=action,
-        entity_type="quote",
-        entity_id=quote_id,
-        detail={"reference": updated["reference"], **detail},
-    )
+    db.audit(conn, actor, action, "quote", quote_id, {"reference": updated["reference"], **detail})
     return updated

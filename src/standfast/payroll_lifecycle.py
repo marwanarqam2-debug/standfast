@@ -38,11 +38,11 @@ def approve_pay_run(db: Database, *, actor: str, pay_run_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.pay_run_approve",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={"net_cents": run["net_cents"]},
+            actor,
+            "payroll.pay_run_approve",
+            "pay_run",
+            pay_run_id,
+            {"net_cents": run["net_cents"]},
         )
         return pay_run_row(conn, pay_run_id)
 
@@ -92,11 +92,11 @@ def pay_pay_run(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.pay_run_pay",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={
+            actor,
+            "payroll.pay_run_pay",
+            "pay_run",
+            pay_run_id,
+            {
                 "method": clean_method,
                 "reference": clean_reference,
                 "net_cents": run["net_cents"],
@@ -123,11 +123,6 @@ def cancel_pay_run(db: Database, *, actor: str, pay_run_id: int, reason: str) ->
             (actor, db.now_iso(), clean_reason, pay_run_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="payroll.pay_run_cancel",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={"reason": clean_reason},
+            conn, actor, "payroll.pay_run_cancel", "pay_run", pay_run_id, {"reason": clean_reason}
         )
         return pay_run_row(conn, pay_run_id)

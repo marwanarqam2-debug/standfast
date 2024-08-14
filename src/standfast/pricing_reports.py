@@ -91,11 +91,11 @@ def bulk_adjust_rates(
         if not dry_run:
             db.audit(
                 conn,
-                actor=actor,
-                action="pricing.bulk_adjust",
-                entity_type="price_list" if price_list_id is not None else "component",
-                entity_id=price_list_id,
-                detail={
+                actor,
+                "pricing.bulk_adjust",
+                "price_list" if price_list_id is not None else "component",
+                price_list_id,
+                {
                     "change_basis_points": change_basis_points,
                     "reason": clean_reason,
                     "changed": sum(

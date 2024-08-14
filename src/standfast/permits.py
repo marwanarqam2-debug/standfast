@@ -161,11 +161,11 @@ def create_permit(
         reference = assign_reference(conn, "permits", permit_id, "PERMIT")
         db.audit(
             conn,
-            actor=actor,
-            action="permit.create",
-            entity_type="permit",
-            entity_id=permit_id,
-            detail={
+            actor,
+            "permit.create",
+            "permit",
+            permit_id,
+            {
                 "reference": reference,
                 "kind": clean_kind,
                 "hire_id": hire_id,
@@ -244,11 +244,11 @@ def approve_permit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="permit.approve",
-            entity_type="permit",
-            entity_id=permit_id,
-            detail={"reference": row["reference"], "approved_on": when.isoformat()},
+            actor,
+            "permit.approve",
+            "permit",
+            permit_id,
+            {"reference": row["reference"], "approved_on": when.isoformat()},
         )
         return _with_status(permit_row(conn, permit_id), date.today())
 
@@ -270,11 +270,11 @@ def _close_permit(db: Database, *, actor: str, permit_id: int, status: str, reas
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"permit.{status}",
-            entity_type="permit",
-            entity_id=permit_id,
-            detail={"reference": row["reference"], "reason": clean_reason},
+            actor,
+            f"permit.{status}",
+            "permit",
+            permit_id,
+            {"reference": row["reference"], "reason": clean_reason},
         )
         return _with_status(permit_row(conn, permit_id), date.today())
 
