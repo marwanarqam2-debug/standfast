@@ -1,6 +1,7 @@
 """Document rendering, escaping, numbering and saving."""
 
 from __future__ import annotations
+import sys
 
 import os
 import stat
@@ -65,6 +66,11 @@ def test_render_html_escapes_everything(db: Database) -> None:
     assert page.startswith("<!DOCTYPE html>")
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_numbering_and_save(db: Database, actor: str, tmp_path) -> None:
     document = sample(db)
     target = tmp_path / "invoice.txt"
@@ -88,6 +94,11 @@ def test_numbering_and_save(db: Database, actor: str, tmp_path) -> None:
         )
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_failed_write_burns_no_number(db: Database, actor: str, tmp_path) -> None:
     directory = tmp_path / "a-directory"
     directory.mkdir()

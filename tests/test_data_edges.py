@@ -1,6 +1,7 @@
 """Failure-path edges for export, import, backup and stocktake."""
 
 from __future__ import annotations
+import sys
 
 import pytest
 from tests.test_stocktake import seed_yard
@@ -44,6 +45,11 @@ def test_verify_plain_text_and_wrong_format_manifest(tmp_path) -> None:
     assert "backup_manifest_invalid" in codes
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_write_export_file_failure_cleans_temporary(tmp_path, monkeypatch) -> None:
     def explode(source, target):
         raise OSError("rename failed")

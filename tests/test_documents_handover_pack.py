@@ -1,6 +1,8 @@
 """Handover pack manifest: hashed index, honest missing section."""
 
 from __future__ import annotations
+import sys
+import pytest
 
 import hashlib
 from datetime import date
@@ -76,6 +78,11 @@ def test_pack_missing_is_stated(db: Database) -> None:
     assert "Complete: no" in text
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_pack_manifest_saves_numbered(db: Database, actor: str, tmp_path) -> None:
     hire_id = _seed_hire(db, complete=True)
     document = handover_pack_document(db, hire_id, issued_on=ISSUED)

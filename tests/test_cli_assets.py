@@ -1,8 +1,15 @@
 from __future__ import annotations
+import sys
+import pytest
 
 import json
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_cli_asset_flow(cli, tmp_path) -> None:
     assert cli("init")[0] == 0
     code, out, _ = cli(

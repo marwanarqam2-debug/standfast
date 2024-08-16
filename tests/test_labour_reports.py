@@ -1,4 +1,5 @@
 from __future__ import annotations
+import sys
 
 import json
 import stat
@@ -76,6 +77,11 @@ def test_draft_and_submitted_do_not_count(db: Database) -> None:
     assert labour_cost_report(db)["total_cost_cents"] == 0
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_payroll_export_guards_and_writes(db: Database, tmp_path: Path) -> None:
     member_id, _crew_id, _customer_id = _setup(db)
     _approved_sheet(db, member_id)

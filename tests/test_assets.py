@@ -1,4 +1,5 @@
 from __future__ import annotations
+import sys
 
 from datetime import date
 
@@ -122,6 +123,11 @@ def test_book_value_report(db: Database, actor: str) -> None:
     assert before["total_accumulated_cents"] == 0
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_register_export_csv(db: Database, actor: str, tmp_path) -> None:
     from standfast.asset_reports import export_register_csv
     from standfast.errors import ConflictError

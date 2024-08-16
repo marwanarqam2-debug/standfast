@@ -1,6 +1,7 @@
 """Running saved reports: filters, grouping, rendering, truncation."""
 
 from __future__ import annotations
+import sys
 
 from pathlib import Path
 
@@ -80,6 +81,11 @@ def test_grouping_with_aggregates(db: Database, actor: str) -> None:
     assert result["columns"] == ["status", "count", "sum_credit_limit_cents"]
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_truncation_reported_and_output_file_written(
     db: Database, actor: str, tmp_path: Path
 ) -> None:

@@ -1,6 +1,7 @@
 """Document commands through the CLI: render, save, numbering."""
 
 from __future__ import annotations
+import sys
 
 import json
 import os
@@ -46,6 +47,11 @@ def test_document_render_text_html_json(cli) -> None:
     assert code == 0 and "Statement of Account" in out
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_document_save_numbers_and_refuses_overwrite(cli, tmp_path) -> None:
     target = tmp_path / "invoice.html"
     code, out, err = cli(

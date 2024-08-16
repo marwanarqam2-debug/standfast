@@ -1,6 +1,8 @@
 """Work-order and cross-hire documents: text, HTML escaping, numbering."""
 
 from __future__ import annotations
+import sys
+import pytest
 
 from datetime import date
 
@@ -17,6 +19,11 @@ from standfast.subcontractor_work import issue_work_order
 from standfast.subcontractors import create_subcontractor
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_work_order_document(db: Database, actor: str, tmp_path) -> None:  # type: ignore[no-untyped-def]
     customer = create_customer(db, actor=actor, name="Acme Builders")
     hire = create_hire(

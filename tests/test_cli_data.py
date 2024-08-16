@@ -1,6 +1,8 @@
 """CLI end-to-end: export (import and backup join in later slices)."""
 
 from __future__ import annotations
+import sys
+import pytest
 
 import json
 import stat
@@ -26,6 +28,11 @@ def seed(cli) -> None:
     )
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_export_json_stdout_and_file(cli, tmp_path) -> None:
     seed(cli)
     code, out, _ = cli("export", "json", as_json=True)
@@ -47,6 +54,11 @@ def test_export_json_stdout_and_file(cli, tmp_path) -> None:
     assert code == 0
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_export_csv_stdout_file_and_actor(cli, tmp_path) -> None:
     seed(cli)
     code, out, _ = cli("export", "csv", "customers", as_json=True)
@@ -93,6 +105,11 @@ def test_import_cli_dry_run_partial_and_duplicate_modes(cli, tmp_path) -> None:
     assert "import_file_not_found" in err
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_backup_cli_create_verify_restore(cli, tmp_path) -> None:
     seed(cli)
     backups = tmp_path / "backups"

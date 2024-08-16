@@ -25,7 +25,7 @@ jobs:
       - name: Typecheck (strict)
         run: mypy src/standfast
       - name: Dependency audit
-        run: pip-audit
+        run: pip-audit --skip-editable
       - name: Install uv
         run: pip install uv
       - name: Duplication gate

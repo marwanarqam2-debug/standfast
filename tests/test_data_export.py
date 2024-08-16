@@ -1,4 +1,5 @@
 from __future__ import annotations
+import sys
 
 import csv
 import io
@@ -158,6 +159,11 @@ def test_export_csv_unknown_entity_and_actor(db, actor) -> None:
         export_csv(db, actor="", entity="customers")
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_write_export_file_atomic_0600_and_no_overwrite(tmp_path) -> None:
     target = tmp_path / "exports" / "customers.csv"
     result = write_export_file(target, "id,name\n1,Acme\n")

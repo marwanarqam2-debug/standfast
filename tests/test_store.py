@@ -1,4 +1,5 @@
 from __future__ import annotations
+import sys
 
 import os
 import stat
@@ -16,6 +17,11 @@ from standfast.store import (
 )
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_initialise_creates_private_database_and_is_idempotent(tmp_path) -> None:
     path = tmp_path / "nested" / "yard.db"
     database = Database(path)

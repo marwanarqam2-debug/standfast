@@ -1,6 +1,7 @@
 """API HTTP shell: token loading, bind rules, localhost integration."""
 
 from __future__ import annotations
+import sys
 
 import json
 import os
@@ -29,6 +30,11 @@ def test_load_token_from_env() -> None:
     assert exc.value.code == "api_token_too_short"
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_load_token_file_permissions(tmp_path: Path) -> None:
     path = tmp_path / "token"
     path.write_text(TOKEN + "\n")

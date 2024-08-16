@@ -1,6 +1,8 @@
 """Trial balance, ledger, summary, unposted and journal CSV."""
 
 from __future__ import annotations
+import sys
+import pytest
 
 from datetime import date
 from pathlib import Path
@@ -74,6 +76,11 @@ def test_account_ledger_running_balance(db: Database) -> None:
     assert february["lines"] == []
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="POSIX file permissions not enforced on Windows",
+    strict=False,
+)
 def test_summary_and_csv_export(db: Database, tmp_path: Path) -> None:
     _seed(db)
     derive_journal(db, actor="sam")
