@@ -1,11 +1,11 @@
 """Document commands through the CLI: render, save, numbering."""
 
 from __future__ import annotations
-import sys
 
 import json
 import os
 import stat
+import sys
 
 import pytest
 from tests.test_analytics_revenue import seed

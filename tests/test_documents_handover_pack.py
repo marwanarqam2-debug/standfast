@@ -1,11 +1,12 @@
 """Handover pack manifest: hashed index, honest missing section."""
 
 from __future__ import annotations
-import sys
-import pytest
 
 import hashlib
+import sys
 from datetime import date
+
+import pytest
 
 from standfast.documents.builders import hire_contract_document
 from standfast.documents.core import render_text, save_document

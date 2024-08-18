@@ -1,11 +1,12 @@
 """CLI end-to-end: export (import and backup join in later slices)."""
 
 from __future__ import annotations
-import sys
-import pytest
 
 import json
 import stat
+import sys
+
+import pytest
 
 
 def seed(cli) -> None:

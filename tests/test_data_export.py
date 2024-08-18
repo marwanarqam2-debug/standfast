@@ -1,10 +1,10 @@
 from __future__ import annotations
-import sys
 
 import csv
 import io
 import json
 import stat
+import sys
 from datetime import date
 
 import pytest

@@ -1,10 +1,10 @@
 """API HTTP shell: token loading, bind rules, localhost integration."""
 
 from __future__ import annotations
-import sys
 
 import json
 import os
+import sys
 import threading
 import urllib.error
 import urllib.request

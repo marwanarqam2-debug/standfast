@@ -6,8 +6,8 @@ API params -- so the refusal contract stays loud, never silent.
 """
 
 from __future__ import annotations
-import sys
 
+import sys
 from datetime import date
 from pathlib import Path
 

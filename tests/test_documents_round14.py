@@ -1,10 +1,11 @@
 """Work-order and cross-hire documents: text, HTML escaping, numbering."""
 
 from __future__ import annotations
-import sys
-import pytest
 
+import sys
 from datetime import date
+
+import pytest
 
 from standfast.catalogue import create_component, create_customer
 from standfast.cross_hire import create_cross_hire, receive_cross_hire

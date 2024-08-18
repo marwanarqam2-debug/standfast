@@ -1,10 +1,10 @@
 """Document rendering, escaping, numbering and saving."""
 
 from __future__ import annotations
-import sys
 
 import os
 import stat
+import sys
 from datetime import date
 
 import pytest

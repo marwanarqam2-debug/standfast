@@ -1,6 +1,6 @@
 from __future__ import annotations
-import sys
 
+import sys
 from datetime import date
 
 import pytest

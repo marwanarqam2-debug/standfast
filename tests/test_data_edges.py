@@ -1,6 +1,7 @@
 """Failure-path edges for export, import, backup and stocktake."""
 
 from __future__ import annotations
+
 import sys
 
 import pytest

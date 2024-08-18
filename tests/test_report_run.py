@@ -1,8 +1,8 @@
 """Running saved reports: filters, grouping, rendering, truncation."""
 
 from __future__ import annotations
-import sys
 
+import sys
 from pathlib import Path
 
 import pytest

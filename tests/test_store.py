@@ -1,8 +1,8 @@
 from __future__ import annotations
-import sys
 
 import os
 import stat
+import sys
 
 import pytest
 

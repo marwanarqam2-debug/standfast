@@ -1,11 +1,12 @@
 """Trial balance, ledger, summary, unposted and journal CSV."""
 
 from __future__ import annotations
-import sys
-import pytest
 
+import sys
 from datetime import date
 from pathlib import Path
+
+import pytest
 
 from standfast.accounts import install_standard_accounts
 from standfast.catalogue import create_customer

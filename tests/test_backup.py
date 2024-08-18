@@ -1,10 +1,10 @@
 from __future__ import annotations
-import sys
 
 import hashlib
 import json
 import sqlite3
 import stat
+import sys
 from pathlib import Path
 
 import pytest
