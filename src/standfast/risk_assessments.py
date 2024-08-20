@@ -218,11 +218,11 @@ def create_risk_assessment(
         _refresh_residual(conn, assessment_id)
         db.audit(
             conn,
-            actor=actor,
-            action="risk_assessment.create",
-            entity_type="risk_assessment",
-            entity_id=assessment_id,
-            detail={
+            actor,
+            "risk_assessment.create",
+            "risk_assessment",
+            assessment_id,
+            {
                 "reference": reference,
                 "title": clean_title,
                 "assessor": clean_assessor,
@@ -252,11 +252,11 @@ def add_hazard(db: Database, *, actor: str, assessment_id: int, hazard: Hazard) 
         _refresh_residual(conn, assessment_id)
         db.audit(
             conn,
-            actor=actor,
-            action="risk_assessment.hazard_add",
-            entity_type="risk_assessment",
-            entity_id=assessment_id,
-            detail={"reference": row["reference"], "hazard_id": hazard_id},
+            actor,
+            "risk_assessment.hazard_add",
+            "risk_assessment",
+            assessment_id,
+            {"reference": row["reference"], "hazard_id": hazard_id},
         )
         return assessment_row(conn, assessment_id)
 
@@ -278,11 +278,11 @@ def remove_hazard(db: Database, *, actor: str, assessment_id: int, hazard_id: in
         _refresh_residual(conn, assessment_id)
         db.audit(
             conn,
-            actor=actor,
-            action="risk_assessment.hazard_remove",
-            entity_type="risk_assessment",
-            entity_id=assessment_id,
-            detail={"reference": row["reference"], "hazard_id": hazard_id},
+            actor,
+            "risk_assessment.hazard_remove",
+            "risk_assessment",
+            assessment_id,
+            {"reference": row["reference"], "hazard_id": hazard_id},
         )
         return assessment_row(conn, assessment_id)
 
@@ -371,11 +371,11 @@ def approve_risk_assessment(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="risk_assessment.approve",
-            entity_type="risk_assessment",
-            entity_id=assessment_id,
-            detail={
+            actor,
+            "risk_assessment.approve",
+            "risk_assessment",
+            assessment_id,
+            {
                 "reference": row["reference"],
                 "assessor": row["assessor"],
                 "residual_risk_score": row["residual_risk_score"],
@@ -424,11 +424,11 @@ def record_rams_review(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="risk_assessment.review",
-            entity_type="risk_assessment",
-            entity_id=assessment_id,
-            detail={
+            actor,
+            "risk_assessment.review",
+            "risk_assessment",
+            assessment_id,
+            {
                 "reference": row["reference"],
                 "reviewed_on": reviewed_on.isoformat(),
                 "review_due_on": review_due_on.isoformat() if review_due_on else None,

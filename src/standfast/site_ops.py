@@ -103,11 +103,11 @@ def record_induction(
         induction_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="site.induction.record",
-            entity_type="site_induction",
-            entity_id=induction_id,
-            detail={"site_id": site_id, "member_id": member_id},
+            actor,
+            "site.induction.record",
+            "site_induction",
+            induction_id,
+            {"site_id": site_id, "member_id": member_id},
         )
     return get_induction(db, induction_id, as_of=inducted_on)
 
@@ -175,11 +175,11 @@ def revoke_induction(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="site.induction.revoke",
-            entity_type="site_induction",
-            entity_id=induction_id,
-            detail={"reason": clean_reason},
+            actor,
+            "site.induction.revoke",
+            "site_induction",
+            induction_id,
+            {"reason": clean_reason},
         )
     return get_induction(db, induction_id, as_of=revoked_on)
 

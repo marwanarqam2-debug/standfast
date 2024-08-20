@@ -308,11 +308,11 @@ def set_setting(db: Database, *, actor: str, key: str, value: Any) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="setting.set",
-            entity_type="setting",
-            entity_id=None,
-            detail={"key": setting.key, "old_value": old, "new_value": cleaned},
+            actor,
+            "setting.set",
+            "setting",
+            None,
+            {"key": setting.key, "old_value": old, "new_value": cleaned},
         )
     return get_setting(db, setting.key)
 

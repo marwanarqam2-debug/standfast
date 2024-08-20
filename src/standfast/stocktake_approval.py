@@ -193,11 +193,11 @@ def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
             if adjustment["serviceable_variance"] or adjustment["damaged_variance"]:
                 db.audit(
                     conn,
-                    actor=actor,
-                    action="stocktake.adjust",
-                    entity_type="component",
-                    entity_id=int(adjustment["component_id"]),
-                    detail={
+                    actor,
+                    "stocktake.adjust",
+                    "component",
+                    int(adjustment["component_id"]),
+                    {
                         "reference": stocktake["reference"],
                         "sku": adjustment["sku"],
                         "serviceable_variance": adjustment["serviceable_variance"],
@@ -216,11 +216,11 @@ def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
         totals = _totals(_variance_lines(lines))
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.approve",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={"reference": stocktake["reference"], **totals},
+            actor,
+            "stocktake.approve",
+            "stocktake",
+            stocktake_id,
+            {"reference": stocktake["reference"], **totals},
         )
         row = stocktake_row(conn, stocktake_id)
         row["totals"] = totals

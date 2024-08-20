@@ -67,11 +67,11 @@ def record_weather_delay(
         delay_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="weather.delay.record",
-            entity_type="weather_delay",
-            entity_id=delay_id,
-            detail={"job_id": job_id, "condition": clean_condition, "lost_minutes": lost_minutes},
+            actor,
+            "weather.delay.record",
+            "weather_delay",
+            delay_id,
+            {"job_id": job_id, "condition": clean_condition, "lost_minutes": lost_minutes},
         )
         row = _delay_row(conn, delay_id)
     return _with_suggestion(row)
@@ -238,11 +238,11 @@ def raise_snag(
         reference = assign_reference(conn, "snags", snag_id, "SNG")
         db.audit(
             conn,
-            actor=actor,
-            action="snag.raise",
-            entity_type="snag",
-            entity_id=snag_id,
-            detail={"reference": reference, "hire_id": hire_id, "severity": clean_severity},
+            actor,
+            "snag.raise",
+            "snag",
+            snag_id,
+            {"reference": reference, "hire_id": hire_id, "severity": clean_severity},
         )
         row = _snag_row(conn, snag_id)
     return _with_age(row, raised_on)
@@ -347,11 +347,11 @@ def _snag_transition(
             conn.execute("UPDATE snags SET status = 'in_progress' WHERE id = ?", (snag_id,))
         db.audit(
             conn,
-            actor=actor,
-            action=f"snag.{action}",
-            entity_type="snag",
-            entity_id=snag_id,
-            detail={"from": row["status"], "to": target, "notes": notes},
+            actor,
+            f"snag.{action}",
+            "snag",
+            snag_id,
+            {"from": row["status"], "to": target, "notes": notes},
         )
         updated = _snag_row(conn, snag_id)
     return _with_age(updated, on_date)

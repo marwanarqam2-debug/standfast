@@ -92,11 +92,11 @@ def receive_invoice(
         reference = assign_reference(conn, "subcontractor_invoices", invoice_id, "SIN")
         db.audit(
             conn,
-            actor=actor,
-            action="sub_invoice.receive",
-            entity_type="subcontractor_invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "sub_invoice.receive",
+            "subcontractor_invoice",
+            invoice_id,
+            {
                 "reference": reference,
                 "work_order_id": work_order_id,
                 "amount_cents": amount_cents,
@@ -167,11 +167,11 @@ def match_invoice(db: Database, *, actor: str, invoice_id: int, tolerance_cents:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="sub_invoice.match",
-            entity_type="subcontractor_invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "sub_invoice.match",
+            "subcontractor_invoice",
+            invoice_id,
+            {
                 "reference": invoice["reference"],
                 "status": status,
                 "variance_cents": variance,
@@ -204,11 +204,11 @@ def approve_invoice(db: Database, *, actor: str, invoice_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="sub_invoice.approve",
-            entity_type="subcontractor_invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"]},
+            actor,
+            "sub_invoice.approve",
+            "subcontractor_invoice",
+            invoice_id,
+            {"reference": invoice["reference"]},
         )
         return _invoice_row(conn, invoice_id)
 
@@ -233,11 +233,11 @@ def pay_invoice(db: Database, *, actor: str, invoice_id: int, paid_on: date) -> 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="sub_invoice.pay",
-            entity_type="subcontractor_invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"], "amount_cents": invoice["amount_cents"]},
+            actor,
+            "sub_invoice.pay",
+            "subcontractor_invoice",
+            invoice_id,
+            {"reference": invoice["reference"], "amount_cents": invoice["amount_cents"]},
         )
         return _invoice_row(conn, invoice_id)
 
@@ -259,10 +259,10 @@ def reject_invoice(db: Database, *, actor: str, invoice_id: int, reason: str) ->
         )
         db.audit(
             conn,
-            actor=actor,
-            action="sub_invoice.reject",
-            entity_type="subcontractor_invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"], "reason": clean_reason},
+            actor,
+            "sub_invoice.reject",
+            "subcontractor_invoice",
+            invoice_id,
+            {"reference": invoice["reference"], "reason": clean_reason},
         )
         return _invoice_row(conn, invoice_id)

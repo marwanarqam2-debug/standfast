@@ -73,11 +73,11 @@ def record_toolbox_talk(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="site.toolbox.record",
-            entity_type="toolbox_talk",
-            entity_id=talk_id,
-            detail={"topic": clean_topic, "attendees": attendee_member_ids},
+            actor,
+            "site.toolbox.record",
+            "toolbox_talk",
+            talk_id,
+            {"topic": clean_topic, "attendees": attendee_member_ids},
         )
     return get_toolbox_talk(db, talk_id)
 
@@ -172,11 +172,11 @@ def add_diary_entry(
         entry_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="site.diary.add",
-            entity_type="site_diary_entry",
-            entity_id=entry_id,
-            detail={"site_id": site_id, "category": clean_category},
+            actor,
+            "site.diary.add",
+            "site_diary_entry",
+            entry_id,
+            {"site_id": site_id, "category": clean_category},
         )
         row = fetch_one(
             conn,

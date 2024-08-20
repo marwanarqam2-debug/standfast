@@ -205,11 +205,11 @@ def create_stocktake(
         row = stocktake_row(conn, stocktake_id)
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.create",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={
+            actor,
+            "stocktake.create",
+            "stocktake",
+            stocktake_id,
+            {
                 "reference": reference,
                 "yard_id": scope_yard_id,
                 "location_id": location_id,
@@ -363,11 +363,11 @@ def record_count(
             conn.execute("UPDATE stocktakes SET status = 'counting' WHERE id = ?", (stocktake_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.count",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={
+            actor,
+            "stocktake.count",
+            "stocktake",
+            stocktake_id,
+            {
                 "reference": stocktake["reference"],
                 "sku": clean_sku,
                 "location_id": location_id,

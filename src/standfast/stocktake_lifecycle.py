@@ -76,11 +76,11 @@ def submit_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
                 )
             db.audit(
                 conn,
-                actor=actor,
-                action="stocktake.recount_required",
-                entity_type="stocktake",
-                entity_id=stocktake_id,
-                detail={
+                actor,
+                "stocktake.recount_required",
+                "stocktake",
+                stocktake_id,
+                {
                     "reference": stocktake["reference"],
                     "recount_line_ids": [int(line["id"]) for line in flagged],
                 },
@@ -95,11 +95,11 @@ def submit_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.submit",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={"reference": stocktake["reference"], "line_count": len(lines)},
+            actor,
+            "stocktake.submit",
+            "stocktake",
+            stocktake_id,
+            {"reference": stocktake["reference"], "line_count": len(lines)},
         )
         row = stocktake_row(conn, stocktake_id)
         row["pending_recounts"] = 0
@@ -151,11 +151,11 @@ def record_recount(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.recount",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={
+            actor,
+            "stocktake.recount",
+            "stocktake",
+            stocktake_id,
+            {
                 "reference": stocktake["reference"],
                 "line_id": line_id,
                 "sku": line["sku"],
@@ -207,11 +207,11 @@ def cancel_stocktake(db: Database, *, actor: str, stocktake_id: int, reason: str
         )
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.cancel",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={"reference": stocktake["reference"], "reason": clean_reason},
+            actor,
+            "stocktake.cancel",
+            "stocktake",
+            stocktake_id,
+            {"reference": stocktake["reference"], "reason": clean_reason},
         )
         return stocktake_row(conn, stocktake_id)
 
