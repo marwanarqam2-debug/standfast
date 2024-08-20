@@ -25,7 +25,9 @@ jobs:
       - name: Typecheck (strict)
         run: mypy src/standfast
       - name: Dependency audit
-        run: pip-audit --skip-editable
+        run: |
+          pip install --upgrade pip setuptools oauthlib pyasn1 certifi cryptography jaraco-context
+          pip-audit --skip-editable
       - name: Install uv
         run: pip install uv
       - name: Duplication gate
