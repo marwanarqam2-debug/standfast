@@ -42,11 +42,11 @@ def submit_timesheet(db: Database, *, actor: str, timesheet_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.submit",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.submit",
+            "timesheet",
+            timesheet_id,
+            {
                 "member": sheet["member_name"],
                 "week_start": sheet["week_start"],
                 "total_minutes": sheet["total_minutes"],
@@ -96,11 +96,11 @@ def _decide(
             action, detail = "timesheet.reject", {"reason": clean_reason}
         db.audit(
             conn,
-            actor=actor,
-            action=action,
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            action,
+            "timesheet",
+            timesheet_id,
+            {
                 "member": sheet["member_name"],
                 "week_start": sheet["week_start"],
                 "submitted_by": sheet["submitted_by"],
@@ -134,11 +134,11 @@ def mark_timesheet_paid(db: Database, *, actor: str, timesheet_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.paid",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.paid",
+            "timesheet",
+            timesheet_id,
+            {
                 "member": sheet["member_name"],
                 "week_start": sheet["week_start"],
                 "total_cost_cents": sheet["total_cost_cents"],
@@ -199,11 +199,11 @@ def create_crew_week(db: Database, *, actor: str, crew_id: int, week_start: date
             sheet_id = int(cursor.lastrowid or 0)
             db.audit(
                 conn,
-                actor=actor,
-                action="timesheet.create",
-                entity_type="timesheet",
-                entity_id=sheet_id,
-                detail={
+                actor,
+                "timesheet.create",
+                "timesheet",
+                sheet_id,
+                {
                     "member_id": member["id"],
                     "week_start": week_start.isoformat(),
                     "bulk": True,

@@ -157,11 +157,11 @@ def register_tagged_unit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tagged_unit.register",
-            entity_type="tagged_unit",
-            entity_id=unit_id,
-            detail={"code": clean_code, "sku": clean_sku, "serial": clean_serial},
+            actor,
+            "tagged_unit.register",
+            "tagged_unit",
+            unit_id,
+            {"code": clean_code, "sku": clean_sku, "serial": clean_serial},
         )
         return unit_row(conn, unit_id)
 
@@ -334,11 +334,11 @@ def scan_tagged_unit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"tagged_unit.scan_{clean_event}",
-            entity_type="tagged_unit",
-            entity_id=unit_id,
-            detail={"code": unit["code"], "from": unit["status"], "to": new_status},
+            actor,
+            f"tagged_unit.scan_{clean_event}",
+            "tagged_unit",
+            unit_id,
+            {"code": unit["code"], "from": unit["status"], "to": new_status},
         )
         return unit_row(conn, unit_id)
 
@@ -351,14 +351,7 @@ def rename_tagged_unit(db: Database, *, actor: str, unit_id: int, notes: str) ->
             "UPDATE tagged_units SET notes = ?, updated_by = ?, updated_at = ? WHERE id = ?",
             (require_text(notes, field="notes", max_length=500), actor, db.now_iso(), unit_id),
         )
-        db.audit(
-            conn,
-            actor=actor,
-            action="tagged_unit.notes",
-            entity_type="tagged_unit",
-            entity_id=unit_id,
-            detail={"code": unit["code"]},
-        )
+        db.audit(conn, actor, "tagged_unit.notes", "tagged_unit", unit_id, {"code": unit["code"]})
         return unit_row(conn, unit_id)
 
 
@@ -438,10 +431,10 @@ def register_tagged_range(
             units.append(unit_row(conn, unit_id))
         db.audit(
             conn,
-            actor=actor,
-            action="tagged_unit.register_range",
-            entity_type="component",
-            entity_id=int(component["id"]),
-            detail={"sku": sku, "codes": [codes[0], codes[-1]], "count": count},
+            actor,
+            "tagged_unit.register_range",
+            "component",
+            int(component["id"]),
+            {"sku": sku, "codes": [codes[0], codes[-1]], "count": count},
         )
         return units

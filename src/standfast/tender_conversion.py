@@ -60,11 +60,11 @@ def convert_tender_to_quote(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tender.convert_to_quote",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"quote_id": quote["id"], "quote_reference": quote["reference"]},
+            actor,
+            "tender.convert_to_quote",
+            "tender",
+            tender_id,
+            {"quote_id": quote["id"], "quote_reference": quote["reference"]},
         )
         result = _tender_row(conn, tender_id)
     result["quote"] = quote

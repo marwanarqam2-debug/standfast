@@ -126,11 +126,11 @@ def create_timesheet(db: Database, *, actor: str, member_id: int, week_start: da
         timesheet_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.create",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={"member": member["name"], "week_start": week_start.isoformat()},
+            actor,
+            "timesheet.create",
+            "timesheet",
+            timesheet_id,
+            {"member": member["name"], "week_start": week_start.isoformat()},
         )
         return _timesheet_row(conn, timesheet_id)
 
@@ -331,11 +331,11 @@ def add_entry(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.entry_add",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.entry_add",
+            "timesheet",
+            timesheet_id,
+            {
                 "member": member["name"],
                 "date": entry_date.isoformat(),
                 "kind": clean_kind,
@@ -369,11 +369,11 @@ def remove_entry(db: Database, *, actor: str, timesheet_id: int, entry_id: int) 
         conn.execute("DELETE FROM timesheet_entries WHERE id = ?", (entry_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.entry_remove",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.entry_remove",
+            "timesheet",
+            timesheet_id,
+            {
                 "entry_id": entry_id,
                 "date": entry["entry_date"],
                 "kind": entry["kind"],

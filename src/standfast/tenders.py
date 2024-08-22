@@ -165,11 +165,11 @@ def create_tender(
         assign_reference(conn, "tenders", tender_id, "TEN")
         db.audit(
             conn,
-            actor=actor,
-            action="tender.create",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"title": clean_title, "deadline_date": deadline_date.isoformat()},
+            actor,
+            "tender.create",
+            "tender",
+            tender_id,
+            {"title": clean_title, "deadline_date": deadline_date.isoformat()},
         )
         return _tender_row(conn, tender_id)
 
@@ -245,11 +245,11 @@ def revise_tender_estimate(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tender.revise_estimate",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={
+            actor,
+            "tender.revise_estimate",
+            "tender",
+            tender_id,
+            {
                 "estimated_value_cents": estimated_value_cents,
                 "win_probability_bp": win_probability_bp,
                 "deadline_date": deadline_date.isoformat() if deadline_date else None,
@@ -295,11 +295,11 @@ def add_checklist_item(
         item_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="tender.checklist_add",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"criterion": clean, "weight": weight},
+            actor,
+            "tender.checklist_add",
+            "tender",
+            tender_id,
+            {"criterion": clean, "weight": weight},
         )
         row = fetch_one(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item_id,))
         assert row is not None
@@ -360,11 +360,11 @@ def score_checklist_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tender.checklist_score",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"criterion": clean, "score": score},
+            actor,
+            "tender.checklist_score",
+            "tender",
+            tender_id,
+            {"criterion": clean, "score": score},
         )
         row = fetch_one(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item["id"],))
         assert row is not None
@@ -422,11 +422,11 @@ def _transition(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"tender.{target}",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={
+            actor,
+            f"tender.{target}",
+            "tender",
+            tender_id,
+            {
                 "submitted_on": submitted_on.isoformat() if submitted_on else None,
                 "decided_on": decided_on.isoformat() if decided_on else None,
                 "loss_reason": loss_reason,

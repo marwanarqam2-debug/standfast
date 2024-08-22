@@ -94,11 +94,11 @@ def record_training(
         record_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="training.record",
-            entity_type="training_record",
-            entity_id=record_id,
-            detail={
+            actor,
+            "training.record",
+            "training_record",
+            record_id,
+            {
                 "member": member["name"],
                 "title": clean_title,
                 "completed_on": completed_on.isoformat(),

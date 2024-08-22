@@ -128,11 +128,11 @@ def create_regime(
         regime_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="test_regime.create",
-            entity_type="test_regime",
-            entity_id=regime_id,
-            detail={"code": clean_code, "kind": clean_kind, "sku": sku, "category": clean_category},
+            actor,
+            "test_regime.create",
+            "test_regime",
+            regime_id,
+            {"code": clean_code, "kind": clean_kind, "sku": sku, "category": clean_category},
         )
         row = _regime_row(conn, regime_id)
     return row
@@ -169,14 +169,7 @@ def retire_regime(db: Database, *, actor: str, regime_id: int) -> Row:
             " retired_at = ? WHERE id = ?",
             (actor, db.now_iso(), regime_id),
         )
-        db.audit(
-            conn,
-            actor=actor,
-            action="test_regime.retire",
-            entity_type="test_regime",
-            entity_id=regime_id,
-            detail={"code": row["code"]},
-        )
+        db.audit(conn, actor, "test_regime.retire", "test_regime", regime_id, {"code": row["code"]})
         updated = _regime_row(conn, regime_id)
     return updated
 
@@ -343,11 +336,11 @@ def record_test(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="component_test.record",
-            entity_type="component_test",
-            entity_id=test_id,
-            detail={
+            actor,
+            "component_test.record",
+            "component_test",
+            test_id,
+            {
                 "reference": reference,
                 "sku": clean_sku,
                 "kind": clean_kind,

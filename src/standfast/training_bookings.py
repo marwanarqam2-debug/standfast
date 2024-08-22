@@ -125,11 +125,11 @@ def book_member(
         booking_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="training.book",
-            entity_type="training_booking",
-            entity_id=booking_id,
-            detail={
+            actor,
+            "training.book",
+            "training_booking",
+            booking_id,
+            {
                 "session_id": session_id,
                 "course": session["course_code"],
                 "member": member["name"],
@@ -173,11 +173,11 @@ def cancel_booking(db: Database, *, actor: str, booking_id: int, reason: str) ->
                 promoted = booking_row(conn, int(head["id"]))
         db.audit(
             conn,
-            actor=actor,
-            action="training.booking_cancel",
-            entity_type="training_booking",
-            entity_id=booking_id,
-            detail={
+            actor,
+            "training.booking_cancel",
+            "training_booking",
+            booking_id,
+            {
                 "member": booking["member_name"],
                 "course": booking["course_code"],
                 "reason": clean_reason,
