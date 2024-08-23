@@ -22,7 +22,7 @@ import sqlite3
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -404,14 +404,13 @@ def _require_location_in_scope(conn: sqlite3.Connection, stocktake: Row, locatio
 
 
 def _line_result(conn: sqlite3.Connection, stocktake: Row, line_id: int) -> Row:
-    line = fetch_one(
+    line = fetch_required(
         conn,
         "SELECT sl.*, c.sku, l.code AS location_code FROM stocktake_lines sl"
         " JOIN components c ON c.id = sl.component_id"
         " JOIN yard_locations l ON l.id = sl.location_id WHERE sl.id = ?",
         (line_id,),
     )
-    assert line is not None
     result: Row = {
         "stocktake_id": stocktake["id"],
         "reference": stocktake["reference"],

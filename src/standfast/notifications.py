@@ -20,7 +20,7 @@ from typing import Any
 
 from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.notification_templates import CHANNELS, render_template
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -117,10 +117,9 @@ def render_notification(
                 f"notification {notification_id} is {row['status']} and cannot render",
                 code="notification_render_locked",
             )
-        template = fetch_one(
+        template = fetch_required(
             conn, "SELECT * FROM notification_templates WHERE code = ?", (row["template_code"],)
         )
-        assert template is not None
         subject, body = render_template(
             str(template["subject"]),
             str(template["body"]),
@@ -253,8 +252,7 @@ def set_contact_preferences(
                 "notifications_opt_out": notifications_opt_out,
             },
         )
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
         return row
 
 

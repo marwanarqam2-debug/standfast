@@ -20,7 +20,7 @@ from standfast.billing import tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.suppliers import price_for, require_active_supplier, supplier_row
 from standfast.validate import (
     optional_text,
@@ -70,12 +70,11 @@ def purchase_order_row(conn: sqlite3.Connection, purchase_order_id: int) -> Row:
 
 
 def _recompute_totals(conn: sqlite3.Connection, purchase_order_id: int) -> None:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT tax_rate_basis_points FROM purchase_orders WHERE id = ?",
         (purchase_order_id,),
     )
-    assert row is not None
     subtotal_row = fetch_one(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS subtotal FROM purchase_order_lines"

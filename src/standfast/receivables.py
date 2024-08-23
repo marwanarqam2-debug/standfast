@@ -15,7 +15,7 @@ from datetime import date
 from standfast.customers import get_customer
 from standfast.errors import ValidationError
 from standfast.invoicing import INVOICE_STATUSES, enrich_invoice, invoice_lines, load_invoice
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_required
 
 
 def get_invoice(db: Database, invoice_id: int, *, as_of: date | None = None) -> Row:
@@ -81,7 +81,7 @@ def outstanding_balance_cents(conn: sqlite3.Connection, customer_id: int) -> int
     create headroom to run up debt on another, and drafts are not yet
     owed. Void invoices owe nothing by definition.
     """
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT COALESCE(SUM(MAX(balance, 0)), 0) AS outstanding FROM ("
         " SELECT i.total_cents"
@@ -92,7 +92,6 @@ def outstanding_balance_cents(conn: sqlite3.Connection, customer_id: int) -> int
         " FROM invoices i WHERE i.customer_id = ? AND i.status = 'issued')",
         (customer_id,),
     )
-    assert row is not None
     return int(row["outstanding"])
 
 

@@ -19,7 +19,7 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.purchasing import purchase_order_row
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor, require_positive_int, require_sku
 from standfast.yard_stock import expected_in_yards, located_quantity
 from standfast.yards import check_location_capacity, require_usable_location
@@ -149,8 +149,9 @@ def receive_purchase_order(
             location = require_usable_location(conn, location_id)
             check_location_capacity(location, sum(qty for _, qty in cleaned))
             for clean_sku, quantity in cleaned:
-                component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
-                assert component is not None
+                component = fetch_required(
+                    conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,)
+                )
                 located = located_quantity(conn, int(component["id"]), "serviceable")
                 expected_after = expected_in_yards(conn, component, "serviceable") + quantity
                 if located + quantity > expected_after:

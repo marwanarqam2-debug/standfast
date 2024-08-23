@@ -25,12 +25,12 @@ from standfast.contracts import contract_row, derived_status
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.invoicing import add_invoice_line, create_invoice, load_invoice
 from standfast.payments import issue_credit_note
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_date_range, require_non_negative_int
 
 
 def _spend(conn: sqlite3.Connection, contract_id: int, start: date, end: date) -> Row:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT COALESCE(SUM(i.subtotal_cents), 0) AS gross_cents,"
         " COALESCE(SUM((SELECT COALESCE(SUM(cn.amount_cents), 0) FROM credit_notes cn"
@@ -40,9 +40,8 @@ def _spend(conn: sqlite3.Connection, contract_id: int, start: date, end: date) -
         " AND i.issued_on >= ? AND i.issued_on <= ?",
         (contract_id, start.isoformat(), end.isoformat()),
     )
-    assert row is not None
     gross, credits = int(row["gross_cents"]), int(row["credit_cents"])
-    units = fetch_one(
+    units = fetch_required(
         conn,
         "SELECT COALESCE(SUM(hl.quantity), 0) AS units FROM hire_lines hl"
         " JOIN hires h ON h.id = hl.hire_id"
@@ -50,7 +49,6 @@ def _spend(conn: sqlite3.Connection, contract_id: int, start: date, end: date) -
         " AND h.start_date >= ? AND h.start_date <= ?",
         (contract_id, start.isoformat(), end.isoformat()),
     )
-    assert units is not None
     return {
         "gross_spend_cents": gross,
         "credit_notes_cents": credits,
@@ -238,8 +236,9 @@ def accrue_rebate(
                 "rebate_cents": preview["rebate_cents"],
             },
         )
-        row = fetch_one(conn, "SELECT * FROM contract_rebate_accruals WHERE id = ?", (accrual_id,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM contract_rebate_accruals WHERE id = ?", (accrual_id,)
+        )
         return row
 
 
@@ -318,8 +317,9 @@ def credit_accrual(
                 "rebate_cents": int(accrual["rebate_cents"]),
             },
         )
-        row = fetch_one(conn, "SELECT * FROM contract_rebate_accruals WHERE id = ?", (accrual_id,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM contract_rebate_accruals WHERE id = ?", (accrual_id,)
+        )
         row["credit_note_reference"] = credited["credit_note"]["reference"]
         return row
 

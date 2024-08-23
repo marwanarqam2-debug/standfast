@@ -18,7 +18,7 @@ from standfast.pricing import (
     apply_discount_bp,
     get_price_list,
 )
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -66,8 +66,9 @@ def set_duration_discount(
             None,
             {"min_weeks": min_weeks, "discount_basis_points": discount_basis_points},
         )
-        row = fetch_one(conn, "SELECT * FROM duration_discounts WHERE min_weeks = ?", (min_weeks,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM duration_discounts WHERE min_weeks = ?", (min_weeks,)
+        )
         return row
 
 
@@ -133,8 +134,7 @@ def resolve_rate(
             "customer_discount_basis_points": 0,
             "duration_discount_basis_points": 0,
         }
-    customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert customer is not None
+    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     base = int(component["weekly_hire_rate_cents"])
     source = "standard"
     price_list_id: int | None = None

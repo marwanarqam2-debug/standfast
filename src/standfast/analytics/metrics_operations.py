@@ -17,7 +17,7 @@ from datetime import date
 from typing import Any
 
 from standfast.hires import HIRE_STATUSES
-from standfast.store import Row, fetch_all, fetch_one
+from standfast.store import Row, fetch_all, fetch_required
 
 # Fixed literal table names chosen by this module, never input.
 _STATUS_TABLES: dict[str, tuple[str, ...]] = {
@@ -79,8 +79,7 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
 
 
 def _one(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> Row:
-    row = fetch_one(conn, sql, params)
-    assert row is not None  # aggregate without GROUP BY always returns a row
+    row = fetch_required(conn, sql, params)
     return row
 
 

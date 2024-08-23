@@ -18,7 +18,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor, require_non_negative_int, require_text
 from standfast.workshop import repair_order_row
 from standfast.workshop_costing import decrement_located, recompute_repair_costs
@@ -51,8 +51,9 @@ def _shelve_serviceable(
     """
     location = require_usable_location(conn, location_id)
     check_location_capacity(location, quantity)
-    component = fetch_one(conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],))
-    assert component is not None
+    component = fetch_required(
+        conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)
+    )
     located = located_quantity(conn, int(component["id"]), "serviceable")
     expected_after = expected_in_yards(conn, component, "serviceable") + quantity
     if located + quantity > expected_after:
@@ -99,10 +100,9 @@ def complete_repair_order(
                 code="repair_order_transition_invalid",
             )
         _check_completed_on(order, completed)
-        component = fetch_one(
+        component = fetch_required(
             conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)
         )
-        assert component is not None
         quantity = int(order["quantity"])
         if quantity > int(component["stock_damaged"]):
             raise ConflictError(
@@ -210,10 +210,9 @@ def scrap_repair_order(
                 code="repair_order_transition_invalid",
             )
         _check_completed_on(order, completed)
-        component = fetch_one(
+        component = fetch_required(
             conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)
         )
-        assert component is not None
         quantity = int(order["quantity"])
         if quantity > int(component["stock_damaged"]) or quantity > int(component["stock_total"]):
             raise ConflictError(

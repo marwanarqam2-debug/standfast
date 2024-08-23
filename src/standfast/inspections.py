@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 INSPECTION_RESULTS = ("pass", "fail", "advisory")
@@ -202,8 +202,9 @@ def resolve_defect(db: Database, *, actor: str, defect_id: int, note: str | None
             int(defect["inspection_id"]),
             {"defect_id": defect_id, "severity": defect["severity"]},
         )
-        updated = fetch_one(conn, "SELECT * FROM inspection_defects WHERE id = ?", (defect_id,))
-    assert updated is not None
+        updated = fetch_required(
+            conn, "SELECT * FROM inspection_defects WHERE id = ?", (defect_id,)
+        )
     return updated
 
 

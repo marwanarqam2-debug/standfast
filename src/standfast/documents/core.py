@@ -27,7 +27,7 @@ from standfast.errors import ConflictError, ValidationError
 from standfast.files import write_private_file
 from standfast.money import format_money
 from standfast.settings import company_profile
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor
 
 DOCUMENT_KINDS = (
@@ -264,8 +264,7 @@ def _allocate_number_conn(
         " ON CONFLICT(kind) DO NOTHING",
         (kind,),
     )
-    row = fetch_one(conn, "SELECT next_number FROM document_sequences WHERE kind = ?", (kind,))
-    assert row is not None
+    row = fetch_required(conn, "SELECT next_number FROM document_sequences WHERE kind = ?", (kind,))
     number = int(row["next_number"])
     conn.execute(
         "UPDATE document_sequences SET next_number = ? WHERE kind = ?",

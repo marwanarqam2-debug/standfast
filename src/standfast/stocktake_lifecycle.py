@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_non_negative_int, require_text
 
 
@@ -163,7 +163,7 @@ def record_recount(
                 "recount_quantity": quantity,
             },
         )
-        updated = fetch_one(
+        updated = fetch_required(
             conn,
             "SELECT sl.*, c.sku, l.code AS location_code,"
             " COALESCE(sl.recount_quantity, sl.counted_quantity) AS final_quantity"
@@ -171,7 +171,6 @@ def record_recount(
             " JOIN yard_locations l ON l.id = sl.location_id WHERE sl.id = ?",
             (line_id,),
         )
-        assert updated is not None
         return {
             "stocktake_id": stocktake_id,
             "reference": stocktake["reference"],

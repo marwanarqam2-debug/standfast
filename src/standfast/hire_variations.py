@@ -31,13 +31,12 @@ from standfast.billing import chargeable_weeks, quote_hire
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.hires import _hire_row, _lines, get_hire
 from standfast.receivables import outstanding_balance_cents
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor, require_sku, require_text
 
 
 def _credit_check(conn: sqlite3.Connection, hire: Row, *, end: date) -> None:
-    customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
-    assert customer is not None
+    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
     credit_limit = int(customer["credit_limit_cents"])
     if credit_limit <= 0:
         return
@@ -139,12 +138,11 @@ def vary_line_quantity(
             )
         increase = quantity - int(line["quantity"])
         if hire["status"] == "reserved" and increase > 0:
-            component = fetch_one(
+            component = fetch_required(
                 conn,
                 "SELECT * FROM component_availability WHERE id = ?",
                 (line["component_id"],),
             )
-            assert component is not None
             if increase > int(component["available"]):
                 raise ConflictError(
                     f"only {component['available']} unit(s) of {clean_sku} are "

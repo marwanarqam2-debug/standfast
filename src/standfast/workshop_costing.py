@@ -17,7 +17,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_positive_int, require_sku
 from standfast.workshop import repair_order_row
 
@@ -30,12 +30,11 @@ def labour_cost_cents(minutes: int, rate_cents_per_hour: int) -> int:
 
 
 def recompute_repair_costs(conn: sqlite3.Connection, repair_order_id: int) -> None:
-    order = fetch_one(
+    order = fetch_required(
         conn,
         "SELECT labour_minutes, labour_rate_cents_per_hour FROM repair_orders WHERE id = ?",
         (repair_order_id,),
     )
-    assert order is not None
     parts_row = fetch_one(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS parts FROM repair_parts"
