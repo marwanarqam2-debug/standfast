@@ -69,14 +69,7 @@ def create_yard(
             ),
         )
         yard_id = int(cursor.lastrowid or 0)
-        db.audit(
-            conn,
-            actor=actor,
-            action="yard.create",
-            entity_type="yard",
-            entity_id=yard_id,
-            detail={"name": clean_name},
-        )
+        db.audit(conn, actor, "yard.create", "yard", yard_id, {"name": clean_name})
         return _yard_row(conn, yard_id)
 
 
@@ -133,11 +126,11 @@ def set_yard_status(db: Database, *, actor: str, yard_id: int, status: str) -> R
         conn.execute("UPDATE yards SET status = ? WHERE id = ?", (clean_status, yard_id))
         db.audit(
             conn,
-            actor=actor,
-            action="yard.status",
-            entity_type="yard",
-            entity_id=yard_id,
-            detail={"from": yard["status"], "to": clean_status},
+            actor,
+            "yard.status",
+            "yard",
+            yard_id,
+            {"from": yard["status"], "to": clean_status},
         )
         return _yard_row(conn, yard_id)
 
@@ -220,11 +213,11 @@ def create_location(
         location_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="location.create",
-            entity_type="yard_location",
-            entity_id=location_id,
-            detail={"yard_id": yard_id, "code": clean_code, "kind": clean_kind},
+            actor,
+            "location.create",
+            "yard_location",
+            location_id,
+            {"yard_id": yard_id, "code": clean_code, "kind": clean_kind},
         )
         return _location_row(conn, location_id)
 
@@ -278,11 +271,11 @@ def set_location_status(db: Database, *, actor: str, location_id: int, status: s
         )
         db.audit(
             conn,
-            actor=actor,
-            action="location.status",
-            entity_type="yard_location",
-            entity_id=location_id,
-            detail={"code": location["code"], "from": location["status"], "to": clean_status},
+            actor,
+            "location.status",
+            "yard_location",
+            location_id,
+            {"code": location["code"], "from": location["status"], "to": clean_status},
         )
         return _location_row(conn, location_id)
 

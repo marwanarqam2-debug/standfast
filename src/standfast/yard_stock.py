@@ -171,11 +171,11 @@ def put_away(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component_location.put_away",
-            entity_type="component",
-            entity_id=int(component["id"]),
-            detail={
+            actor,
+            "component_location.put_away",
+            "component",
+            int(component["id"]),
+            {
                 "sku": clean_sku,
                 "location_id": location_id,
                 "location_code": location["code"],
@@ -273,11 +273,11 @@ def pick(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component_location.pick",
-            entity_type="component",
-            entity_id=int(component["id"]),
-            detail={
+            actor,
+            "component_location.pick",
+            "component",
+            int(component["id"]),
+            {
                 "sku": clean_sku,
                 "location_id": location_id,
                 "location_code": location["code"],
@@ -337,11 +337,11 @@ def move(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="component_location.move",
-            entity_type="component",
-            entity_id=int(component["id"]),
-            detail={
+            actor,
+            "component_location.move",
+            "component",
+            int(component["id"]),
+            {
                 "sku": clean_sku,
                 "from_location_id": from_location_id,
                 "from_code": source["code"],

@@ -185,11 +185,11 @@ def create_subscription(
         subscription_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="webhook.subscription_create",
-            entity_type="webhook_subscription",
-            entity_id=subscription_id,
-            detail={"name": clean_name, "url": clean_url, "event_types": clean_types},
+            actor,
+            "webhook.subscription_create",
+            "webhook_subscription",
+            subscription_id,
+            {"name": clean_name, "url": clean_url, "event_types": clean_types},
         )
         return subscription_row(conn, subscription_id)
 
@@ -242,11 +242,11 @@ def set_subscription_status(db: Database, *, actor: str, subscription_id: int, s
             )
         db.audit(
             conn,
-            actor=actor,
-            action="webhook.subscription_status",
-            entity_type="webhook_subscription",
-            entity_id=subscription_id,
-            detail={"name": current["name"], "status": clean_status},
+            actor,
+            "webhook.subscription_status",
+            "webhook_subscription",
+            subscription_id,
+            {"name": current["name"], "status": clean_status},
         )
         return subscription_row(conn, subscription_id)
 
@@ -293,11 +293,11 @@ def update_subscription(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="webhook.subscription_update",
-            entity_type="webhook_subscription",
-            entity_id=subscription_id,
-            detail={
+            actor,
+            "webhook.subscription_update",
+            "webhook_subscription",
+            subscription_id,
+            {
                 "name": current["name"],
                 "url_changed": clean_url is not None,
                 "event_types": clean_types,

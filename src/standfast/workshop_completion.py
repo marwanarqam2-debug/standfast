@@ -152,11 +152,11 @@ def complete_repair_order(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="component.repair",
-            entity_type="component",
-            entity_id=int(order["component_id"]),
-            detail={
+            actor,
+            "component.repair",
+            "component",
+            int(order["component_id"]),
+            {
                 "sku": order["sku"],
                 "quantity": quantity,
                 "repair_order": order["reference"],
@@ -165,11 +165,11 @@ def complete_repair_order(
         finished = repair_order_row(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.complete",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.complete",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "outcome": "repaired",
                 "completed_on": completed.isoformat(),
@@ -247,11 +247,11 @@ def scrap_repair_order(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="component.stock_adjust",
-            entity_type="component",
-            entity_id=int(order["component_id"]),
-            detail={
+            actor,
+            "component.stock_adjust",
+            "component",
+            int(order["component_id"]),
+            {
                 "sku": order["sku"],
                 "delta": -quantity,
                 "reason": f"scrapped on {order['reference']}: {clean_reason}",
@@ -260,11 +260,11 @@ def scrap_repair_order(
         finished = repair_order_row(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.scrap",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.scrap",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "outcome": "scrapped",
                 "reason": clean_reason,

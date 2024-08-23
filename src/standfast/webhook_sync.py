@@ -96,14 +96,7 @@ def sync_webhooks(db: Database, *, actor: str) -> Row:
             per_subscription.append(
                 {"subscription_id": int(raw["id"]), "name": raw["name"], "queued": queued}
             )
-        db.audit(
-            conn,
-            actor=actor,
-            action="webhook.sync",
-            entity_type="webhook_subscription",
-            entity_id=None,
-            detail={"queued": total},
-        )
+        db.audit(conn, actor, "webhook.sync", "webhook_subscription", None, {"queued": total})
         return {"queued": total, "subscriptions": per_subscription}
 
 
@@ -138,11 +131,11 @@ def queue_test_event(db: Database, *, actor: str, subscription_id: int) -> Row:
         event_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="webhook.test_queue",
-            entity_type="webhook_event",
-            entity_id=event_id,
-            detail={"subscription": subscription["name"]},
+            actor,
+            "webhook.test_queue",
+            "webhook_event",
+            event_id,
+            {"subscription": subscription["name"]},
         )
         return event_row(conn, event_id)
 

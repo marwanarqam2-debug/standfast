@@ -84,11 +84,11 @@ def create_crew(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="crew.create",
-            entity_type="crew",
-            entity_id=crew_id,
-            detail={"name": clean_name, "members": [m for m, _ in clean_members]},
+            actor,
+            "crew.create",
+            "crew",
+            crew_id,
+            {"name": clean_name, "members": [m for m, _ in clean_members]},
         )
         return _crew_row(conn, crew_id)
 
@@ -159,11 +159,11 @@ def add_crew_member(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="crew.member_add",
-            entity_type="crew",
-            entity_id=crew_id,
-            detail={
+            actor,
+            "crew.member_add",
+            "crew",
+            crew_id,
+            {
                 "member": clean_name,
                 "role": clean_role,
                 "hourly_rate_cents": hourly_rate_cents,
@@ -227,11 +227,11 @@ def set_member_rate(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="crew.member_rate",
-            entity_type="crew_member",
-            entity_id=member_id,
-            detail={
+            actor,
+            "crew.member_rate",
+            "crew_member",
+            member_id,
+            {
                 "member": member["name"],
                 "from_cents": member["hourly_rate_cents"],
                 "to_cents": hourly_rate_cents,
@@ -271,11 +271,11 @@ def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> R
         conn.execute("UPDATE crews SET status = ? WHERE id = ?", (clean_status, crew_id))
         db.audit(
             conn,
-            actor=actor,
-            action="crew.status",
-            entity_type="crew",
-            entity_id=crew_id,
-            detail={"from": crew["status"], "to": clean_status},
+            actor,
+            "crew.status",
+            "crew",
+            crew_id,
+            {"from": crew["status"], "to": clean_status},
         )
         return _crew_row(conn, crew_id)
 
@@ -353,11 +353,11 @@ def create_vehicle(
         vehicle_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="vehicle.create",
-            entity_type="vehicle",
-            entity_id=vehicle_id,
-            detail={
+            actor,
+            "vehicle.create",
+            "vehicle",
+            vehicle_id,
+            {
                 "registration": clean_reg,
                 "kind": clean_kind,
                 "payload_kg": payload_kg,
@@ -399,11 +399,11 @@ def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str
         conn.execute("UPDATE vehicles SET status = ? WHERE id = ?", (clean_status, vehicle_id))
         db.audit(
             conn,
-            actor=actor,
-            action="vehicle.status",
-            entity_type="vehicle",
-            entity_id=vehicle_id,
-            detail={"from": vehicle["status"], "to": clean_status},
+            actor,
+            "vehicle.status",
+            "vehicle",
+            vehicle_id,
+            {"from": vehicle["status"], "to": clean_status},
         )
         updated = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
     assert updated is not None

@@ -178,11 +178,11 @@ def add_repair_part(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.part_add",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.part_add",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "sku": clean_sku,
                 "quantity": quantity,
@@ -227,11 +227,11 @@ def remove_repair_part(db: Database, *, actor: str, repair_order_id: int, sku: s
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.part_remove",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.part_remove",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "sku": clean_sku,
                 "quantity": line["quantity"],
@@ -271,11 +271,11 @@ def log_labour(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.labour",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.labour",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "minutes": minutes,
                 "rate_cents_per_hour": rate_cents_per_hour,

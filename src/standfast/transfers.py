@@ -127,11 +127,11 @@ def create_transfer(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="transfer.create",
-            entity_type="transfer_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "transfer.create",
+            "transfer_order",
+            order_id,
+            {
                 "reference": reference,
                 "from_yard_id": from_yard_id,
                 "to_yard_id": to_yard_id,
@@ -228,11 +228,11 @@ def dispatch_transfer(db: Database, *, actor: str, order_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="transfer.dispatch",
-            entity_type="transfer_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "transfer.dispatch",
+            "transfer_order",
+            order_id,
+            {
                 "reference": order["reference"],
                 "total_quantity": order["total_quantity"],
             },
@@ -315,11 +315,11 @@ def receive_transfer(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="transfer.receive",
-            entity_type="transfer_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "transfer.receive",
+            "transfer_order",
+            order_id,
+            {
                 "reference": order["reference"],
                 "sku": line["sku"],
                 "pool": line["condition_pool"],
@@ -374,11 +374,11 @@ def declare_transfer_variance(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="transfer.variance",
-            entity_type="transfer_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "transfer.variance",
+            "transfer_order",
+            order_id,
+            {
                 "reference": order["reference"],
                 "sku": line["sku"],
                 "pool": line["condition_pool"],
@@ -407,10 +407,10 @@ def cancel_transfer(db: Database, *, actor: str, order_id: int, reason: str) -> 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="transfer.cancel",
-            entity_type="transfer_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "reason": clean_reason},
+            actor,
+            "transfer.cancel",
+            "transfer_order",
+            order_id,
+            {"reference": order["reference"], "reason": clean_reason},
         )
         return _order_row(conn, order_id)
