@@ -65,14 +65,7 @@ def test_nested_transaction_joins_outer(db: Database) -> None:
 
 def test_audit_records_actor(db: Database, actor: str) -> None:
     with db.transaction() as conn:
-        db.audit(
-            conn,
-            actor=actor,
-            action="customer.create",
-            entity_type="customer",
-            entity_id=1,
-            detail={"name": "Acme"},
-        )
+        db.audit(conn, actor, "customer.create", "customer", 1, {"name": "Acme"})
     with db.read() as conn:
         row = fetch_one(conn, "SELECT actor, action, detail FROM audit_log")
     assert row is not None
