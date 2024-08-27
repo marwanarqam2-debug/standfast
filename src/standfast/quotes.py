@@ -44,7 +44,7 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -102,14 +102,12 @@ def load_quote(conn: sqlite3.Connection, quote_id: int) -> Row:
 
 def recompute_quote_totals(conn: sqlite3.Connection, quote_id: int) -> None:
     """Re-derive subtotal/tax/total from the lines, inside the caller's tx."""
-    row = fetch_one(conn, "SELECT tax_rate_basis_points FROM quotes WHERE id = ?", (quote_id,))
-    assert row is not None
-    subtotal_row = fetch_one(
+    row = fetch_required(conn, "SELECT tax_rate_basis_points FROM quotes WHERE id = ?", (quote_id,))
+    subtotal_row = fetch_required(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS subtotal FROM quote_lines WHERE quote_id = ?",
         (quote_id,),
     )
-    assert subtotal_row is not None
     subtotal = int(subtotal_row["subtotal"])
     tax = tax_cents(subtotal, int(row["tax_rate_basis_points"]))
     conn.execute(

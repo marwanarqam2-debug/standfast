@@ -16,7 +16,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     parse_time,
@@ -308,13 +308,12 @@ def add_exception(
                 "reason": clean_reason,
             },
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT e.*, m.name AS member_name FROM availability_exceptions e"
             " JOIN crew_members m ON m.id = e.member_id WHERE e.id = ?",
             (exception_id,),
         )
-        assert row is not None
         return row
 
 

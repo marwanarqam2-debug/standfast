@@ -17,7 +17,7 @@ from fractions import Fraction
 from standfast.errors import NotFoundError, ValidationError
 from standfast.kpi import KPI_KEYS, get_snapshot, kpi_definition
 from standfast.money import round_half_up
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_required
 from standfast.validate import require_actor, require_date_range
 
 
@@ -57,8 +57,9 @@ def set_threshold(
             None,
             {"kpi_key": definition.key, "min_value": min_value, "max_value": max_value},
         )
-        row = fetch_one(conn, "SELECT * FROM kpi_thresholds WHERE kpi_key = ?", (definition.key,))
-    assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM kpi_thresholds WHERE kpi_key = ?", (definition.key,)
+        )
     row["unit"] = definition.unit
     return row
 

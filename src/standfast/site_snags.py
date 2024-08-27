@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.jobs import reschedule_job
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -144,14 +144,13 @@ def weather_delay_report(db: Database, *, date_from: date, date_to: date) -> Row
             " GROUP BY condition ORDER BY lost_minutes DESC, condition",
             (date_from.isoformat(), date_to.isoformat()),
         )
-        total = fetch_one(
+        total = fetch_required(
             conn,
             "SELECT COUNT(*) AS delays, COALESCE(SUM(lost_minutes), 0) AS lost_minutes,"
             " COUNT(DISTINCT job_id) AS jobs_affected FROM weather_delays"
             " WHERE delay_date BETWEEN ? AND ?",
             (date_from.isoformat(), date_to.isoformat()),
         )
-    assert total is not None
     return {
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),

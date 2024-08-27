@@ -23,7 +23,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -238,14 +238,13 @@ def set_price_list_item(
 
 
 def get_price_list_item(conn: sqlite3.Connection, price_list_id: int, sku: str) -> Row:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT i.*, c.sku FROM price_list_items i"
         " JOIN components c ON c.id = i.component_id"
         " WHERE i.price_list_id = ? AND c.sku = ?",
         (price_list_id, sku),
     )
-    assert row is not None
     return row
 
 
@@ -371,8 +370,7 @@ def set_customer_pricing(
                 "clear_price_list": clear_price_list,
             },
         )
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
         return row
 
 

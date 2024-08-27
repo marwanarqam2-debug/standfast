@@ -31,7 +31,7 @@ from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.references import assign_reference
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -276,8 +276,9 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
         _check_transition(hire, "reserved")
-        customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
-        assert customer is not None
+        customer = fetch_required(
+            conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],)
+        )
         if customer["status"] != "active":
             raise ConflictError(
                 f"customer {hire['customer_id']} is {customer['status']} and cannot reserve hires",
@@ -289,12 +290,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                 f"hire {hire['reference']} has no lines to reserve", code="hire_no_lines"
             )
         for line in lines:
-            component = fetch_one(
+            component = fetch_required(
                 conn,
                 "SELECT * FROM component_availability WHERE id = ?",
                 (line["component_id"],),
             )
-            assert component is not None
             if int(line["quantity"]) > int(component["available"]):
                 raise ConflictError(
                     f"only {component['available']} unit(s) of {line['sku']} are "

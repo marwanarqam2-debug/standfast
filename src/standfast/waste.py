@@ -18,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 WASTE_CATEGORIES = (
@@ -111,8 +111,7 @@ def create_stream(
         db.audit(
             conn, actor, "waste.stream_create", "waste_stream", stream_id, {"code": clean_code}
         )
-        row = fetch_one(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream_id,))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream_id,))
     return row
 
 
@@ -130,8 +129,7 @@ def set_stream_status(db: Database, *, actor: str, code: str, status: str) -> Ro
             int(stream["id"]),
             {"status": status},
         )
-        row = fetch_one(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream["id"],))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream["id"],))
     return row
 
 

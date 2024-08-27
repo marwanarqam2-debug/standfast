@@ -33,7 +33,7 @@ from fractions import Fraction
 from standfast.errors import ConflictError, NotFoundError
 from standfast.receivables import outstanding_balance_cents
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor
 
 _BAND_FACTORS: dict[str, Fraction] = {
@@ -144,14 +144,13 @@ def compute_credit(conn: sqlite3.Connection, customer_id: int, *, as_of: date) -
     score = timeliness + overdue_points + utilisation_points + tenure_points + volume_points
     band = band_for_score(score)
     recent_from = (as_of - timedelta(days=180)).isoformat()
-    recent = fetch_one(
+    recent = fetch_required(
         conn,
         "SELECT COALESCE(SUM(total_cents), 0) AS invoiced FROM invoices"
         " WHERE customer_id = ? AND status = 'issued'"
         "   AND issued_on > ? AND issued_on <= ?",
         (customer_id, recent_from, as_of.isoformat()),
     )
-    assert recent is not None
     invoiced_recent = int(recent["invoiced"])
     if invoiced_recent > 0:
         monthly = Fraction(invoiced_recent, 6)
@@ -221,8 +220,9 @@ def snapshot_credit(db: Database, *, actor: str, customer_id: int, as_of: date) 
             customer_id,
             {"score": result["score"], "band": result["band"], "as_of": as_of.isoformat()},
         )
-        row = fetch_one(conn, "SELECT * FROM credit_score_snapshots WHERE id = ?", (snapshot_id,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM credit_score_snapshots WHERE id = ?", (snapshot_id,)
+        )
         return row
 
 
@@ -250,7 +250,7 @@ def credit_watchlist(db: Database, *, as_of: date) -> list[Row]:
             reasons: list[str] = []
             if int(result["score"]) < watch_score:
                 reasons.append("score_below_watch")
-            overdue_now = fetch_one(
+            overdue_now = fetch_required(
                 conn,
                 "SELECT COUNT(*) AS n FROM invoices i"
                 " WHERE i.customer_id = ? AND i.status = 'issued' AND i.due_on < ?"
@@ -261,7 +261,6 @@ def credit_watchlist(db: Database, *, as_of: date) -> list[Row]:
                 "           WHERE cn.invoice_id = i.id) > 0",
                 (customer["id"], as_of.isoformat()),
             )
-            assert overdue_now is not None
             if int(overdue_now["n"]) > 0:
                 reasons.append("overdue_now")
             limit = int(result["credit_limit_cents"])

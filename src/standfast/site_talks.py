@@ -6,7 +6,7 @@ from datetime import date
 
 from standfast.errors import NotFoundError, ValidationError
 from standfast.site_ops import _require_member, _require_site
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 DIARY_CATEGORIES = (
@@ -178,13 +178,12 @@ def add_diary_entry(
             entry_id,
             {"site_id": site_id, "category": clean_category},
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT d.*, s.name AS site_name FROM site_diary_entries d"
             " JOIN sites s ON s.id = d.site_id WHERE d.id = ?",
             (entry_id,),
         )
-    assert row is not None
     return row
 
 

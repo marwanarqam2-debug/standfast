@@ -22,7 +22,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import optional_text, require_actor, require_sku, require_text
 
 TAGGED_STATUSES = ("in_yard", "on_hire", "damaged", "lost", "retired")
@@ -118,13 +118,12 @@ def register_tagged_unit(
             raise NotFoundError(
                 f"yard location {yard_location_id} does not exist", code="location_not_found"
             )
-        named = fetch_one(
+        named = fetch_required(
             conn,
             "SELECT COUNT(*) AS n FROM tagged_units"
             " WHERE component_id = ? AND status NOT IN ('lost', 'retired')",
             (component["id"],),
         )
-        assert named is not None
         pool = int(component["stock_total"]) - int(component["stock_lost"])
         if int(named["n"]) >= pool:
             raise ConflictError(
@@ -264,13 +263,12 @@ def scan_tagged_unit(
                     f"hire {hire['reference']} has no line for {unit['sku']}",
                     code="scan_no_hire_line",
                 )
-            already = fetch_one(
+            already = fetch_required(
                 conn,
                 "SELECT COUNT(*) AS n FROM tagged_units"
                 " WHERE hire_id = ? AND component_id = ? AND status = 'on_hire'",
                 (hire_id, component_id),
             )
-            assert already is not None
             if int(already["n"]) >= int(line["quantity"]):
                 raise ConflictError(
                     f"hire {hire['reference']} already holds {already['n']} tagged "
@@ -293,10 +291,9 @@ def scan_tagged_unit(
             new_status, new_hire = "in_yard", None
             new_location = yard_location_id if yard_location_id is not None else new_location
         elif clean_event == "damage":
-            component = fetch_one(
+            component = fetch_required(
                 conn, "SELECT * FROM component_availability WHERE id = ?", (component_id,)
             )
-            assert component is not None
             if int(component["owned_available"]) <= 0:
                 raise ConflictError(
                     f"no serviceable pooled unit of {unit['sku']} to mark damaged",
@@ -383,13 +380,12 @@ def register_tagged_range(
         )
         if component is None:
             raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
-        named = fetch_one(
+        named = fetch_required(
             conn,
             "SELECT COUNT(*) AS n FROM tagged_units"
             " WHERE component_id = ? AND status NOT IN ('lost', 'retired')",
             (component["id"],),
         )
-        assert named is not None
         pool = int(component["stock_total"]) - int(component["stock_lost"])
         if int(named["n"]) + count > pool:
             raise ConflictError(

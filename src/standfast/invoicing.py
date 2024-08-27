@@ -39,7 +39,7 @@ from standfast.customers import customer_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -76,7 +76,7 @@ def invoice_lines(conn: sqlite3.Connection, invoice_id: int) -> list[Row]:
 
 
 def _paid_and_credited(conn: sqlite3.Connection, invoice_id: int) -> tuple[int, int]:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT (SELECT COALESCE(SUM(amount_cents), 0) FROM payments"
         "        WHERE invoice_id = ?) AS paid,"
@@ -84,7 +84,6 @@ def _paid_and_credited(conn: sqlite3.Connection, invoice_id: int) -> tuple[int, 
         "        WHERE invoice_id = ?) AS credited",
         (invoice_id, invoice_id),
     )
-    assert row is not None
     return int(row["paid"]), int(row["credited"])
 
 
@@ -132,14 +131,12 @@ def load_invoice(conn: sqlite3.Connection, invoice_id: int, *, as_of: date | Non
 
 def recompute_invoice_totals(conn: sqlite3.Connection, invoice_id: int) -> None:
     """Re-derive subtotal/tax/total from the lines, inside the caller's tx."""
-    row = fetch_one(conn, "SELECT * FROM invoices WHERE id = ?", (invoice_id,))
-    assert row is not None
-    subtotal_row = fetch_one(
+    row = fetch_required(conn, "SELECT * FROM invoices WHERE id = ?", (invoice_id,))
+    subtotal_row = fetch_required(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS subtotal FROM invoice_lines WHERE invoice_id = ?",
         (invoice_id,),
     )
-    assert subtotal_row is not None
     subtotal = int(subtotal_row["subtotal"])
     tax = tax_cents(subtotal, int(row["tax_rate_basis_points"]))
     total = subtotal + tax - int(row["deposit_applied_cents"])

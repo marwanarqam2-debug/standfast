@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Sequence
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -364,8 +364,7 @@ def create_vehicle(
                 "volume_litres": volume_litres,
             },
         )
-        row = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
     return row
 
 
@@ -405,8 +404,7 @@ def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str
             vehicle_id,
             {"from": vehicle["status"], "to": clean_status},
         )
-        updated = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
-    assert updated is not None
+        updated = fetch_required(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
     return updated
 
 

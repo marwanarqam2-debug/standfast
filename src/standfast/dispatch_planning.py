@@ -27,7 +27,7 @@ from standfast.routing import (
     two_opt_order,
 )
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import parse_time, require_actor, require_choice
 
 ROUTE_STATUSES = ("draft", "confirmed", "completed", "cancelled")
@@ -69,8 +69,7 @@ def set_grid(
             record_id,
             {"x_metres": x_metres, "y_metres": y_metres},
         )
-        updated = fetch_one(conn, f"SELECT * FROM {table} WHERE id = ?", (record_id,))  # noqa: S608
-    assert updated is not None
+        updated = fetch_required(conn, f"SELECT * FROM {table} WHERE id = ?", (record_id,))  # noqa: S608
     return updated
 
 
