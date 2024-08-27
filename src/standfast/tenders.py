@@ -28,7 +28,7 @@ from fractions import Fraction
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents, round_half_up
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, filtered_rows
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 TENDER_STATUSES = ("draft", "submitted", "won", "lost", "withdrawn")
@@ -301,8 +301,7 @@ def add_checklist_item(
             tender_id,
             {"criterion": clean, "weight": weight},
         )
-        row = fetch_one(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item_id,))
         return row
 
 
@@ -366,8 +365,9 @@ def score_checklist_item(
             tender_id,
             {"criterion": clean, "score": score},
         )
-        row = fetch_one(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item["id"],))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item["id"],)
+        )
         return row
 
 

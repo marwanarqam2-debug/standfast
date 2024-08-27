@@ -24,7 +24,7 @@ from typing import Any
 from standfast.analytics.metrics import collect_metrics
 from standfast.errors import NotFoundError
 from standfast.money import round_half_up
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_date_range
 
 # (value, numerator, denominator); numerator/denominator only for ratios.
@@ -236,8 +236,7 @@ def list_kpi_definitions() -> list[Row]:
 
 
 def _snapshot_row(conn: sqlite3.Connection, snapshot_id: int) -> Row:
-    snapshot = fetch_one(conn, "SELECT * FROM kpi_snapshots WHERE id = ?", (snapshot_id,))
-    assert snapshot is not None
+    snapshot = fetch_required(conn, "SELECT * FROM kpi_snapshots WHERE id = ?", (snapshot_id,))
     values = fetch_all(
         conn,
         "SELECT kpi_key, value, numerator, denominator, unit FROM kpi_snapshot_values"

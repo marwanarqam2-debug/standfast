@@ -16,7 +16,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_one, fetch_required, filtered_rows, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -135,7 +135,7 @@ def get_component(db: Database, sku: str) -> Row:
         row = _component_by_sku(conn, clean_sku)
         if row is None:
             raise NotFoundError(f"component {clean_sku} does not exist", code="component_not_found")
-        tagged = fetch_one(
+        tagged = fetch_required(
             conn,
             "SELECT COUNT(*) AS total,"
             " SUM(CASE WHEN status = 'in_yard' THEN 1 ELSE 0 END) AS in_yard,"
@@ -144,7 +144,6 @@ def get_component(db: Database, sku: str) -> Row:
             "   AND status NOT IN ('lost', 'retired')",
             (row["id"],),
         )
-        assert tagged is not None
         row["tagged_units"] = int(tagged["total"])
         row["tagged_in_yard"] = int(tagged["in_yard"] or 0)
         row["tagged_on_hire"] = int(tagged["on_hire"] or 0)

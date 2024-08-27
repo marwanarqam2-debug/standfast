@@ -30,7 +30,7 @@ import sqlite3
 
 from standfast.components import component_row, stored_quantity
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_choice, require_positive_int, require_sku
 from standfast.yards import check_location_capacity, require_usable_location
 
@@ -103,13 +103,12 @@ def _movement_row(conn: sqlite3.Connection, component: Row, location_id: int, po
         (component["id"], location_id, pool),
     )
     if row is None:  # quantity reached zero and the row was removed
-        location = fetch_one(
+        location = fetch_required(
             conn,
             "SELECT l.code, l.yard_id, y.name AS yard_name FROM yard_locations l"
             " JOIN yards y ON y.id = l.yard_id WHERE l.id = ?",
             (location_id,),
         )
-        assert location is not None
         row = {
             "component_id": component["id"],
             "location_id": location_id,

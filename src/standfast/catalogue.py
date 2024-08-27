@@ -22,7 +22,7 @@ from standfast.customers import get_customer
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.receivables import outstanding_balance_cents
-from standfast.store import Database, Row, fetch_one, filtered_rows
+from standfast.store import Database, Row, fetch_one, fetch_required, filtered_rows
 from standfast.validate import (
     clean_email,
     contact_updates,
@@ -94,8 +94,7 @@ def create_customer(
         )
         customer_id = int(cursor.lastrowid or 0)
         db.audit(conn, actor, "customer.create", "customer", customer_id, {"name": clean_name})
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     return row
 
 
@@ -159,8 +158,7 @@ def update_customer(
         db.audit(
             conn, actor, "customer.update", "customer", customer_id, {"fields": sorted(updates)}
         )
-        updated = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert updated is not None
+        updated = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     return updated
 
 
@@ -201,8 +199,7 @@ def set_customer_status(db: Database, *, actor: str, customer_id: int, status: s
             customer_id,
             {"from": row["status"], "to": status},
         )
-        updated = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert updated is not None
+        updated = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     return updated
 
 
@@ -244,8 +241,7 @@ def create_site(
             site_id,
             {"customer_id": customer_id, "name": clean_name},
         )
-        row = fetch_one(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
     return row
 
 

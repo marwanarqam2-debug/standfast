@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from standfast.errors import StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_text
 
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -80,8 +80,7 @@ def lock_period(db: Database, *, actor: str, period_month: str, reason: str) -> 
             None,
             {"period_month": month, "reason": clean_reason},
         )
-        row = fetch_one(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
         return row
 
 
@@ -114,6 +113,5 @@ def unlock_period(db: Database, *, actor: str, period_month: str, reason: str) -
             None,
             {"period_month": month, "reason": clean_reason},
         )
-        row = fetch_one(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
         return row

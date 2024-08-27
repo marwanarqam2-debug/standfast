@@ -13,7 +13,7 @@ from string import Formatter
 from typing import Any
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_choice, require_text
 
 CHANNELS = ("email", "sms", "letter")
@@ -256,8 +256,9 @@ def create_template(
             template_id,
             {"code": clean_code, "channel": channel},
         )
-        row = fetch_one(conn, "SELECT * FROM notification_templates WHERE id = ?", (template_id,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM notification_templates WHERE id = ?", (template_id,)
+        )
         return row
 
 
@@ -316,8 +317,7 @@ def retire_template(db: Database, *, actor: str, code: str) -> Row:
             None,
             {"code": code},
         )
-        row = fetch_one(conn, "SELECT * FROM notification_templates WHERE code = ?", (code,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM notification_templates WHERE code = ?", (code,))
         return row
 
 
@@ -372,8 +372,7 @@ def update_template(
             int(template["id"]),
             {"code": code},
         )
-        row = fetch_one(
+        row = fetch_required(
             conn, "SELECT * FROM notification_templates WHERE id = ?", (template["id"],)
         )
-        assert row is not None
         return row

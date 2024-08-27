@@ -26,7 +26,7 @@ from standfast.delivery_load import assess_load
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.hire_returns import return_items
 from standfast.jobs import check_crew_vehicle
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_required
 from standfast.transport_charges import Tariff, calculate_charge
 from standfast.validate import optional_text, require_actor, require_sku, require_text
 
@@ -154,8 +154,7 @@ def load_delivery(
                 "loading must put at least one unit on the vehicle",
                 code="delivery_load_empty",
             )
-        vehicle = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (chosen_vehicle,))
-        assert vehicle is not None
+        vehicle = fetch_required(conn, "SELECT * FROM vehicles WHERE id = ?", (chosen_vehicle,))
         loaded_view = [
             {**line, "loaded_quantity": quantities[str(line["sku"])]} for line in delivery["lines"]
         ]

@@ -20,7 +20,7 @@ from standfast.errors import StateError, ValidationError
 from standfast.hire_variations import extend_hire
 from standfast.jobs import JOB_KINDS, schedule_job
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_required, filtered_rows, require_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
@@ -443,12 +443,11 @@ def convert_request(
 
 
 def request_counts(conn: sqlite3.Connection) -> Row:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT COUNT(*) AS total,"
         " SUM(CASE WHEN status IN ('new', 'triaged', 'scheduled') THEN 1 ELSE 0 END)"
         "   AS open_count"
         " FROM service_requests",
     )
-    assert row is not None
     return row

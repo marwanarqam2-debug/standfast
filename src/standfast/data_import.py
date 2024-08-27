@@ -51,7 +51,7 @@ from standfast.notifications import (
     set_contact_preferences,
 )
 from standfast.pricing import set_customer_pricing
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.suppliers import create_supplier, set_supplier_status, update_supplier
 from standfast.validate import require_actor, require_sku
 
@@ -461,10 +461,9 @@ def _update_existing(
     if fields:
         row = update_component(db, actor=actor, sku=str(existing["sku"]), **fields)
     if stock_fields:
-        availability = fetch_one(
+        availability = fetch_required(
             conn, "SELECT * FROM component_availability WHERE id = ?", (existing["id"],)
         )
-        assert availability is not None
         final = {key: stock_fields.get(key, int(availability[key])) for key in _STOCK_POOLS}
         _check_stock_pools(
             **final, committed=int(availability["committed"]), sku=str(existing["sku"])

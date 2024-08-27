@@ -22,7 +22,15 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    filtered_rows,
+    require_row,
+)
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 REVENUE_CATEGORIES = ("hire_revenue", "transport_revenue", "other_revenue")
@@ -226,12 +234,11 @@ def set_budget_line(
             budget_id,
             {"category": category, "month": month, "amount_cents": amount_cents},
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT * FROM budget_lines WHERE budget_id = ? AND category = ? AND month = ?",
             (budget_id, category, month),
         )
-        assert row is not None
         row["kind"] = category_kind(category)
         return row
 
@@ -291,13 +298,12 @@ def set_allocation(
         yard = fetch_one(conn, "SELECT id, name FROM yards WHERE id = ?", (yard_id,))
         if yard is None:
             raise NotFoundError(f"yard {yard_id} does not exist", code="yard_not_found")
-        others = fetch_one(
+        others = fetch_required(
             conn,
             "SELECT COALESCE(SUM(allocation_bp), 0) AS total FROM budget_allocations"
             " WHERE budget_id = ? AND yard_id != ?",
             (budget_id, yard_id),
         )
-        assert others is not None
         if int(others["total"]) + allocation_bp > 10000:
             raise ConflictError(
                 f"allocations would total {int(others['total']) + allocation_bp}bp,"
@@ -344,10 +350,9 @@ def _transition(db: Database, *, actor: str, budget_id: int, target: str) -> Row
                 code="budget_transition",
             )
         if target == "active":
-            lines = fetch_one(
+            lines = fetch_required(
                 conn, "SELECT COUNT(*) AS n FROM budget_lines WHERE budget_id = ?", (budget_id,)
             )
-            assert lines is not None
             if int(lines["n"]) == 0:
                 raise StateError("a budget with no lines cannot be activated", code="budget_empty")
             conn.execute(
