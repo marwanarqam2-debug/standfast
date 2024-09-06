@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
@@ -29,6 +29,7 @@ from standfast.validate import (
     require_choice,
     require_non_negative_int,
     require_sku,
+    require_status,
 )
 from standfast.yard_stock import CONDITION_POOLS
 
@@ -316,11 +317,12 @@ def record_count(
     require_non_negative_int(quantity, field="counted quantity")
     with db.transaction() as conn:
         stocktake = stocktake_row(conn, stocktake_id)
-        if stocktake["status"] not in ("open", "counting"):
-            raise StateError(
-                f"stocktake {stocktake['reference']} is {stocktake['status']} and takes no counts",
-                code="stocktake_not_counting",
-            )
+        require_status(
+            stocktake,
+            ("open", "counting"),
+            f"stocktake {stocktake['reference']} is {stocktake['status']} and takes no counts",
+            code="stocktake_not_counting",
+        )
         _require_location_in_scope(conn, stocktake, location_id)
         component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
         if component is None:

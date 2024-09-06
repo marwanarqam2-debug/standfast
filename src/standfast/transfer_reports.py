@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError
+from standfast.errors import ConflictError, NotFoundError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.transfers import create_transfer
-from standfast.validate import require_actor
+from standfast.validate import require_actor, require_status
 from standfast.yard_stock import allocate_serviceable
 
 
@@ -132,12 +132,13 @@ def hire_fulfilment_plan(db: Database, *, hire_id: int) -> Row:
         hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
         if hire is None:
             raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-        if hire["status"] not in ("draft", "reserved"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']}; fulfilment plans"
-                " are for draft or reserved hires",
-                code="fulfilment_hire_state_invalid",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved"),
+            f"hire {hire['reference']} is {hire['status']}; fulfilment plans"
+            " are for draft or reserved hires",
+            code="fulfilment_hire_state_invalid",
+        )
         lines = fetch_all(
             conn,
             "SELECT hl.quantity, c.id AS component_id, c.sku,"

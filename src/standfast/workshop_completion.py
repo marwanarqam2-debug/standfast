@@ -19,7 +19,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_required
-from standfast.validate import require_actor, require_non_negative_int, require_text
+from standfast.validate import require_actor, require_non_negative_int, require_status, require_text
 from standfast.workshop import repair_order_row
 from standfast.workshop_costing import decrement_located, recompute_repair_costs
 from standfast.yard_stock import expected_in_yards, located_quantity
@@ -204,11 +204,12 @@ def scrap_repair_order(
     completed = completed_on or date.today()
     with db.transaction() as conn:
         order = repair_order_row(conn, repair_order_id)
-        if order["status"] not in ("queued", "in_progress", "awaiting_parts"):
-            raise StateError(
-                f"repair order {order['reference']} is {order['status']} and cannot be scrapped",
-                code="repair_order_transition_invalid",
-            )
+        require_status(
+            order,
+            ("queued", "in_progress", "awaiting_parts"),
+            f"repair order {order['reference']} is {order['status']} and cannot be scrapped",
+            code="repair_order_transition_invalid",
+        )
         _check_completed_on(order, completed)
         component = fetch_required(
             conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)

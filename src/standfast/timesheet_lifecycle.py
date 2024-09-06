@@ -15,7 +15,7 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.timesheets import _timesheet_row, monday_of
-from standfast.validate import require_actor, require_text
+from standfast.validate import require_actor, require_status, require_text
 from standfast.workforce import _crew_row
 
 
@@ -23,12 +23,13 @@ def submit_timesheet(db: Database, *, actor: str, timesheet_id: int) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
         sheet = _timesheet_row(conn, timesheet_id)
-        if sheet["status"] not in ("draft", "rejected"):
-            raise StateError(
-                f"timesheet {timesheet_id} is {sheet['status']}; only draft or"
-                " rejected sheets can be submitted",
-                code="timesheet_transition_invalid",
-            )
+        require_status(
+            sheet,
+            ("draft", "rejected"),
+            f"timesheet {timesheet_id} is {sheet['status']}; only draft or"
+            " rejected sheets can be submitted",
+            code="timesheet_transition_invalid",
+        )
         if int(sheet["total_minutes"]) == 0:
             raise ConflictError(
                 f"timesheet {timesheet_id} has no entries; nothing to submit",

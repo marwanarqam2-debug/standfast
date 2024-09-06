@@ -25,6 +25,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_status,
     require_text,
 )
 
@@ -112,11 +113,12 @@ def render_notification(
     actor = require_actor(actor)
     with db.transaction() as conn:
         row = _notification_row(conn, notification_id)
-        if row["status"] not in ("queued", "rendered"):
-            raise StateError(
-                f"notification {notification_id} is {row['status']} and cannot render",
-                code="notification_render_locked",
-            )
+        require_status(
+            row,
+            ("queued", "rendered"),
+            f"notification {notification_id} is {row['status']} and cannot render",
+            code="notification_render_locked",
+        )
         template = fetch_required(
             conn, "SELECT * FROM notification_templates WHERE code = ?", (row["template_code"],)
         )

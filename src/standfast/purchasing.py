@@ -28,6 +28,7 @@ from standfast.validate import (
     require_choice,
     require_positive_int,
     require_sku,
+    require_status,
     require_tax_rate_basis_points,
     require_text,
 )
@@ -379,11 +380,12 @@ def cancel_purchase_order(
     cancelled = cancelled_on or date.today()
     with db.transaction() as conn:
         order = purchase_order_row(conn, purchase_order_id)
-        if order["status"] not in OPEN_PURCHASE_ORDER_STATUSES:
-            raise StateError(
-                f"purchase order {order['reference']} is {order['status']} and cannot be cancelled",
-                code="purchase_order_transition_invalid",
-            )
+        require_status(
+            order,
+            OPEN_PURCHASE_ORDER_STATUSES,
+            f"purchase order {order['reference']} is {order['status']} and cannot be cancelled",
+            code="purchase_order_transition_invalid",
+        )
         conn.execute(
             "UPDATE purchase_orders SET status = 'cancelled', cancelled_on = ?,"
             " cancel_reason = ? WHERE id = ?",

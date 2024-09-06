@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import require_actor, require_positive_int, require_sku
+from standfast.validate import require_actor, require_positive_int, require_sku, require_status
 from standfast.workshop import repair_order_row
 
 
@@ -100,11 +100,12 @@ def decrement_located(
 
 def _open_order(conn: sqlite3.Connection, repair_order_id: int, action: str) -> Row:
     order = repair_order_row(conn, repair_order_id)
-    if order["status"] not in ("in_progress", "awaiting_parts"):
-        raise StateError(
-            f"repair order {order['reference']} is {order['status']}; start it before {action}",
-            code="repair_order_transition_invalid",
-        )
+    require_status(
+        order,
+        ("in_progress", "awaiting_parts"),
+        f"repair order {order['reference']} is {order['status']}; start it before {action}",
+        code="repair_order_transition_invalid",
+    )
     return order
 
 

@@ -35,10 +35,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.settings import labour_limits
 from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import optional_text, require_actor, require_choice, require_positive_int
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_positive_int,
+    require_status,
+)
 from standfast.workforce import member_row
 
 ENTRY_KINDS = ("standard", "overtime", "travel", "training", "sick", "holiday")
@@ -170,12 +176,13 @@ def list_timesheets(
 
 
 def _require_editable(sheet: Row) -> None:
-    if sheet["status"] not in ("draft", "rejected"):
-        raise StateError(
-            f"timesheet {sheet['id']} is {sheet['status']}; entries can only"
-            " change while draft or rejected",
-            code="timesheet_not_editable",
-        )
+    require_status(
+        sheet,
+        ("draft", "rejected"),
+        f"timesheet {sheet['id']} is {sheet['status']}; entries can only"
+        " change while draft or rejected",
+        code="timesheet_not_editable",
+    )
 
 
 def _job_warnings(

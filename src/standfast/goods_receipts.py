@@ -16,11 +16,17 @@ import sqlite3
 from collections.abc import Sequence
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.purchasing import purchase_order_row
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import optional_text, require_actor, require_positive_int, require_sku
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_positive_int,
+    require_sku,
+    require_status,
+)
 from standfast.yard_stock import expected_in_yards, located_quantity
 from standfast.yards import check_location_capacity, require_usable_location
 
@@ -117,12 +123,12 @@ def receive_purchase_order(
         cleaned.append((clean_sku, quantity))
     with db.transaction() as conn:
         order = purchase_order_row(conn, purchase_order_id)
-        if order["status"] not in ("sent", "part_received"):
-            raise StateError(
-                f"purchase order {order['reference']} is {order['status']} "
-                "and cannot receive goods",
-                code="purchase_order_transition_invalid",
-            )
+        require_status(
+            order,
+            ("sent", "part_received"),
+            f"purchase order {order['reference']} is {order['status']} and cannot receive goods",
+            code="purchase_order_transition_invalid",
+        )
         if order["sent_on"] is not None and received.isoformat() < str(order["sent_on"]):
             raise ValidationError(
                 f"received date {received.isoformat()} is before the order was "

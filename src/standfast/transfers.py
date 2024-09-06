@@ -27,6 +27,7 @@ from standfast.validate import (
     require_choice,
     require_positive_int,
     require_sku,
+    require_status,
     require_text,
 )
 from standfast.yard_stock import CONDITION_POOLS, _decrement, _source_location
@@ -258,12 +259,13 @@ def _refresh_status(conn: sqlite3.Connection, db: Database, actor: str, order: R
 
 def _live_line(conn: sqlite3.Connection, order_id: int, line_id: int) -> tuple[Row, Row]:
     order = _order_row(conn, order_id)
-    if order["status"] not in ("dispatched", "part_received"):
-        raise StateError(
-            f"transfer {order['reference']} is {order['status']}; stock can only"
-            " be received or written off while dispatched or part-received",
-            code="transfer_transition_invalid",
-        )
+    require_status(
+        order,
+        ("dispatched", "part_received"),
+        f"transfer {order['reference']} is {order['status']}; stock can only"
+        " be received or written off while dispatched or part-received",
+        code="transfer_transition_invalid",
+    )
     for line in order["lines"]:
         if int(line["id"]) == line_id:
             return order, line

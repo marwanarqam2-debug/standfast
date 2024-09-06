@@ -16,7 +16,7 @@ from __future__ import annotations
 from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import require_actor, require_non_negative_int, require_text
+from standfast.validate import require_actor, require_non_negative_int, require_status, require_text
 
 
 def _needs_recount(stocktake: Row, line: Row) -> bool:
@@ -45,12 +45,12 @@ def submit_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
         stocktake = stocktake_row(conn, stocktake_id)
-        if stocktake["status"] not in ("open", "counting"):
-            raise StateError(
-                f"stocktake {stocktake['reference']} is {stocktake['status']} and "
-                "cannot be submitted",
-                code="stocktake_not_counting",
-            )
+        require_status(
+            stocktake,
+            ("open", "counting"),
+            f"stocktake {stocktake['reference']} is {stocktake['status']} and cannot be submitted",
+            code="stocktake_not_counting",
+        )
         lines = stocktake_line_rows(conn, stocktake_id)
         uncounted = [line for line in lines if line["counted_quantity"] is None]
         if uncounted:
@@ -193,12 +193,12 @@ def cancel_stocktake(db: Database, *, actor: str, stocktake_id: int, reason: str
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         stocktake = stocktake_row(conn, stocktake_id)
-        if stocktake["status"] not in ("open", "counting", "review"):
-            raise StateError(
-                f"stocktake {stocktake['reference']} is {stocktake['status']} and "
-                "cannot be cancelled",
-                code="stocktake_not_cancellable",
-            )
+        require_status(
+            stocktake,
+            ("open", "counting", "review"),
+            f"stocktake {stocktake['reference']} is {stocktake['status']} and cannot be cancelled",
+            code="stocktake_not_cancellable",
+        )
         conn.execute(
             "UPDATE stocktakes SET status = 'cancelled', cancelled_by = ?,"
             " cancelled_at = ?, cancel_reason = ? WHERE id = ?",
