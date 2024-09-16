@@ -18,10 +18,17 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import Callable
-from datetime import date
 from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
+from standfast.api_params import (
+    DOMAIN_ERROR,
+    INVALID_REQUEST,
+    METHOD_NOT_FOUND,
+    UNAUTHORIZED,
+    ApiError,
+    Params,
+)
 from standfast.components import get_component, list_components
 from standfast.errors import (
     ConflictError,
@@ -42,97 +49,10 @@ from standfast.testing_reports import due_report, overdue_report
 from standfast.training_bookings import book_member
 from standfast.training_courses import list_sessions
 from standfast.training_matrix import training_matrix
-from standfast.validate import parse_date, require_actor
+from standfast.validate import require_actor
 from standfast.webhook_reports import delivery_report
 from standfast.webhook_sync import list_events, sync_webhooks
 from standfast.webhooks import list_subscriptions
-
-PARSE_ERROR = -32700
-INVALID_REQUEST = -32600
-METHOD_NOT_FOUND = -32601
-INVALID_PARAMS = -32602
-UNAUTHORIZED = -32001
-DOMAIN_ERROR = -32002
-
-
-class ApiError(Exception):
-    """Transport-level failure with a JSON-RPC code and HTTP status."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        rpc_code: int,
-        http_status: int,
-        code: str,
-        exit_code: int | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.message = message
-        self.rpc_code = rpc_code
-        self.http_status = http_status
-        self.code = code
-        self.exit_code = exit_code
-
-
-def _invalid_params(message: str, code: str = "invalid_params") -> ApiError:
-    return ApiError(message, rpc_code=INVALID_PARAMS, http_status=400, code=code)
-
-
-class Params:
-    """Typed access to one params object; unknown fields refused."""
-
-    def __init__(self, raw: Any, allowed: tuple[str, ...]) -> None:
-        if raw is None:
-            raw = {}
-        if not isinstance(raw, dict):
-            raise _invalid_params("params must be an object")
-        unknown = sorted(set(raw) - set(allowed))
-        if unknown:
-            raise _invalid_params(f"unknown param(s): {', '.join(unknown)}", code="unknown_param")
-        self._raw: dict[str, Any] = raw
-
-    def _value(self, name: str) -> Any:
-        return self._raw.get(name)
-
-    def require_int(self, name: str) -> int:
-        value = self._value(name)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise _invalid_params(f"param {name} must be an integer")
-        return value
-
-    def optional_int(self, name: str) -> int | None:
-        if self._value(name) is None:
-            return None
-        return self.require_int(name)
-
-    def int_or(self, name: str, default: int) -> int:
-        value = self.optional_int(name)
-        return default if value is None else value
-
-    def require_str(self, name: str) -> str:
-        value = self._value(name)
-        if not isinstance(value, str) or not value.strip():
-            raise _invalid_params(f"param {name} must be a non-blank string")
-        return value
-
-    def optional_str(self, name: str) -> str | None:
-        if self._value(name) is None:
-            return None
-        return self.require_str(name)
-
-    def require_date(self, name: str) -> date:
-        value = self.require_str(name)
-        try:
-            return parse_date(value, field=name)
-        except ValidationError as exc:
-            raise _invalid_params(exc.message, code=exc.code) from None
-
-    def optional_date(self, name: str) -> date | None:
-        if self._value(name) is None:
-            return None
-        return self.require_date(name)
-
 
 Handler = Callable[[Database, Params, str], Any]
 

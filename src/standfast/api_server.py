@@ -22,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from standfast.api import PARSE_ERROR, dispatch_rpc
+from standfast.api import dispatch_rpc
+from standfast.api_params import PARSE_ERROR
 from standfast.errors import ValidationError
 from standfast.logsetup import get_logger
 from standfast.store import Database, Row
