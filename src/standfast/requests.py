@@ -26,6 +26,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_status,
     require_text,
 )
 
@@ -248,12 +249,13 @@ def _transition(
     actor = require_actor(actor)
     with db.transaction() as conn:
         row = _request_row(conn, request_id, as_of=as_of or date.today())
-        if row["status"] not in from_statuses:
-            raise StateError(
-                f"request {row['reference']} is {row['status']};"
-                f" {action} needs {'/'.join(from_statuses)}",
-                code="request_transition_invalid",
-            )
+        require_status(
+            row,
+            from_statuses,
+            f"request {row['reference']} is {row['status']};"
+            f" {action} needs {'/'.join(from_statuses)}",
+            code="request_transition_invalid",
+        )
         assignments = ", ".join(f"{column} = ?" for column in updates)
         conn.execute(
             f"UPDATE service_requests SET {assignments} WHERE id = ?",  # noqa: S608
@@ -364,11 +366,12 @@ def convert_request(
     actor = require_actor(actor)
     with db.transaction() as conn:
         row = _request_row(conn, request_id, as_of=date.today())
-        if row["status"] not in ("new", "triaged"):
-            raise StateError(
-                f"request {row['reference']} is {row['status']} and cannot convert",
-                code="request_transition_invalid",
-            )
+        require_status(
+            row,
+            ("new", "triaged"),
+            f"request {row['reference']} is {row['status']} and cannot convert",
+            code="request_transition_invalid",
+        )
         if row["scheduled_job_id"] is not None or row["converted_hire_id"] is not None:
             raise StateError(
                 f"request {row['reference']} has already converted",

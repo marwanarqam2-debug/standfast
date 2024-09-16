@@ -16,7 +16,7 @@ from datetime import date
 from standfast.erection import plan_row, step_row
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import optional_text, require_actor, require_text
+from standfast.validate import optional_text, require_actor, require_status, require_text
 
 
 def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
@@ -205,11 +205,12 @@ def skip_step(
     with db.transaction() as conn:
         step = step_row(conn, step_id)
         _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        if step["status"] not in ("pending", "in_progress"):
-            raise StateError(
-                f"step {step['sequence']} is {step['status']} and cannot be skipped",
-                code="erection_step_not_skippable",
-            )
+        require_status(
+            step,
+            ("pending", "in_progress"),
+            f"step {step['sequence']} is {step['status']} and cannot be skipped",
+            code="erection_step_not_skippable",
+        )
         if step["hold_point"]:
             raise ConflictError(
                 f"step {step['sequence']} is a hold point and cannot be skipped",
@@ -269,11 +270,12 @@ def cancel_plan(
     effective = as_of or date.today()
     with db.transaction() as conn:
         plan = plan_row(conn, plan_id, as_of=effective)
-        if plan["status"] not in ("draft", "active"):
-            raise StateError(
-                f"plan {plan['reference']} is {plan['status']} and cannot be cancelled",
-                code="erection_plan_not_cancellable",
-            )
+        require_status(
+            plan,
+            ("draft", "active"),
+            f"plan {plan['reference']} is {plan['status']} and cannot be cancelled",
+            code="erection_plan_not_cancellable",
+        )
         conn.execute(
             "UPDATE erection_plans SET status = 'cancelled', cancelled_by = ?,"
             " cancelled_at = ?, cancel_reason = ? WHERE id = ?",

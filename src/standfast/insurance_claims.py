@@ -17,7 +17,7 @@ from standfast.insurance import _policy_row
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows
-from standfast.validate import choice_or_none, require_actor, require_text
+from standfast.validate import choice_or_none, require_actor, require_status, require_text
 
 CLAIM_STATUSES = ("notified", "assessed", "settled", "rejected", "closed")
 OPEN_CLAIM_STATUSES = ("notified", "assessed")
@@ -185,11 +185,12 @@ def settle_claim(
         require_non_negative_cents(excess_applied_cents, field="excess applied")
     with db.transaction() as conn:
         claim = _claim_row(conn, claim_id)
-        if claim["status"] not in OPEN_CLAIM_STATUSES:
-            raise StateError(
-                f"claim {claim['reference']} is {claim['status']}; only an open claim can settle",
-                code="claim_state_invalid",
-            )
+        require_status(
+            claim,
+            OPEN_CLAIM_STATUSES,
+            f"claim {claim['reference']} is {claim['status']}; only an open claim can settle",
+            code="claim_state_invalid",
+        )
         if settled_on.isoformat() < str(claim["notified_on"]):
             raise ValidationError(
                 "settlement cannot predate notification", code="claim_dates_invalid"
@@ -243,12 +244,12 @@ def reject_claim(db: Database, *, actor: str, claim_id: int, reason: str) -> Row
     clean_reason = require_text(reason, field="rejection reason")
     with db.transaction() as conn:
         claim = _claim_row(conn, claim_id)
-        if claim["status"] not in OPEN_CLAIM_STATUSES:
-            raise StateError(
-                f"claim {claim['reference']} is {claim['status']}; only an open"
-                " claim can be rejected",
-                code="claim_state_invalid",
-            )
+        require_status(
+            claim,
+            OPEN_CLAIM_STATUSES,
+            f"claim {claim['reference']} is {claim['status']}; only an open claim can be rejected",
+            code="claim_state_invalid",
+        )
         conn.execute(
             "UPDATE insurance_claims SET status = 'rejected', rejection_reason = ? WHERE id = ?",
             (clean_reason, claim_id),
@@ -268,12 +269,13 @@ def close_claim(db: Database, *, actor: str, claim_id: int, closed_on: date) -> 
     actor = require_actor(actor)
     with db.transaction() as conn:
         claim = _claim_row(conn, claim_id)
-        if claim["status"] not in ("settled", "rejected"):
-            raise StateError(
-                f"claim {claim['reference']} is {claim['status']}; only a settled"
-                " or rejected claim can close",
-                code="claim_state_invalid",
-            )
+        require_status(
+            claim,
+            ("settled", "rejected"),
+            f"claim {claim['reference']} is {claim['status']}; only a settled"
+            " or rejected claim can close",
+            code="claim_state_invalid",
+        )
         if closed_on.isoformat() < str(claim["notified_on"]):
             raise ValidationError("closure cannot predate notification", code="claim_dates_invalid")
         conn.execute(

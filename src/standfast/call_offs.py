@@ -23,6 +23,7 @@ from standfast.validate import (
     require_date_range,
     require_positive_int,
     require_sku,
+    require_status,
     require_text,
 )
 
@@ -193,11 +194,12 @@ def cancel_call_off(db: Database, *, actor: str, order_id: int, reason: str) -> 
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         order = _order_row(conn, order_id)
-        if order["status"] not in ("draft", "placed"):
-            raise StateError(
-                f"call-off {order['reference']} is {order['status']} and cannot be cancelled",
-                code="call_off_transition_invalid",
-            )
+        require_status(
+            order,
+            ("draft", "placed"),
+            f"call-off {order['reference']} is {order['status']} and cannot be cancelled",
+            code="call_off_transition_invalid",
+        )
         conn.execute(
             "UPDATE call_off_orders SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
             (clean_reason, order_id),

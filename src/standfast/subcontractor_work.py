@@ -16,7 +16,7 @@ from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractors import _subcontractor_row, require_workable
-from standfast.validate import choice_or_none, require_actor, require_text
+from standfast.validate import choice_or_none, require_actor, require_status, require_text
 
 WORK_ORDER_STATUSES = ("issued", "in_progress", "completed", "cancelled")
 
@@ -162,11 +162,12 @@ def complete_work_order(db: Database, *, actor: str, work_order_id: int, complet
     actor = require_actor(actor)
     with db.transaction() as conn:
         order = _work_order_row(conn, work_order_id)
-        if order["status"] not in ("issued", "in_progress"):
-            raise StateError(
-                f"{order['reference']} is {order['status']}; only open work can be signed off",
-                code="work_order_state_invalid",
-            )
+        require_status(
+            order,
+            ("issued", "in_progress"),
+            f"{order['reference']} is {order['status']}; only open work can be signed off",
+            code="work_order_state_invalid",
+        )
         if actor == order["issued_by"]:
             raise StateError(
                 f"{order['reference']} was issued by {actor}; completion must be"
@@ -199,11 +200,12 @@ def cancel_work_order(db: Database, *, actor: str, work_order_id: int, reason: s
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         order = _work_order_row(conn, work_order_id)
-        if order["status"] not in ("issued", "in_progress"):
-            raise StateError(
-                f"{order['reference']} is {order['status']}; only open work can be cancelled",
-                code="work_order_state_invalid",
-            )
+        require_status(
+            order,
+            ("issued", "in_progress"),
+            f"{order['reference']} is {order['status']}; only open work can be cancelled",
+            code="work_order_state_invalid",
+        )
         conn.execute(
             "UPDATE subcontractor_work_orders SET status = 'cancelled',"
             " cancel_reason = ? WHERE id = ?",

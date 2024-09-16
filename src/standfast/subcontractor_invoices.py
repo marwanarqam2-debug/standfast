@@ -17,7 +17,7 @@ from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractor_work import _work_order_row
-from standfast.validate import choice_or_none, require_actor, require_text
+from standfast.validate import choice_or_none, require_actor, require_status, require_text
 
 SUB_INVOICE_STATUSES = ("received", "matched", "disputed", "approved", "paid", "rejected")
 
@@ -134,12 +134,13 @@ def match_invoice(db: Database, *, actor: str, invoice_id: int, tolerance_cents:
     require_non_negative_cents(tolerance_cents, field="tolerance")
     with db.transaction() as conn:
         invoice = _invoice_row(conn, invoice_id)
-        if invoice["status"] not in ("received", "disputed"):
-            raise StateError(
-                f"{invoice['reference']} is {invoice['status']}; only a received"
-                " or disputed invoice can be matched",
-                code="sub_invoice_state_invalid",
-            )
+        require_status(
+            invoice,
+            ("received", "disputed"),
+            f"{invoice['reference']} is {invoice['status']}; only a received"
+            " or disputed invoice can be matched",
+            code="sub_invoice_state_invalid",
+        )
         variance = int(invoice["amount_cents"]) - int(invoice["agreed_price_cents"])
         if invoice["work_order_status"] != "completed":
             status, reason = (
