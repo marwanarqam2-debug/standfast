@@ -29,7 +29,13 @@ from standfast.hire_purchase import (
 )
 from standfast.hire_purchase_math import settlement_figure
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_status,
+    require_text,
+)
 
 
 def transfer_ownership(conn: sqlite3.Connection, agreement_id: int) -> None:
@@ -168,11 +174,12 @@ def record_payment(
                     code="hp_overpayment",
                 )
         else:
-            if agreement["status"] not in ("active", "defaulted"):
-                raise StateError(
-                    f"instalments need an active agreement (this is {agreement['status']})",
-                    code="hp_not_active",
-                )
+            require_status(
+                agreement,
+                ("active", "defaulted"),
+                f"instalments need an active agreement (this is {agreement['status']})",
+                code="hp_not_active",
+            )
             if paid_on < date.fromisoformat(str(agreement["start_on"])):
                 raise ValidationError(
                     "instalment payment predates the agreement start",
@@ -336,11 +343,12 @@ def settlement_quote(db: Database, agreement_id: int, *, as_of: date) -> Row:
     """Early-settlement figure without changing anything."""
     with db.read() as conn:
         agreement = agreement_row(conn, agreement_id)
-        if agreement["status"] not in ("active", "defaulted"):
-            raise StateError(
-                f"settlement needs an active agreement (this is {agreement['status']})",
-                code="hp_not_active",
-            )
+        require_status(
+            agreement,
+            ("active", "defaulted"),
+            f"settlement needs an active agreement (this is {agreement['status']})",
+            code="hp_not_active",
+        )
         figure = settlement_figure(_schedule(conn, agreement_id), as_of=as_of)
         return {
             "agreement_id": agreement_id,
@@ -364,11 +372,12 @@ def settle_agreement(
     method = require_choice(method, PAYMENT_METHODS, field="payment method")
     with db.transaction() as conn:
         agreement = agreement_row(conn, agreement_id)
-        if agreement["status"] not in ("active", "defaulted"):
-            raise StateError(
-                f"settlement needs an active agreement (this is {agreement['status']})",
-                code="hp_not_active",
-            )
+        require_status(
+            agreement,
+            ("active", "defaulted"),
+            f"settlement needs an active agreement (this is {agreement['status']})",
+            code="hp_not_active",
+        )
         figure = settlement_figure(_schedule(conn, agreement_id), as_of=settled_on)
         amount = int(figure["settlement_cents"])
         if amount > 0:

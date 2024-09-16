@@ -20,6 +20,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_status,
     require_text,
 )
 
@@ -300,11 +301,12 @@ def _snag_transition(
         notes = require_text(notes or "", field="reject reason")
     with db.transaction() as conn:
         row = _snag_row(conn, snag_id)
-        if row["status"] not in sources:
-            raise StateError(
-                f"snag {row['reference']} is {row['status']}; cannot {action}",
-                code="snag_state",
-            )
+        require_status(
+            row,
+            sources,
+            f"snag {row['reference']} is {row['status']}; cannot {action}",
+            code="snag_state",
+        )
         if action == "verify" and actor == row["rectified_by"]:
             raise ConflictError(
                 "the person who rectified a snag cannot verify it",

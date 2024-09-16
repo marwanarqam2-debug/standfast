@@ -24,7 +24,13 @@ from datetime import date, timedelta
 from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_status,
+    require_text,
+)
 
 PERMIT_KINDS = (
     "working_at_height",
@@ -259,11 +265,12 @@ def _close_permit(db: Database, *, actor: str, permit_id: int, status: str, reas
     with db.transaction() as conn:
         row = permit_row(conn, permit_id)
         allowed = ("pending",) if status == "cancelled" else ("pending", "approved")
-        if row["status"] not in allowed:
-            raise StateError(
-                f"permit {row['reference']} is {row['status']} and cannot become {status}",
-                code="permit_transition_invalid",
-            )
+        require_status(
+            row,
+            allowed,
+            f"permit {row['reference']} is {row['status']} and cannot become {status}",
+            code="permit_transition_invalid",
+        )
         conn.execute(
             "UPDATE permits SET status = ?, cancel_reason = ? WHERE id = ?",
             (status, clean_reason, permit_id),

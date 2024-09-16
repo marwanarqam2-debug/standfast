@@ -28,7 +28,7 @@ from standfast.routing import (
 )
 from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import parse_time, require_actor, require_choice
+from standfast.validate import parse_time, require_actor, require_choice, require_status
 
 ROUTE_STATUSES = ("draft", "confirmed", "completed", "cancelled")
 
@@ -245,11 +245,12 @@ def plan_route(
         stops: list[tuple[Row, str, GridPoint]] = []
         for delivery_id in delivery_ids:
             delivery = _require_delivery_on_date(conn, delivery_id, plan_date)
-            if delivery["status"] not in ("planned", "loaded"):
-                raise StateError(
-                    f"delivery {delivery['reference']} is {delivery['status']}",
-                    code="route_delivery_state",
-                )
+            require_status(
+                delivery,
+                ("planned", "loaded"),
+                f"delivery {delivery['reference']} is {delivery['status']}",
+                code="route_delivery_state",
+            )
             routed = fetch_one(
                 conn, "SELECT route_plan_id FROM route_stops WHERE delivery_id = ?", (delivery_id,)
             )

@@ -24,7 +24,7 @@ import sqlite3
 from datetime import date
 
 from standfast.components import component_row
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -34,6 +34,7 @@ from standfast.validate import (
     require_choice,
     require_positive_int,
     require_sku,
+    require_status,
     require_text,
 )
 
@@ -299,11 +300,12 @@ def list_repair_orders(
 
 
 def _transition(order: Row, allowed: tuple[str, ...], action: str) -> None:
-    if order["status"] not in allowed:
-        raise StateError(
-            f"repair order {order['reference']} is {order['status']} and cannot {action}",
-            code="repair_order_transition_invalid",
-        )
+    require_status(
+        order,
+        allowed,
+        f"repair order {order['reference']} is {order['status']} and cannot {action}",
+        code="repair_order_transition_invalid",
+    )
 
 
 def start_repair_order(

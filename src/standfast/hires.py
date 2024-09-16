@@ -38,6 +38,7 @@ from standfast.validate import (
     require_date_range,
     require_positive_int,
     require_sku,
+    require_status,
 )
 
 HIRE_STATUSES = ("draft", "reserved", "on_hire", "off_hired", "closed", "cancelled")
@@ -168,12 +169,13 @@ def add_line(
         require_non_negative_cents(weekly_rate_cents, field="weekly rate")
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] not in ("draft", "reserved"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']}; lines can only change "
-                "while draft or reserved",
-                code="hire_lines_locked",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved"),
+            f"hire {hire['reference']} is {hire['status']}; lines can only change "
+            "while draft or reserved",
+            code="hire_lines_locked",
+        )
         component = fetch_one(
             conn, "SELECT * FROM component_availability WHERE sku = ?", (clean_sku,)
         )
@@ -246,12 +248,13 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
     clean_sku = require_sku(sku)
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] not in ("draft", "reserved"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']}; lines can only be "
-                "removed while draft or reserved",
-                code="hire_lines_locked",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved"),
+            f"hire {hire['reference']} is {hire['status']}; lines can only be "
+            "removed while draft or reserved",
+            code="hire_lines_locked",
+        )
         cursor = conn.execute(
             "DELETE FROM hire_lines WHERE hire_id = ? AND component_id ="
             " (SELECT id FROM components WHERE sku = ?)",

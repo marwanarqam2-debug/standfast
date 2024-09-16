@@ -20,9 +20,9 @@ from standfast.dispatch_planning import (
     plan_route,
     set_grid,
 )
-from standfast.errors import ConflictError, StateError
+from standfast.errors import ConflictError
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import require_actor, require_text
+from standfast.validate import require_actor, require_status, require_text
 
 __all__ = [
     "ROUTE_STATUSES",
@@ -52,11 +52,12 @@ def _transition(
         reason = require_text(reason or "", field="cancel reason")
     with db.transaction() as conn:
         row = _route_row(conn, route_id)
-        if row["status"] not in sources:
-            raise StateError(
-                f"route {row['reference']} is {row['status']}; cannot {action}",
-                code="route_state",
-            )
+        require_status(
+            row,
+            sources,
+            f"route {row['reference']} is {row['status']}; cannot {action}",
+            code="route_state",
+        )
         if action == "confirm":
             delivery_ids = [int(stop["delivery_id"]) for stop in row["stops"]]
             vehicle = None
@@ -164,11 +165,12 @@ def replan_route(
     """
     actor = require_actor(actor)
     current = get_route(db, route_id)
-    if current["status"] not in ("draft", "confirmed"):
-        raise StateError(
-            f"route {current['reference']} is {current['status']}; cannot replan",
-            code="route_state",
-        )
+    require_status(
+        current,
+        ("draft", "confirmed"),
+        f"route {current['reference']} is {current['status']}; cannot replan",
+        code="route_state",
+    )
     delivery_ids = [int(stop["delivery_id"]) for stop in current["stops"]]
     cancel_route(db, actor=actor, route_id=route_id, reason=reason)
     return plan_route(

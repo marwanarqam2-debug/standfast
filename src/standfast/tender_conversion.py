@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.errors import ConflictError, StateError
+from standfast.errors import ConflictError
 from standfast.quotes import create_quote
 from standfast.store import Database, Row
 from standfast.tenders import _tender_row
-from standfast.validate import require_actor
+from standfast.validate import require_actor, require_status
 
 
 def convert_tender_to_quote(
@@ -31,11 +31,12 @@ def convert_tender_to_quote(
     actor = require_actor(actor)
     with db.transaction() as conn:
         tender = _tender_row(conn, tender_id)
-        if tender["status"] not in ("draft", "submitted", "won"):
-            raise StateError(
-                f"tender {tender_id} is {tender['status']}; it cannot be quoted",
-                code="tender_not_quotable",
-            )
+        require_status(
+            tender,
+            ("draft", "submitted", "won"),
+            f"tender {tender_id} is {tender['status']}; it cannot be quoted",
+            code="tender_not_quotable",
+        )
         if tender["converted_quote_id"] is not None:
             raise ConflictError(
                 f"tender {tender_id} already converted to quote {tender['converted_quote_id']}",

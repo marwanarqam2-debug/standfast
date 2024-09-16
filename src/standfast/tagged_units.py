@@ -23,7 +23,13 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
-from standfast.validate import optional_text, require_actor, require_sku, require_text
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_sku,
+    require_status,
+    require_text,
+)
 
 TAGGED_STATUSES = ("in_yard", "on_hire", "damaged", "lost", "retired")
 SCAN_EVENTS = ("register", "out", "in", "inspection", "damage", "lost", "found", "retire")
@@ -226,11 +232,12 @@ def scan_tagged_unit(
     clean_notes = optional_text(notes, field="notes")
     with db.transaction() as conn:
         unit = unit_row(conn, unit_id)
-        if unit["status"] not in _ALLOWED[clean_event]:
-            raise StateError(
-                f"unit {unit['code']} is {unit['status']}; cannot scan {clean_event}",
-                code="scan_transition_invalid",
-            )
+        require_status(
+            unit,
+            _ALLOWED[clean_event],
+            f"unit {unit['code']} is {unit['status']}; cannot scan {clean_event}",
+            code="scan_transition_invalid",
+        )
         component_id = int(unit["component_id"])
         new_status = str(unit["status"])
         new_hire: int | None = unit["hire_id"]
@@ -247,12 +254,13 @@ def scan_tagged_unit(
             hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
             if hire is None:
                 raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-            if hire["status"] not in ("reserved", "on_hire"):
-                raise StateError(
-                    f"hire {hire['reference']} is {hire['status']}; units go out on "
-                    "reserved or on-hire hires",
-                    code="scan_hire_not_live",
-                )
+            require_status(
+                hire,
+                ("reserved", "on_hire"),
+                f"hire {hire['reference']} is {hire['status']}; units go out on "
+                "reserved or on-hire hires",
+                code="scan_hire_not_live",
+            )
             line = fetch_one(
                 conn,
                 "SELECT quantity FROM hire_lines WHERE hire_id = ? AND component_id = ?",

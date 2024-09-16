@@ -45,6 +45,7 @@ from standfast.validate import (
     require_actor,
     require_payment_terms_days,
     require_positive_int,
+    require_status,
     require_tax_rate_basis_points,
     require_text,
 )
@@ -150,11 +151,12 @@ def check_hire_billable(conn: sqlite3.Connection, hire_id: int) -> Row:
     hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
     if hire is None:
         raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-    if hire["status"] not in _BILLABLE_HIRE_STATUSES:
-        raise StateError(
-            f"hire {hire['reference']} is {hire['status']} and cannot be invoiced",
-            code="invoice_hire_not_billable",
-        )
+    require_status(
+        hire,
+        _BILLABLE_HIRE_STATUSES,
+        f"hire {hire['reference']} is {hire['status']} and cannot be invoiced",
+        code="invoice_hire_not_billable",
+    )
     live = fetch_one(
         conn,
         "SELECT reference FROM invoices WHERE hire_id = ? AND status != 'void' ORDER BY id",

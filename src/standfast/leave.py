@@ -22,6 +22,7 @@ from standfast.validate import (
     parse_time,
     require_actor,
     require_choice,
+    require_status,
     require_text,
     require_time_range,
 )
@@ -174,11 +175,12 @@ def cancel_leave(db: Database, *, actor: str, leave_id: int, reason: str) -> Row
     clean_reason = require_text(reason, field="cancellation reason")
     with db.transaction() as conn:
         leave = _leave_row(conn, leave_id)
-        if leave["status"] not in ("pending", "approved"):
-            raise StateError(
-                f"leave record {leave_id} is {leave['status']} and cannot be cancelled",
-                code="leave_transition_invalid",
-            )
+        require_status(
+            leave,
+            ("pending", "approved"),
+            f"leave record {leave_id} is {leave['status']} and cannot be cancelled",
+            code="leave_transition_invalid",
+        )
         conn.execute(
             "UPDATE leave_records SET status = 'cancelled', decision_reason = ? WHERE id = ?",
             (clean_reason, leave_id),
