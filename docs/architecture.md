@@ -6,281 +6,45 @@ local API server and webhook dispatch, both operator-invoked.
 
 ## Layers
 
-```
-cli.py          parse, dispatch via the registry, format text or JSON
-cli_system.py   init, health, core reports, audit commands
-cli_args.py     shared optional-date argument parsing
-cli_core.py     customer, site, component, stock and hire commands
-cli_ops.py      crew, vehicle, job and inspection commands
-cli_invoicing.py invoice, payment, ageing, exposure, statement commands
-cli_quotes.py   quote and metrics commands
-cli_design.py   design take-offs (all kinds) and saved designs
-cli_yards.py    yard, location, component-location and yard report commands
-cli_deliveries.py delivery planning and lifecycle commands
-cli_purchasing.py supplier, purchase order and receipt commands
-cli_workshop.py repair order and workshop report commands
-cli_maintenance.py maintenance schedule and service commands
-cli_certifications.py certification types, requirements, cards, training
-cli_permits.py  permit and risk-assessment commands
-cli_incidents.py incident, corrective-action and safety report commands
-cli_data.py     export and import commands
-cli_backup.py   backup, verify, restore and restore-token commands
-cli_stocktake.py stocktake count, recount, variance and approval commands
-cli_settings.py settings get/set/list commands
-cli_analytics.py analytics report commands
-cli_documents.py document render/save commands
-cli_pricing.py  price list, discount, bulk-adjust, margin commands
-cli_notifications.py template, outbox, generator commands
-cli_labour.py   timesheet, leave, availability, labour report commands
-cli_planner.py  planner slot/suggest and day/week board commands
-cli_transfers.py transfer order and yard report commands
-cli_forecasting.py forecast and stock-out risk commands
-cli_contracts.py contract, rebate and call-off commands
-cli_assets.py   asset register and depreciation commands
-cli_insurance.py policy, claim and cover report commands
-cli_subcontractors.py firm, work order and sub-invoice commands
-cli_cross_hire.py cross-hire order and report commands
-cli_dispatch.py grid, route and fuel commands
-cli_sites.py    induction, access, toolbox, diary, weather, snag commands
-cli_budgets.py  budget, costing and variance/margin report commands
-cli_tenders.py  tender, checklist and pipeline report commands
-cli_registry.py the command-group table the parser registers/dispatches
-cli_format.py   text/JSON output formatting
-catalogue.py    customers and sites (re-exports components)
-components.py   component catalogue and stock pools
-hires.py        hire lifecycle and stock commitment
-hire_returns.py hire returns accounting (returned/damaged/lost)
-invoicing.py    invoice lifecycle: draft, issue, void, derived status
-hire_invoicing.py translating a hire into invoice lines
-payments.py     payments and credit notes against issued invoices
-receivables.py  balances, ageing, overdue invoices, statements
-billing.py      pure money arithmetic (weekly hire, damage, loss, tax)
-design.py       facade spec validation and component count formulas
-design_geometry.py shared dimension parsing and geometry rules
-design_assembly.py one take-off assembly for every design kind
-design_structures.py birdcage, stair tower and loading bay take-offs
-design_special.py cantilever (ballast) and chimney saddle take-offs
-design_kinds.py kind registry: compute any take-off from a spec
-designs.py      saved designs: revision, compare, traceability
-takeoff.py      facade take-off shape over the shared assembly
-doctor.py       deep consistency checks beyond health
-quotes.py       quote creation, lines and pricing
-quote_lifecycle.py quote send/accept/reject/expire transitions
-quote_conversion.py conversion to hires and the funnel report
-quote_design.py design take-off items mapped to catalogue SKUs
-yards.py        yards and bay/rack/quarantine locations with capacity
-yard_stock.py   put-away, pick and move under quantity conservation
-deliveries.py   delivery, collection and transfer planning
-delivery_conflicts.py vehicle/driver double-booking across diary and trips
-delivery_load.py payload+volume assessment and multi-trip splits
-delivery_lifecycle.py load, unload, dispatch, proof of delivery
-delivery_amendments.py reschedule, fail, cancel
-delivery_note.py delivery note structured data (rendering: documents)
-transport_charges.py base + distance + waiting charge arithmetic
-suppliers.py    suppliers and per-component price lists
-purchasing.py   purchase order drafting, sending, cancelling
-goods_receipts.py partial receipts, over-receipt refusal, put-away
-workshop.py     repair orders claiming the damaged pool
-workshop_costing.py parts consumption and labour costing
-workshop_completion.py complete-as-repaired and scrap write-off
-maintenance.py  service schedules, records, safety-critical block
-certification_types.py card types and job-kind/role requirements
-certifications.py crew cards: grant, renew, revoke, derived status
-eligibility.py  crew eligibility for a job kind on a date, named gaps
-training.py     training records and refresher expiry
-permits.py      permits to work and the permit start guard
-risk_assessments.py RAMS hazard scoring, segregated approval, start guard
-incidents.py    incidents and corrective actions
-job_checks.py   diary availability/overlap checks shared with deliveries
-schema_v7.py    migration 7 (workshop, purchasing, maintenance)
-schema_v8.py    migration 8 (certification, permits, RAMS, incidents)
-schema_v9.py    migration 9 (stocktakes and count lines)
-export_registry.py export entity/column/nesting registry (the contract)
-data_export.py  JSON/CSV export rendering and formula guard
-import_fields.py import field specs, CSV/JSON parsing and coercion
-data_import.py  import engine: one transaction, savepoint per row
-backup.py       online backup with manifest, verification, restore token
-restore.py      verified restore, overwrite guard and safety copy
-stocktake.py    stocktake creation, snapshot, count sheet, recording
-stocktake_lifecycle.py submit, recount thresholds, cancellation
-stocktake_approval.py variance valuation and segregated atomic approval
-analytics/      all reporting: core, metrics, purchasing, workshop,
-                yard, safety, maintenance, revenue, utilisation,
-                commercial (profitability/funnel/overdue/stock value)
-documents/      document structure/rendering/numbering + builders
-pricing.py      price lists, items, customer pricing, history
-pricing_resolve.py duration discounts and the rate resolution order
-pricing_reports.py bulk rate adjustment, margin/payback report
-hire_variations.py hire extension, line variation, early credit
-notification_templates.py template defaults, rendering, admin
-notifications.py outbox lifecycle, contact preferences
-notification_generators.py dunning and due-reminder generators
-customers.py    customer lookup, one home (breaks catalogue cycle)
-schema_early.py migrations 1-6, verbatim
-schema_v11.py   migration 11 (pricing, component volume)
-schema_v12.py   migration 12 (notification templates, outbox)
-schema_v13.py   migration 13 (labour, leave, availability, transfers)
-timesheets.py   weekly sheets, overtime auto-split, caps, costing
-timesheet_lifecycle.py segregated submit/approve/reject/pay
-labour_reports.py labour cost, design variance, payroll CSV export
-leave.py        leave records, availability exceptions, calendars
-planner.py      earliest slot and crew suggestion with blockers
-board.py        day/week boards composing existing read models
-transfers.py    transfer orders and the in-transit pool
-transfer_reports.py transfer ageing, yard summary, fulfilment plan
-settings.py     typed settings registry, company profile, defaults
-forecast_math.py exact rational forecast arithmetic (level/trend/seasonal)
-forecasting.py  weekly units-out demand history and component forecasts
-forecast_reports.py stock-out risk, purchase recommendations, backtest
-stock_position.py one home for position + best supplier (reorder/forecast)
-contracts.py    framework contracts, rebate tiers, live predicate
-contract_reports.py spend, commitment pace, expiry, rebate accrual/credit
-call_offs.py    call-off orders fulfilled into contract hires
-depreciation.py schedule arithmetic, exact cent allocation
-assets.py       asset register, monthly run, disposal, capitalisation
-asset_reports.py book value, register CSV, depreciation outlook, disposals
-insurance.py    policies: derived state, renewal, cancellation guard
-insurance_claims.py claims lifecycle, excess and settlement caps
-insurance_reports.py expiry, cover adequacy, claims ratio
-subcontractors.py firm register, insurance/certification gates
-subcontractor_work.py work orders, segregated completion sign-off
-subcontractor_invoices.py three-way match, approval, payment
-subcontractor_reports.py spend by firm, expiry watch
-cross_hire.py   borrowed kit lifecycle, return caps, conservation
-cross_hire_reports.py margin vs hire revenue, overdue, exposure
-routing.py      grid distances, nearest-neighbour + 2-opt ordering
-dispatch_planning.py route sequencing, load/window/hours estimates
-dispatch.py     route lifecycle: confirm/complete/cancel/replan
-dispatch_optimise.py exact vehicle assignment, board, driver hours
-fuel.py         fuel log, full-tank consumption, cost per km
-site_ops.py     site inductions, expiry, opt-in scheduling gate
-site_access.py  keys/fobs/passes register, issue/return/lost
-site_talks.py   toolbox talks and site diary
-site_snags.py   weather delays and the snagging list
-documents/customer_pack.py per-customer data pack document
-schema_v17.py   migration 17 (insurance policies and claims)
-schema_v18.py   migration 18 (subcontractors, work orders, invoices)
-schema_v19.py   migration 19 (cross-hire, availability view rebuild)
-schema_v20.py   migration 20 (grid, routes, fuel, site operations)
-budgets.py      budget lifecycle, lines, yard cost-centre shares
-budget_reports.py actuals by category, variance, forecast, allocations
-job_costing.py  cost estimates vs actual elements, hire margin report
-tenders.py      tender lifecycle, bid/no-bid checklist scoring
-tender_reports.py pipeline, deadlines, win/loss analysis
-tender_conversion.py tender to draft quote, once only
-schema_v21.py   migration 21 (budgets, allocations, cost estimates)
-schema_v22.py   migration 22 (tenders, checklist items)
-kits.py         kit recipes, items, duplicate
-kit_apply.py    explode kits onto hires/quotes, price preview, usage
-kit_reports.py  kit availability, pick lists, return completeness
-tagged_units.py tagged units, scan transitions, pool conservation
-tagged_reports.py missing/stale/labels, pool reconciliation
-credit.py       payment-behaviour score, snapshots, watchlist, advisory
-cli_kits.py     kit commands and kit reports
-cli_tagged.py   tag commands and tagged reports
-cli_credit.py   credit commands and watchlist report
-hire_purchase.py agreements, lines, derived balances
-hire_purchase_math.py exact amortisation and settlement rebate
-hire_purchase_lifecycle.py activation, payments, default, settle, repossess
-hire_purchase_reports.py arrears, portfolio, exposure, dues
-cli_hp.py       hire-purchase commands and reports
-waste.py        waste streams and consignments
-environment_reports.py diversion and carbon-estimate reports
-cli_environment.py waste/carbon commands and reports
-gate.py         yard gate entry/exit, on-site, induction advisory
-gate_reports.py overstays and gate summary
-cli_gate.py     gate commands and reports
-dates.py        calendar arithmetic (clamping add-months, periods, datetimes)
-schema_v26.py   migration 26 (hire-purchase; hp_committed view)
-schema_v27.py   migration 27 (waste streams and consignments)
-schema_v28.py   migration 28 (yard gate movements)
-intake_parse.py strict CSV/JSON order-file parsing, whole error lists
-intake.py       intake import, customer resolution, duplicates, dry run
-intake_accept.py accept into draft hire/quote, reject, batch accept
-intake_reports.py intake summary rates and pending ageing
-cli_intake.py   intake commands and reports
-kpi.py          KPI registry and per-day snapshot capture
-kpi_reports.py  KPI trend, thresholds and alerts
-cli_kpi.py      KPI commands and reports
-report_builder.py allowlisted report spec validation, versioned CRUD
-report_run.py   bound-parameter report runs, text/CSV/JSON rendering
-cli_report_builder.py report-builder commands
-api.py          JSON-RPC dispatch over domain services (closed registry)
-api_server.py   stdlib HTTP shell: loopback, token auth, body limits
-cli_api.py      api methods/serve commands
-webhooks.py     subscriptions, closed event types, secret references
-webhook_sync.py audit trail -> outbox events, exactly once
-webhook_dispatch.py signed delivery, backoff, dead-letter
-webhook_reports.py delivery health and dead letters
-cli_webhooks.py webhook commands and delivery report
-training_courses.py course catalogue and session scheduling
-training_bookings.py capacity, waitlist promotion, clash checks
-training_completion.py atomic results, records, explicit card grants
-training_matrix.py member x required-card states, expiry forecast
-cli_training.py training records, courses, sessions, matrix commands
-schema_v32.py   migration 32 (webhook subscriptions, events, attempts)
-schema_v33.py   migration 33 (training courses, sessions, bookings)
-schema_v34.py   migration 34 (compliance obligations, design kinds)
-compliance.py   obligation lifecycle and recurrence
-compliance_derived.py  expiry projection into the calendar
-compliance_reports.py  calendar, owner/kind/month reports
-design_temporary.py    temporary roof and propping take-offs
-schema_v35.py   migration 35 (chart of accounts, journal, periods)
-accounts.py     chart of accounts, standard install, system keys
-journal.py      balanced posting core, manual entries
-journal_derive.py derivation scan: invoices, payments, credit notes
-journal_derive_assets.py derivation: hire-purchase, depreciation, pay runs
-journal_periods.py month locking with segregated unlock
-journal_reports.py trial balance, ledger, summary, CSV export
-cli_journal.py  journal commands and accounting reports
-schema_v36.py   migration 36 (deduction rules, pay runs, lines)
-deductions.py   configured deduction rules, exact amounts
-payroll.py      pay run creation from approved timesheets
-payroll_lifecycle.py segregated approve, pay, cancel
-payroll_reports.py year-to-date, deduction totals, unpaid ageing
-cli_payroll.py  payroll commands and reports
-documents/payslip.py payslip document from a pay-run line
-schema_v37.py   migration 37 (erection plans and steps)
-erection.py     plans, weighted steps, exact progress
-erection_lifecycle.py sequence gating, hold-point sign-off
-erection_reports.py progress, delays, outstanding hold points
-cli_erection.py erection commands and reports
-doctor_finance.py doctor checks for journal/payroll/erection
-schema_v38.py   migration 38 (test regimes, batch tests, quarantine pool)
-testing.py      regimes, batch tests, atomic quarantine moves
-testing_reports.py due/overdue, quarantine, summary reports
-cli_testing.py  testing commands and reports
-documents/test_certificate.py batch test certificate document
-schema_v39.py   migration 39 (vehicle inspections, defects, licences)
-fleet.py        inspections, defects, licences, scheduling gates
-fleet_reports.py vehicle cost, licence, defect, inspection-age reports
-cli_fleet.py    fleet commands and reports
-schema_v40.py   migration 40 (service requests with SLA)
-requests.py     request workflow, SLA freeze, conversion to job/extension
-request_reports.py ageing buckets and SLA attainment
-cli_requests.py request commands and reports
-doctor_operations.py doctor checks for testing/fleet/requests
-schema_v29.py   migration 29 (intake batches/orders/lines)
-schema_v30.py   migration 30 (KPI snapshots, values, thresholds)
-schema_v31.py   migration 31 (report definitions and history)
-schema_v23.py   migration 23 (kits, items, applications)
-schema_v24.py   migration 24 (tagged units, scan events)
-schema_v25.py   migration 25 (credit score snapshots)
-references.py   one reference allocator (SF-/INV-/FC-...), allowlisted
-schema_v14.py   migration 14 (contracts, tiers, call-offs, accruals)
-schema_v15.py   migration 15 (assets, depreciation entries)
-files.py        atomic 0600 file writing shared by exports/documents
-schema_v10.py   migration 10 (settings, document sequences)
-store.py        SQLite: transactions, audit trail
-migrations.py   append-only schema migration history
-money.py        integer cents; exact Decimal parsing at the edge
-validate.py     loud input validation (never clamp, default or skip)
-errors.py       typed errors with stable codes and exit statuses
-```
+Standfast is organised by dependency direction, not by a module
+catalogue (the catalogue rotted: every round added modules and the
+list here lagged behind; `ls src/standfast` is always current, and
+each module's docstring states its seam). The layers, outermost
+first:
 
-Rules live in the service layer, never in the CLI. The CLI is thin enough
-that every behaviour is testable without a terminal, and every CLI command
-is also covered end-to-end through the real entry point.
+- **Entry points** -- `cli.py` parses and dispatches through the
+  registry in `cli_registry.py`; each `cli_<group>.py` is data
+  (command specs plus a handler table built with `cli_args.bind`),
+  not logic. `api.py`/`api_server.py` expose the same services as
+  a closed JSON-RPC registry over a loopback HTTP shell.
+- **Domain services** -- one module per aggregate or workflow
+  (hires, invoicing, kits, tenders, payroll, ...), split at real
+  seams into lifecycle/report companions when a module approaches
+  the 500-line cap. Rules live here, never in the CLI: the CLI is
+  thin enough that every behaviour is testable without a terminal,
+  and every command is also covered end-to-end through the real
+  entry point.
+- **Read models** -- `analytics/` (metrics and reports),
+  `documents/` (rendering and numbering), `board.py`, and the
+  `*_reports.py` companions derive everything from the operational
+  tables at read time; there are no cached counters to drift.
+- **Shared mechanics** -- `validate.py` (loud input validation,
+  lifecycle status guards), `money.py` (integer cents, exact
+  Decimal parsing at the edge), `dates.py`, `references.py` (one
+  reference allocator), `files.py` (atomic 0600 writes),
+  `errors.py` (typed errors, stable codes, exit statuses).
+- **Persistence** -- `store.py` (transactions, audit trail,
+  fetch helpers) over `migrations.py`, the append-only index of
+  `schema_early.py` (migrations 1-6) and `schema_v<N>.py` files.
+  SQL values are always bound parameters; identifiers come only
+  from closed registries (export entities, report-builder
+  allowlists), never from input.
+
+Cross-cutting registries keep the wiring declarative: export
+entities (`export_registry.py`), notification templates and
+reminder specs, KPI definitions, settings, doctor checks, and
+the API method table are each one spec table plus one engine, so
+adding a row is a data change, not a new code path.
 
 ## Data and invariants
 
