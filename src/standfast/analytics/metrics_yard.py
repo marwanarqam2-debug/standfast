@@ -1,4 +1,4 @@
-"""Metrics sections for testing, fleet, requests and training.
+"""Metrics sections for testing, fleet, requests, training, simulation.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -91,9 +91,21 @@ _SPECS: dict[str, SectionSpec] = {
         ("active_courses", "upcoming_sessions", "waitlisted"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
+    "simulation": SectionSpec(
+        "simulation_scenarios",
+        "SELECT (SELECT COUNT(*) FROM simulation_runs) AS runs,"
+        " (SELECT COUNT(*) FROM simulation_runs WHERE as_of >= ?)"
+        "   AS runs_last_30_days,"
+        " (SELECT COUNT(*) FROM simulation_purchases) AS purchase_lines,"
+        " (SELECT COALESCE(SUM(quantity * unit_cost_cents), 0)"
+        "   FROM simulation_purchases) AS planned_purchase_cents",
+        ("runs", "runs_last_30_days", "purchase_lines", "planned_purchase_cents"),
+        params=lambda as_of: ((as_of - timedelta(days=29)).isoformat(),),
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
 fleet_section = build_section(_SPECS["fleet"])
 requests_section = build_section(_SPECS["requests"])
 training_section = build_section(_SPECS["training"])
+simulation_section = build_section(_SPECS["simulation"])

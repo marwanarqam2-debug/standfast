@@ -55,6 +55,7 @@ from standfast.analytics.metrics_operations import (
 from standfast.analytics.metrics_yard import (
     fleet_section,
     requests_section,
+    simulation_section,
     testing_section,
     training_section,
 )
@@ -449,5 +450,6 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "testing": testing_section(conn, effective),
             "fleet": fleet_section(conn, effective),
             "requests": requests_section(conn, effective),
+            "simulation": simulation_section(conn, effective),
             "audit": _audit(conn, effective),
         }
