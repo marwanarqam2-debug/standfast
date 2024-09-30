@@ -986,3 +986,20 @@ See [accounting.md](accounting.md), [payroll.md](payroll.md) and
 
 See [testing.md](testing.md), [fleet.md](fleet.md) and
 [requests.md](requests.md).
+
+## Simulation and audit analytics
+
+| Command | Purpose |
+|---|---|
+| `scenario add --name TEXT [--price-change-bp N] [--demand-change-bp N] [--horizon-weeks N] [--history-weeks N]` | What-if scenario (changes in basis points) |
+| `scenario list [--status draft\|archived]` / `show ID` / `archive ID` | List, show, archive scenarios |
+| `scenario purchase-add ID --sku SKU --quantity N --unit-cost AMOUNT` / `purchase-remove ID --sku SKU` | Fleet-purchase lines on a draft scenario |
+| `scenario run ID [--as-of DATE]` | Run and store a labelled projection; live data never mutated |
+| `scenario runs [--scenario-id ID]` / `run-show ID` / `compare RUN_ID OTHER_RUN_ID` | Stored runs and headline deltas |
+| `audit actors [--since DATE] [--until DATE]` | Mutations per actor with share in basis points |
+| `audit heatmap [--since DATE] [--until DATE]` | Mutations per entity type per day |
+| `audit segregation` | Same actor on both sides of a segregated pair |
+| `audit dormant [--as-of DATE] [--days N]` | Actors, customers and components gone quiet |
+| `audit summary [--as-of DATE]` | Headline audit numbers |
+
+See [simulation.md](simulation.md).
