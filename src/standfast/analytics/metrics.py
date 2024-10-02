@@ -59,6 +59,7 @@ from standfast.analytics.metrics_yard import (
     testing_section,
     training_section,
 )
+from standfast.audit_analytics import audit_summary
 from standfast.inspections import inspection_due
 from standfast.invoicing import INVOICE_STATUSES
 from standfast.migrations import MIGRATIONS
@@ -402,6 +403,7 @@ _cross_hire = build_section(_SECTIONS["cross_hire"])
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
+    audit = audit_summary(db, as_of=effective)
     with db.read() as conn:
         schema = _one(conn, "SELECT MAX(version) AS v FROM schema_migrations")
         return {
@@ -451,5 +453,9 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "fleet": fleet_section(conn, effective),
             "requests": requests_section(conn, effective),
             "simulation": simulation_section(conn, effective),
-            "audit": _audit(conn, effective),
+            "audit": {
+                **_audit(conn, effective),
+                "segregation_findings": audit["segregation_findings"],
+                "dormant_actors_90d": audit["dormant_actors_90d"],
+            },
         }

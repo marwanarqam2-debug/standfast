@@ -41,3 +41,19 @@ def test_simulation_metrics_section(db: Database, actor: str) -> None:
     assert simulation["purchase_lines"] == 1
     assert simulation["planned_purchase_cents"] == 6000
     assert metrics["audit"]["distinct_actors"] == 1
+
+
+def test_audit_metrics_findings(db: Database, actor: str) -> None:
+    create_component(
+        db,
+        actor=actor,
+        sku="TUBE-2",
+        name="Tube",
+        category="tube",
+        stock_total=1,
+        weekly_hire_rate_cents=100,
+        replacement_cost_cents=1000,
+    )
+    metrics = collect_metrics(db, as_of=DAY)
+    assert metrics["audit"]["segregation_findings"] == 0
+    assert metrics["audit"]["dormant_actors_90d"] == 0
