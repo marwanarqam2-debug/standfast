@@ -210,6 +210,24 @@ KPIS: tuple[Kpi, ...] = (
         "open service requests past their SLA due date",
         "requests.sla_breached_open",
     ),
+    _plain_kpi(
+        "segregation_findings",
+        "records",
+        "same actor on both sides of a segregated pair",
+        "audit.segregation_findings",
+    ),
+    _plain_kpi(
+        "dormant_actors_90d",
+        "actors",
+        "actors with no mutation in 90 days",
+        "audit.dormant_actors_90d",
+    ),
+    _plain_kpi(
+        "simulation_runs_30d",
+        "runs",
+        "what-if projection runs in the last 30 days",
+        "simulation.runs_last_30_days",
+    ),
     _ratio_kpi(
         "request_sla_attainment_bp",
         "SLA-met over decided service requests",
