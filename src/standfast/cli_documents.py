@@ -38,6 +38,7 @@ from standfast.documents.operations import (
     transfer_note_document,
 )
 from standfast.documents.payslip import payslip_document
+from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
 from standfast.store import Database
 
@@ -106,6 +107,13 @@ _BUILDERS = (
         test_certificate_document,
         "issued_on",
         "component batch test certificate",
+    ),
+    (
+        "simulation-summary",
+        "run_id",
+        simulation_summary_document,
+        "issued_on",
+        "what-if simulation run summary (projection)",
     ),
     (
         "handover-pack",
