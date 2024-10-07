@@ -10,10 +10,12 @@ from standfast.cli_args import (
     as_of_arg,
     bind,
     cli_module,
+    date_or_today,
     id_arg,
     int_arg,
     text_arg,
 )
+from standfast.errors import ValidationError
 from standfast.money import parse_money
 from standfast.simulation import (
     SCENARIO_STATUSES,
@@ -28,6 +30,7 @@ from standfast.simulation import (
     remove_purchase,
     run_scenario,
 )
+from standfast.simulation_reports import sensitivity
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -72,11 +75,36 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ("runs", "list stored simulation runs", (int_arg("--scenario-id"),)),
     ("run-show", "show one stored simulation run", (id_arg("run_id"),)),
     (
+        "sensitivity",
+        "project across price steps without storing runs",
+        (
+            id_arg("scenario_id"),
+            text_arg("--steps", required=True, help_text="comma-separated basis points"),
+            as_of_arg(),
+        ),
+    ),
+    (
         "compare",
         "headline deltas between two stored runs",
         (id_arg("run_id"), id_arg("other_run_id")),
     ),
 )
+
+
+def _sensitivity(db: Any, args: Any, actor: Any) -> Any:
+    del actor
+    try:
+        steps = [int(part) for part in str(args.steps).split(",") if part.strip()]
+    except ValueError:
+        raise ValidationError(
+            "steps must be comma-separated integers", code="simulation_steps_invalid"
+        ) from None
+    return sensitivity(
+        db,
+        scenario_id=args.scenario_id,
+        as_of=date_or_today(args.as_of, "as-of date"),
+        price_steps_bp=steps,
+    )
 
 
 def _purchase_add(db: Any, args: Any, actor: Any) -> Any:
@@ -101,6 +129,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("scenario", "runs"): bind(list_runs),
     ("scenario", "run-show"): bind(get_run),
     ("scenario", "compare"): bind(compare_runs),
+    ("scenario", "sensitivity"): _sensitivity,
 }
 
 register, register_reports, dispatch = cli_module(
