@@ -184,6 +184,21 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "{hire_reference}, expected back {expected_end_date}, and is still out. "
         "Chase the return or record the loss.\n\n{company_name}",
     ),
+    _email(
+        "segregation_finding",
+        "Segregation finding: {entity_type} {entity_key} by {actor}",
+        "Actor {actor} performed both {first_action} and {second_action} "
+        "on {entity_type} {entity_key}. {reading}. Review the audit "
+        "trail (audit segregation) and record the outcome.\n\n{company_name}",
+    ),
+    _email(
+        "dormant_actor",
+        "Dormant actor {actor}: no mutation since {last_seen}",
+        "Actor {actor} has made no mutation since {last_seen} "
+        "({mutations} recorded). Confirm the account is still needed; "
+        "actor names are attribution, not authentication, so a dormant "
+        "name still appearing would be a finding.\n\n{company_name}",
+    ),
 )
 
 
