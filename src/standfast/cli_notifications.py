@@ -23,6 +23,7 @@ from standfast.cli_args import (
     text_arg,
 )
 from standfast.errors import ValidationError
+from standfast.notification_audit import run_audit_reminders
 from standfast.notification_generators import (
     queue_invoice_issued,
     run_contract_reminders,
@@ -124,6 +125,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (_AS_OF,),
     ),
     ("hp-reminders", "queue hire-purchase arrears reminders (idempotent)", (_AS_OF,)),
+    (
+        "audit-reminders",
+        "queue segregation-finding and dormant-actor reminders (idempotent)",
+        (_AS_OF,),
+    ),
     ("policy-reminders", "queue 90/30/7-day policy expiry reminders (idempotent)", (_AS_OF,)),
     ("tender-reminders", "queue 14/7/1-day tender deadline reminders (idempotent)", (_AS_OF,)),
     (
@@ -190,6 +196,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "tender-reminders"): _reminders(run_tender_reminders),
     ("notify", "ops-reminders"): _reminders(run_ops_reminders),
     ("notify", "credit-reminders"): _reminders(run_credit_reminders),
+    ("notify", "audit-reminders"): _reminders(run_audit_reminders),
     ("notify", "hp-reminders"): _reminders(run_hp_reminders),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     ("notify", "preferences"): bind(

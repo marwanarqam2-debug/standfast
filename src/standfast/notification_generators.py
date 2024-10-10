@@ -91,7 +91,7 @@ def _queue_internal(
     variables: dict[str, Any],
     dedupe_key: str,
     entity_type: str,
-    entity_id: int,
+    entity_id: int | None,
     due_on: str | None,
     result: Row,
 ) -> None:
