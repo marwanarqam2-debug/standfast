@@ -66,3 +66,28 @@ def test_sensitivity_cli(cli) -> None:
     assert len(json.loads(out)["steps"]) == 3
     code, _out, err = cli("scenario", "sensitivity", "1", "--steps", "abc")
     assert code == 2
+
+
+def test_clone_scenario_copies_purchases_not_runs(db: Database, actor: str) -> None:
+    from standfast.simulation import add_purchase, archive_scenario, get_scenario, run_scenario
+    from standfast.simulation_reports import clone_scenario
+
+    seed(db, actor)
+    scenario = create_scenario(db, actor=actor, name="Original", price_change_bp=500)
+    add_purchase(
+        db,
+        actor=actor,
+        scenario_id=int(scenario["id"]),
+        sku="TUBE-1",
+        quantity=2,
+        unit_cost_cents=2000,
+    )
+    run_scenario(db, actor=actor, scenario_id=int(scenario["id"]), as_of=AS_OF)
+    archive_scenario(db, actor=actor, scenario_id=int(scenario["id"]))
+    clone = clone_scenario(db, actor=actor, scenario_id=int(scenario["id"]), name="Copy")
+    assert clone["status"] == "draft"
+    assert clone["reference"] != scenario["reference"]
+    assert clone["purchase_lines"] == 1
+    shown = get_scenario(db, int(clone["id"]))
+    assert shown["purchases"][0]["quantity"] == 2
+    assert shown["runs"] == []

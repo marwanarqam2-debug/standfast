@@ -30,7 +30,7 @@ from standfast.simulation import (
     remove_purchase,
     run_scenario,
 )
-from standfast.simulation_reports import sensitivity
+from standfast.simulation_reports import clone_scenario, sensitivity
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -84,6 +84,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         ),
     ),
     (
+        "clone",
+        "copy a scenario and its purchase lines under a new name",
+        (id_arg("scenario_id"), text_arg("--name", required=True)),
+    ),
+    (
         "compare",
         "headline deltas between two stored runs",
         (id_arg("run_id"), id_arg("other_run_id")),
@@ -130,6 +135,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("scenario", "run-show"): bind(get_run),
     ("scenario", "compare"): bind(compare_runs),
     ("scenario", "sensitivity"): _sensitivity,
+    ("scenario", "clone"): bind(clone_scenario),
 }
 
 register, register_reports, dispatch = cli_module(
