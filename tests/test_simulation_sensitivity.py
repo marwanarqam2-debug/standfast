@@ -95,3 +95,12 @@ def test_clone_scenario_copies_purchases_not_runs(db: Database, actor: str) -> N
     shown = get_scenario(db, int(clone["id"]))
     assert shown["purchases"][0]["quantity"] == 2
     assert shown["runs"] == []
+
+
+def test_sensitivity_refuses_archived(db: Database, actor: str) -> None:
+    from standfast.errors import StateError
+
+    scenario = create_scenario(db, actor=actor, name="Old")
+    archive_scenario(db, actor=actor, scenario_id=int(scenario["id"]))
+    with pytest.raises(StateError):
+        sensitivity(db, scenario_id=int(scenario["id"]), as_of=AS_OF, price_steps_bp=[0])

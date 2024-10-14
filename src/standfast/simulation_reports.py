@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.errors import ValidationError
+from standfast.errors import StateError, ValidationError
 from standfast.simulation import (
     _project,
     _require_change_bp,
@@ -37,6 +37,11 @@ def sensitivity(
     steps = sorted({_require_change_bp(step, field="price step") for step in price_steps_bp})
     with db.read() as conn:
         scenario = _scenario_row(conn, scenario_id)
+        if scenario["status"] != "draft":
+            raise StateError(
+                f"scenario {scenario['reference']} is {scenario['status']} and cannot run",
+                code="simulation_scenario_archived",
+            )
         rows = []
         for step in steps:
             variant = {**scenario, "price_change_bp": step}
