@@ -9,8 +9,15 @@ import pytest
 from tests.test_simulation import AS_OF, seed
 
 from standfast.errors import ValidationError
-from standfast.simulation import create_scenario, list_runs
-from standfast.simulation_reports import sensitivity
+from standfast.simulation import (
+    add_purchase,
+    archive_scenario,
+    create_scenario,
+    get_scenario,
+    list_runs,
+    run_scenario,
+)
+from standfast.simulation_reports import clone_scenario, sensitivity
 from standfast.store import Database
 
 
@@ -69,9 +76,6 @@ def test_sensitivity_cli(cli) -> None:
 
 
 def test_clone_scenario_copies_purchases_not_runs(db: Database, actor: str) -> None:
-    from standfast.simulation import add_purchase, archive_scenario, get_scenario, run_scenario
-    from standfast.simulation_reports import clone_scenario
-
     seed(db, actor)
     scenario = create_scenario(db, actor=actor, name="Original", price_change_bp=500)
     add_purchase(
