@@ -58,6 +58,13 @@ adding a row is a data change, not a new code path.
   last boards.
 - Every mutation writes an audit row naming the actor, in the same
   transaction as the change. There is no write path that skips the audit.
+  Audit analytics read that trail back: actor activity, entity
+  heatmap, segregation findings and dormancy are derived reports,
+  never stored counters.
+- What-if simulation reads forecasting, stock positions and
+  catalogue rates and writes only its own scenario/run tables.
+  A run cannot mutate live data, and its stored result carries
+  the projection label and assumptions the doctor verifies.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:
