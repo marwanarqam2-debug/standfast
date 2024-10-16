@@ -996,6 +996,10 @@ See [testing.md](testing.md), [fleet.md](fleet.md) and
 | `scenario purchase-add ID --sku SKU --quantity N --unit-cost AMOUNT` / `purchase-remove ID --sku SKU` | Fleet-purchase lines on a draft scenario |
 | `scenario run ID [--as-of DATE]` | Run and store a labelled projection; live data never mutated |
 | `scenario runs [--scenario-id ID]` / `run-show ID` / `compare RUN_ID OTHER_RUN_ID` | Stored runs and headline deltas |
+| `scenario clone ID --name TEXT` | Copy a scenario and its purchase lines (runs not copied) |
+| `scenario sensitivity ID --steps=-1000,0,1000 [--as-of DATE]` | Project across price steps, storing nothing |
+| `document simulation-summary RUN_ID` | Simulation run summary document (projection) |
+| `notify audit-reminders [--as-of DATE]` | Queue segregation-finding and dormant-actor reminders (idempotent) |
 | `audit actors [--since DATE] [--until DATE]` | Mutations per actor with share in basis points |
 | `audit heatmap [--since DATE] [--until DATE]` | Mutations per entity type per day |
 | `audit segregation` | Same actor on both sides of a segregated pair |
