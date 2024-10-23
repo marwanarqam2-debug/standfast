@@ -23,8 +23,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   actor on both sides of a segregated pair, with the reading
   stated per pair), dormant actors/customers/components with
   definitions stated, and a headline summary; audit reminders
-  queue findings and dormant actors monthly; the audit trail is
-  part of the JSON export (107 entities).
+  queue findings and dormant actors monthly. Simulation
+  entities join the JSON export (106 entities).
 - API methods `simulation.*` and `audit.*`; metrics simulation
   section and audit findings; KPIs for segregation findings,
   dormant actors and simulation runs (35); doctor checks for

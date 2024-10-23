@@ -397,7 +397,6 @@ _ENTITY_SPEC: dict[str, str] = {
     ),
     "simulation_purchases": ("id scenario_id component_id quantity unit_cost_cents created_at"),
     "simulation_runs": ("id scenario_id as_of result_json created_by created_at"),
-    "audit_log": ("id actor action entity_type entity_id detail created_at"),
 }
 
 # entity -> (table, columns in export order)
