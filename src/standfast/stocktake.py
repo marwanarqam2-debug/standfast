@@ -19,16 +19,17 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
     require_non_negative_int,
     require_sku,
+    require_status,
 )
 from standfast.yard_stock import CONDITION_POOLS
 
@@ -205,11 +206,11 @@ def create_stocktake(
         row = stocktake_row(conn, stocktake_id)
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.create",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={
+            actor,
+            "stocktake.create",
+            "stocktake",
+            stocktake_id,
+            {
                 "reference": reference,
                 "yard_id": scope_yard_id,
                 "location_id": location_id,
@@ -316,11 +317,12 @@ def record_count(
     require_non_negative_int(quantity, field="counted quantity")
     with db.transaction() as conn:
         stocktake = stocktake_row(conn, stocktake_id)
-        if stocktake["status"] not in ("open", "counting"):
-            raise StateError(
-                f"stocktake {stocktake['reference']} is {stocktake['status']} and takes no counts",
-                code="stocktake_not_counting",
-            )
+        require_status(
+            stocktake,
+            ("open", "counting"),
+            f"stocktake {stocktake['reference']} is {stocktake['status']} and takes no counts",
+            code="stocktake_not_counting",
+        )
         _require_location_in_scope(conn, stocktake, location_id)
         component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
         if component is None:
@@ -363,11 +365,11 @@ def record_count(
             conn.execute("UPDATE stocktakes SET status = 'counting' WHERE id = ?", (stocktake_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.count",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={
+            actor,
+            "stocktake.count",
+            "stocktake",
+            stocktake_id,
+            {
                 "reference": stocktake["reference"],
                 "sku": clean_sku,
                 "location_id": location_id,
@@ -404,14 +406,13 @@ def _require_location_in_scope(conn: sqlite3.Connection, stocktake: Row, locatio
 
 
 def _line_result(conn: sqlite3.Connection, stocktake: Row, line_id: int) -> Row:
-    line = fetch_one(
+    line = fetch_required(
         conn,
         "SELECT sl.*, c.sku, l.code AS location_code FROM stocktake_lines sl"
         " JOIN components c ON c.id = sl.component_id"
         " JOIN yard_locations l ON l.id = sl.location_id WHERE sl.id = ?",
         (line_id,),
     )
-    assert line is not None
     result: Row = {
         "stocktake_id": stocktake["id"],
         "reference": stocktake["reference"],

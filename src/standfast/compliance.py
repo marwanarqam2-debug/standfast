@@ -158,11 +158,11 @@ def create_obligation(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="compliance.create",
-            entity_type="compliance_obligation",
-            entity_id=obligation_id,
-            detail={"kind": clean_kind, "due_on": due_on.isoformat(), "owner": clean_owner},
+            actor,
+            "compliance.create",
+            "compliance_obligation",
+            obligation_id,
+            {"kind": clean_kind, "due_on": due_on.isoformat(), "owner": clean_owner},
         )
         return obligation_row(conn, obligation_id, as_of=as_of or date.today())
 
@@ -245,11 +245,11 @@ def complete_obligation(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="compliance.complete",
-            entity_type="compliance_obligation",
-            entity_id=obligation_id,
-            detail={"next_obligation_id": next_id},
+            actor,
+            "compliance.complete",
+            "compliance_obligation",
+            obligation_id,
+            {"next_obligation_id": next_id},
         )
         completed = obligation_row(conn, obligation_id, as_of=effective)
         completed["next_obligation"] = (
@@ -283,10 +283,10 @@ def cancel_obligation(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="compliance.cancel",
-            entity_type="compliance_obligation",
-            entity_id=obligation_id,
-            detail={"reason": clean_reason},
+            actor,
+            "compliance.cancel",
+            "compliance_obligation",
+            obligation_id,
+            {"reason": clean_reason},
         )
         return obligation_row(conn, obligation_id, as_of=effective)

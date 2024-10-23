@@ -35,7 +35,11 @@ quarantine pool that failed units cannot be hired from, vehicle
 inspections with defect severities and an out-of-service gate,
 driver licence categories checked at scheduling, customer service
 requests with frozen SLA targets converting to jobs or hire
-extensions, and export/import/backup/restore,
+extensions, what-if simulation scenarios projecting revenue,
+utilisation and stock-outs from the demand forecast without
+touching live data, audit analytics over the mutation trail
+(actor activity, entity heatmap, segregation findings, dormant
+accounts), and export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -279,6 +283,7 @@ unhealthy).
 - [Waste, carbon and gate](docs/environment.md)
 - [Order intake (EDI)](docs/intake.md)
 - [KPI snapshots and saved reports](docs/reporting-depth.md)
+- [What-if simulation and audit analytics](docs/simulation.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

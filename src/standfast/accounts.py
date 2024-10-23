@@ -102,11 +102,11 @@ def install_standard_accounts(db: Database, *, actor: str) -> Row:
             installed.append(key)
         db.audit(
             conn,
-            actor=actor,
-            action="accounts.install_standard",
-            entity_type="chart_of_accounts",
-            entity_id=None,
-            detail={"installed": installed, "present": present},
+            actor,
+            "accounts.install_standard",
+            "chart_of_accounts",
+            None,
+            {"installed": installed, "present": present},
         )
     return {"installed": installed, "present": present}
 
@@ -139,11 +139,11 @@ def add_account(
         account_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="accounts.add",
-            entity_type="chart_of_account",
-            entity_id=account_id,
-            detail={"code": clean_code, "account_type": clean_type},
+            actor,
+            "accounts.add",
+            "chart_of_account",
+            account_id,
+            {"code": clean_code, "account_type": clean_type},
         )
         return account_row(conn, account_id)
 
@@ -185,11 +185,6 @@ def archive_account(db: Database, *, actor: str, account_id: int) -> Row:
             (actor, db.now_iso(), account_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="accounts.archive",
-            entity_type="chart_of_account",
-            entity_id=account_id,
-            detail={"code": row["code"]},
+            conn, actor, "accounts.archive", "chart_of_account", account_id, {"code": row["code"]}
         )
         return account_row(conn, account_id)

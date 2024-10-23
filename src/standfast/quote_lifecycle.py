@@ -16,7 +16,7 @@ from datetime import date
 from standfast.errors import StateError, ValidationError
 from standfast.quotes import _apply_transition, _quote_row, load_quote
 from standfast.store import Database, Row, fetch_all
-from standfast.validate import require_actor
+from standfast.validate import require_actor, require_status
 
 
 def send_quote(db: Database, *, actor: str, quote_id: int, sent_on: date | None = None) -> Row:
@@ -105,11 +105,12 @@ def reject_quote(
     rejected = rejected_on or date.today()
     with db.transaction() as conn:
         quote = _quote_row(conn, quote_id)
-        if quote["status"] not in ("draft", "sent"):
-            raise StateError(
-                f"quote {quote['reference']} is {quote['status']} and cannot be rejected",
-                code="quote_transition_invalid",
-            )
+        require_status(
+            quote,
+            ("draft", "sent"),
+            f"quote {quote['reference']} is {quote['status']} and cannot be rejected",
+            code="quote_transition_invalid",
+        )
         if quote["sent_on"] and rejected < date.fromisoformat(str(quote["sent_on"])):
             raise ValidationError(
                 f"rejection date {rejected.isoformat()} is before the quote was "
@@ -138,11 +139,12 @@ def expire_quote(db: Database, *, actor: str, quote_id: int, as_of: date | None 
     effective = as_of or date.today()
     with db.transaction() as conn:
         quote = _quote_row(conn, quote_id)
-        if quote["status"] not in ("draft", "sent"):
-            raise StateError(
-                f"quote {quote['reference']} is {quote['status']} and cannot expire",
-                code="quote_transition_invalid",
-            )
+        require_status(
+            quote,
+            ("draft", "sent"),
+            f"quote {quote['reference']} is {quote['status']} and cannot expire",
+            code="quote_transition_invalid",
+        )
         if effective <= date.fromisoformat(str(quote["valid_until"])):
             raise StateError(
                 f"quote {quote['reference']} is valid until {quote['valid_until']}; "

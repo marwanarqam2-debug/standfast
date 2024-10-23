@@ -87,11 +87,11 @@ def accept_order(db: Database, *, actor: str, order_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="intake.accept",
-            entity_type="intake_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "intake.accept",
+            "intake_order",
+            order_id,
+            {
                 "idempotency_key": order["idempotency_key"],
                 "kind": order["kind"],
                 "hire_id": hire_id,
@@ -114,11 +114,11 @@ def reject_order(db: Database, *, actor: str, order_id: int, reason: str) -> Row
         )
         db.audit(
             conn,
-            actor=actor,
-            action="intake.reject",
-            entity_type="intake_order",
-            entity_id=order_id,
-            detail={"idempotency_key": order["idempotency_key"], "reason": clean_reason},
+            actor,
+            "intake.reject",
+            "intake_order",
+            order_id,
+            {"idempotency_key": order["idempotency_key"], "reason": clean_reason},
         )
     return get_order(db, order_id)
 

@@ -116,11 +116,11 @@ def create_kit(
         kit_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="kit.create",
-            entity_type="kit",
-            entity_id=kit_id,
-            detail={"code": clean_code, "discount_bp": discount_bp},
+            actor,
+            "kit.create",
+            "kit",
+            kit_id,
+            {"code": clean_code, "discount_bp": discount_bp},
         )
         return _enrich(conn, kit_row(conn, kit_id))
 
@@ -178,11 +178,11 @@ def update_kit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.update",
-            entity_type="kit",
-            entity_id=kit_id,
-            detail={"code": kit["code"], "fields": sorted(updates)},
+            actor,
+            "kit.update",
+            "kit",
+            kit_id,
+            {"code": kit["code"], "fields": sorted(updates)},
         )
         return _enrich(conn, kit_row(conn, kit_id))
 
@@ -205,11 +205,11 @@ def set_kit_status(db: Database, *, actor: str, kit_id: int, status: str) -> Row
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.status",
-            entity_type="kit",
-            entity_id=kit_id,
-            detail={"code": kit["code"], "from": kit["status"], "to": status},
+            actor,
+            "kit.status",
+            "kit",
+            kit_id,
+            {"code": kit["code"], "from": kit["status"], "to": status},
         )
         return _enrich(conn, kit_row(conn, kit_id))
 
@@ -250,11 +250,11 @@ def set_kit_item(db: Database, *, actor: str, kit_id: int, sku: str, quantity: i
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.item_set",
-            entity_type="kit",
-            entity_id=kit_id,
-            detail={"code": kit["code"], "sku": clean_sku, "quantity": quantity},
+            actor,
+            "kit.item_set",
+            "kit",
+            kit_id,
+            {"code": kit["code"], "sku": clean_sku, "quantity": quantity},
         )
         return _enrich(conn, kit_row(conn, kit_id))
 
@@ -274,12 +274,7 @@ def remove_kit_item(db: Database, *, actor: str, kit_id: int, sku: str) -> Row:
                 f"kit {kit['code']} has no item {clean_sku}", code="kit_item_not_found"
             )
         db.audit(
-            conn,
-            actor=actor,
-            action="kit.item_remove",
-            entity_type="kit",
-            entity_id=kit_id,
-            detail={"code": kit["code"], "sku": clean_sku},
+            conn, actor, "kit.item_remove", "kit", kit_id, {"code": kit["code"], "sku": clean_sku}
         )
         return _enrich(conn, kit_row(conn, kit_id))
 
@@ -314,10 +309,10 @@ def duplicate_kit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.duplicate",
-            entity_type="kit",
-            entity_id=new_id,
-            detail={"code": clean_code, "source_code": source["code"]},
+            actor,
+            "kit.duplicate",
+            "kit",
+            new_id,
+            {"code": clean_code, "source_code": source["code"]},
         )
         return _enrich(conn, kit_row(conn, new_id))

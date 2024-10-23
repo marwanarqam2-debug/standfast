@@ -20,11 +20,12 @@ from typing import Any
 
 from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.notification_templates import CHANNELS, render_template
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_status,
     require_text,
 )
 
@@ -97,11 +98,11 @@ def queue_notification(
     notification_id = int(cursor.lastrowid or 0)
     db.audit(
         conn,
-        actor=actor,
-        action="notification.queue",
-        entity_type="notification",
-        entity_id=notification_id,
-        detail={"template_code": template_code, "channel": channel, "dedupe_key": dedupe_key},
+        actor,
+        "notification.queue",
+        "notification",
+        notification_id,
+        {"template_code": template_code, "channel": channel, "dedupe_key": dedupe_key},
     )
     return _notification_row(conn, notification_id)
 
@@ -112,15 +113,15 @@ def render_notification(
     actor = require_actor(actor)
     with db.transaction() as conn:
         row = _notification_row(conn, notification_id)
-        if row["status"] not in ("queued", "rendered"):
-            raise StateError(
-                f"notification {notification_id} is {row['status']} and cannot render",
-                code="notification_render_locked",
-            )
-        template = fetch_one(
+        require_status(
+            row,
+            ("queued", "rendered"),
+            f"notification {notification_id} is {row['status']} and cannot render",
+            code="notification_render_locked",
+        )
+        template = fetch_required(
             conn, "SELECT * FROM notification_templates WHERE code = ?", (row["template_code"],)
         )
-        assert template is not None
         subject, body = render_template(
             str(template["subject"]),
             str(template["body"]),
@@ -134,11 +135,11 @@ def render_notification(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification.render",
-            entity_type="notification",
-            entity_id=notification_id,
-            detail={"template_code": row["template_code"]},
+            actor,
+            "notification.render",
+            "notification",
+            notification_id,
+            {"template_code": row["template_code"]},
         )
         return _notification_row(conn, notification_id)
 
@@ -160,11 +161,11 @@ def mark_sent(db: Database, *, actor: str, notification_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification.sent",
-            entity_type="notification",
-            entity_id=notification_id,
-            detail={"template_code": row["template_code"], "channel": row["channel"]},
+            actor,
+            "notification.sent",
+            "notification",
+            notification_id,
+            {"template_code": row["template_code"], "channel": row["channel"]},
         )
         return _notification_row(conn, notification_id)
 
@@ -185,11 +186,11 @@ def cancel_notification(db: Database, *, actor: str, notification_id: int, reaso
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification.cancel",
-            entity_type="notification",
-            entity_id=notification_id,
-            detail={"reason": clean_reason},
+            actor,
+            "notification.cancel",
+            "notification",
+            notification_id,
+            {"reason": clean_reason},
         )
         return _notification_row(conn, notification_id)
 
@@ -244,17 +245,16 @@ def set_contact_preferences(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="customer.contact_preferences",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={
+            actor,
+            "customer.contact_preferences",
+            "customer",
+            customer_id,
+            {
                 "contact_channel": contact_channel,
                 "notifications_opt_out": notifications_opt_out,
             },
         )
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
         return row
 
 

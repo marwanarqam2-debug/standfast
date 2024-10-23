@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
-from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import require_actor, require_non_negative_int, require_text
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
+from standfast.validate import require_actor, require_non_negative_int, require_status, require_text
 
 
 def _needs_recount(stocktake: Row, line: Row) -> bool:
@@ -45,12 +45,12 @@ def submit_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
         stocktake = stocktake_row(conn, stocktake_id)
-        if stocktake["status"] not in ("open", "counting"):
-            raise StateError(
-                f"stocktake {stocktake['reference']} is {stocktake['status']} and "
-                "cannot be submitted",
-                code="stocktake_not_counting",
-            )
+        require_status(
+            stocktake,
+            ("open", "counting"),
+            f"stocktake {stocktake['reference']} is {stocktake['status']} and cannot be submitted",
+            code="stocktake_not_counting",
+        )
         lines = stocktake_line_rows(conn, stocktake_id)
         uncounted = [line for line in lines if line["counted_quantity"] is None]
         if uncounted:
@@ -76,11 +76,11 @@ def submit_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
                 )
             db.audit(
                 conn,
-                actor=actor,
-                action="stocktake.recount_required",
-                entity_type="stocktake",
-                entity_id=stocktake_id,
-                detail={
+                actor,
+                "stocktake.recount_required",
+                "stocktake",
+                stocktake_id,
+                {
                     "reference": stocktake["reference"],
                     "recount_line_ids": [int(line["id"]) for line in flagged],
                 },
@@ -95,11 +95,11 @@ def submit_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.submit",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={"reference": stocktake["reference"], "line_count": len(lines)},
+            actor,
+            "stocktake.submit",
+            "stocktake",
+            stocktake_id,
+            {"reference": stocktake["reference"], "line_count": len(lines)},
         )
         row = stocktake_row(conn, stocktake_id)
         row["pending_recounts"] = 0
@@ -151,11 +151,11 @@ def record_recount(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.recount",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={
+            actor,
+            "stocktake.recount",
+            "stocktake",
+            stocktake_id,
+            {
                 "reference": stocktake["reference"],
                 "line_id": line_id,
                 "sku": line["sku"],
@@ -163,7 +163,7 @@ def record_recount(
                 "recount_quantity": quantity,
             },
         )
-        updated = fetch_one(
+        updated = fetch_required(
             conn,
             "SELECT sl.*, c.sku, l.code AS location_code,"
             " COALESCE(sl.recount_quantity, sl.counted_quantity) AS final_quantity"
@@ -171,7 +171,6 @@ def record_recount(
             " JOIN yard_locations l ON l.id = sl.location_id WHERE sl.id = ?",
             (line_id,),
         )
-        assert updated is not None
         return {
             "stocktake_id": stocktake_id,
             "reference": stocktake["reference"],
@@ -194,12 +193,12 @@ def cancel_stocktake(db: Database, *, actor: str, stocktake_id: int, reason: str
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         stocktake = stocktake_row(conn, stocktake_id)
-        if stocktake["status"] not in ("open", "counting", "review"):
-            raise StateError(
-                f"stocktake {stocktake['reference']} is {stocktake['status']} and "
-                "cannot be cancelled",
-                code="stocktake_not_cancellable",
-            )
+        require_status(
+            stocktake,
+            ("open", "counting", "review"),
+            f"stocktake {stocktake['reference']} is {stocktake['status']} and cannot be cancelled",
+            code="stocktake_not_cancellable",
+        )
         conn.execute(
             "UPDATE stocktakes SET status = 'cancelled', cancelled_by = ?,"
             " cancelled_at = ?, cancel_reason = ? WHERE id = ?",
@@ -207,11 +206,11 @@ def cancel_stocktake(db: Database, *, actor: str, stocktake_id: int, reason: str
         )
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.cancel",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={"reference": stocktake["reference"], "reason": clean_reason},
+            actor,
+            "stocktake.cancel",
+            "stocktake",
+            stocktake_id,
+            {"reference": stocktake["reference"], "reason": clean_reason},
         )
         return stocktake_row(conn, stocktake_id)
 

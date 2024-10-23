@@ -28,16 +28,15 @@ import sqlite3
 from datetime import date
 
 from standfast.billing import chargeable_weeks, quote_hire
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.hires import _hire_row, _lines, get_hire
 from standfast.receivables import outstanding_balance_cents
-from standfast.store import Database, Row, fetch_one
-from standfast.validate import require_actor, require_sku, require_text
+from standfast.store import Database, Row, fetch_required
+from standfast.validate import require_actor, require_sku, require_status, require_text
 
 
 def _credit_check(conn: sqlite3.Connection, hire: Row, *, end: date) -> None:
-    customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
-    assert customer is not None
+    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
     credit_limit = int(customer["credit_limit_cents"])
     if credit_limit <= 0:
         return
@@ -67,11 +66,12 @@ def extend_hire(
     clean_reason = require_text(reason, field="reason")
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] not in ("draft", "reserved", "on_hire"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']} and cannot be extended",
-                code="hire_extend_locked",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved", "on_hire"),
+            f"hire {hire['reference']} is {hire['status']} and cannot be extended",
+            code="hire_extend_locked",
+        )
         current_end = date.fromisoformat(str(hire["expected_end_date"]))
         if new_expected_end <= current_end:
             raise ValidationError(
@@ -88,11 +88,11 @@ def extend_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hire.extend",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.extend",
+            "hire",
+            hire_id,
+            {
                 "reference": hire["reference"],
                 "from": current_end.isoformat(),
                 "to": new_expected_end.isoformat(),
@@ -113,12 +113,13 @@ def vary_line_quantity(
         raise ValidationError("quantity must not be negative", code="int_negative")
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] not in ("draft", "reserved"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']}; lines can only "
-                "vary while draft or reserved",
-                code="hire_lines_locked",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved"),
+            f"hire {hire['reference']} is {hire['status']}; lines can only "
+            "vary while draft or reserved",
+            code="hire_lines_locked",
+        )
         lines = _lines(conn, hire_id)
         line = next((x for x in lines if x["sku"] == clean_sku), None)
         if line is None:
@@ -139,12 +140,11 @@ def vary_line_quantity(
             )
         increase = quantity - int(line["quantity"])
         if hire["status"] == "reserved" and increase > 0:
-            component = fetch_one(
+            component = fetch_required(
                 conn,
                 "SELECT * FROM component_availability WHERE id = ?",
                 (line["component_id"],),
             )
-            assert component is not None
             if increase > int(component["available"]):
                 raise ConflictError(
                     f"only {component['available']} unit(s) of {clean_sku} are "
@@ -161,11 +161,11 @@ def vary_line_quantity(
             _credit_check(conn, hire, end=date.fromisoformat(str(hire["expected_end_date"])))
         db.audit(
             conn,
-            actor=actor,
-            action="hire.variation",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.variation",
+            "hire",
+            hire_id,
+            {
                 "sku": clean_sku,
                 "from_quantity": int(line["quantity"]),
                 "to_quantity": quantity,

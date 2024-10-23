@@ -22,7 +22,7 @@ from standfast.kits import kit_items, require_active_kit
 from standfast.pricing import apply_discount_bp
 from standfast.pricing_resolve import resolve_rate
 from standfast.quotes import _quote_row, add_quote_line, load_quote
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_positive_int
 
 
@@ -36,8 +36,7 @@ def _discounted_rate(
     contract_id: int | None,
     discount_bp: int,
 ) -> int:
-    component = fetch_one(conn, "SELECT * FROM components WHERE id = ?", (component_id,))
-    assert component is not None
+    component = fetch_required(conn, "SELECT * FROM components WHERE id = ?", (component_id,))
     pricing = resolve_rate(
         conn,
         customer_id=customer_id,
@@ -87,11 +86,11 @@ def apply_kit_to_hire(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.apply_hire",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "kit.apply_hire",
+            "hire",
+            hire_id,
+            {
                 "kit_code": kit["code"],
                 "kit_quantity": kit_quantity,
                 "discount_bp": kit["discount_bp"],
@@ -141,11 +140,11 @@ def apply_kit_to_quote(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="kit.apply_quote",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={
+            actor,
+            "kit.apply_quote",
+            "quote",
+            quote_id,
+            {
                 "kit_code": kit["code"],
                 "kit_quantity": kit_quantity,
                 "discount_bp": kit["discount_bp"],
@@ -258,10 +257,9 @@ def kit_price_preview(
         total = 0
         undiscounted = 0
         for item in kit_items(conn, kit_id):
-            component = fetch_one(
+            component = fetch_required(
                 conn, "SELECT * FROM components WHERE id = ?", (item["component_id"],)
             )
-            assert component is not None
             pricing = resolve_rate(
                 conn,
                 customer_id=customer_id,
@@ -341,8 +339,7 @@ def remove_kit_from_hire(db: Database, *, actor: str, hire_id: int, application_
                 f"hire {hire['reference']} has no kit application {application_id}",
                 code="kit_application_not_found",
             )
-        kit = fetch_one(conn, "SELECT * FROM kits WHERE id = ?", (application["kit_id"],))
-        assert kit is not None
+        kit = fetch_required(conn, "SELECT * FROM kits WHERE id = ?", (application["kit_id"],))
         for item in kit_items(conn, int(application["kit_id"])):
             needed = int(item["quantity"]) * int(application["kit_quantity"])
             line = fetch_one(
@@ -366,11 +363,11 @@ def remove_kit_from_hire(db: Database, *, actor: str, hire_id: int, application_
         conn.execute("DELETE FROM hire_kit_applications WHERE id = ?", (application_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="kit.remove_hire",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "kit.remove_hire",
+            "hire",
+            hire_id,
+            {
                 "kit_code": kit["code"],
                 "kit_quantity": application["kit_quantity"],
                 "application_id": application_id,

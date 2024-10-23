@@ -13,7 +13,7 @@ from string import Formatter
 from typing import Any
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_choice, require_text
 
 CHANNELS = ("email", "sms", "letter")
@@ -184,6 +184,21 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "{hire_reference}, expected back {expected_end_date}, and is still out. "
         "Chase the return or record the loss.\n\n{company_name}",
     ),
+    _email(
+        "segregation_finding",
+        "Segregation finding: {entity_type} {entity_key} by {actor}",
+        "Actor {actor} performed both {first_action} and {second_action} "
+        "on {entity_type} {entity_key}. {reading}. Review the audit "
+        "trail (audit segregation) and record the outcome.\n\n{company_name}",
+    ),
+    _email(
+        "dormant_actor",
+        "Dormant actor {actor}: no mutation since {last_seen}",
+        "Actor {actor} has made no mutation since {last_seen} "
+        "({mutations} recorded). Confirm the account is still needed; "
+        "actor names are attribution, not authentication, so a dormant "
+        "name still appearing would be a finding.\n\n{company_name}",
+    ),
 )
 
 
@@ -250,14 +265,15 @@ def create_template(
         template_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="notification_template.create",
-            entity_type="notification_template",
-            entity_id=template_id,
-            detail={"code": clean_code, "channel": channel},
+            actor,
+            "notification_template.create",
+            "notification_template",
+            template_id,
+            {"code": clean_code, "channel": channel},
         )
-        row = fetch_one(conn, "SELECT * FROM notification_templates WHERE id = ?", (template_id,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM notification_templates WHERE id = ?", (template_id,)
+        )
         return row
 
 
@@ -278,11 +294,11 @@ def install_default_templates(db: Database, *, actor: str) -> Row:
         if installed:
             db.audit(
                 conn,
-                actor=actor,
-                action="notification_template.install_defaults",
-                entity_type="notification_template",
-                entity_id=None,
-                detail={"installed": installed},
+                actor,
+                "notification_template.install_defaults",
+                "notification_template",
+                None,
+                {"installed": installed},
             )
     return {"installed": installed, "templates": list_templates(db)}
 
@@ -310,14 +326,13 @@ def retire_template(db: Database, *, actor: str, code: str) -> Row:
             )
         db.audit(
             conn,
-            actor=actor,
-            action="notification_template.retire",
-            entity_type="notification_template",
-            entity_id=None,
-            detail={"code": code},
+            actor,
+            "notification_template.retire",
+            "notification_template",
+            None,
+            {"code": code},
         )
-        row = fetch_one(conn, "SELECT * FROM notification_templates WHERE code = ?", (code,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM notification_templates WHERE code = ?", (code,))
         return row
 
 
@@ -366,14 +381,13 @@ def update_template(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="notification_template.update",
-            entity_type="notification_template",
-            entity_id=int(template["id"]),
-            detail={"code": code},
+            actor,
+            "notification_template.update",
+            "notification_template",
+            int(template["id"]),
+            {"code": code},
         )
-        row = fetch_one(
+        row = fetch_required(
             conn, "SELECT * FROM notification_templates WHERE id = ?", (template["id"],)
         )
-        assert row is not None
         return row

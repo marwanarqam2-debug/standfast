@@ -28,7 +28,7 @@ from standfast.notifications import (
     recipient_for,
 )
 from standfast.settings import company_profile
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_non_negative_int
 
 DUNNING_STAGES_DAYS = (7, 14, 30)
@@ -91,7 +91,7 @@ def _queue_internal(
     variables: dict[str, Any],
     dedupe_key: str,
     entity_type: str,
-    entity_id: int,
+    entity_id: int | None,
     due_on: str | None,
     result: Row,
 ) -> None:
@@ -156,10 +156,9 @@ def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
                 "only issued invoices notify",
                 code="invoice_not_issued",
             )
-        customer = fetch_one(
+        customer = fetch_required(
             conn, "SELECT * FROM customers WHERE id = ?", (invoice["customer_id"],)
         )
-        assert customer is not None
         _queue_for_customer(
             conn,
             db,

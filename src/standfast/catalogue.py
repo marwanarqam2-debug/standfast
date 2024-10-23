@@ -22,7 +22,7 @@ from standfast.customers import get_customer
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.receivables import outstanding_balance_cents
-from standfast.store import Database, Row, fetch_one, filtered_rows
+from standfast.store import Database, Row, fetch_one, fetch_required, filtered_rows
 from standfast.validate import (
     clean_email,
     contact_updates,
@@ -93,16 +93,8 @@ def create_customer(
             ),
         )
         customer_id = int(cursor.lastrowid or 0)
-        db.audit(
-            conn,
-            actor=actor,
-            action="customer.create",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={"name": clean_name},
-        )
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert row is not None
+        db.audit(conn, actor, "customer.create", "customer", customer_id, {"name": clean_name})
+        row = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     return row
 
 
@@ -164,15 +156,9 @@ def update_customer(
             (*updates.values(), customer_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="customer.update",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={"fields": sorted(updates)},
+            conn, actor, "customer.update", "customer", customer_id, {"fields": sorted(updates)}
         )
-        updated = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert updated is not None
+        updated = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     return updated
 
 
@@ -207,14 +193,13 @@ def set_customer_status(db: Database, *, actor: str, customer_id: int, status: s
         conn.execute("UPDATE customers SET status = ? WHERE id = ?", (status, customer_id))
         db.audit(
             conn,
-            actor=actor,
-            action="customer.status",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={"from": row["status"], "to": status},
+            actor,
+            "customer.status",
+            "customer",
+            customer_id,
+            {"from": row["status"], "to": status},
         )
-        updated = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert updated is not None
+        updated = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     return updated
 
 
@@ -250,14 +235,13 @@ def create_site(
         site_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="site.create",
-            entity_type="site",
-            entity_id=site_id,
-            detail={"customer_id": customer_id, "name": clean_name},
+            actor,
+            "site.create",
+            "site",
+            site_id,
+            {"customer_id": customer_id, "name": clean_name},
         )
-        row = fetch_one(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
     return row
 
 

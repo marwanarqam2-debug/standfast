@@ -234,11 +234,11 @@ def schedule_job(
         reference = assign_reference(conn, "jobs", job_id, "JOB")
         db.audit(
             conn,
-            actor=actor,
-            action="job.schedule",
-            entity_type="job",
-            entity_id=job_id,
-            detail={
+            actor,
+            "job.schedule",
+            "job",
+            job_id,
+            {
                 "reference": reference,
                 "kind": clean_kind,
                 "date": scheduled_date.isoformat(),
@@ -312,11 +312,11 @@ def reschedule_job(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="job.reschedule",
-            entity_type="job",
-            entity_id=job_id,
-            detail={
+            actor,
+            "job.reschedule",
+            "job",
+            job_id,
+            {
                 "reference": job["reference"],
                 "from": f"{job['scheduled_date']} {job['start_time']}-{job['end_time']}",
                 "to": f"{scheduled_date.isoformat()} {clean_start}-{clean_end}",
@@ -346,11 +346,11 @@ def start_job(db: Database, *, actor: str, job_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="job.start",
-            entity_type="job",
-            entity_id=job_id,
-            detail={"reference": job["reference"], "from": job["status"], "to": "in_progress"},
+            actor,
+            "job.start",
+            "job",
+            job_id,
+            {"reference": job["reference"], "from": job["status"], "to": "in_progress"},
         )
         return _job_row(conn, job_id)
 
@@ -367,11 +367,11 @@ def cancel_job(db: Database, *, actor: str, job_id: int, reason: str | None = No
         )
         db.audit(
             conn,
-            actor=actor,
-            action="job.cancel",
-            entity_type="job",
-            entity_id=job_id,
-            detail={
+            actor,
+            "job.cancel",
+            "job",
+            job_id,
+            {
                 "reference": job["reference"],
                 "from": job["status"],
                 "to": "cancelled",
@@ -432,11 +432,11 @@ def complete_job(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="job.complete",
-            entity_type="job",
-            entity_id=job_id,
-            detail={
+            actor,
+            "job.complete",
+            "job",
+            job_id,
+            {
                 "reference": job["reference"],
                 "from": job["status"],
                 "to": "completed",

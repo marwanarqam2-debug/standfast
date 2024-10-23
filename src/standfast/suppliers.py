@@ -83,14 +83,7 @@ def create_supplier(
             ),
         )
         supplier_id = int(cursor.lastrowid or 0)
-        db.audit(
-            conn,
-            actor=actor,
-            action="supplier.create",
-            entity_type="supplier",
-            entity_id=supplier_id,
-            detail={"name": clean_name},
-        )
+        db.audit(conn, actor, "supplier.create", "supplier", supplier_id, {"name": clean_name})
         return supplier_row(conn, supplier_id)
 
 
@@ -187,12 +180,7 @@ def update_supplier(
             (*updates.values(), supplier_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="supplier.update",
-            entity_type="supplier",
-            entity_id=supplier_id,
-            detail={"fields": sorted(updates)},
+            conn, actor, "supplier.update", "supplier", supplier_id, {"fields": sorted(updates)}
         )
         return supplier_row(conn, supplier_id)
 
@@ -225,11 +213,11 @@ def set_supplier_status(db: Database, *, actor: str, supplier_id: int, status: s
         conn.execute("UPDATE suppliers SET status = ? WHERE id = ?", (clean_status, supplier_id))
         db.audit(
             conn,
-            actor=actor,
-            action="supplier.status",
-            entity_type="supplier",
-            entity_id=supplier_id,
-            detail={"from": supplier["status"], "to": clean_status},
+            actor,
+            "supplier.status",
+            "supplier",
+            supplier_id,
+            {"from": supplier["status"], "to": clean_status},
         )
         return supplier_row(conn, supplier_id)
 
@@ -287,11 +275,11 @@ def set_supplier_price(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="supplier.price_set",
-            entity_type="supplier",
-            entity_id=supplier_id,
-            detail={
+            actor,
+            "supplier.price_set",
+            "supplier",
+            supplier_id,
+            {
                 "supplier": supplier["name"],
                 "sku": clean_sku,
                 "unit_price_cents": unit_price_cents,
@@ -323,14 +311,7 @@ def remove_supplier_price(db: Database, *, actor: str, supplier_id: int, sku: st
                 f"supplier {supplier_id} has no active price for {clean_sku}",
                 code="supplier_price_not_found",
             )
-        db.audit(
-            conn,
-            actor=actor,
-            action="supplier.price_remove",
-            entity_type="supplier",
-            entity_id=supplier_id,
-            detail={"sku": clean_sku},
-        )
+        db.audit(conn, actor, "supplier.price_remove", "supplier", supplier_id, {"sku": clean_sku})
         rows = _price_rows(
             conn,
             supplier_id=supplier_id,

@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.components import CATEGORIES
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_required
 from standfast.testing import applicable_regimes, next_due
 from standfast.validate import choice_or_none, require_sku
 
@@ -31,7 +31,7 @@ def _due_rows(db: Database, *, as_of: date, sku: str | None) -> list[Row]:
         )
         for component in components:
             for regime in applicable_regimes(conn, component):
-                last = fetch_one(
+                last = fetch_required(
                     conn,
                     "SELECT MAX(tested_on) AS last_on, COUNT(*) AS batches,"
                     " COALESCE(SUM(quantity_tested), 0) AS units_tested,"
@@ -39,7 +39,6 @@ def _due_rows(db: Database, *, as_of: date, sku: str | None) -> list[Row]:
                     " FROM component_tests WHERE component_id = ? AND kind = ?",
                     (component["id"], regime["kind"]),
                 )
-                assert last is not None
                 last_on = date.fromisoformat(str(last["last_on"])) if last["last_on"] else None
                 due = next_due(last_on, int(regime["interval_days"]))
                 yard_pool = int(component["owned_available"]) + int(component["stock_quarantined"])

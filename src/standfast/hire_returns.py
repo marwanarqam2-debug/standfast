@@ -90,11 +90,11 @@ def return_items(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="hire.return",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.return",
+            "hire",
+            hire_id,
+            {
                 "sku": clean_sku,
                 "returned": returned,
                 "damaged": damaged,

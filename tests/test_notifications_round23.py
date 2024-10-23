@@ -26,7 +26,7 @@ def _setup(db: Database, actor: str) -> None:
 def test_component_test_due_reminder(db: Database, actor: str) -> None:
     _setup(db, actor)
     codes = {row["code"] for row in list_templates(db)}
-    assert len(codes) == 23
+    assert len(codes) == 25
     assert "component_test_due" in codes
     create_component(
         db,

@@ -116,11 +116,11 @@ def create_subcontractor(
         reference = assign_reference(conn, "subcontractors", subcontractor_id, "SUB")
         db.audit(
             conn,
-            actor=actor,
-            action="subcontractor.create",
-            entity_type="subcontractor",
-            entity_id=subcontractor_id,
-            detail={"reference": reference, "name": clean_name, "trade": clean_trade},
+            actor,
+            "subcontractor.create",
+            "subcontractor",
+            subcontractor_id,
+            {"reference": reference, "name": clean_name, "trade": clean_trade},
         )
         return _decorate(_subcontractor_row(conn, subcontractor_id), date.today())
 
@@ -206,11 +206,11 @@ def update_subcontractor(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="subcontractor.update",
-            entity_type="subcontractor",
-            entity_id=subcontractor_id,
-            detail={"reference": row["reference"], "fields": len(updates)},
+            actor,
+            "subcontractor.update",
+            "subcontractor",
+            subcontractor_id,
+            {"reference": row["reference"], "fields": len(updates)},
         )
         return _decorate(_subcontractor_row(conn, subcontractor_id), date.today())
 
@@ -243,11 +243,11 @@ def suspend_subcontractor(db: Database, *, actor: str, subcontractor_id: int, re
         )
         db.audit(
             conn,
-            actor=actor,
-            action="subcontractor.suspend",
-            entity_type="subcontractor",
-            entity_id=subcontractor_id,
-            detail={"reference": row["reference"], "reason": clean_reason},
+            actor,
+            "subcontractor.suspend",
+            "subcontractor",
+            subcontractor_id,
+            {"reference": row["reference"], "reason": clean_reason},
         )
         return _decorate(_subcontractor_row(conn, subcontractor_id), date.today())
 

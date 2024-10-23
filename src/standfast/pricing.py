@@ -23,7 +23,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -92,12 +92,7 @@ def create_price_list(
         )
         price_list_id = int(cursor.lastrowid or 0)
         db.audit(
-            conn,
-            actor=actor,
-            action="price_list.create",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"name": clean_name},
+            conn, actor, "price_list.create", "price_list", price_list_id, {"name": clean_name}
         )
         return _price_list_row(conn, price_list_id)
 
@@ -115,11 +110,11 @@ def set_price_list_status(db: Database, *, actor: str, price_list_id: int, statu
         conn.execute("UPDATE price_lists SET status = ? WHERE id = ?", (status, price_list_id))
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.status",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"from": row["status"], "to": status},
+            actor,
+            "price_list.status",
+            "price_list",
+            price_list_id,
+            {"from": row["status"], "to": status},
         )
         return _price_list_row(conn, price_list_id)
 
@@ -228,11 +223,11 @@ def set_price_list_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.item_set",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={
+            actor,
+            "price_list.item_set",
+            "price_list",
+            price_list_id,
+            {
                 "sku": clean_sku,
                 "old_rate_cents": old_rate,
                 "new_rate_cents": weekly_rate_cents,
@@ -243,14 +238,13 @@ def set_price_list_item(
 
 
 def get_price_list_item(conn: sqlite3.Connection, price_list_id: int, sku: str) -> Row:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT i.*, c.sku FROM price_list_items i"
         " JOIN components c ON c.id = i.component_id"
         " WHERE i.price_list_id = ? AND c.sku = ?",
         (price_list_id, sku),
     )
-    assert row is not None
     return row
 
 
@@ -291,11 +285,11 @@ def remove_price_list_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.item_remove",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"sku": clean_sku, "reason": clean_reason},
+            actor,
+            "price_list.item_remove",
+            "price_list",
+            price_list_id,
+            {"sku": clean_sku, "reason": clean_reason},
         )
         return {"price_list_id": price_list_id, "removed_sku": clean_sku}
 
@@ -365,19 +359,18 @@ def set_customer_pricing(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="customer.pricing",
-            entity_type="customer",
-            entity_id=customer_id,
-            detail={
+            actor,
+            "customer.pricing",
+            "customer",
+            customer_id,
+            {
                 "pricing_tier": pricing_tier,
                 "discount_basis_points": discount_basis_points,
                 "price_list_id": price_list_id,
                 "clear_price_list": clear_price_list,
             },
         )
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
         return row
 
 
@@ -425,10 +418,10 @@ def update_price_list_validity(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.validity",
-            entity_type="price_list",
-            entity_id=price_list_id,
-            detail={"valid_from": new_from, "valid_to": new_to},
+            actor,
+            "price_list.validity",
+            "price_list",
+            price_list_id,
+            {"valid_from": new_from, "valid_to": new_to},
         )
         return _price_list_row(conn, price_list_id)

@@ -15,7 +15,7 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.timesheets import _timesheet_row, monday_of
-from standfast.validate import require_actor, require_text
+from standfast.validate import require_actor, require_status, require_text
 from standfast.workforce import _crew_row
 
 
@@ -23,12 +23,13 @@ def submit_timesheet(db: Database, *, actor: str, timesheet_id: int) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
         sheet = _timesheet_row(conn, timesheet_id)
-        if sheet["status"] not in ("draft", "rejected"):
-            raise StateError(
-                f"timesheet {timesheet_id} is {sheet['status']}; only draft or"
-                " rejected sheets can be submitted",
-                code="timesheet_transition_invalid",
-            )
+        require_status(
+            sheet,
+            ("draft", "rejected"),
+            f"timesheet {timesheet_id} is {sheet['status']}; only draft or"
+            " rejected sheets can be submitted",
+            code="timesheet_transition_invalid",
+        )
         if int(sheet["total_minutes"]) == 0:
             raise ConflictError(
                 f"timesheet {timesheet_id} has no entries; nothing to submit",
@@ -42,11 +43,11 @@ def submit_timesheet(db: Database, *, actor: str, timesheet_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.submit",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.submit",
+            "timesheet",
+            timesheet_id,
+            {
                 "member": sheet["member_name"],
                 "week_start": sheet["week_start"],
                 "total_minutes": sheet["total_minutes"],
@@ -96,11 +97,11 @@ def _decide(
             action, detail = "timesheet.reject", {"reason": clean_reason}
         db.audit(
             conn,
-            actor=actor,
-            action=action,
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            action,
+            "timesheet",
+            timesheet_id,
+            {
                 "member": sheet["member_name"],
                 "week_start": sheet["week_start"],
                 "submitted_by": sheet["submitted_by"],
@@ -134,11 +135,11 @@ def mark_timesheet_paid(db: Database, *, actor: str, timesheet_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.paid",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.paid",
+            "timesheet",
+            timesheet_id,
+            {
                 "member": sheet["member_name"],
                 "week_start": sheet["week_start"],
                 "total_cost_cents": sheet["total_cost_cents"],
@@ -199,11 +200,11 @@ def create_crew_week(db: Database, *, actor: str, crew_id: int, week_start: date
             sheet_id = int(cursor.lastrowid or 0)
             db.audit(
                 conn,
-                actor=actor,
-                action="timesheet.create",
-                entity_type="timesheet",
-                entity_id=sheet_id,
-                detail={
+                actor,
+                "timesheet.create",
+                "timesheet",
+                sheet_id,
+                {
                     "member_id": member["id"],
                     "week_start": week_start.isoformat(),
                     "bulk": True,

@@ -24,7 +24,7 @@ import sqlite3
 from datetime import date
 
 from standfast.components import component_row
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -34,6 +34,7 @@ from standfast.validate import (
     require_choice,
     require_positive_int,
     require_sku,
+    require_status,
     require_text,
 )
 
@@ -256,11 +257,11 @@ def raise_repair_order(
         reference = assign_reference(conn, "repair_orders", order_id, "RO")
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.raise",
-            entity_type="repair_order",
-            entity_id=order_id,
-            detail={
+            actor,
+            "repair_order.raise",
+            "repair_order",
+            order_id,
+            {
                 "reference": reference,
                 "sku": clean_sku,
                 "quantity": quantity,
@@ -299,11 +300,12 @@ def list_repair_orders(
 
 
 def _transition(order: Row, allowed: tuple[str, ...], action: str) -> None:
-    if order["status"] not in allowed:
-        raise StateError(
-            f"repair order {order['reference']} is {order['status']} and cannot {action}",
-            code="repair_order_transition_invalid",
-        )
+    require_status(
+        order,
+        allowed,
+        f"repair order {order['reference']} is {order['status']} and cannot {action}",
+        code="repair_order_transition_invalid",
+    )
 
 
 def start_repair_order(
@@ -326,11 +328,11 @@ def start_repair_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.start",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={"reference": order["reference"], "started_on": started.isoformat()},
+            actor,
+            "repair_order.start",
+            "repair_order",
+            repair_order_id,
+            {"reference": order["reference"], "started_on": started.isoformat()},
         )
         return repair_order_row(conn, repair_order_id)
 
@@ -347,11 +349,11 @@ def await_parts(db: Database, *, actor: str, repair_order_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.await_parts",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={"reference": order["reference"]},
+            actor,
+            "repair_order.await_parts",
+            "repair_order",
+            repair_order_id,
+            {"reference": order["reference"]},
         )
         return repair_order_row(conn, repair_order_id)
 
@@ -367,11 +369,11 @@ def resume_repair_order(db: Database, *, actor: str, repair_order_id: int) -> Ro
         )
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.resume",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={"reference": order["reference"]},
+            actor,
+            "repair_order.resume",
+            "repair_order",
+            repair_order_id,
+            {"reference": order["reference"]},
         )
         return repair_order_row(conn, repair_order_id)
 
@@ -390,11 +392,11 @@ def reprioritise_repair_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.reprioritise",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.reprioritise",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "from": order["priority"],
                 "to": clean_priority,
@@ -449,11 +451,11 @@ def cancel_repair_order(db: Database, *, actor: str, repair_order_id: int, reaso
         )
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.cancel",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.cancel",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "from": order["status"],
                 "reason": clean_reason,

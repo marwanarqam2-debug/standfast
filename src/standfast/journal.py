@@ -243,10 +243,10 @@ def add_manual_entry(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="journal.manual_entry",
-            entity_type="journal_entry",
-            entity_id=entry_id,
-            detail={"entry_date": entry_date.isoformat(), "lines": len(journal_lines)},
+            actor,
+            "journal.manual_entry",
+            "journal_entry",
+            entry_id,
+            {"entry_date": entry_date.isoformat(), "lines": len(journal_lines)},
         )
         return entry_row(conn, entry_id)

@@ -38,6 +38,7 @@ from standfast.validate import (
     require_choice,
     require_positive_int,
     require_sku,
+    require_status,
     require_time_range,
 )
 from standfast.yards import require_active_yard
@@ -136,12 +137,13 @@ def _hire_for_delivery(conn: sqlite3.Connection, kind: str, hire_id: int | None)
     if hire is None:
         raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
     allowed = ("reserved", "on_hire") if kind == "delivery" else ("on_hire",)
-    if hire["status"] not in allowed:
-        raise StateError(
-            f"hire {hire['reference']} is {hire['status']}; a {kind} needs a hire "
-            f"that is {' or '.join(allowed)}",
-            code="delivery_hire_state_invalid",
-        )
+    require_status(
+        hire,
+        allowed,
+        f"hire {hire['reference']} is {hire['status']}; a {kind} needs a hire "
+        f"that is {' or '.join(allowed)}",
+        code="delivery_hire_state_invalid",
+    )
     return hire
 
 
@@ -388,11 +390,11 @@ def plan_delivery(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.plan",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.plan",
+            "delivery",
+            delivery_id,
+            {
                 "reference": reference,
                 "kind": clean_kind,
                 "hire_id": hire_id,

@@ -20,12 +20,13 @@ from standfast.errors import StateError, ValidationError
 from standfast.hire_variations import extend_hire
 from standfast.jobs import JOB_KINDS, schedule_job
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_required, filtered_rows, require_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
     require_actor,
     require_choice,
+    require_status,
     require_text,
 )
 
@@ -188,11 +189,11 @@ def create_request(
         reference = assign_reference(conn, "service_requests", request_id, "REQ")
         db.audit(
             conn,
-            actor=actor,
-            action="service_request.create",
-            entity_type="service_request",
-            entity_id=request_id,
-            detail={
+            actor,
+            "service_request.create",
+            "service_request",
+            request_id,
+            {
                 "reference": reference,
                 "kind": clean_kind,
                 "priority": clean_priority,
@@ -248,12 +249,13 @@ def _transition(
     actor = require_actor(actor)
     with db.transaction() as conn:
         row = _request_row(conn, request_id, as_of=as_of or date.today())
-        if row["status"] not in from_statuses:
-            raise StateError(
-                f"request {row['reference']} is {row['status']};"
-                f" {action} needs {'/'.join(from_statuses)}",
-                code="request_transition_invalid",
-            )
+        require_status(
+            row,
+            from_statuses,
+            f"request {row['reference']} is {row['status']};"
+            f" {action} needs {'/'.join(from_statuses)}",
+            code="request_transition_invalid",
+        )
         assignments = ", ".join(f"{column} = ?" for column in updates)
         conn.execute(
             f"UPDATE service_requests SET {assignments} WHERE id = ?",  # noqa: S608
@@ -261,11 +263,11 @@ def _transition(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"service_request.{action}",
-            entity_type="service_request",
-            entity_id=request_id,
-            detail={"reference": row["reference"], **(detail or {})},
+            actor,
+            f"service_request.{action}",
+            "service_request",
+            request_id,
+            {"reference": row["reference"], **(detail or {})},
         )
         updated = _request_row(conn, request_id, as_of=as_of or date.today())
     return updated
@@ -364,11 +366,12 @@ def convert_request(
     actor = require_actor(actor)
     with db.transaction() as conn:
         row = _request_row(conn, request_id, as_of=date.today())
-        if row["status"] not in ("new", "triaged"):
-            raise StateError(
-                f"request {row['reference']} is {row['status']} and cannot convert",
-                code="request_transition_invalid",
-            )
+        require_status(
+            row,
+            ("new", "triaged"),
+            f"request {row['reference']} is {row['status']} and cannot convert",
+            code="request_transition_invalid",
+        )
         if row["scheduled_job_id"] is not None or row["converted_hire_id"] is not None:
             raise StateError(
                 f"request {row['reference']} has already converted",
@@ -432,23 +435,22 @@ def convert_request(
             detail = {"scheduled_job_id": int(job["id"]), "job_kind": mapped}
         db.audit(
             conn,
-            actor=actor,
-            action="service_request.convert",
-            entity_type="service_request",
-            entity_id=request_id,
-            detail={"reference": row["reference"], "kind": kind, **detail},
+            actor,
+            "service_request.convert",
+            "service_request",
+            request_id,
+            {"reference": row["reference"], "kind": kind, **detail},
         )
         updated = _request_row(conn, request_id, as_of=date.today())
     return updated
 
 
 def request_counts(conn: sqlite3.Connection) -> Row:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT COUNT(*) AS total,"
         " SUM(CASE WHEN status IN ('new', 'triaged', 'scheduled') THEN 1 ELSE 0 END)"
         "   AS open_count"
         " FROM service_requests",
     )
-    assert row is not None
     return row

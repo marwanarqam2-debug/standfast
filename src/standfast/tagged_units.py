@@ -22,8 +22,14 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
-from standfast.validate import optional_text, require_actor, require_sku, require_text
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_sku,
+    require_status,
+    require_text,
+)
 
 TAGGED_STATUSES = ("in_yard", "on_hire", "damaged", "lost", "retired")
 SCAN_EVENTS = ("register", "out", "in", "inspection", "damage", "lost", "found", "retire")
@@ -118,13 +124,12 @@ def register_tagged_unit(
             raise NotFoundError(
                 f"yard location {yard_location_id} does not exist", code="location_not_found"
             )
-        named = fetch_one(
+        named = fetch_required(
             conn,
             "SELECT COUNT(*) AS n FROM tagged_units"
             " WHERE component_id = ? AND status NOT IN ('lost', 'retired')",
             (component["id"],),
         )
-        assert named is not None
         pool = int(component["stock_total"]) - int(component["stock_lost"])
         if int(named["n"]) >= pool:
             raise ConflictError(
@@ -157,11 +162,11 @@ def register_tagged_unit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tagged_unit.register",
-            entity_type="tagged_unit",
-            entity_id=unit_id,
-            detail={"code": clean_code, "sku": clean_sku, "serial": clean_serial},
+            actor,
+            "tagged_unit.register",
+            "tagged_unit",
+            unit_id,
+            {"code": clean_code, "sku": clean_sku, "serial": clean_serial},
         )
         return unit_row(conn, unit_id)
 
@@ -227,11 +232,12 @@ def scan_tagged_unit(
     clean_notes = optional_text(notes, field="notes")
     with db.transaction() as conn:
         unit = unit_row(conn, unit_id)
-        if unit["status"] not in _ALLOWED[clean_event]:
-            raise StateError(
-                f"unit {unit['code']} is {unit['status']}; cannot scan {clean_event}",
-                code="scan_transition_invalid",
-            )
+        require_status(
+            unit,
+            _ALLOWED[clean_event],
+            f"unit {unit['code']} is {unit['status']}; cannot scan {clean_event}",
+            code="scan_transition_invalid",
+        )
         component_id = int(unit["component_id"])
         new_status = str(unit["status"])
         new_hire: int | None = unit["hire_id"]
@@ -248,12 +254,13 @@ def scan_tagged_unit(
             hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
             if hire is None:
                 raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-            if hire["status"] not in ("reserved", "on_hire"):
-                raise StateError(
-                    f"hire {hire['reference']} is {hire['status']}; units go out on "
-                    "reserved or on-hire hires",
-                    code="scan_hire_not_live",
-                )
+            require_status(
+                hire,
+                ("reserved", "on_hire"),
+                f"hire {hire['reference']} is {hire['status']}; units go out on "
+                "reserved or on-hire hires",
+                code="scan_hire_not_live",
+            )
             line = fetch_one(
                 conn,
                 "SELECT quantity FROM hire_lines WHERE hire_id = ? AND component_id = ?",
@@ -264,13 +271,12 @@ def scan_tagged_unit(
                     f"hire {hire['reference']} has no line for {unit['sku']}",
                     code="scan_no_hire_line",
                 )
-            already = fetch_one(
+            already = fetch_required(
                 conn,
                 "SELECT COUNT(*) AS n FROM tagged_units"
                 " WHERE hire_id = ? AND component_id = ? AND status = 'on_hire'",
                 (hire_id, component_id),
             )
-            assert already is not None
             if int(already["n"]) >= int(line["quantity"]):
                 raise ConflictError(
                     f"hire {hire['reference']} already holds {already['n']} tagged "
@@ -293,10 +299,9 @@ def scan_tagged_unit(
             new_status, new_hire = "in_yard", None
             new_location = yard_location_id if yard_location_id is not None else new_location
         elif clean_event == "damage":
-            component = fetch_one(
+            component = fetch_required(
                 conn, "SELECT * FROM component_availability WHERE id = ?", (component_id,)
             )
-            assert component is not None
             if int(component["owned_available"]) <= 0:
                 raise ConflictError(
                     f"no serviceable pooled unit of {unit['sku']} to mark damaged",
@@ -334,11 +339,11 @@ def scan_tagged_unit(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"tagged_unit.scan_{clean_event}",
-            entity_type="tagged_unit",
-            entity_id=unit_id,
-            detail={"code": unit["code"], "from": unit["status"], "to": new_status},
+            actor,
+            f"tagged_unit.scan_{clean_event}",
+            "tagged_unit",
+            unit_id,
+            {"code": unit["code"], "from": unit["status"], "to": new_status},
         )
         return unit_row(conn, unit_id)
 
@@ -351,14 +356,7 @@ def rename_tagged_unit(db: Database, *, actor: str, unit_id: int, notes: str) ->
             "UPDATE tagged_units SET notes = ?, updated_by = ?, updated_at = ? WHERE id = ?",
             (require_text(notes, field="notes", max_length=500), actor, db.now_iso(), unit_id),
         )
-        db.audit(
-            conn,
-            actor=actor,
-            action="tagged_unit.notes",
-            entity_type="tagged_unit",
-            entity_id=unit_id,
-            detail={"code": unit["code"]},
-        )
+        db.audit(conn, actor, "tagged_unit.notes", "tagged_unit", unit_id, {"code": unit["code"]})
         return unit_row(conn, unit_id)
 
 
@@ -390,13 +388,12 @@ def register_tagged_range(
         )
         if component is None:
             raise NotFoundError(f"component {sku} does not exist", code="component_not_found")
-        named = fetch_one(
+        named = fetch_required(
             conn,
             "SELECT COUNT(*) AS n FROM tagged_units"
             " WHERE component_id = ? AND status NOT IN ('lost', 'retired')",
             (component["id"],),
         )
-        assert named is not None
         pool = int(component["stock_total"]) - int(component["stock_lost"])
         if int(named["n"]) + count > pool:
             raise ConflictError(
@@ -438,10 +435,10 @@ def register_tagged_range(
             units.append(unit_row(conn, unit_id))
         db.audit(
             conn,
-            actor=actor,
-            action="tagged_unit.register_range",
-            entity_type="component",
-            entity_id=int(component["id"]),
-            detail={"sku": sku, "codes": [codes[0], codes[-1]], "count": count},
+            actor,
+            "tagged_unit.register_range",
+            "component",
+            int(component["id"]),
+            {"sku": sku, "codes": [codes[0], codes[-1]], "count": count},
         )
         return units

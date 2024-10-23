@@ -28,7 +28,7 @@ from collections import defaultdict
 from standfast.components import stored_quantity
 from standfast.errors import ConflictError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_one, fetch_required
 from standfast.validate import require_actor
 
 
@@ -193,11 +193,11 @@ def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
             if adjustment["serviceable_variance"] or adjustment["damaged_variance"]:
                 db.audit(
                     conn,
-                    actor=actor,
-                    action="stocktake.adjust",
-                    entity_type="component",
-                    entity_id=int(adjustment["component_id"]),
-                    detail={
+                    actor,
+                    "stocktake.adjust",
+                    "component",
+                    int(adjustment["component_id"]),
+                    {
                         "reference": stocktake["reference"],
                         "sku": adjustment["sku"],
                         "serviceable_variance": adjustment["serviceable_variance"],
@@ -216,11 +216,11 @@ def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
         totals = _totals(_variance_lines(lines))
         db.audit(
             conn,
-            actor=actor,
-            action="stocktake.approve",
-            entity_type="stocktake",
-            entity_id=stocktake_id,
-            detail={"reference": stocktake["reference"], **totals},
+            actor,
+            "stocktake.approve",
+            "stocktake",
+            stocktake_id,
+            {"reference": stocktake["reference"], **totals},
         )
         row = stocktake_row(conn, stocktake_id)
         row["totals"] = totals
@@ -243,10 +243,9 @@ def _plan_adjustments(conn: sqlite3.Connection, lines: list[Row]) -> list[Row]:
             serviceable[component_id] += variance
     adjustments: list[Row] = []
     for component_id in sorted(skus, key=lambda cid: skus[cid]):
-        availability = fetch_one(
+        availability = fetch_required(
             conn, "SELECT * FROM component_availability WHERE id = ?", (component_id,)
         )
-        assert availability is not None
         serviceable_variance = serviceable[component_id]
         damaged_variance = damaged[component_id]
         new_total = int(availability["stock_total"]) + serviceable_variance + damaged_variance
@@ -289,8 +288,7 @@ def _check_location_capacities(conn: sqlite3.Connection, lines: list[Row]) -> No
         expected_by_location[location_id] += int(line["expected_quantity"])
         final_by_location[location_id] += int(line["final_quantity"])
     for location_id, final in final_by_location.items():
-        location = fetch_one(conn, "SELECT * FROM yard_locations WHERE id = ?", (location_id,))
-        assert location is not None
+        location = fetch_required(conn, "SELECT * FROM yard_locations WHERE id = ?", (location_id,))
         capacity = int(location["capacity_units"])
         if not capacity:
             continue

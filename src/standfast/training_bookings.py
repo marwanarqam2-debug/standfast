@@ -19,7 +19,7 @@ from standfast.certifications import member_row
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.training_courses import session_row
-from standfast.validate import require_actor, require_choice, require_text
+from standfast.validate import require_actor, require_choice, require_status, require_text
 
 BOOKING_STATUSES = ("booked", "waitlisted", "cancelled", "attended", "no_show")
 
@@ -125,11 +125,11 @@ def book_member(
         booking_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="training.book",
-            entity_type="training_booking",
-            entity_id=booking_id,
-            detail={
+            actor,
+            "training.book",
+            "training_booking",
+            booking_id,
+            {
                 "session_id": session_id,
                 "course": session["course_code"],
                 "member": member["name"],
@@ -145,11 +145,12 @@ def cancel_booking(db: Database, *, actor: str, booking_id: int, reason: str) ->
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         booking = booking_row(conn, booking_id)
-        if booking["status"] not in ("booked", "waitlisted"):
-            raise StateError(
-                f"training booking {booking_id} is {booking['status']} and cannot be cancelled",
-                code="training_booking_not_cancellable",
-            )
+        require_status(
+            booking,
+            ("booked", "waitlisted"),
+            f"training booking {booking_id} is {booking['status']} and cannot be cancelled",
+            code="training_booking_not_cancellable",
+        )
         was_booked = booking["status"] == "booked"
         conn.execute(
             "UPDATE training_bookings SET status = 'cancelled', cancel_reason = ?,"
@@ -173,11 +174,11 @@ def cancel_booking(db: Database, *, actor: str, booking_id: int, reason: str) ->
                 promoted = booking_row(conn, int(head["id"]))
         db.audit(
             conn,
-            actor=actor,
-            action="training.booking_cancel",
-            entity_type="training_booking",
-            entity_id=booking_id,
-            detail={
+            actor,
+            "training.booking_cancel",
+            "training_booking",
+            booking_id,
+            {
                 "member": booking["member_name"],
                 "course": booking["course_code"],
                 "reason": clean_reason,

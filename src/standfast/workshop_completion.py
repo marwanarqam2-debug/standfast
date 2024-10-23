@@ -18,8 +18,8 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_one
-from standfast.validate import require_actor, require_non_negative_int, require_text
+from standfast.store import Database, Row, fetch_required
+from standfast.validate import require_actor, require_non_negative_int, require_status, require_text
 from standfast.workshop import repair_order_row
 from standfast.workshop_costing import decrement_located, recompute_repair_costs
 from standfast.yard_stock import expected_in_yards, located_quantity
@@ -51,8 +51,9 @@ def _shelve_serviceable(
     """
     location = require_usable_location(conn, location_id)
     check_location_capacity(location, quantity)
-    component = fetch_one(conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],))
-    assert component is not None
+    component = fetch_required(
+        conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)
+    )
     located = located_quantity(conn, int(component["id"]), "serviceable")
     expected_after = expected_in_yards(conn, component, "serviceable") + quantity
     if located + quantity > expected_after:
@@ -99,10 +100,9 @@ def complete_repair_order(
                 code="repair_order_transition_invalid",
             )
         _check_completed_on(order, completed)
-        component = fetch_one(
+        component = fetch_required(
             conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)
         )
-        assert component is not None
         quantity = int(order["quantity"])
         if quantity > int(component["stock_damaged"]):
             raise ConflictError(
@@ -152,11 +152,11 @@ def complete_repair_order(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="component.repair",
-            entity_type="component",
-            entity_id=int(order["component_id"]),
-            detail={
+            actor,
+            "component.repair",
+            "component",
+            int(order["component_id"]),
+            {
                 "sku": order["sku"],
                 "quantity": quantity,
                 "repair_order": order["reference"],
@@ -165,11 +165,11 @@ def complete_repair_order(
         finished = repair_order_row(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.complete",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.complete",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "outcome": "repaired",
                 "completed_on": completed.isoformat(),
@@ -204,16 +204,16 @@ def scrap_repair_order(
     completed = completed_on or date.today()
     with db.transaction() as conn:
         order = repair_order_row(conn, repair_order_id)
-        if order["status"] not in ("queued", "in_progress", "awaiting_parts"):
-            raise StateError(
-                f"repair order {order['reference']} is {order['status']} and cannot be scrapped",
-                code="repair_order_transition_invalid",
-            )
+        require_status(
+            order,
+            ("queued", "in_progress", "awaiting_parts"),
+            f"repair order {order['reference']} is {order['status']} and cannot be scrapped",
+            code="repair_order_transition_invalid",
+        )
         _check_completed_on(order, completed)
-        component = fetch_one(
+        component = fetch_required(
             conn, "SELECT * FROM components WHERE id = ?", (order["component_id"],)
         )
-        assert component is not None
         quantity = int(order["quantity"])
         if quantity > int(component["stock_damaged"]) or quantity > int(component["stock_total"]):
             raise ConflictError(
@@ -247,11 +247,11 @@ def scrap_repair_order(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="component.stock_adjust",
-            entity_type="component",
-            entity_id=int(order["component_id"]),
-            detail={
+            actor,
+            "component.stock_adjust",
+            "component",
+            int(order["component_id"]),
+            {
                 "sku": order["sku"],
                 "delta": -quantity,
                 "reason": f"scrapped on {order['reference']}: {clean_reason}",
@@ -260,11 +260,11 @@ def scrap_repair_order(
         finished = repair_order_row(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.scrap",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.scrap",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "outcome": "scrapped",
                 "reason": clean_reason,

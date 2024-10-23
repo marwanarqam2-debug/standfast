@@ -6,7 +6,7 @@ from datetime import date
 
 from standfast.errors import NotFoundError, ValidationError
 from standfast.site_ops import _require_member, _require_site
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 DIARY_CATEGORIES = (
@@ -73,11 +73,11 @@ def record_toolbox_talk(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="site.toolbox.record",
-            entity_type="toolbox_talk",
-            entity_id=talk_id,
-            detail={"topic": clean_topic, "attendees": attendee_member_ids},
+            actor,
+            "site.toolbox.record",
+            "toolbox_talk",
+            talk_id,
+            {"topic": clean_topic, "attendees": attendee_member_ids},
         )
     return get_toolbox_talk(db, talk_id)
 
@@ -172,19 +172,18 @@ def add_diary_entry(
         entry_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="site.diary.add",
-            entity_type="site_diary_entry",
-            entity_id=entry_id,
-            detail={"site_id": site_id, "category": clean_category},
+            actor,
+            "site.diary.add",
+            "site_diary_entry",
+            entry_id,
+            {"site_id": site_id, "category": clean_category},
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT d.*, s.name AS site_name FROM site_diary_entries d"
             " JOIN sites s ON s.id = d.site_id WHERE d.id = ?",
             (entry_id,),
         )
-    assert row is not None
     return row
 
 

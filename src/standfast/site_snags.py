@@ -15,11 +15,12 @@ from datetime import date, timedelta
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.jobs import reschedule_job
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_status,
     require_text,
 )
 
@@ -67,11 +68,11 @@ def record_weather_delay(
         delay_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="weather.delay.record",
-            entity_type="weather_delay",
-            entity_id=delay_id,
-            detail={"job_id": job_id, "condition": clean_condition, "lost_minutes": lost_minutes},
+            actor,
+            "weather.delay.record",
+            "weather_delay",
+            delay_id,
+            {"job_id": job_id, "condition": clean_condition, "lost_minutes": lost_minutes},
         )
         row = _delay_row(conn, delay_id)
     return _with_suggestion(row)
@@ -144,14 +145,13 @@ def weather_delay_report(db: Database, *, date_from: date, date_to: date) -> Row
             " GROUP BY condition ORDER BY lost_minutes DESC, condition",
             (date_from.isoformat(), date_to.isoformat()),
         )
-        total = fetch_one(
+        total = fetch_required(
             conn,
             "SELECT COUNT(*) AS delays, COALESCE(SUM(lost_minutes), 0) AS lost_minutes,"
             " COUNT(DISTINCT job_id) AS jobs_affected FROM weather_delays"
             " WHERE delay_date BETWEEN ? AND ?",
             (date_from.isoformat(), date_to.isoformat()),
         )
-    assert total is not None
     return {
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
@@ -238,11 +238,11 @@ def raise_snag(
         reference = assign_reference(conn, "snags", snag_id, "SNG")
         db.audit(
             conn,
-            actor=actor,
-            action="snag.raise",
-            entity_type="snag",
-            entity_id=snag_id,
-            detail={"reference": reference, "hire_id": hire_id, "severity": clean_severity},
+            actor,
+            "snag.raise",
+            "snag",
+            snag_id,
+            {"reference": reference, "hire_id": hire_id, "severity": clean_severity},
         )
         row = _snag_row(conn, snag_id)
     return _with_age(row, raised_on)
@@ -301,11 +301,12 @@ def _snag_transition(
         notes = require_text(notes or "", field="reject reason")
     with db.transaction() as conn:
         row = _snag_row(conn, snag_id)
-        if row["status"] not in sources:
-            raise StateError(
-                f"snag {row['reference']} is {row['status']}; cannot {action}",
-                code="snag_state",
-            )
+        require_status(
+            row,
+            sources,
+            f"snag {row['reference']} is {row['status']}; cannot {action}",
+            code="snag_state",
+        )
         if action == "verify" and actor == row["rectified_by"]:
             raise ConflictError(
                 "the person who rectified a snag cannot verify it",
@@ -347,11 +348,11 @@ def _snag_transition(
             conn.execute("UPDATE snags SET status = 'in_progress' WHERE id = ?", (snag_id,))
         db.audit(
             conn,
-            actor=actor,
-            action=f"snag.{action}",
-            entity_type="snag",
-            entity_id=snag_id,
-            detail={"from": row["status"], "to": target, "notes": notes},
+            actor,
+            f"snag.{action}",
+            "snag",
+            snag_id,
+            {"from": row["status"], "to": target, "notes": notes},
         )
         updated = _snag_row(conn, snag_id)
     return _with_age(updated, on_date)

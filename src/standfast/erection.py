@@ -159,11 +159,11 @@ def create_plan(
         assign_reference(conn, "erection_plans", plan_id, "ERE")
         db.audit(
             conn,
-            actor=actor,
-            action="erection.plan_create",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={"name": clean_name, "hire_id": hire_id, "design_id": design_id},
+            actor,
+            "erection.plan_create",
+            "erection_plan",
+            plan_id,
+            {"name": clean_name, "hire_id": hire_id, "design_id": design_id},
         )
         return plan_row(conn, plan_id, as_of=as_of or date.today())
 
@@ -276,10 +276,10 @@ def add_step(
         step_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_add",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={"step_id": step_id, "sequence": sequence, "weight_bp": weight_bp},
+            actor,
+            "erection.step_add",
+            "erection_plan",
+            plan_id,
+            {"step_id": step_id, "sequence": sequence, "weight_bp": weight_bp},
         )
         return step_row(conn, step_id)

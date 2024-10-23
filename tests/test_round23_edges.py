@@ -46,7 +46,7 @@ def test_upgrade_v37_to_v40_keeps_data(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.initialise() == 40
+    assert db.initialise() == 41
     with db.read() as read_conn:
         tables = {
             row[0]

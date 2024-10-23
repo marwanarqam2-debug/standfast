@@ -16,12 +16,13 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     parse_time,
     require_actor,
     require_choice,
+    require_status,
     require_text,
     require_time_range,
 )
@@ -96,11 +97,11 @@ def request_leave(
         leave_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="leave.request",
-            entity_type="leave_record",
-            entity_id=leave_id,
-            detail={
+            actor,
+            "leave.request",
+            "leave_record",
+            leave_id,
+            {
                 "member": member["name"],
                 "kind": clean_kind,
                 "starts_on": starts_on.isoformat(),
@@ -152,11 +153,11 @@ def decide_leave(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"leave.{status}",
-            entity_type="leave_record",
-            entity_id=leave_id,
-            detail={
+            actor,
+            f"leave.{status}",
+            "leave_record",
+            leave_id,
+            {
                 "member": leave["member_name"],
                 "kind": leave["kind"],
                 "starts_on": leave["starts_on"],
@@ -174,22 +175,23 @@ def cancel_leave(db: Database, *, actor: str, leave_id: int, reason: str) -> Row
     clean_reason = require_text(reason, field="cancellation reason")
     with db.transaction() as conn:
         leave = _leave_row(conn, leave_id)
-        if leave["status"] not in ("pending", "approved"):
-            raise StateError(
-                f"leave record {leave_id} is {leave['status']} and cannot be cancelled",
-                code="leave_transition_invalid",
-            )
+        require_status(
+            leave,
+            ("pending", "approved"),
+            f"leave record {leave_id} is {leave['status']} and cannot be cancelled",
+            code="leave_transition_invalid",
+        )
         conn.execute(
             "UPDATE leave_records SET status = 'cancelled', decision_reason = ? WHERE id = ?",
             (clean_reason, leave_id),
         )
         db.audit(
             conn,
-            actor=actor,
-            action="leave.cancelled",
-            entity_type="leave_record",
-            entity_id=leave_id,
-            detail={"member": leave["member_name"], "reason": clean_reason},
+            actor,
+            "leave.cancelled",
+            "leave_record",
+            leave_id,
+            {"member": leave["member_name"], "reason": clean_reason},
         )
         return _leave_row(conn, leave_id)
 
@@ -296,11 +298,11 @@ def add_exception(
         exception_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="availability.exception_add",
-            entity_type="crew_member",
-            entity_id=member_id,
-            detail={
+            actor,
+            "availability.exception_add",
+            "crew_member",
+            member_id,
+            {
                 "member": member["name"],
                 "date": exception_date.isoformat(),
                 "start_time": clean_start,
@@ -308,13 +310,12 @@ def add_exception(
                 "reason": clean_reason,
             },
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT e.*, m.name AS member_name FROM availability_exceptions e"
             " JOIN crew_members m ON m.id = e.member_id WHERE e.id = ?",
             (exception_id,),
         )
-        assert row is not None
         return row
 
 
@@ -335,11 +336,11 @@ def remove_exception(db: Database, *, actor: str, exception_id: int) -> Row:
         conn.execute("DELETE FROM availability_exceptions WHERE id = ?", (exception_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="availability.exception_remove",
-            entity_type="crew_member",
-            entity_id=int(row["member_id"]),
-            detail={"member": row["member_name"], "date": row["exception_date"]},
+            actor,
+            "availability.exception_remove",
+            "crew_member",
+            int(row["member_id"]),
+            {"member": row["member_name"], "date": row["exception_date"]},
         )
         return row
 

@@ -23,6 +23,7 @@ from standfast.validate import (
     require_date_range,
     require_positive_int,
     require_sku,
+    require_status,
     require_text,
 )
 
@@ -125,11 +126,11 @@ def create_call_off(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="call_off.create",
-            entity_type="call_off_order",
-            entity_id=order_id,
-            detail={"reference": reference, "contract_id": contract_id, "lines": len(resolved)},
+            actor,
+            "call_off.create",
+            "call_off_order",
+            order_id,
+            {"reference": reference, "contract_id": contract_id, "lines": len(resolved)},
         )
         return _order_row(conn, order_id)
 
@@ -179,11 +180,11 @@ def place_call_off(db: Database, *, actor: str, order_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="call_off.place",
-            entity_type="call_off_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"]},
+            actor,
+            "call_off.place",
+            "call_off_order",
+            order_id,
+            {"reference": order["reference"]},
         )
         return _order_row(conn, order_id)
 
@@ -193,22 +194,23 @@ def cancel_call_off(db: Database, *, actor: str, order_id: int, reason: str) -> 
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         order = _order_row(conn, order_id)
-        if order["status"] not in ("draft", "placed"):
-            raise StateError(
-                f"call-off {order['reference']} is {order['status']} and cannot be cancelled",
-                code="call_off_transition_invalid",
-            )
+        require_status(
+            order,
+            ("draft", "placed"),
+            f"call-off {order['reference']} is {order['status']} and cannot be cancelled",
+            code="call_off_transition_invalid",
+        )
         conn.execute(
             "UPDATE call_off_orders SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
             (clean_reason, order_id),
         )
         db.audit(
             conn,
-            actor=actor,
-            action="call_off.cancel",
-            entity_type="call_off_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "reason": clean_reason},
+            actor,
+            "call_off.cancel",
+            "call_off_order",
+            order_id,
+            {"reference": order["reference"], "reason": clean_reason},
         )
         return _order_row(conn, order_id)
 
@@ -250,11 +252,11 @@ def fulfil_call_off(db: Database, *, actor: str, order_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="call_off.fulfil",
-            entity_type="call_off_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "hire_id": hire_id},
+            actor,
+            "call_off.fulfil",
+            "call_off_order",
+            order_id,
+            {"reference": order["reference"], "hire_id": hire_id},
         )
         fulfilled = _order_row(conn, order_id)
     fulfilled["hire"] = get_hire(db, hire_id)
@@ -295,11 +297,11 @@ def add_call_off_line(db: Database, *, actor: str, order_id: int, sku: str, quan
         )
         db.audit(
             conn,
-            actor=actor,
-            action="call_off.line_add",
-            entity_type="call_off_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "sku": clean_sku, "quantity": quantity},
+            actor,
+            "call_off.line_add",
+            "call_off_order",
+            order_id,
+            {"reference": order["reference"], "sku": clean_sku, "quantity": quantity},
         )
         return _order_row(conn, order_id)
 
@@ -331,10 +333,10 @@ def remove_call_off_line(db: Database, *, actor: str, order_id: int, sku: str) -
             )
         db.audit(
             conn,
-            actor=actor,
-            action="call_off.line_remove",
-            entity_type="call_off_order",
-            entity_id=order_id,
-            detail={"reference": order["reference"], "sku": clean_sku},
+            actor,
+            "call_off.line_remove",
+            "call_off_order",
+            order_id,
+            {"reference": order["reference"], "sku": clean_sku},
         )
         return _order_row(conn, order_id)

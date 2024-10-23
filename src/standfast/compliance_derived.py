@@ -156,11 +156,6 @@ def sync_derived_obligations(db: Database, *, actor: str, owner: str = "ops") ->
                 )
                 counts["retired"] += 1
         db.audit(
-            conn,
-            actor=actor,
-            action="compliance.sync_derived",
-            entity_type="compliance_obligation",
-            entity_id=None,
-            detail=dict(counts),
+            conn, actor, "compliance.sync_derived", "compliance_obligation", None, dict(counts)
         )
     return {"owner": clean_owner, **counts}

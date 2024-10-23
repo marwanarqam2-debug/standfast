@@ -179,11 +179,11 @@ def create_maintenance_schedule(
         schedule_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="maintenance_schedule.create",
-            entity_type="maintenance_schedule",
-            entity_id=schedule_id,
-            detail={
+            actor,
+            "maintenance_schedule.create",
+            "maintenance_schedule",
+            schedule_id,
+            {
                 "service_kind": clean_kind,
                 "vehicle_id": vehicle_id,
                 "equipment_name": clean_equipment,
@@ -275,11 +275,11 @@ def set_maintenance_schedule_status(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="maintenance_schedule.status",
-            entity_type="maintenance_schedule",
-            entity_id=schedule_id,
-            detail={"from": schedule["status"], "to": clean_status},
+            actor,
+            "maintenance_schedule.status",
+            "maintenance_schedule",
+            schedule_id,
+            {"from": schedule["status"], "to": clean_status},
         )
         return schedule_row(conn, schedule_id)
 
@@ -395,11 +395,11 @@ def record_service(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="maintenance_schedule.service",
-            entity_type="maintenance_schedule",
-            entity_id=schedule_id,
-            detail={
+            actor,
+            "maintenance_schedule.service",
+            "maintenance_schedule",
+            schedule_id,
+            {
                 "service_kind": schedule["service_kind"],
                 "serviced_on": serviced_on.isoformat(),
                 "performed_by": clean_performer,

@@ -140,11 +140,11 @@ def create_invoice_from_hire(
         invoice = load_invoice(conn, invoice_id)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.create_from_hire",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "invoice.create_from_hire",
+            "invoice",
+            invoice_id,
+            {
                 "reference": invoice["reference"],
                 "hire_id": hire_id,
                 "hire_reference": hire["reference"],

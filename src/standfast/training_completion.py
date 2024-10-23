@@ -157,11 +157,11 @@ def complete_session(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="training.session_complete",
-            entity_type="training_session",
-            entity_id=session_id,
-            detail={
+            actor,
+            "training.session_complete",
+            "training_session",
+            session_id,
+            {
                 "course": course["code"],
                 "outcomes": {str(o["member_id"]): o["result"] for o in outcomes},
                 "certifications_granted": sum(

@@ -35,10 +35,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.settings import labour_limits
 from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import optional_text, require_actor, require_choice, require_positive_int
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_positive_int,
+    require_status,
+)
 from standfast.workforce import member_row
 
 ENTRY_KINDS = ("standard", "overtime", "travel", "training", "sick", "holiday")
@@ -126,11 +132,11 @@ def create_timesheet(db: Database, *, actor: str, member_id: int, week_start: da
         timesheet_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.create",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={"member": member["name"], "week_start": week_start.isoformat()},
+            actor,
+            "timesheet.create",
+            "timesheet",
+            timesheet_id,
+            {"member": member["name"], "week_start": week_start.isoformat()},
         )
         return _timesheet_row(conn, timesheet_id)
 
@@ -170,12 +176,13 @@ def list_timesheets(
 
 
 def _require_editable(sheet: Row) -> None:
-    if sheet["status"] not in ("draft", "rejected"):
-        raise StateError(
-            f"timesheet {sheet['id']} is {sheet['status']}; entries can only"
-            " change while draft or rejected",
-            code="timesheet_not_editable",
-        )
+    require_status(
+        sheet,
+        ("draft", "rejected"),
+        f"timesheet {sheet['id']} is {sheet['status']}; entries can only"
+        " change while draft or rejected",
+        code="timesheet_not_editable",
+    )
 
 
 def _job_warnings(
@@ -331,11 +338,11 @@ def add_entry(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.entry_add",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.entry_add",
+            "timesheet",
+            timesheet_id,
+            {
                 "member": member["name"],
                 "date": entry_date.isoformat(),
                 "kind": clean_kind,
@@ -369,11 +376,11 @@ def remove_entry(db: Database, *, actor: str, timesheet_id: int, entry_id: int) 
         conn.execute("DELETE FROM timesheet_entries WHERE id = ?", (entry_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="timesheet.entry_remove",
-            entity_type="timesheet",
-            entity_id=timesheet_id,
-            detail={
+            actor,
+            "timesheet.entry_remove",
+            "timesheet",
+            timesheet_id,
+            {
                 "entry_id": entry_id,
                 "date": entry["entry_date"],
                 "kind": entry["kind"],

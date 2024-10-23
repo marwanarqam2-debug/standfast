@@ -18,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 WASTE_CATEGORIES = (
@@ -109,15 +109,9 @@ def create_stream(
         )
         stream_id = int(cursor.lastrowid or 0)
         db.audit(
-            conn,
-            actor=actor,
-            action="waste.stream_create",
-            entity_type="waste_stream",
-            entity_id=stream_id,
-            detail={"code": clean_code},
+            conn, actor, "waste.stream_create", "waste_stream", stream_id, {"code": clean_code}
         )
-        row = fetch_one(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream_id,))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream_id,))
     return row
 
 
@@ -129,14 +123,13 @@ def set_stream_status(db: Database, *, actor: str, code: str, status: str) -> Ro
         conn.execute("UPDATE waste_streams SET status = ? WHERE id = ?", (status, stream["id"]))
         db.audit(
             conn,
-            actor=actor,
-            action="waste.stream_status",
-            entity_type="waste_stream",
-            entity_id=int(stream["id"]),
-            detail={"status": status},
+            actor,
+            "waste.stream_status",
+            "waste_stream",
+            int(stream["id"]),
+            {"status": status},
         )
-        row = fetch_one(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream["id"],))
-    assert row is not None
+        row = fetch_required(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream["id"],))
     return row
 
 
@@ -224,11 +217,11 @@ def record_consignment(
         assign_reference(conn, "waste_consignments", consignment_id, "WST")
         db.audit(
             conn,
-            actor=actor,
-            action="waste.consignment_record",
-            entity_type="waste_consignment",
-            entity_id=consignment_id,
-            detail={"stream": stream["code"], "weight_grams": weight_grams},
+            actor,
+            "waste.consignment_record",
+            "waste_consignment",
+            consignment_id,
+            {"stream": stream["code"], "weight_grams": weight_grams},
         )
     return get_consignment(db, consignment_id)
 
@@ -303,10 +296,10 @@ def void_consignment(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="waste.consignment_void",
-            entity_type="waste_consignment",
-            entity_id=consignment_id,
-            detail={"reason": reason},
+            actor,
+            "waste.consignment_void",
+            "waste_consignment",
+            consignment_id,
+            {"reason": reason},
         )
     return get_consignment(db, consignment_id)

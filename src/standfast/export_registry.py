@@ -391,6 +391,12 @@ _ENTITY_SPEC: dict[str, str] = {
         "cancelled_on cancel_reason rejected_on reject_reason created_by "
         "created_at"
     ),
+    "simulation_scenarios": (
+        "id reference name status price_change_bp demand_change_bp "
+        "horizon_weeks history_weeks notes created_by created_at"
+    ),
+    "simulation_purchases": ("id scenario_id component_id quantity unit_cost_cents created_at"),
+    "simulation_runs": ("id scenario_id as_of result_json created_by created_at"),
 }
 
 # entity -> (table, columns in export order)
@@ -434,6 +440,7 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "pay_runs": ("pay_run_lines", "pay_run_id", "lines"),
     "erection_plans": ("erection_steps", "plan_id", "steps"),
     "vehicle_inspections": ("vehicle_defects", "inspection_id", "defects"),
+    "simulation_scenarios": ("simulation_purchases", "scenario_id", "purchases"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(

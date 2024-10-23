@@ -25,11 +25,17 @@ import sqlite3
 from datetime import date
 from fractions import Fraction
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents, round_half_up
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, filtered_rows
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_status,
+    require_text,
+)
 
 TENDER_STATUSES = ("draft", "submitted", "won", "lost", "withdrawn")
 OPEN_STATUSES = ("draft", "submitted")
@@ -165,11 +171,11 @@ def create_tender(
         assign_reference(conn, "tenders", tender_id, "TEN")
         db.audit(
             conn,
-            actor=actor,
-            action="tender.create",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"title": clean_title, "deadline_date": deadline_date.isoformat()},
+            actor,
+            "tender.create",
+            "tender",
+            tender_id,
+            {"title": clean_title, "deadline_date": deadline_date.isoformat()},
         )
         return _tender_row(conn, tender_id)
 
@@ -224,11 +230,12 @@ def revise_tender_estimate(
         _require_probability(win_probability_bp)
     with db.transaction() as conn:
         tender = _tender_row(conn, tender_id)
-        if tender["status"] not in OPEN_STATUSES:
-            raise StateError(
-                f"tender {tender_id} is {tender['status']}; its estimate is history",
-                code="tender_not_open",
-            )
+        require_status(
+            tender,
+            OPEN_STATUSES,
+            f"tender {tender_id} is {tender['status']}; its estimate is history",
+            code="tender_not_open",
+        )
         conn.execute(
             "UPDATE tenders SET estimated_value_cents = ?, win_probability_bp = ?,"
             " deadline_date = ?, updated_by = ?, updated_at = ? WHERE id = ?",
@@ -245,11 +252,11 @@ def revise_tender_estimate(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tender.revise_estimate",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={
+            actor,
+            "tender.revise_estimate",
+            "tender",
+            tender_id,
+            {
                 "estimated_value_cents": estimated_value_cents,
                 "win_probability_bp": win_probability_bp,
                 "deadline_date": deadline_date.isoformat() if deadline_date else None,
@@ -272,11 +279,12 @@ def add_checklist_item(
         raise ValidationError("weight must be between 1 and 10", code="checklist_weight_invalid")
     with db.transaction() as conn:
         tender = _tender_row(conn, tender_id)
-        if tender["status"] not in OPEN_STATUSES:
-            raise StateError(
-                f"tender {tender_id} is {tender['status']}; its checklist is history",
-                code="tender_not_open",
-            )
+        require_status(
+            tender,
+            OPEN_STATUSES,
+            f"tender {tender_id} is {tender['status']}; its checklist is history",
+            code="tender_not_open",
+        )
         existing = fetch_one(
             conn,
             "SELECT id FROM tender_checklist_items WHERE tender_id = ? AND criterion = ?",
@@ -295,14 +303,13 @@ def add_checklist_item(
         item_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="tender.checklist_add",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"criterion": clean, "weight": weight},
+            actor,
+            "tender.checklist_add",
+            "tender",
+            tender_id,
+            {"criterion": clean, "weight": weight},
         )
-        row = fetch_one(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item_id,))
         return row
 
 
@@ -338,11 +345,12 @@ def score_checklist_item(
         raise ValidationError("score must be between 0 and 5", code="checklist_score_invalid")
     with db.transaction() as conn:
         tender = _tender_row(conn, tender_id)
-        if tender["status"] not in OPEN_STATUSES:
-            raise StateError(
-                f"tender {tender_id} is {tender['status']}; its checklist is history",
-                code="tender_not_open",
-            )
+        require_status(
+            tender,
+            OPEN_STATUSES,
+            f"tender {tender_id} is {tender['status']}; its checklist is history",
+            code="tender_not_open",
+        )
         item = fetch_one(
             conn,
             "SELECT id FROM tender_checklist_items WHERE tender_id = ? AND criterion = ?",
@@ -360,14 +368,15 @@ def score_checklist_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="tender.checklist_score",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={"criterion": clean, "score": score},
+            actor,
+            "tender.checklist_score",
+            "tender",
+            tender_id,
+            {"criterion": clean, "score": score},
         )
-        row = fetch_one(conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item["id"],))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM tender_checklist_items WHERE id = ?", (item["id"],)
+        )
         return row
 
 
@@ -385,11 +394,12 @@ def _transition(
     actor = require_actor(actor)
     with db.transaction() as conn:
         tender = _tender_row(conn, tender_id)
-        if tender["status"] not in allowed_from:
-            raise StateError(
-                f"tender {tender_id} is {tender['status']}; cannot become {target}",
-                code="tender_transition_invalid",
-            )
+        require_status(
+            tender,
+            allowed_from,
+            f"tender {tender_id} is {tender['status']}; cannot become {target}",
+            code="tender_transition_invalid",
+        )
         if submitted_on is not None and submitted_on.isoformat() > str(tender["deadline_date"]):
             raise ValidationError(
                 "submission date is after the tender deadline",
@@ -422,11 +432,11 @@ def _transition(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"tender.{target}",
-            entity_type="tender",
-            entity_id=tender_id,
-            detail={
+            actor,
+            f"tender.{target}",
+            "tender",
+            tender_id,
+            {
                 "submitted_on": submitted_on.isoformat() if submitted_on else None,
                 "decided_on": decided_on.isoformat() if decided_on else None,
                 "loss_reason": loss_reason,

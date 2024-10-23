@@ -20,7 +20,7 @@ from standfast.billing import tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.suppliers import price_for, require_active_supplier, supplier_row
 from standfast.validate import (
     optional_text,
@@ -28,6 +28,7 @@ from standfast.validate import (
     require_choice,
     require_positive_int,
     require_sku,
+    require_status,
     require_tax_rate_basis_points,
     require_text,
 )
@@ -70,12 +71,11 @@ def purchase_order_row(conn: sqlite3.Connection, purchase_order_id: int) -> Row:
 
 
 def _recompute_totals(conn: sqlite3.Connection, purchase_order_id: int) -> None:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT tax_rate_basis_points FROM purchase_orders WHERE id = ?",
         (purchase_order_id,),
     )
-    assert row is not None
     subtotal_row = fetch_one(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS subtotal FROM purchase_order_lines"
@@ -118,11 +118,11 @@ def create_purchase_order(
         reference = assign_reference(conn, "purchase_orders", order_id, "PO")
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.create",
-            entity_type="purchase_order",
-            entity_id=order_id,
-            detail={"reference": reference, "supplier": supplier["name"]},
+            actor,
+            "purchase_order.create",
+            "purchase_order",
+            order_id,
+            {"reference": reference, "supplier": supplier["name"]},
         )
         return purchase_order_row(conn, order_id)
 
@@ -252,11 +252,11 @@ def add_purchase_order_line(
         _recompute_totals(conn, purchase_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.line_add",
-            entity_type="purchase_order",
-            entity_id=purchase_order_id,
-            detail={
+            actor,
+            "purchase_order.line_add",
+            "purchase_order",
+            purchase_order_id,
+            {
                 "reference": order["reference"],
                 "sku": clean_sku,
                 "quantity": quantity,
@@ -288,11 +288,11 @@ def remove_purchase_order_line(
         _recompute_totals(conn, purchase_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.line_remove",
-            entity_type="purchase_order",
-            entity_id=purchase_order_id,
-            detail={"reference": order["reference"], "sku": clean_sku},
+            actor,
+            "purchase_order.line_remove",
+            "purchase_order",
+            purchase_order_id,
+            {"reference": order["reference"], "sku": clean_sku},
         )
         return purchase_order_row(conn, purchase_order_id)
 
@@ -345,11 +345,11 @@ def send_purchase_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.send",
-            entity_type="purchase_order",
-            entity_id=purchase_order_id,
-            detail={
+            actor,
+            "purchase_order.send",
+            "purchase_order",
+            purchase_order_id,
+            {
                 "reference": order["reference"],
                 "sent_on": sent.isoformat(),
                 "expected_on": expected_on.isoformat(),
@@ -380,11 +380,12 @@ def cancel_purchase_order(
     cancelled = cancelled_on or date.today()
     with db.transaction() as conn:
         order = purchase_order_row(conn, purchase_order_id)
-        if order["status"] not in OPEN_PURCHASE_ORDER_STATUSES:
-            raise StateError(
-                f"purchase order {order['reference']} is {order['status']} and cannot be cancelled",
-                code="purchase_order_transition_invalid",
-            )
+        require_status(
+            order,
+            OPEN_PURCHASE_ORDER_STATUSES,
+            f"purchase order {order['reference']} is {order['status']} and cannot be cancelled",
+            code="purchase_order_transition_invalid",
+        )
         conn.execute(
             "UPDATE purchase_orders SET status = 'cancelled', cancelled_on = ?,"
             " cancel_reason = ? WHERE id = ?",
@@ -392,11 +393,11 @@ def cancel_purchase_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.cancel",
-            entity_type="purchase_order",
-            entity_id=purchase_order_id,
-            detail={
+            actor,
+            "purchase_order.cancel",
+            "purchase_order",
+            purchase_order_id,
+            {
                 "reference": order["reference"],
                 "from": order["status"],
                 "reason": clean_reason,

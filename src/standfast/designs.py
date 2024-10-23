@@ -96,11 +96,11 @@ def _insert(
     assign_reference(conn, "designs", design_id, "DS")
     db.audit(
         conn,
-        actor=actor,
-        action="design.save",
-        entity_type="design",
-        entity_id=design_id,
-        detail={"kind": result.kind, "revision": revision, "name": name},
+        actor,
+        "design.save",
+        "design",
+        design_id,
+        {"kind": result.kind, "revision": revision, "name": name},
     )
     return _present(_get_row(conn, design_id))
 
@@ -202,11 +202,11 @@ def revise_design(
         conn.execute("UPDATE designs SET status = 'superseded' WHERE id = ?", (design_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="design.revise",
-            entity_type="design",
-            entity_id=int(revised["id"]),
-            detail={"supersedes": design_id, "revision": revised["revision"]},
+            actor,
+            "design.revise",
+            "design",
+            int(revised["id"]),
+            {"supersedes": design_id, "revision": revised["revision"]},
         )
         return revised
 
@@ -226,12 +226,7 @@ def finalise_design(db: Database, *, actor: str, design_id: int) -> Row:
             (actor, db.now_iso(), design_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="design.finalise",
-            entity_type="design",
-            entity_id=design_id,
-            detail={"reference": current["reference"]},
+            conn, actor, "design.finalise", "design", design_id, {"reference": current["reference"]}
         )
         return _present(_get_row(conn, design_id))
 

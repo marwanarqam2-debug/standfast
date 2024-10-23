@@ -130,11 +130,11 @@ def create_course(
         course_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="training.course_create",
-            entity_type="training_course",
-            entity_id=course_id,
-            detail={"code": clean_code, "title": clean_title},
+            actor,
+            "training.course_create",
+            "training_course",
+            course_id,
+            {"code": clean_code, "title": clean_title},
         )
         return course_row(conn, course_id)
 
@@ -170,11 +170,11 @@ def set_course_status(db: Database, *, actor: str, course_id: int, status: str) 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="training.course_status",
-            entity_type="training_course",
-            entity_id=course_id,
-            detail={"code": current["code"], "status": clean_status},
+            actor,
+            "training.course_status",
+            "training_course",
+            course_id,
+            {"code": current["code"], "status": clean_status},
         )
         return course_row(conn, course_id)
 
@@ -227,11 +227,11 @@ def schedule_session(
         session_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="training.session_schedule",
-            entity_type="training_session",
-            entity_id=session_id,
-            detail={
+            actor,
+            "training.session_schedule",
+            "training_session",
+            session_id,
+            {
                 "course": course["code"],
                 "starts_on": starts_on.isoformat(),
                 "capacity": capacity,
@@ -312,11 +312,11 @@ def cancel_session(db: Database, *, actor: str, session_id: int, reason: str) ->
         )
         db.audit(
             conn,
-            actor=actor,
-            action="training.session_cancel",
-            entity_type="training_session",
-            entity_id=session_id,
-            detail={
+            actor,
+            "training.session_cancel",
+            "training_session",
+            session_id,
+            {
                 "course": session["course_code"],
                 "reason": clean_reason,
                 "bookings_cancelled": cancelled,
@@ -386,11 +386,11 @@ def reschedule_session(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="training.session_reschedule",
-            entity_type="training_session",
-            entity_id=session_id,
-            detail={
+            actor,
+            "training.session_reschedule",
+            "training_session",
+            session_id,
+            {
                 "course": session["course_code"],
                 "from": f"{session['starts_on']} {session['start_time']}",
                 "to": f"{starts_on.isoformat()} {clean_start}",

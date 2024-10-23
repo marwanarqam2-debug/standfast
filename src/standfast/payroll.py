@@ -210,11 +210,11 @@ def create_pay_run(
                 )
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.pay_run_create",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={
+            actor,
+            "payroll.pay_run_create",
+            "pay_run",
+            pay_run_id,
+            {
                 "period_start": period_start.isoformat(),
                 "period_end": period_end.isoformat(),
                 "pay_date": pay_date.isoformat(),

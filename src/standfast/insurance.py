@@ -120,11 +120,11 @@ def create_policy(
         reference = assign_reference(conn, "insurance_policies", policy_id, "POL")
         db.audit(
             conn,
-            actor=actor,
-            action="policy.create",
-            entity_type="insurance_policy",
-            entity_id=policy_id,
-            detail={"reference": reference, "kind": clean_kind, "insurer": clean_insurer},
+            actor,
+            "policy.create",
+            "insurance_policy",
+            policy_id,
+            {"reference": reference, "kind": clean_kind, "insurer": clean_insurer},
         )
         return _decorate(_policy_row(conn, policy_id), date.today())
 
@@ -193,11 +193,11 @@ def cancel_policy(db: Database, *, actor: str, policy_id: int, reason: str) -> R
         )
         db.audit(
             conn,
-            actor=actor,
-            action="policy.cancel",
-            entity_type="insurance_policy",
-            entity_id=policy_id,
-            detail={"reference": row["reference"], "reason": clean_reason},
+            actor,
+            "policy.cancel",
+            "insurance_policy",
+            policy_id,
+            {"reference": row["reference"], "reason": clean_reason},
         )
         return _decorate(_policy_row(conn, policy_id), date.today())
 

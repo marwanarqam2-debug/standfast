@@ -103,11 +103,11 @@ def record_payment(
         payment_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.payment",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "invoice.payment",
+            "invoice",
+            invoice_id,
+            {
                 "reference": invoice["reference"],
                 "payment_id": payment_id,
                 "amount_cents": amount_cents,
@@ -177,11 +177,11 @@ def issue_credit_note(
         reference = assign_reference(conn, "credit_notes", credit_note_id, "CN")
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.credit_note",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "invoice.credit_note",
+            "invoice",
+            invoice_id,
+            {
                 "reference": invoice["reference"],
                 "credit_note_reference": reference,
                 "amount_cents": amount_cents,

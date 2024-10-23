@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from standfast.errors import StateError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_text
 
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -74,14 +74,13 @@ def lock_period(db: Database, *, actor: str, period_month: str, reason: str) -> 
             )
         db.audit(
             conn,
-            actor=actor,
-            action="journal.period_lock",
-            entity_type="journal_period",
-            entity_id=None,
-            detail={"period_month": month, "reason": clean_reason},
+            actor,
+            "journal.period_lock",
+            "journal_period",
+            None,
+            {"period_month": month, "reason": clean_reason},
         )
-        row = fetch_one(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
         return row
 
 
@@ -108,12 +107,11 @@ def unlock_period(db: Database, *, actor: str, period_month: str, reason: str) -
         )
         db.audit(
             conn,
-            actor=actor,
-            action="journal.period_unlock",
-            entity_type="journal_period",
-            entity_id=None,
-            detail={"period_month": month, "reason": clean_reason},
+            actor,
+            "journal.period_unlock",
+            "journal_period",
+            None,
+            {"period_month": month, "reason": clean_reason},
         )
-        row = fetch_one(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM journal_periods WHERE period_month = ?", (month,))
         return row

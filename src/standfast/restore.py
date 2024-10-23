@@ -159,11 +159,11 @@ def restore_backup(
     with restored.transaction() as conn:
         restored.audit(
             conn,
-            actor=actor,
-            action="data.restore",
-            entity_type="backup",
-            entity_id=None,
-            detail={
+            actor,
+            "data.restore",
+            "backup",
+            None,
+            {
                 "backup_file": backup.name,
                 "backup_sha256": verification["sha256"],
                 "overwritten": overwritten,

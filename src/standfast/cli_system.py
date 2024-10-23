@@ -13,7 +13,14 @@ from collections.abc import Callable
 from typing import Any
 
 from standfast.analytics.core import audit_trail, hire_summary
-from standfast.cli_args import NOT_HANDLED, date_or_today
+from standfast.audit_analytics import (
+    actor_activity,
+    audit_summary,
+    dormant_report,
+    entity_heatmap,
+    segregation_report,
+)
+from standfast.cli_args import NOT_HANDLED, date_or_today, optional_date
 from standfast.doctor import doctor_report
 from standfast.errors import ValidationError
 from standfast.health import health_check
@@ -37,6 +44,19 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     listing.add_argument("--since", help="ISO date, inclusive")
     listing.add_argument("--until", help="ISO date, inclusive")
     listing.add_argument("--limit", type=int, default=50)
+    for name, help_text in (
+        ("actors", "mutations per actor with share of the whole"),
+        ("heatmap", "mutations per entity type per day"),
+    ):
+        ranged = audit.add_parser(name, help=help_text)
+        ranged.add_argument("--since", help="ISO date, inclusive")
+        ranged.add_argument("--until", help="ISO date, inclusive")
+    audit.add_parser("segregation", help="same actor on both sides of a segregated pair")
+    dormant = audit.add_parser("dormant", help="actors, customers and components gone quiet")
+    dormant.add_argument("--as-of", help="ISO date (default: today)")
+    dormant.add_argument("--days", type=int, default=90)
+    summary = audit.add_parser("summary", help="headline audit numbers")
+    summary.add_argument("--as-of", help="ISO date (default: today)")
     sub.add_parser("doctor", help="deep consistency checks (exit 1 on problems, 2 if unusable)")
 
 
@@ -76,4 +96,17 @@ def dispatch(
             until=args.until,
             limit=args.limit,
         )
+    if command == "audit" and subcommand in ("actors", "heatmap"):
+        ranged = actor_activity if subcommand == "actors" else entity_heatmap
+        return ranged(
+            db,
+            since=optional_date(args.since, "since date"),
+            until=optional_date(args.until, "until date"),
+        )
+    if command == "audit" and subcommand == "segregation":
+        return segregation_report(db)
+    if command == "audit" and subcommand == "dormant":
+        return dormant_report(db, as_of=date_or_today(args.as_of, "as-of date"), days=args.days)
+    if command == "audit" and subcommand == "summary":
+        return audit_summary(db, as_of=date_or_today(args.as_of, "as-of date"))
     return NOT_HANDLED

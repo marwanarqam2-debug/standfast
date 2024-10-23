@@ -59,11 +59,11 @@ def fail_delivery(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.fail",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.fail",
+            "delivery",
+            delivery_id,
+            {
                 "reference": delivery["reference"],
                 "from": delivery["status"],
                 "reason": clean_reason,
@@ -90,11 +90,11 @@ def cancel_delivery(db: Database, *, actor: str, delivery_id: int, reason: str) 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.cancel",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={"reference": delivery["reference"], "reason": clean_reason},
+            actor,
+            "delivery.cancel",
+            "delivery",
+            delivery_id,
+            {"reference": delivery["reference"], "reason": clean_reason},
         )
         return delivery_row(conn, delivery_id)
 
@@ -168,11 +168,11 @@ def reschedule_delivery(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="delivery.reschedule",
-            entity_type="delivery",
-            entity_id=delivery_id,
-            detail={
+            actor,
+            "delivery.reschedule",
+            "delivery",
+            delivery_id,
+            {
                 "reference": delivery["reference"],
                 "from": f"{delivery['scheduled_date']} {delivery['window_start']}"
                 f"-{delivery['window_end']}",

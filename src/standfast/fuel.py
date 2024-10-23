@@ -12,7 +12,7 @@ from datetime import date
 from fractions import Fraction
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, filtered_rows
 from standfast.validate import optional_text, require_actor
 
 
@@ -73,11 +73,11 @@ def log_fuel(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="fuel.log",
-            entity_type="vehicle",
-            entity_id=vehicle_id,
-            detail={
+            actor,
+            "fuel.log",
+            "vehicle",
+            vehicle_id,
+            {
                 "fuel_log_id": log_id,
                 "odometer_km": odometer_km,
                 "litres_millilitres": litres_millilitres,
@@ -85,13 +85,12 @@ def log_fuel(
                 "full_tank": full_tank,
             },
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT f.*, v.registration AS vehicle_registration FROM fuel_logs f"
             " JOIN vehicles v ON v.id = f.vehicle_id WHERE f.id = ?",
             (log_id,),
         )
-    assert row is not None
     return row
 
 

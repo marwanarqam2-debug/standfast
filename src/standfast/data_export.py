@@ -120,11 +120,11 @@ def export_json(db: Database, *, actor: str) -> Row:
         }
         db.audit(
             conn,
-            actor=actor,
-            action="data.export_json",
-            entity_type="export",
-            entity_id=None,
-            detail={"counts": counts, "schema_version": envelope["schema_version"]},
+            actor,
+            "data.export_json",
+            "export",
+            None,
+            {"counts": counts, "schema_version": envelope["schema_version"]},
         )
         return envelope
 
@@ -190,11 +190,11 @@ def export_csv(db: Database, *, actor: str, entity: str) -> Row:
         content = render_csv(entity, rows)
         db.audit(
             conn,
-            actor=actor,
-            action="data.export_csv",
-            entity_type="export",
-            entity_id=None,
-            detail={"entity": entity, "row_count": len(rows)},
+            actor,
+            "data.export_csv",
+            "export",
+            None,
+            {"entity": entity, "row_count": len(rows)},
         )
         return {"entity": entity, "row_count": len(rows), "content": content}
 

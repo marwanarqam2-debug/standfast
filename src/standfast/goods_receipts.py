@@ -16,11 +16,17 @@ import sqlite3
 from collections.abc import Sequence
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.purchasing import purchase_order_row
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import optional_text, require_actor, require_positive_int, require_sku
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_positive_int,
+    require_sku,
+    require_status,
+)
 from standfast.yard_stock import expected_in_yards, located_quantity
 from standfast.yards import check_location_capacity, require_usable_location
 
@@ -117,12 +123,12 @@ def receive_purchase_order(
         cleaned.append((clean_sku, quantity))
     with db.transaction() as conn:
         order = purchase_order_row(conn, purchase_order_id)
-        if order["status"] not in ("sent", "part_received"):
-            raise StateError(
-                f"purchase order {order['reference']} is {order['status']} "
-                "and cannot receive goods",
-                code="purchase_order_transition_invalid",
-            )
+        require_status(
+            order,
+            ("sent", "part_received"),
+            f"purchase order {order['reference']} is {order['status']} and cannot receive goods",
+            code="purchase_order_transition_invalid",
+        )
         if order["sent_on"] is not None and received.isoformat() < str(order["sent_on"]):
             raise ValidationError(
                 f"received date {received.isoformat()} is before the order was "
@@ -149,8 +155,9 @@ def receive_purchase_order(
             location = require_usable_location(conn, location_id)
             check_location_capacity(location, sum(qty for _, qty in cleaned))
             for clean_sku, quantity in cleaned:
-                component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
-                assert component is not None
+                component = fetch_required(
+                    conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,)
+                )
                 located = located_quantity(conn, int(component["id"]), "serviceable")
                 expected_after = expected_in_yards(conn, component, "serviceable") + quantity
                 if located + quantity > expected_after:
@@ -209,11 +216,11 @@ def receive_purchase_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="goods_receipt.create",
-            entity_type="goods_receipt",
-            entity_id=receipt_id,
-            detail={
+            actor,
+            "goods_receipt.create",
+            "goods_receipt",
+            receipt_id,
+            {
                 "reference": reference,
                 "purchase_order": order["reference"],
                 "received_on": received.isoformat(),
@@ -223,11 +230,11 @@ def receive_purchase_order(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="purchase_order.receive",
-            entity_type="purchase_order",
-            entity_id=purchase_order_id,
-            detail={
+            actor,
+            "purchase_order.receive",
+            "purchase_order",
+            purchase_order_id,
+            {
                 "reference": order["reference"],
                 "receipt": reference,
                 "from": order["status"],

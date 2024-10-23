@@ -13,7 +13,13 @@ from __future__ import annotations
 from standfast.errors import StateError
 from standfast.payroll import PAYMENT_METHODS, pay_run_row
 from standfast.store import Database, Row, fetch_all
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_status,
+    require_text,
+)
 
 
 def approve_pay_run(db: Database, *, actor: str, pay_run_id: int) -> Row:
@@ -38,11 +44,11 @@ def approve_pay_run(db: Database, *, actor: str, pay_run_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.pay_run_approve",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={"net_cents": run["net_cents"]},
+            actor,
+            "payroll.pay_run_approve",
+            "pay_run",
+            pay_run_id,
+            {"net_cents": run["net_cents"]},
         )
         return pay_run_row(conn, pay_run_id)
 
@@ -92,11 +98,11 @@ def pay_pay_run(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="payroll.pay_run_pay",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={
+            actor,
+            "payroll.pay_run_pay",
+            "pay_run",
+            pay_run_id,
+            {
                 "method": clean_method,
                 "reference": clean_reference,
                 "net_cents": run["net_cents"],
@@ -111,11 +117,12 @@ def cancel_pay_run(db: Database, *, actor: str, pay_run_id: int, reason: str) ->
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         run = pay_run_row(conn, pay_run_id)
-        if run["status"] not in ("draft", "approved"):
-            raise StateError(
-                f"pay run {run['reference']} is {run['status']} and cannot be cancelled",
-                code="pay_run_not_cancellable",
-            )
+        require_status(
+            run,
+            ("draft", "approved"),
+            f"pay run {run['reference']} is {run['status']} and cannot be cancelled",
+            code="pay_run_not_cancellable",
+        )
         conn.execute("DELETE FROM pay_run_timesheets WHERE pay_run_id = ?", (pay_run_id,))
         conn.execute(
             "UPDATE pay_runs SET status = 'cancelled', cancelled_by = ?,"
@@ -123,11 +130,6 @@ def cancel_pay_run(db: Database, *, actor: str, pay_run_id: int, reason: str) ->
             (actor, db.now_iso(), clean_reason, pay_run_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="payroll.pay_run_cancel",
-            entity_type="pay_run",
-            entity_id=pay_run_id,
-            detail={"reason": clean_reason},
+            conn, actor, "payroll.pay_run_cancel", "pay_run", pay_run_id, {"reason": clean_reason}
         )
         return pay_run_row(conn, pay_run_id)

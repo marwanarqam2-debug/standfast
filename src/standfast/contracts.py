@@ -121,11 +121,11 @@ def create_contract(
         reference = assign_reference(conn, "contracts", contract_id, "FC")
         db.audit(
             conn,
-            actor=actor,
-            action="contract.create",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={"reference": reference, "customer_id": customer_id, "title": clean_title},
+            actor,
+            "contract.create",
+            "contract",
+            contract_id,
+            {"reference": reference, "customer_id": customer_id, "title": clean_title},
         )
         return _enrich(conn, contract_row(conn, contract_id), starts_on)
 
@@ -179,11 +179,11 @@ def activate_contract(db: Database, *, actor: str, contract_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.activate",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={"reference": row["reference"]},
+            actor,
+            "contract.activate",
+            "contract",
+            contract_id,
+            {"reference": row["reference"]},
         )
         return _enrich(conn, contract_row(conn, contract_id), date.today())
 
@@ -205,11 +205,11 @@ def terminate_contract(db: Database, *, actor: str, contract_id: int, reason: st
         )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.terminate",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={"reference": row["reference"], "reason": clean_reason},
+            actor,
+            "contract.terminate",
+            "contract",
+            contract_id,
+            {"reference": row["reference"], "reason": clean_reason},
         )
         return _enrich(conn, contract_row(conn, contract_id), date.today())
 
@@ -252,11 +252,11 @@ def set_rebate_tier(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.rebate_tier",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={
+            actor,
+            "contract.rebate_tier",
+            "contract",
+            contract_id,
+            {
                 "threshold_cents": threshold_cents,
                 "rebate_basis_points": rebate_basis_points,
             },
@@ -285,11 +285,11 @@ def remove_rebate_tier(db: Database, *, actor: str, contract_id: int, threshold_
             )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.rebate_tier_remove",
-            entity_type="contract",
-            entity_id=contract_id,
-            detail={"threshold_cents": threshold_cents},
+            actor,
+            "contract.rebate_tier_remove",
+            "contract",
+            contract_id,
+            {"threshold_cents": threshold_cents},
         )
         return _enrich(conn, contract_row(conn, contract_id), date.today())
 
@@ -369,10 +369,10 @@ def renew_contract(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="contract.renew",
-            entity_type="contract",
-            entity_id=successor_id,
-            detail={"predecessor_id": contract_id, "predecessor_reference": source["reference"]},
+            actor,
+            "contract.renew",
+            "contract",
+            successor_id,
+            {"predecessor_id": contract_id, "predecessor_reference": source["reference"]},
         )
         return _enrich(conn, contract_row(conn, successor_id), starts_on)

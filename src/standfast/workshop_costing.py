@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import require_actor, require_positive_int, require_sku
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
+from standfast.validate import require_actor, require_positive_int, require_sku, require_status
 from standfast.workshop import repair_order_row
 
 
@@ -30,12 +30,11 @@ def labour_cost_cents(minutes: int, rate_cents_per_hour: int) -> int:
 
 
 def recompute_repair_costs(conn: sqlite3.Connection, repair_order_id: int) -> None:
-    order = fetch_one(
+    order = fetch_required(
         conn,
         "SELECT labour_minutes, labour_rate_cents_per_hour FROM repair_orders WHERE id = ?",
         (repair_order_id,),
     )
-    assert order is not None
     parts_row = fetch_one(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS parts FROM repair_parts"
@@ -101,11 +100,12 @@ def decrement_located(
 
 def _open_order(conn: sqlite3.Connection, repair_order_id: int, action: str) -> Row:
     order = repair_order_row(conn, repair_order_id)
-    if order["status"] not in ("in_progress", "awaiting_parts"):
-        raise StateError(
-            f"repair order {order['reference']} is {order['status']}; start it before {action}",
-            code="repair_order_transition_invalid",
-        )
+    require_status(
+        order,
+        ("in_progress", "awaiting_parts"),
+        f"repair order {order['reference']} is {order['status']}; start it before {action}",
+        code="repair_order_transition_invalid",
+    )
     return order
 
 
@@ -178,11 +178,11 @@ def add_repair_part(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.part_add",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.part_add",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "sku": clean_sku,
                 "quantity": quantity,
@@ -227,11 +227,11 @@ def remove_repair_part(db: Database, *, actor: str, repair_order_id: int, sku: s
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.part_remove",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.part_remove",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "sku": clean_sku,
                 "quantity": line["quantity"],
@@ -271,11 +271,11 @@ def log_labour(
         recompute_repair_costs(conn, repair_order_id)
         db.audit(
             conn,
-            actor=actor,
-            action="repair_order.labour",
-            entity_type="repair_order",
-            entity_id=repair_order_id,
-            detail={
+            actor,
+            "repair_order.labour",
+            "repair_order",
+            repair_order_id,
+            {
                 "reference": order["reference"],
                 "minutes": minutes,
                 "rate_cents_per_hour": rate_cents_per_hour,

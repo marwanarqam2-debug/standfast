@@ -39,12 +39,13 @@ from standfast.customers import customer_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
     require_payment_terms_days,
     require_positive_int,
+    require_status,
     require_tax_rate_basis_points,
     require_text,
 )
@@ -76,7 +77,7 @@ def invoice_lines(conn: sqlite3.Connection, invoice_id: int) -> list[Row]:
 
 
 def _paid_and_credited(conn: sqlite3.Connection, invoice_id: int) -> tuple[int, int]:
-    row = fetch_one(
+    row = fetch_required(
         conn,
         "SELECT (SELECT COALESCE(SUM(amount_cents), 0) FROM payments"
         "        WHERE invoice_id = ?) AS paid,"
@@ -84,7 +85,6 @@ def _paid_and_credited(conn: sqlite3.Connection, invoice_id: int) -> tuple[int, 
         "        WHERE invoice_id = ?) AS credited",
         (invoice_id, invoice_id),
     )
-    assert row is not None
     return int(row["paid"]), int(row["credited"])
 
 
@@ -132,14 +132,12 @@ def load_invoice(conn: sqlite3.Connection, invoice_id: int, *, as_of: date | Non
 
 def recompute_invoice_totals(conn: sqlite3.Connection, invoice_id: int) -> None:
     """Re-derive subtotal/tax/total from the lines, inside the caller's tx."""
-    row = fetch_one(conn, "SELECT * FROM invoices WHERE id = ?", (invoice_id,))
-    assert row is not None
-    subtotal_row = fetch_one(
+    row = fetch_required(conn, "SELECT * FROM invoices WHERE id = ?", (invoice_id,))
+    subtotal_row = fetch_required(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS subtotal FROM invoice_lines WHERE invoice_id = ?",
         (invoice_id,),
     )
-    assert subtotal_row is not None
     subtotal = int(subtotal_row["subtotal"])
     tax = tax_cents(subtotal, int(row["tax_rate_basis_points"]))
     total = subtotal + tax - int(row["deposit_applied_cents"])
@@ -153,11 +151,12 @@ def check_hire_billable(conn: sqlite3.Connection, hire_id: int) -> Row:
     hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
     if hire is None:
         raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-    if hire["status"] not in _BILLABLE_HIRE_STATUSES:
-        raise StateError(
-            f"hire {hire['reference']} is {hire['status']} and cannot be invoiced",
-            code="invoice_hire_not_billable",
-        )
+    require_status(
+        hire,
+        _BILLABLE_HIRE_STATUSES,
+        f"hire {hire['reference']} is {hire['status']} and cannot be invoiced",
+        code="invoice_hire_not_billable",
+    )
     live = fetch_one(
         conn,
         "SELECT reference FROM invoices WHERE hire_id = ? AND status != 'void' ORDER BY id",
@@ -269,11 +268,11 @@ def create_invoice(
         invoice = load_invoice(conn, invoice_id)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.create",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"], "customer_id": customer_id},
+            actor,
+            "invoice.create",
+            "invoice",
+            invoice_id,
+            {"reference": invoice["reference"], "customer_id": customer_id},
         )
         invoice["lines"] = []
         return invoice
@@ -359,11 +358,11 @@ def add_invoice_line(
         invoice = load_invoice(conn, invoice_id)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.line_add",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"line_id": line_id, "kind": kind, "description": clean_description},
+            actor,
+            "invoice.line_add",
+            "invoice",
+            invoice_id,
+            {"line_id": line_id, "kind": kind, "description": clean_description},
         )
         invoice["lines"] = invoice_lines(conn, invoice_id)
         return invoice
@@ -383,14 +382,7 @@ def remove_invoice_line(db: Database, *, actor: str, invoice_id: int, line_id: i
             )
         recompute_invoice_totals(conn, invoice_id)
         invoice = load_invoice(conn, invoice_id)
-        db.audit(
-            conn,
-            actor=actor,
-            action="invoice.line_remove",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"line_id": line_id},
-        )
+        db.audit(conn, actor, "invoice.line_remove", "invoice", invoice_id, {"line_id": line_id})
         invoice["lines"] = invoice_lines(conn, invoice_id)
         return invoice
 
@@ -421,11 +413,11 @@ def issue_invoice(
         invoice = load_invoice(conn, invoice_id, as_of=issued)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.issue",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={
+            actor,
+            "invoice.issue",
+            "invoice",
+            invoice_id,
+            {
                 "reference": invoice["reference"],
                 "issued_on": issued.isoformat(),
                 "due_on": due.isoformat(),
@@ -474,11 +466,11 @@ def void_invoice(
         invoice = load_invoice(conn, invoice_id, as_of=voided)
         db.audit(
             conn,
-            actor=actor,
-            action="invoice.void",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            detail={"reference": invoice["reference"], "reason": clean_reason},
+            actor,
+            "invoice.void",
+            "invoice",
+            invoice_id,
+            {"reference": invoice["reference"], "reason": clean_reason},
         )
         invoice["lines"] = invoice_lines(conn, invoice_id)
         return invoice

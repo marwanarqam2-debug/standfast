@@ -16,7 +16,7 @@ from datetime import date
 from standfast.erection import plan_row, step_row
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import optional_text, require_actor, require_text
+from standfast.validate import optional_text, require_actor, require_status, require_text
 
 
 def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
@@ -45,11 +45,11 @@ def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.plan_activate",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={"steps": plan["step_count"]},
+            actor,
+            "erection.plan_activate",
+            "erection_plan",
+            plan_id,
+            {"steps": plan["step_count"]},
         )
         return plan_row(conn, plan_id, as_of=effective)
 
@@ -93,11 +93,11 @@ def start_step(db: Database, *, actor: str, step_id: int, as_of: date | None = N
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_start",
-            entity_type="erection_plan",
-            entity_id=int(step["plan_id"]),
-            detail={"step_id": step_id, "sequence": step["sequence"]},
+            actor,
+            "erection.step_start",
+            "erection_plan",
+            int(step["plan_id"]),
+            {"step_id": step_id, "sequence": step["sequence"]},
         )
         return step_row(conn, step_id)
 
@@ -181,11 +181,11 @@ def complete_step(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_complete",
-            entity_type="erection_plan",
-            entity_id=int(step["plan_id"]),
-            detail={
+            actor,
+            "erection.step_complete",
+            "erection_plan",
+            int(step["plan_id"]),
+            {
                 "step_id": step_id,
                 "sequence": step["sequence"],
                 "hold_point": bool(step["hold_point"]),
@@ -205,11 +205,12 @@ def skip_step(
     with db.transaction() as conn:
         step = step_row(conn, step_id)
         _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        if step["status"] not in ("pending", "in_progress"):
-            raise StateError(
-                f"step {step['sequence']} is {step['status']} and cannot be skipped",
-                code="erection_step_not_skippable",
-            )
+        require_status(
+            step,
+            ("pending", "in_progress"),
+            f"step {step['sequence']} is {step['status']} and cannot be skipped",
+            code="erection_step_not_skippable",
+        )
         if step["hold_point"]:
             raise ConflictError(
                 f"step {step['sequence']} is a hold point and cannot be skipped",
@@ -222,11 +223,11 @@ def skip_step(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.step_skip",
-            entity_type="erection_plan",
-            entity_id=int(step["plan_id"]),
-            detail={"step_id": step_id, "reason": clean_reason},
+            actor,
+            "erection.step_skip",
+            "erection_plan",
+            int(step["plan_id"]),
+            {"step_id": step_id, "reason": clean_reason},
         )
         return step_row(conn, step_id)
 
@@ -249,11 +250,11 @@ def complete_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
         )
         db.audit(
             conn,
-            actor=actor,
-            action="erection.plan_complete",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={
+            actor,
+            "erection.plan_complete",
+            "erection_plan",
+            plan_id,
+            {
                 "progress_bp": plan["progress_bp"],
                 "resolved_bp": plan["resolved_bp"],
             },
@@ -269,22 +270,18 @@ def cancel_plan(
     effective = as_of or date.today()
     with db.transaction() as conn:
         plan = plan_row(conn, plan_id, as_of=effective)
-        if plan["status"] not in ("draft", "active"):
-            raise StateError(
-                f"plan {plan['reference']} is {plan['status']} and cannot be cancelled",
-                code="erection_plan_not_cancellable",
-            )
+        require_status(
+            plan,
+            ("draft", "active"),
+            f"plan {plan['reference']} is {plan['status']} and cannot be cancelled",
+            code="erection_plan_not_cancellable",
+        )
         conn.execute(
             "UPDATE erection_plans SET status = 'cancelled', cancelled_by = ?,"
             " cancelled_at = ?, cancel_reason = ? WHERE id = ?",
             (actor, db.now_iso(), clean_reason, plan_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="erection.plan_cancel",
-            entity_type="erection_plan",
-            entity_id=plan_id,
-            detail={"reason": clean_reason},
+            conn, actor, "erection.plan_cancel", "erection_plan", plan_id, {"reason": clean_reason}
         )
         return plan_row(conn, plan_id, as_of=effective)

@@ -154,11 +154,11 @@ def create_backup(db: Database, *, actor: str, output_dir: str | Path | None = N
     with db.transaction() as conn:
         db.audit(
             conn,
-            actor=actor,
-            action="data.backup_create",
-            entity_type="backup",
-            entity_id=None,
-            detail={
+            actor,
+            "data.backup_create",
+            "backup",
+            None,
+            {
                 "backup_file": target.name,
                 "sha256": manifest["sha256"],
                 "schema_version": schema_version,

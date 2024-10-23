@@ -1,4 +1,4 @@
-"""Doctor checks for testing, fleet and service-request integrity.
+"""Doctor checks for testing, fleet, requests, simulation, audit.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -74,5 +74,39 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "     AND converted_hire_id IS NOT NULL AND converted_hire_id != hire_id)",
         "every converted request links exactly one outcome",
         "{n} service request(s) with incoherent conversion links",
+    ),
+    (
+        "simulation_run_results",
+        "SELECT COUNT(*) AS n FROM simulation_runs"
+        " WHERE json_valid(result_json) = 0"
+        " OR json_extract(result_json, '$.label') != 'projection'"
+        " OR json_extract(result_json, '$.assumptions') IS NULL",
+        "every stored simulation run is a labelled projection with assumptions",
+        "{n} simulation run(s) missing the projection label or assumptions",
+    ),
+    (
+        "simulation_purchase_components",
+        "SELECT COUNT(*) AS n FROM simulation_purchases p"
+        " JOIN components c ON c.id = p.component_id"
+        " WHERE c.status != 'active'",
+        "every scenario purchase targets an active component",
+        "{n} scenario purchase(s) targeting a retired component",
+    ),
+    (
+        "audit_segregation_enforced",
+        "SELECT COUNT(*) AS n FROM ("
+        " SELECT a.entity_type, a.entity_id, a.actor FROM audit_log a"
+        " JOIN audit_log b ON b.entity_type = a.entity_type"
+        "  AND b.entity_id = a.entity_id AND b.actor = a.actor"
+        " WHERE a.entity_id IS NOT NULL AND ("
+        "  (a.action = 'stocktake.submit' AND b.action = 'stocktake.approve')"
+        "  OR (a.action = 'risk_assessment.create'"
+        "      AND b.action = 'risk_assessment.approve')"
+        "  OR (a.action = 'sub_invoice.receive' AND b.action = 'sub_invoice.approve')"
+        "  OR (a.action = 'payroll.pay_run_create'"
+        "      AND b.action = 'payroll.pay_run_approve'))"
+        " GROUP BY a.entity_type, a.entity_id, a.actor)",
+        "no enforced segregation pair was performed by one actor",
+        "{n} record(s) where one actor did both sides of a segregated pair",
     ),
 )

@@ -61,11 +61,11 @@ def register_access_item(
         item_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="site.access.register",
-            entity_type="site_access_item",
-            entity_id=item_id,
-            detail={"site_id": site_id, "kind": clean_kind, "label": clean_label},
+            actor,
+            "site.access.register",
+            "site_access_item",
+            item_id,
+            {"site_id": site_id, "kind": clean_kind, "label": clean_label},
         )
     return get_access_item(db, item_id)
 
@@ -142,11 +142,11 @@ def issue_access_item(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="site.access.issue",
-            entity_type="site_access_item",
-            entity_id=item_id,
-            detail={"member_id": member_id, "member_name": member["name"]},
+            actor,
+            "site.access.issue",
+            "site_access_item",
+            item_id,
+            {"member_id": member_id, "member_name": member["name"]},
         )
     return get_access_item(db, item_id, as_of=issued_on)
 
@@ -167,11 +167,11 @@ def return_access_item(db: Database, *, actor: str, item_id: int, returned_on: d
         )
         db.audit(
             conn,
-            actor=actor,
-            action="site.access.return",
-            entity_type="site_access_item",
-            entity_id=item_id,
-            detail={"holder_member_id": row["holder_member_id"]},
+            actor,
+            "site.access.return",
+            "site_access_item",
+            item_id,
+            {"holder_member_id": row["holder_member_id"]},
         )
     return get_access_item(db, item_id, as_of=returned_on)
 
@@ -198,11 +198,11 @@ def report_access_lost(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="site.access.lost",
-            entity_type="site_access_item",
-            entity_id=item_id,
-            detail={"reason": clean_reason, "holder_member_id": row["holder_member_id"]},
+            actor,
+            "site.access.lost",
+            "site_access_item",
+            item_id,
+            {"reason": clean_reason, "holder_member_id": row["holder_member_id"]},
         )
     return get_access_item(db, item_id, as_of=lost_on)
 

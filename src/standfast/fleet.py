@@ -229,11 +229,11 @@ def record_inspection(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="vehicle_inspection.record",
-            entity_type="vehicle_inspection",
-            entity_id=inspection_id,
-            detail={
+            actor,
+            "vehicle_inspection.record",
+            "vehicle_inspection",
+            inspection_id,
+            {
                 "reference": reference,
                 "registration": vehicle["registration"],
                 "result": result,
@@ -332,11 +332,11 @@ def link_defect_maintenance(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="vehicle_defect.link_maintenance",
-            entity_type="vehicle_defect",
-            entity_id=defect_id,
-            detail={"maintenance_schedule_id": maintenance_schedule_id},
+            actor,
+            "vehicle_defect.link_maintenance",
+            "vehicle_defect",
+            defect_id,
+            {"maintenance_schedule_id": maintenance_schedule_id},
         )
         row = _defect_row(conn, defect_id)
     return row
@@ -365,11 +365,11 @@ def rectify_defect(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="vehicle_defect.rectify",
-            entity_type="vehicle_defect",
-            entity_id=defect_id,
-            detail={"registration": defect["registration"], "item": defect["item"]},
+            actor,
+            "vehicle_defect.rectify",
+            "vehicle_defect",
+            defect_id,
+            {"registration": defect["registration"], "item": defect["item"]},
         )
         row = _defect_row(conn, defect_id)
     return row
@@ -437,11 +437,11 @@ def record_licence(
         licence_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="driver_licence.record",
-            entity_type="driver_licence",
-            entity_id=licence_id,
-            detail={"member_id": member_id, "category": clean_category},
+            actor,
+            "driver_licence.record",
+            "driver_licence",
+            licence_id,
+            {"member_id": member_id, "category": clean_category},
         )
         row = _licence_row(conn, licence_id)
     return row
@@ -476,11 +476,11 @@ def revoke_licence(db: Database, *, actor: str, licence_id: int, reason: str) ->
         )
         db.audit(
             conn,
-            actor=actor,
-            action="driver_licence.revoke",
-            entity_type="driver_licence",
-            entity_id=licence_id,
-            detail={"member_id": licence["member_id"], "category": licence["category"]},
+            actor,
+            "driver_licence.revoke",
+            "driver_licence",
+            licence_id,
+            {"member_id": licence["member_id"], "category": licence["category"]},
         )
         row = _licence_row(conn, licence_id)
     return row

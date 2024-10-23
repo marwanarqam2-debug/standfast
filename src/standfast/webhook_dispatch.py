@@ -243,11 +243,11 @@ def dispatch_webhooks(
             )
             db.audit(
                 conn,
-                actor=actor,
-                action="webhook.dispatch",
-                entity_type="webhook_event",
-                entity_id=int(event["id"]),
-                detail={
+                actor,
+                "webhook.dispatch",
+                "webhook_event",
+                int(event["id"]),
+                {
                     "subscription": event["subscription_name"],
                     "event_type": event["event_type"],
                     "outcome": outcome,
@@ -292,11 +292,11 @@ def retry_event(db: Database, *, actor: str, event_id: int) -> Row:
         )
         db.audit(
             conn,
-            actor=actor,
-            action="webhook.retry",
-            entity_type="webhook_event",
-            entity_id=event_id,
-            detail={"event_type": event["event_type"]},
+            actor,
+            "webhook.retry",
+            "webhook_event",
+            event_id,
+            {"event_type": event["event_type"]},
         )
         return event_row(conn, event_id)
 
@@ -317,10 +317,10 @@ def cancel_event(db: Database, *, actor: str, event_id: int, reason: str) -> Row
         )
         db.audit(
             conn,
-            actor=actor,
-            action="webhook.cancel",
-            entity_type="webhook_event",
-            entity_id=event_id,
-            detail={"event_type": event["event_type"], "reason": clean_reason},
+            actor,
+            "webhook.cancel",
+            "webhook_event",
+            event_id,
+            {"event_type": event["event_type"], "reason": clean_reason},
         )
         return event_row(conn, event_id)

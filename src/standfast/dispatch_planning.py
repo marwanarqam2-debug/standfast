@@ -27,8 +27,8 @@ from standfast.routing import (
     two_opt_order,
 )
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import parse_time, require_actor, require_choice
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
+from standfast.validate import parse_time, require_actor, require_choice, require_status
 
 ROUTE_STATUSES = ("draft", "confirmed", "completed", "cancelled")
 
@@ -63,14 +63,13 @@ def set_grid(
         )
         db.audit(
             conn,
-            actor=actor,
-            action=f"{kind}.grid",
-            entity_type=kind,
-            entity_id=record_id,
-            detail={"x_metres": x_metres, "y_metres": y_metres},
+            actor,
+            f"{kind}.grid",
+            kind,
+            record_id,
+            {"x_metres": x_metres, "y_metres": y_metres},
         )
-        updated = fetch_one(conn, f"SELECT * FROM {table} WHERE id = ?", (record_id,))  # noqa: S608
-    assert updated is not None
+        updated = fetch_required(conn, f"SELECT * FROM {table} WHERE id = ?", (record_id,))  # noqa: S608
     return updated
 
 
@@ -246,11 +245,12 @@ def plan_route(
         stops: list[tuple[Row, str, GridPoint]] = []
         for delivery_id in delivery_ids:
             delivery = _require_delivery_on_date(conn, delivery_id, plan_date)
-            if delivery["status"] not in ("planned", "loaded"):
-                raise StateError(
-                    f"delivery {delivery['reference']} is {delivery['status']}",
-                    code="route_delivery_state",
-                )
+            require_status(
+                delivery,
+                ("planned", "loaded"),
+                f"delivery {delivery['reference']} is {delivery['status']}",
+                code="route_delivery_state",
+            )
             routed = fetch_one(
                 conn, "SELECT route_plan_id FROM route_stops WHERE delivery_id = ?", (delivery_id,)
             )
@@ -304,11 +304,11 @@ def plan_route(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="route.plan",
-            entity_type="route_plan",
-            entity_id=route_id,
-            detail={
+            actor,
+            "route.plan",
+            "route_plan",
+            route_id,
+            {
                 "reference": reference,
                 "plan_date": plan_date.isoformat(),
                 "deliveries": delivery_ids,

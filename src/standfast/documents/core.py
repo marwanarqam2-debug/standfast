@@ -27,7 +27,7 @@ from standfast.errors import ConflictError, ValidationError
 from standfast.files import write_private_file
 from standfast.money import format_money
 from standfast.settings import company_profile
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor
 
 DOCUMENT_KINDS = (
@@ -49,6 +49,7 @@ DOCUMENT_KINDS = (
     "handover_pack",
     "payslip",
     "test_certificate",
+    "simulation_summary",
 )
 
 _NUMBER_PREFIX = {
@@ -70,6 +71,7 @@ _NUMBER_PREFIX = {
     "handover_pack": "HPACK",
     "payslip": "PAYSLIP",
     "test_certificate": "TCERT",
+    "simulation_summary": "SIM",
 }
 
 FORMATS = ("text", "html", "json")
@@ -264,8 +266,7 @@ def _allocate_number_conn(
         " ON CONFLICT(kind) DO NOTHING",
         (kind,),
     )
-    row = fetch_one(conn, "SELECT next_number FROM document_sequences WHERE kind = ?", (kind,))
-    assert row is not None
+    row = fetch_required(conn, "SELECT next_number FROM document_sequences WHERE kind = ?", (kind,))
     number = int(row["next_number"])
     conn.execute(
         "UPDATE document_sequences SET next_number = ? WHERE kind = ?",
@@ -274,11 +275,11 @@ def _allocate_number_conn(
     allocated = f"{_NUMBER_PREFIX[kind]}-{number:06d}"
     db.audit(
         conn,
-        actor=actor,
-        action="document.number",
-        entity_type="document",
-        entity_id=None,
-        detail={"kind": kind, "number": allocated, "reference": reference},
+        actor,
+        "document.number",
+        "document",
+        None,
+        {"kind": kind, "number": allocated, "reference": reference},
     )
     return allocated
 
@@ -345,11 +346,11 @@ def save_document(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="document.save",
-            entity_type="document",
-            entity_id=None,
-            detail={
+            actor,
+            "document.save",
+            "document",
+            None,
+            {
                 "kind": document["kind"],
                 "number": document["number"],
                 "reference": document["reference"],

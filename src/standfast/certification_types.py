@@ -117,11 +117,11 @@ def create_certification_type(
         type_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="certification_type.create",
-            entity_type="certification_type",
-            entity_id=type_id,
-            detail={"code": clean_code, "validity_months": validity_months},
+            actor,
+            "certification_type.create",
+            "certification_type",
+            type_id,
+            {"code": clean_code, "validity_months": validity_months},
         )
         return certification_type_row(conn, type_id)
 
@@ -138,11 +138,11 @@ def set_certification_type_status(db: Database, *, actor: str, code: str, status
         )
         db.audit(
             conn,
-            actor=actor,
-            action="certification_type.status",
-            entity_type="certification_type",
-            entity_id=int(row["id"]),
-            detail={"code": row["code"], "from": row["status"], "to": clean_status},
+            actor,
+            "certification_type.status",
+            "certification_type",
+            int(row["id"]),
+            {"code": row["code"], "from": row["status"], "to": clean_status},
         )
         return certification_type_row(conn, int(row["id"]))
 
@@ -216,11 +216,11 @@ def add_certification_requirement(
         requirement_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="certification_requirement.add",
-            entity_type="certification_requirement",
-            entity_id=requirement_id,
-            detail={"code": type_row["code"], "job_kind": clean_kind, "role": clean_role},
+            actor,
+            "certification_requirement.add",
+            "certification_requirement",
+            requirement_id,
+            {"code": type_row["code"], "job_kind": clean_kind, "role": clean_role},
         )
         return _requirement_row(conn, requirement_id)
 
@@ -232,11 +232,11 @@ def remove_certification_requirement(db: Database, *, actor: str, requirement_id
         conn.execute("DELETE FROM certification_requirements WHERE id = ?", (requirement_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="certification_requirement.remove",
-            entity_type="certification_requirement",
-            entity_id=requirement_id,
-            detail={
+            actor,
+            "certification_requirement.remove",
+            "certification_requirement",
+            requirement_id,
+            {
                 "code": row["type_code"],
                 "job_kind": row["job_kind"],
                 "role": row["role"],
@@ -298,10 +298,10 @@ def install_standard_requirements(db: Database, *, actor: str) -> Row:
                     installed += 1
         db.audit(
             conn,
-            actor=actor,
-            action="certification_requirement.install_standard",
-            entity_type="certification_requirement",
-            entity_id=None,
-            detail={"installed": installed, "skipped": skipped},
+            actor,
+            "certification_requirement.install_standard",
+            "certification_requirement",
+            None,
+            {"installed": installed, "skipped": skipped},
         )
     return {"installed": installed, "skipped": skipped, "total": installed + skipped}

@@ -22,7 +22,15 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    filtered_rows,
+    require_row,
+)
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 REVENUE_CATEGORIES = ("hire_revenue", "transport_revenue", "other_revenue")
@@ -129,11 +137,11 @@ def create_budget(
         assign_reference(conn, "budgets", budget_id, "BUD")
         db.audit(
             conn,
-            actor=actor,
-            action="budget.create",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"name": clean_name, "start_month": start_month, "months": months},
+            actor,
+            "budget.create",
+            "budget",
+            budget_id,
+            {"name": clean_name, "start_month": start_month, "months": months},
         )
         return _budget_row(conn, budget_id)
 
@@ -220,18 +228,17 @@ def set_budget_line(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="budget.line_set",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"category": category, "month": month, "amount_cents": amount_cents},
+            actor,
+            "budget.line_set",
+            "budget",
+            budget_id,
+            {"category": category, "month": month, "amount_cents": amount_cents},
         )
-        row = fetch_one(
+        row = fetch_required(
             conn,
             "SELECT * FROM budget_lines WHERE budget_id = ? AND category = ? AND month = ?",
             (budget_id, category, month),
         )
-        assert row is not None
         row["kind"] = category_kind(category)
         return row
 
@@ -291,13 +298,12 @@ def set_allocation(
         yard = fetch_one(conn, "SELECT id, name FROM yards WHERE id = ?", (yard_id,))
         if yard is None:
             raise NotFoundError(f"yard {yard_id} does not exist", code="yard_not_found")
-        others = fetch_one(
+        others = fetch_required(
             conn,
             "SELECT COALESCE(SUM(allocation_bp), 0) AS total FROM budget_allocations"
             " WHERE budget_id = ? AND yard_id != ?",
             (budget_id, yard_id),
         )
-        assert others is not None
         if int(others["total"]) + allocation_bp > 10000:
             raise ConflictError(
                 f"allocations would total {int(others['total']) + allocation_bp}bp,"
@@ -318,11 +324,11 @@ def set_allocation(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="budget.allocation_set",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"yard_id": yard_id, "allocation_bp": allocation_bp},
+            actor,
+            "budget.allocation_set",
+            "budget",
+            budget_id,
+            {"yard_id": yard_id, "allocation_bp": allocation_bp},
         )
         return {
             "budget_id": budget_id,
@@ -344,10 +350,9 @@ def _transition(db: Database, *, actor: str, budget_id: int, target: str) -> Row
                 code="budget_transition",
             )
         if target == "active":
-            lines = fetch_one(
+            lines = fetch_required(
                 conn, "SELECT COUNT(*) AS n FROM budget_lines WHERE budget_id = ?", (budget_id,)
             )
-            assert lines is not None
             if int(lines["n"]) == 0:
                 raise StateError("a budget with no lines cannot be activated", code="budget_empty")
             conn.execute(
@@ -360,14 +365,7 @@ def _transition(db: Database, *, actor: str, budget_id: int, target: str) -> Row
                 "UPDATE budgets SET status = 'closed', closed_by = ?, closed_at = ? WHERE id = ?",
                 (actor, db.now_iso(), budget_id),
             )
-        db.audit(
-            conn,
-            actor=actor,
-            action=f"budget.{target}",
-            entity_type="budget",
-            entity_id=budget_id,
-            detail={"from": current},
-        )
+        db.audit(conn, actor, f"budget.{target}", "budget", budget_id, {"from": current})
         return _budget_row(conn, budget_id)
 
 

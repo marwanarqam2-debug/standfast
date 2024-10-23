@@ -166,11 +166,11 @@ def grant_certification(
         certification_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="certification.grant" if renewed_from_id is None else "certification.renew",
-            entity_type="crew_certification",
-            entity_id=certification_id,
-            detail={
+            actor,
+            "certification.grant" if renewed_from_id is None else "certification.renew",
+            "crew_certification",
+            certification_id,
+            {
                 "member_id": member_id,
                 "member": member["name"],
                 "code": type_row["code"],
@@ -251,11 +251,11 @@ def revoke_certification(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="certification.revoke",
-            entity_type="crew_certification",
-            entity_id=certification_id,
-            detail={
+            actor,
+            "certification.revoke",
+            "crew_certification",
+            certification_id,
+            {
                 "member": row["member_name"],
                 "code": row["type_code"],
                 "revoked_on": revoked_on.isoformat(),

@@ -31,13 +31,14 @@ from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.references import assign_reference
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
     require_date_range,
     require_positive_int,
     require_sku,
+    require_status,
 )
 
 HIRE_STATUSES = ("draft", "reserved", "on_hire", "off_hired", "closed", "cancelled")
@@ -138,11 +139,11 @@ def create_hire(
         reference = assign_reference(conn, "hires", hire_id, "SF")
         db.audit(
             conn,
-            actor=actor,
-            action="hire.create",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": reference, "customer_id": customer_id, "contract_id": contract_id},
+            actor,
+            "hire.create",
+            "hire",
+            hire_id,
+            {"reference": reference, "customer_id": customer_id, "contract_id": contract_id},
         )
         return _hire_row(conn, hire_id)
 
@@ -168,12 +169,13 @@ def add_line(
         require_non_negative_cents(weekly_rate_cents, field="weekly rate")
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] not in ("draft", "reserved"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']}; lines can only change "
-                "while draft or reserved",
-                code="hire_lines_locked",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved"),
+            f"hire {hire['reference']} is {hire['status']}; lines can only change "
+            "while draft or reserved",
+            code="hire_lines_locked",
+        )
         component = fetch_one(
             conn, "SELECT * FROM component_availability WHERE sku = ?", (clean_sku,)
         )
@@ -226,11 +228,11 @@ def add_line(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hire.line_add",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={
+            actor,
+            "hire.line_add",
+            "hire",
+            hire_id,
+            {
                 "sku": clean_sku,
                 "quantity": quantity,
                 "weekly_rate_cents": rate,
@@ -246,12 +248,13 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
     clean_sku = require_sku(sku)
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
-        if hire["status"] not in ("draft", "reserved"):
-            raise StateError(
-                f"hire {hire['reference']} is {hire['status']}; lines can only be "
-                "removed while draft or reserved",
-                code="hire_lines_locked",
-            )
+        require_status(
+            hire,
+            ("draft", "reserved"),
+            f"hire {hire['reference']} is {hire['status']}; lines can only be "
+            "removed while draft or reserved",
+            code="hire_lines_locked",
+        )
         cursor = conn.execute(
             "DELETE FROM hire_lines WHERE hire_id = ? AND component_id ="
             " (SELECT id FROM components WHERE sku = ?)",
@@ -262,14 +265,7 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
                 f"hire {hire['reference']} has no line for {clean_sku}",
                 code="hire_line_not_found",
             )
-        db.audit(
-            conn,
-            actor=actor,
-            action="hire.line_remove",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"sku": clean_sku},
-        )
+        db.audit(conn, actor, "hire.line_remove", "hire", hire_id, {"sku": clean_sku})
 
 
 def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
@@ -283,8 +279,9 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
     with db.transaction() as conn:
         hire = _hire_row(conn, hire_id)
         _check_transition(hire, "reserved")
-        customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
-        assert customer is not None
+        customer = fetch_required(
+            conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],)
+        )
         if customer["status"] != "active":
             raise ConflictError(
                 f"customer {hire['customer_id']} is {customer['status']} and cannot reserve hires",
@@ -296,12 +293,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                 f"hire {hire['reference']} has no lines to reserve", code="hire_no_lines"
             )
         for line in lines:
-            component = fetch_one(
+            component = fetch_required(
                 conn,
                 "SELECT * FROM component_availability WHERE id = ?",
                 (line["component_id"],),
             )
-            assert component is not None
             if int(line["quantity"]) > int(component["available"]):
                 raise ConflictError(
                     f"only {component['available']} unit(s) of {line['sku']} are "
@@ -342,11 +338,11 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
         conn.execute("UPDATE hires SET status = 'reserved' WHERE id = ?", (hire_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="hire.reserve",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": hire["reference"], "credit_advisory": advisory},
+            actor,
+            "hire.reserve",
+            "hire",
+            hire_id,
+            {"reference": hire["reference"], "credit_advisory": advisory},
         )
         reserved = _hire_row(conn, hire_id)
         reserved["credit_advisory"] = advisory
@@ -361,11 +357,11 @@ def _transition(db: Database, *, actor: str, hire_id: int, target: str, action: 
         conn.execute("UPDATE hires SET status = ? WHERE id = ?", (target, hire_id))
         db.audit(
             conn,
-            actor=actor,
-            action=action,
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": hire["reference"], "from": hire["status"], "to": target},
+            actor,
+            action,
+            "hire",
+            hire_id,
+            {"reference": hire["reference"], "from": hire["status"], "to": target},
         )
         return _hire_row(conn, hire_id)
 
@@ -389,11 +385,11 @@ def close_hire(db: Database, *, actor: str, hire_id: int) -> Row:
         conn.execute("UPDATE hires SET status = 'closed' WHERE id = ?", (hire_id,))
         db.audit(
             conn,
-            actor=actor,
-            action="hire.close",
-            entity_type="hire",
-            entity_id=hire_id,
-            detail={"reference": hire["reference"], "from": hire["status"], "to": "closed"},
+            actor,
+            "hire.close",
+            "hire",
+            hire_id,
+            {"reference": hire["reference"], "from": hire["status"], "to": "closed"},
         )
         return _hire_row(conn, hire_id)
 

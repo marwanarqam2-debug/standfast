@@ -18,7 +18,7 @@ from standfast.pricing import (
     apply_discount_bp,
     get_price_list,
 )
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -60,14 +60,15 @@ def set_duration_discount(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="pricing.duration_discount",
-            entity_type="duration_discount",
-            entity_id=None,
-            detail={"min_weeks": min_weeks, "discount_basis_points": discount_basis_points},
+            actor,
+            "pricing.duration_discount",
+            "duration_discount",
+            None,
+            {"min_weeks": min_weeks, "discount_basis_points": discount_basis_points},
         )
-        row = fetch_one(conn, "SELECT * FROM duration_discounts WHERE min_weeks = ?", (min_weeks,))
-        assert row is not None
+        row = fetch_required(
+            conn, "SELECT * FROM duration_discounts WHERE min_weeks = ?", (min_weeks,)
+        )
         return row
 
 
@@ -83,11 +84,11 @@ def remove_duration_discount(db: Database, *, actor: str, min_weeks: int) -> Row
             )
         db.audit(
             conn,
-            actor=actor,
-            action="pricing.duration_discount_remove",
-            entity_type="duration_discount",
-            entity_id=None,
-            detail={"min_weeks": min_weeks},
+            actor,
+            "pricing.duration_discount_remove",
+            "duration_discount",
+            None,
+            {"min_weeks": min_weeks},
         )
         return {"removed_min_weeks": min_weeks}
 
@@ -133,8 +134,7 @@ def resolve_rate(
             "customer_discount_basis_points": 0,
             "duration_discount_basis_points": 0,
         }
-    customer = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    assert customer is not None
+    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
     base = int(component["weekly_hire_rate_cents"])
     source = "standard"
     price_list_id: int | None = None
@@ -254,10 +254,10 @@ def clone_price_list(db: Database, *, actor: str, price_list_id: int, name: str)
             )
         db.audit(
             conn,
-            actor=actor,
-            action="price_list.clone",
-            entity_type="price_list",
-            entity_id=clone_id,
-            detail={"source_id": price_list_id, "name": clean_name, "items": len(items)},
+            actor,
+            "price_list.clone",
+            "price_list",
+            clone_id,
+            {"source_id": price_list_id, "name": clean_name, "items": len(items)},
         )
     return get_price_list(db, clone_id)

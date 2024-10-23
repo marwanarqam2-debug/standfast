@@ -140,11 +140,11 @@ def record_incident(
         reference = assign_reference(conn, "incidents", incident_id, "INC")
         db.audit(
             conn,
-            actor=actor,
-            action="incident.record",
-            entity_type="incident",
-            entity_id=incident_id,
-            detail={
+            actor,
+            "incident.record",
+            "incident",
+            incident_id,
+            {
                 "reference": reference,
                 "severity": clean_severity,
                 "occurred_on": occurred_on.isoformat(),
@@ -269,11 +269,11 @@ def set_incident_status(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="incident.status",
-            entity_type="incident",
-            entity_id=incident_id,
-            detail={
+            actor,
+            "incident.status",
+            "incident",
+            incident_id,
+            {
                 "reference": row["reference"],
                 "from": row["status"],
                 "to": clean_status,
@@ -326,11 +326,11 @@ def add_corrective_action(
         action_id = int(cursor.lastrowid or 0)
         db.audit(
             conn,
-            actor=actor,
-            action="corrective_action.add",
-            entity_type="incident",
-            entity_id=incident_id,
-            detail={
+            actor,
+            "corrective_action.add",
+            "incident",
+            incident_id,
+            {
                 "reference": incident["reference"],
                 "action_id": action_id,
                 "owner": clean_owner,
@@ -369,11 +369,11 @@ def complete_corrective_action(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="corrective_action.complete",
-            entity_type="incident",
-            entity_id=int(row["incident_id"]),
-            detail={"action_id": action_id, "completed_on": when.isoformat()},
+            actor,
+            "corrective_action.complete",
+            "incident",
+            int(row["incident_id"]),
+            {"action_id": action_id, "completed_on": when.isoformat()},
         )
         return _action_row(conn, action_id)
 
@@ -394,11 +394,11 @@ def cancel_corrective_action(db: Database, *, actor: str, action_id: int, reason
         )
         db.audit(
             conn,
-            actor=actor,
-            action="corrective_action.cancel",
-            entity_type="incident",
-            entity_id=int(row["incident_id"]),
-            detail={"action_id": action_id, "reason": clean_reason},
+            actor,
+            "corrective_action.cancel",
+            "incident",
+            int(row["incident_id"]),
+            {"action_id": action_id, "reason": clean_reason},
         )
         return _action_row(conn, action_id)
 

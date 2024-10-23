@@ -21,7 +21,15 @@ import sqlite3
 from standfast.errors import NotFoundError, ValidationError
 from standfast.intake_parse import ParsedOrder, parse_orders
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    filtered_rows,
+    require_row,
+)
 from standfast.validate import require_actor, require_choice, require_text
 
 ORDER_STATUSES = ("pending", "accepted", "rejected", "duplicate", "invalid")
@@ -240,11 +248,11 @@ def import_intake(
             stored_summaries.append(summary)
         db.audit(
             conn,
-            actor=actor,
-            action="intake.import",
-            entity_type="intake_batch",
-            entity_id=batch_id,
-            detail={
+            actor,
+            "intake.import",
+            "intake_batch",
+            batch_id,
+            {
                 "reference": reference,
                 "source_name": source,
                 "format": format.strip().lower(),
@@ -252,8 +260,7 @@ def import_intake(
                 **counts,
             },
         )
-        batch = fetch_one(conn, "SELECT * FROM intake_batches WHERE id = ?", (batch_id,))
-    assert batch is not None
+        batch = fetch_required(conn, "SELECT * FROM intake_batches WHERE id = ?", (batch_id,))
     return {
         **batch,
         "dry_run": False,

@@ -29,7 +29,13 @@ from standfast.hire_purchase import (
 )
 from standfast.hire_purchase_math import settlement_figure
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_choice,
+    require_status,
+    require_text,
+)
 
 
 def transfer_ownership(conn: sqlite3.Connection, agreement_id: int) -> None:
@@ -94,11 +100,11 @@ def activate_agreement(db: Database, *, actor: str, agreement_id: int, activated
             )
         db.audit(
             conn,
-            actor=actor,
-            action="hp.activate",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"activated_on": activated_on.isoformat()},
+            actor,
+            "hp.activate",
+            "hp_agreement",
+            agreement_id,
+            {"activated_on": activated_on.isoformat()},
         )
     return get_agreement(db, agreement_id, as_of=activated_on)
 
@@ -123,11 +129,11 @@ def cancel_agreement(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hp.cancel",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={
+            actor,
+            "hp.cancel",
+            "hp_agreement",
+            agreement_id,
+            {
                 "reason": reason,
                 # Any deposit taken is refund-due; the payment rows stay
                 # as the record of what must go back.
@@ -168,11 +174,12 @@ def record_payment(
                     code="hp_overpayment",
                 )
         else:
-            if agreement["status"] not in ("active", "defaulted"):
-                raise StateError(
-                    f"instalments need an active agreement (this is {agreement['status']})",
-                    code="hp_not_active",
-                )
+            require_status(
+                agreement,
+                ("active", "defaulted"),
+                f"instalments need an active agreement (this is {agreement['status']})",
+                code="hp_not_active",
+            )
             if paid_on < date.fromisoformat(str(agreement["start_on"])):
                 raise ValidationError(
                     "instalment payment predates the agreement start",
@@ -224,11 +231,11 @@ def record_payment(
                 completed = True
         db.audit(
             conn,
-            actor=actor,
-            action=f"hp.payment.{kind}",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={
+            actor,
+            f"hp.payment.{kind}",
+            "hp_agreement",
+            agreement_id,
+            {
                 "amount_cents": amount_cents,
                 "paid_on": paid_on.isoformat(),
                 "completed": completed,
@@ -298,12 +305,7 @@ def mark_defaulted(
             (as_of.isoformat(), reason, agreement_id),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="hp.default",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"reason": reason, **detail},
+            conn, actor, "hp.default", "hp_agreement", agreement_id, {"reason": reason, **detail}
         )
     return get_agreement(db, agreement_id, as_of=as_of)
 
@@ -332,12 +334,7 @@ def reinstate_agreement(db: Database, *, actor: str, agreement_id: int, as_of: d
             (agreement_id,),
         )
         db.audit(
-            conn,
-            actor=actor,
-            action="hp.reinstate",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"as_of": as_of.isoformat()},
+            conn, actor, "hp.reinstate", "hp_agreement", agreement_id, {"as_of": as_of.isoformat()}
         )
     return get_agreement(db, agreement_id, as_of=as_of)
 
@@ -346,11 +343,12 @@ def settlement_quote(db: Database, agreement_id: int, *, as_of: date) -> Row:
     """Early-settlement figure without changing anything."""
     with db.read() as conn:
         agreement = agreement_row(conn, agreement_id)
-        if agreement["status"] not in ("active", "defaulted"):
-            raise StateError(
-                f"settlement needs an active agreement (this is {agreement['status']})",
-                code="hp_not_active",
-            )
+        require_status(
+            agreement,
+            ("active", "defaulted"),
+            f"settlement needs an active agreement (this is {agreement['status']})",
+            code="hp_not_active",
+        )
         figure = settlement_figure(_schedule(conn, agreement_id), as_of=as_of)
         return {
             "agreement_id": agreement_id,
@@ -374,11 +372,12 @@ def settle_agreement(
     method = require_choice(method, PAYMENT_METHODS, field="payment method")
     with db.transaction() as conn:
         agreement = agreement_row(conn, agreement_id)
-        if agreement["status"] not in ("active", "defaulted"):
-            raise StateError(
-                f"settlement needs an active agreement (this is {agreement['status']})",
-                code="hp_not_active",
-            )
+        require_status(
+            agreement,
+            ("active", "defaulted"),
+            f"settlement needs an active agreement (this is {agreement['status']})",
+            code="hp_not_active",
+        )
         figure = settlement_figure(_schedule(conn, agreement_id), as_of=settled_on)
         amount = int(figure["settlement_cents"])
         if amount > 0:
@@ -403,14 +402,7 @@ def settle_agreement(
                 (settled_on.isoformat(), agreement_id),
             )
             action = "hp.complete"
-        db.audit(
-            conn,
-            actor=actor,
-            action=action,
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail=figure,
-        )
+        db.audit(conn, actor, action, "hp_agreement", agreement_id, figure)
     return get_agreement(db, agreement_id, as_of=settled_on)
 
 
@@ -470,10 +462,10 @@ def repossess_agreement(
         )
         db.audit(
             conn,
-            actor=actor,
-            action="hp.repossess",
-            entity_type="hp_agreement",
-            entity_id=agreement_id,
-            detail={"reason": reason, "damaged": damaged},
+            actor,
+            "hp.repossess",
+            "hp_agreement",
+            agreement_id,
+            {"reason": reason, "damaged": damaged},
         )
     return get_agreement(db, agreement_id, as_of=repossessed_on)

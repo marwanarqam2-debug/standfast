@@ -44,7 +44,7 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -102,14 +102,12 @@ def load_quote(conn: sqlite3.Connection, quote_id: int) -> Row:
 
 def recompute_quote_totals(conn: sqlite3.Connection, quote_id: int) -> None:
     """Re-derive subtotal/tax/total from the lines, inside the caller's tx."""
-    row = fetch_one(conn, "SELECT tax_rate_basis_points FROM quotes WHERE id = ?", (quote_id,))
-    assert row is not None
-    subtotal_row = fetch_one(
+    row = fetch_required(conn, "SELECT tax_rate_basis_points FROM quotes WHERE id = ?", (quote_id,))
+    subtotal_row = fetch_required(
         conn,
         "SELECT COALESCE(SUM(amount_cents), 0) AS subtotal FROM quote_lines WHERE quote_id = ?",
         (quote_id,),
     )
-    assert subtotal_row is not None
     subtotal = int(subtotal_row["subtotal"])
     tax = tax_cents(subtotal, int(row["tax_rate_basis_points"]))
     conn.execute(
@@ -191,11 +189,11 @@ def create_quote(
         reference = assign_reference(conn, "quotes", quote_id, "Q")
         db.audit(
             conn,
-            actor=actor,
-            action="quote.create",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={
+            actor,
+            "quote.create",
+            "quote",
+            quote_id,
+            {
                 "reference": reference,
                 "customer_id": customer_id,
                 "valid_until": valid_until.isoformat(),
@@ -357,11 +355,11 @@ def add_quote_line(
         updated = load_quote(conn, quote_id)
         db.audit(
             conn,
-            actor=actor,
-            action="quote.line_add",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={
+            actor,
+            "quote.line_add",
+            "quote",
+            quote_id,
+            {
                 "line_id": line_id,
                 "kind": clean_kind,
                 "sku": clean_sku,
@@ -387,14 +385,7 @@ def remove_quote_line(db: Database, *, actor: str, quote_id: int, line_id: int) 
             )
         recompute_quote_totals(conn, quote_id)
         updated = load_quote(conn, quote_id)
-        db.audit(
-            conn,
-            actor=actor,
-            action="quote.line_remove",
-            entity_type="quote",
-            entity_id=quote_id,
-            detail={"line_id": line_id},
-        )
+        db.audit(conn, actor, "quote.line_remove", "quote", quote_id, {"line_id": line_id})
         return updated
 
 
@@ -417,12 +408,5 @@ def _apply_transition(
         (*updates.values(), quote_id),
     )
     updated = load_quote(conn, quote_id)
-    db.audit(
-        conn,
-        actor=actor,
-        action=action,
-        entity_type="quote",
-        entity_id=quote_id,
-        detail={"reference": updated["reference"], **detail},
-    )
+    db.audit(conn, actor, action, "quote", quote_id, {"reference": updated["reference"], **detail})
     return updated

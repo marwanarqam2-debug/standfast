@@ -24,7 +24,7 @@ from typing import Any
 from standfast.analytics.metrics import collect_metrics
 from standfast.errors import NotFoundError
 from standfast.money import round_half_up
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_date_range
 
 # (value, numerator, denominator); numerator/denominator only for ratios.
@@ -210,6 +210,24 @@ KPIS: tuple[Kpi, ...] = (
         "open service requests past their SLA due date",
         "requests.sla_breached_open",
     ),
+    _plain_kpi(
+        "segregation_findings",
+        "records",
+        "same actor on both sides of a segregated pair",
+        "audit.segregation_findings",
+    ),
+    _plain_kpi(
+        "dormant_actors_90d",
+        "actors",
+        "actors with no mutation in 90 days",
+        "audit.dormant_actors_90d",
+    ),
+    _plain_kpi(
+        "simulation_runs_30d",
+        "runs",
+        "what-if projection runs in the last 30 days",
+        "simulation.runs_last_30_days",
+    ),
     _ratio_kpi(
         "request_sla_attainment_bp",
         "SLA-met over decided service requests",
@@ -236,8 +254,7 @@ def list_kpi_definitions() -> list[Row]:
 
 
 def _snapshot_row(conn: sqlite3.Connection, snapshot_id: int) -> Row:
-    snapshot = fetch_one(conn, "SELECT * FROM kpi_snapshots WHERE id = ?", (snapshot_id,))
-    assert snapshot is not None
+    snapshot = fetch_required(conn, "SELECT * FROM kpi_snapshots WHERE id = ?", (snapshot_id,))
     values = fetch_all(
         conn,
         "SELECT kpi_key, value, numerator, denominator, unit FROM kpi_snapshot_values"
@@ -286,11 +303,11 @@ def capture_snapshot(db: Database, *, actor: str, as_of: date, replace: bool = F
             )
         db.audit(
             conn,
-            actor=actor,
-            action="kpi.capture" if created else "kpi.replace",
-            entity_type="kpi_snapshot",
-            entity_id=snapshot_id,
-            detail={"as_of": as_of.isoformat(), "kpi_count": len(extracted)},
+            actor,
+            "kpi.capture" if created else "kpi.replace",
+            "kpi_snapshot",
+            snapshot_id,
+            {"as_of": as_of.isoformat(), "kpi_count": len(extracted)},
         )
         snapshot = _snapshot_row(conn, snapshot_id)
     snapshot["created"] = created

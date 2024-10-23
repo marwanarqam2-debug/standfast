@@ -16,7 +16,7 @@ from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractors import _subcontractor_row, require_workable
-from standfast.validate import choice_or_none, require_actor, require_text
+from standfast.validate import choice_or_none, require_actor, require_status, require_text
 
 WORK_ORDER_STATUSES = ("issued", "in_progress", "completed", "cancelled")
 
@@ -89,11 +89,11 @@ def issue_work_order(
         reference = assign_reference(conn, "subcontractor_work_orders", work_order_id, "SWO")
         db.audit(
             conn,
-            actor=actor,
-            action="work_order.issue",
-            entity_type="subcontractor_work_order",
-            entity_id=work_order_id,
-            detail={
+            actor,
+            "work_order.issue",
+            "subcontractor_work_order",
+            work_order_id,
+            {
                 "reference": reference,
                 "subcontractor_id": subcontractor_id,
                 "agreed_price_cents": agreed_price_cents,
@@ -148,11 +148,11 @@ def start_work_order(db: Database, *, actor: str, work_order_id: int, started_on
         )
         db.audit(
             conn,
-            actor=actor,
-            action="work_order.start",
-            entity_type="subcontractor_work_order",
-            entity_id=work_order_id,
-            detail={"reference": order["reference"]},
+            actor,
+            "work_order.start",
+            "subcontractor_work_order",
+            work_order_id,
+            {"reference": order["reference"]},
         )
         return _work_order_row(conn, work_order_id)
 
@@ -162,11 +162,12 @@ def complete_work_order(db: Database, *, actor: str, work_order_id: int, complet
     actor = require_actor(actor)
     with db.transaction() as conn:
         order = _work_order_row(conn, work_order_id)
-        if order["status"] not in ("issued", "in_progress"):
-            raise StateError(
-                f"{order['reference']} is {order['status']}; only open work can be signed off",
-                code="work_order_state_invalid",
-            )
+        require_status(
+            order,
+            ("issued", "in_progress"),
+            f"{order['reference']} is {order['status']}; only open work can be signed off",
+            code="work_order_state_invalid",
+        )
         if actor == order["issued_by"]:
             raise StateError(
                 f"{order['reference']} was issued by {actor}; completion must be"
@@ -185,11 +186,11 @@ def complete_work_order(db: Database, *, actor: str, work_order_id: int, complet
         )
         db.audit(
             conn,
-            actor=actor,
-            action="work_order.complete",
-            entity_type="subcontractor_work_order",
-            entity_id=work_order_id,
-            detail={"reference": order["reference"], "signed_off_by": actor},
+            actor,
+            "work_order.complete",
+            "subcontractor_work_order",
+            work_order_id,
+            {"reference": order["reference"], "signed_off_by": actor},
         )
         return _work_order_row(conn, work_order_id)
 
@@ -199,11 +200,12 @@ def cancel_work_order(db: Database, *, actor: str, work_order_id: int, reason: s
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         order = _work_order_row(conn, work_order_id)
-        if order["status"] not in ("issued", "in_progress"):
-            raise StateError(
-                f"{order['reference']} is {order['status']}; only open work can be cancelled",
-                code="work_order_state_invalid",
-            )
+        require_status(
+            order,
+            ("issued", "in_progress"),
+            f"{order['reference']} is {order['status']}; only open work can be cancelled",
+            code="work_order_state_invalid",
+        )
         conn.execute(
             "UPDATE subcontractor_work_orders SET status = 'cancelled',"
             " cancel_reason = ? WHERE id = ?",
@@ -211,10 +213,10 @@ def cancel_work_order(db: Database, *, actor: str, work_order_id: int, reason: s
         )
         db.audit(
             conn,
-            actor=actor,
-            action="work_order.cancel",
-            entity_type="subcontractor_work_order",
-            entity_id=work_order_id,
-            detail={"reference": order["reference"], "reason": clean_reason},
+            actor,
+            "work_order.cancel",
+            "subcontractor_work_order",
+            work_order_id,
+            {"reference": order["reference"], "reason": clean_reason},
         )
         return _work_order_row(conn, work_order_id)

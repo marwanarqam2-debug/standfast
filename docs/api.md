@@ -67,6 +67,10 @@ is no generic table access.
 | `requests.create` / `requests.convert` | yes | record a request; convert to job/extension |
 | `testing.due` / `testing.overdue` | no | component test due states |
 | `fleet.defects` / `fleet.licences` | no | open defects; licence states and gaps |
+| `simulation.list` / `simulation.get` / `simulation.runs` | no | what-if scenarios and stored runs |
+| `simulation.run` | yes | run and store a labelled projection (`as_of` required) |
+| `simulation.compare` | no | headline deltas between two stored runs |
+| `audit.summary` / `audit.actors` / `audit.segregation` / `audit.dormant` | no | audit analytics over the mutation trail |
 
 Mutating methods go through the same domain services as the CLI,
 so validation, credit checks, audit rows and webhook events behave

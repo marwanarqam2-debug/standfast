@@ -33,7 +33,7 @@ from fractions import Fraction
 from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents, round_half_up
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor
 
 ELEMENTS = ("labour", "transport", "cross_hire", "subcontract", "damage")
@@ -113,14 +113,13 @@ def set_cost_estimate(
             )
         db.audit(
             conn,
-            actor=actor,
-            action="cost_estimate.set",
-            entity_type="hire" if hire_id is not None else "job",
-            entity_id=subject,
-            detail={"estimate_id": estimate_id},
+            actor,
+            "cost_estimate.set",
+            "hire" if hire_id is not None else "job",
+            subject,
+            {"estimate_id": estimate_id},
         )
-        row = fetch_one(conn, "SELECT * FROM job_cost_estimates WHERE id = ?", (estimate_id,))
-        assert row is not None
+        row = fetch_required(conn, "SELECT * FROM job_cost_estimates WHERE id = ?", (estimate_id,))
         return _decorate_estimate(row)
 
 
@@ -143,8 +142,7 @@ def _estimate_for(conn: sqlite3.Connection, column: str, subject: int) -> Row | 
 
 
 def _sum(conn: sqlite3.Connection, sql: str, params: tuple[object, ...]) -> int:
-    row = fetch_one(conn, sql, params)
-    assert row is not None
+    row = fetch_required(conn, sql, params)
     return int(row["cents"] or 0)
 
 

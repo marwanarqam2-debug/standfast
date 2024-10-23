@@ -6,7 +6,14 @@ import stat
 import pytest
 
 from standfast.errors import DatabaseError, NotFoundError
-from standfast.store import MIGRATIONS, Database, fetch_all, fetch_one, require_row
+from standfast.store import (
+    MIGRATIONS,
+    Database,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    require_row,
+)
 
 
 def test_initialise_creates_private_database_and_is_idempotent(tmp_path) -> None:
@@ -58,14 +65,7 @@ def test_nested_transaction_joins_outer(db: Database) -> None:
 
 def test_audit_records_actor(db: Database, actor: str) -> None:
     with db.transaction() as conn:
-        db.audit(
-            conn,
-            actor=actor,
-            action="customer.create",
-            entity_type="customer",
-            entity_id=1,
-            detail={"name": "Acme"},
-        )
+        db.audit(conn, actor, "customer.create", "customer", 1, {"name": "Acme"})
     with db.read() as conn:
         row = fetch_one(conn, "SELECT actor, action, detail FROM audit_log")
     assert row is not None
@@ -362,3 +362,14 @@ def test_require_row_returns_row_or_raises_typed(tmp_path) -> None:
             assert "99" in str(exc)
         else:  # pragma: no cover
             raise AssertionError("expected NotFoundError")
+
+
+def test_fetch_required_returns_row_and_asserts_when_missing(db: Database) -> None:
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES (?, ?)",
+            ("Acme", db.now_iso()),
+        )
+        assert fetch_required(conn, "SELECT name FROM customers") == {"name": "Acme"}
+        with pytest.raises(AssertionError, match="expected row missing"):
+            fetch_required(conn, "SELECT name FROM customers WHERE id = ?", (999,))
