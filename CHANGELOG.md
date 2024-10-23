@@ -6,6 +6,40 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.24.0] - 2023-12-25
+
+### Added
+
+- What-if simulation (migration 41): named scenarios with price
+  and demand changes in basis points, horizon/history windows and
+  fleet-purchase lines; exact-rational projections of revenue,
+  utilisation and stock-outs from the demand forecast, capped at
+  fleet, labelled as projections with assumptions stated and
+  stored for comparison; price sensitivity sweeps and scenario
+  cloning; simulation summary document. Live data is never
+  mutated by a run. See docs/simulation.md.
+- Audit analytics: actor activity with share in basis points,
+  mutation heatmap by entity and day, segregation findings (same
+  actor on both sides of a segregated pair, with the reading
+  stated per pair), dormant actors/customers/components with
+  definitions stated, and a headline summary; audit reminders
+  queue findings and dormant actors monthly; the audit trail is
+  part of the JSON export (107 entities).
+- API methods `simulation.*` and `audit.*`; metrics simulation
+  section and audit findings; KPIs for segregation findings,
+  dormant actors and simulation runs (35); doctor checks for
+  simulation runs, purchase targets and enforced segregation
+  pairs (59 checks); notification templates for segregation
+  findings and dormant actors (25).
+
+### Changed
+
+- Rewrite-heavy round: audit calls, fetch-or-fail lookups and
+  lifecycle status guards consolidated onto shared helpers across
+  the service layer, the API method registry split from dispatch,
+  and the architecture module catalogue replaced with the layered
+  description. Duplication ceiling ratcheted to 0.27%.
+
 ## [0.23.0] - 2023-12-25
 
 ### Added
