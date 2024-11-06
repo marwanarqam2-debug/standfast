@@ -227,7 +227,7 @@ def run_optimisation(
             run_id,
             {"service_level_bp": service_level_bp, "total_capital_cents": total_capital},
         )
-        return get_run(db, run_id)
+    return get_run(db, run_id)
 
 
 def list_runs(db: Database, *, status: str | None = None) -> list[Row]:
