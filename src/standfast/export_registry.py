@@ -397,6 +397,38 @@ _ENTITY_SPEC: dict[str, str] = {
     ),
     "simulation_purchases": ("id scenario_id component_id quantity unit_cost_cents created_at"),
     "simulation_runs": ("id scenario_id as_of result_json created_by created_at"),
+    "optimisation_runs": (
+        "id reference status as_of service_level_bp review_days history_weeks "
+        "default_lead_days total_capital_cents notes created_by created_at "
+        "applied_by applied_at"
+    ),
+    "optimisation_lines": (
+        "id run_id component_id supplier_id lead_days lead_source "
+        "mean_weekly_demand demand_variance safety_stock cycle_stock "
+        "recommended_fleet serviceable_on_hand committed_demand available "
+        "on_order position reorder_quantity unit_cost_cents cost_source "
+        "capital_cents purchase_order_id"
+    ),
+    "checklist_templates": (
+        "id code name status notes created_by created_at retired_by retired_at"
+    ),
+    "checklist_items": "id template_id sequence prompt severity guidance created_at",
+    "checklist_inspections": (
+        "id reference template_id hire_id status inspector started_on "
+        "completed_on inspection_id result notes created_by created_at"
+    ),
+    "checklist_results": (
+        "id checklist_inspection_id item_id outcome photo_path notes defect_id "
+        "recorded_by recorded_at"
+    ),
+    "portal_packs": (
+        "id reference customer_id name sections cadence status next_due_on "
+        "last_generated_on notes created_by created_at"
+    ),
+    "portal_pack_generations": (
+        "id pack_id generated_on period_from period_to document_reference "
+        "manifest_sha256 section_counts generated_by generated_at"
+    ),
 }
 
 # entity -> (table, columns in export order)
@@ -441,6 +473,10 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "erection_plans": ("erection_steps", "plan_id", "steps"),
     "vehicle_inspections": ("vehicle_defects", "inspection_id", "defects"),
     "simulation_scenarios": ("simulation_purchases", "scenario_id", "purchases"),
+    "optimisation_runs": ("optimisation_lines", "run_id", "lines"),
+    "checklist_templates": ("checklist_items", "template_id", "items"),
+    "checklist_inspections": ("checklist_results", "checklist_inspection_id", "results"),
+    "portal_packs": ("portal_pack_generations", "pack_id", "generations"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
