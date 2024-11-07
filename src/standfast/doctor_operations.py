@@ -94,6 +94,23 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "{n} scenario purchase(s) targeting a retired component",
     ),
     (
+        "audit_segregation_enforced",
+        "SELECT COUNT(*) AS n FROM ("
+        " SELECT a.entity_type, a.entity_id, a.actor FROM audit_log a"
+        " JOIN audit_log b ON b.entity_type = a.entity_type"
+        "  AND b.entity_id = a.entity_id AND b.actor = a.actor"
+        " WHERE a.entity_id IS NOT NULL AND ("
+        "  (a.action = 'stocktake.submit' AND b.action = 'stocktake.approve')"
+        "  OR (a.action = 'risk_assessment.create'"
+        "      AND b.action = 'risk_assessment.approve')"
+        "  OR (a.action = 'sub_invoice.receive' AND b.action = 'sub_invoice.approve')"
+        "  OR (a.action = 'payroll.pay_run_create'"
+        "      AND b.action = 'payroll.pay_run_approve'))"
+        " GROUP BY a.entity_type, a.entity_id, a.actor)",
+        "no enforced segregation pair was performed by one actor",
+        "{n} record(s) where one actor did both sides of a segregated pair",
+    ),
+    (
         "optimisation_line_arithmetic",
         "SELECT COUNT(*) AS n FROM optimisation_lines"
         " WHERE recommended_fleet != cycle_stock + safety_stock"
