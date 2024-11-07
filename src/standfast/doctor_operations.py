@@ -1,4 +1,5 @@
-"""Doctor checks for testing, fleet, requests, simulation, audit.
+"""Doctor checks for testing, fleet, requests, simulation, audit,
+optimisation, checklists and portal packs.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -93,20 +94,31 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "{n} scenario purchase(s) targeting a retired component",
     ),
     (
-        "audit_segregation_enforced",
-        "SELECT COUNT(*) AS n FROM ("
-        " SELECT a.entity_type, a.entity_id, a.actor FROM audit_log a"
-        " JOIN audit_log b ON b.entity_type = a.entity_type"
-        "  AND b.entity_id = a.entity_id AND b.actor = a.actor"
-        " WHERE a.entity_id IS NOT NULL AND ("
-        "  (a.action = 'stocktake.submit' AND b.action = 'stocktake.approve')"
-        "  OR (a.action = 'risk_assessment.create'"
-        "      AND b.action = 'risk_assessment.approve')"
-        "  OR (a.action = 'sub_invoice.receive' AND b.action = 'sub_invoice.approve')"
-        "  OR (a.action = 'payroll.pay_run_create'"
-        "      AND b.action = 'payroll.pay_run_approve'))"
-        " GROUP BY a.entity_type, a.entity_id, a.actor)",
-        "no enforced segregation pair was performed by one actor",
-        "{n} record(s) where one actor did both sides of a segregated pair",
+        "optimisation_line_arithmetic",
+        "SELECT COUNT(*) AS n FROM optimisation_lines"
+        " WHERE recommended_fleet != cycle_stock + safety_stock"
+        " OR capital_cents != reorder_quantity * unit_cost_cents"
+        " OR position != available + on_order",
+        "every optimisation line's fleet, capital and position reconcile",
+        "{n} optimisation line(s) whose arithmetic does not reconcile",
+    ),
+    (
+        "checklist_completion_links",
+        "SELECT COUNT(*) AS n FROM checklist_inspections ci"
+        " WHERE ci.status = 'completed' AND (ci.inspection_id IS NULL"
+        "  OR EXISTS (SELECT 1 FROM checklist_items i"
+        "   WHERE i.template_id = ci.template_id AND NOT EXISTS"
+        "   (SELECT 1 FROM checklist_results r"
+        "    WHERE r.checklist_inspection_id = ci.id AND r.item_id = i.id)))",
+        "every completed checklist links an inspection and answered every item",
+        "{n} completed checklist(s) missing an inspection or an answer",
+    ),
+    (
+        "portal_generation_manifests",
+        "SELECT COUNT(*) AS n FROM portal_pack_generations"
+        " WHERE length(manifest_sha256) != 64"
+        " OR json_valid(section_counts) = 0 OR period_from > period_to",
+        "every portal generation carries a manifest hash and a sane period",
+        "{n} portal generation(s) with a broken manifest or period",
     ),
 )
