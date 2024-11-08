@@ -53,7 +53,10 @@ from standfast.analytics.metrics_operations import (
     webhooks_section,
 )
 from standfast.analytics.metrics_yard import (
+    checklists_section,
     fleet_section,
+    optimisation_section,
+    portal_section,
     requests_section,
     simulation_section,
     testing_section,
@@ -453,6 +456,9 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "fleet": fleet_section(conn, effective),
             "requests": requests_section(conn, effective),
             "simulation": simulation_section(conn, effective),
+            "optimisation": optimisation_section(conn, effective),
+            "checklists": checklists_section(conn, effective),
+            "portal": portal_section(conn, effective),
             "audit": {
                 **_audit(conn, effective),
                 "segregation_findings": audit["segregation_findings"],
