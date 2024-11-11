@@ -199,6 +199,21 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "actor names are attribution, not authentication, so a dormant "
         "name still appearing would be a finding.\n\n{company_name}",
     ),
+    _email(
+        "portal_pack_due",
+        "Portal pack {pack_reference} due for {customer_name}",
+        "Pack {pack_reference} ({pack_name}) for {customer_name} was due "
+        "on {next_due_on}. Generate it with 'portal generate'; generation "
+        "is record-only and sends nothing.\n\n{company_name}",
+    ),
+    _email(
+        "checklist_stale",
+        "Checklist {checklist_reference} still in progress",
+        "Checklist {checklist_reference} for hire {hire_reference} was "
+        "started by {inspector} on {started_on} and is still in progress. "
+        "Complete or abandon it so the inspection record is whole."
+        "\n\n{company_name}",
+    ),
 )
 
 

@@ -35,6 +35,7 @@ from standfast.notification_generators import (
     run_policy_reminders,
     run_tender_reminders,
 )
+from standfast.notification_round25 import run_checklist_reminders, run_portal_reminders
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -125,6 +126,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (_AS_OF,),
     ),
     ("hp-reminders", "queue hire-purchase arrears reminders (idempotent)", (_AS_OF,)),
+    ("portal-reminders", "queue due portal-pack reminders (idempotent)", (_AS_OF,)),
+    ("checklist-reminders", "queue stale-checklist reminders (idempotent)", (_AS_OF,)),
     (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
@@ -197,6 +200,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "ops-reminders"): _reminders(run_ops_reminders),
     ("notify", "credit-reminders"): _reminders(run_credit_reminders),
     ("notify", "audit-reminders"): _reminders(run_audit_reminders),
+    ("notify", "portal-reminders"): _reminders(run_portal_reminders),
+    ("notify", "checklist-reminders"): _reminders(run_checklist_reminders),
     ("notify", "hp-reminders"): _reminders(run_hp_reminders),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     ("notify", "preferences"): bind(
