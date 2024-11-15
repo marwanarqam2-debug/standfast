@@ -136,6 +136,45 @@ def _result() -> Row:
     }
 
 
+def run_internal_reminders(db: Database, *, actor: str, as_of: date, items: list[Row]) -> Row:
+    """Queue internal reminders to the company email, idempotently.
+
+    Every internal generator used to repeat the same prologue --
+    profile, recipient, result shape, skipped-without-recipient
+    counting, one transaction -- around its own scan. The scan
+    stays with the generator; this runner owns the prologue.
+    Each item carries template_code, variables (company_name is
+    added here), dedupe_key, entity_type, entity_id and due_on.
+    Without a company email every item counts as skipped, never
+    queued to nowhere.
+    """
+    actor = require_actor(actor)
+    profile = company_profile(db)
+    company = str(profile["name"])
+    recipient = str(profile["email"] or "") or None
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    if recipient is None:
+        result["skipped_no_recipient"] += len(items)
+        return result
+    with db.transaction() as conn:
+        for item in items:
+            _queue_internal(
+                conn,
+                db,
+                actor=actor,
+                recipient=recipient,
+                template_code=str(item["template_code"]),
+                variables={**item["variables"], "company_name": company},
+                dedupe_key=str(item["dedupe_key"]),
+                entity_type=str(item["entity_type"]),
+                entity_id=item["entity_id"],
+                due_on=item["due_on"],
+                result=result,
+            )
+    return result
+
+
 def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
     """Queue the issued-invoice message for one issued invoice."""
     actor = require_actor(actor)
