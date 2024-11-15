@@ -175,6 +175,56 @@ def run_internal_reminders(db: Database, *, actor: str, as_of: date, items: list
     return result
 
 
+def run_customer_reminders(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    items: list[Row],
+    extra: Row | None = None,
+) -> Row:
+    """Queue customer reminders from declared items, idempotently.
+
+    Each item carries customer_id plus the same fields as an
+    internal item; company_name and customer_name are added here.
+    Customers are fetched in one query. An item whose customer
+    row is missing counts as skipped_no_recipient (the
+    hire-purchase generator relies on this); opt-outs and
+    missing recipients are counted by _queue_for_customer.
+    """
+    actor = require_actor(actor)
+    company = str(company_profile(db)["name"])
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    if extra:
+        result.update(extra)
+    with db.transaction() as conn:
+        customers = _customer_map(conn, {int(item["customer_id"]) for item in items})
+        for item in items:
+            customer = customers.get(int(item["customer_id"]))
+            if customer is None:
+                result["skipped_no_recipient"] += 1
+                continue
+            _queue_for_customer(
+                conn,
+                db,
+                actor=actor,
+                customer=customer,
+                template_code=str(item["template_code"]),
+                variables={
+                    **item["variables"],
+                    "company_name": company,
+                    "customer_name": customer["name"],
+                },
+                dedupe_key=str(item["dedupe_key"]),
+                entity_type=str(item["entity_type"]),
+                entity_id=int(item["entity_id"]),
+                due_on=item["due_on"],
+                result=result,
+            )
+    return result
+
+
 def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
     """Queue the issued-invoice message for one issued invoice."""
     actor = require_actor(actor)
