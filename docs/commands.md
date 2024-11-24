@@ -1007,3 +1007,27 @@ See [testing.md](testing.md), [fleet.md](fleet.md) and
 | `audit summary [--as-of DATE]` | Headline audit numbers |
 
 See [simulation.md](simulation.md).
+
+## Stock optimisation, checklists and portal packs
+
+| Command | Purpose |
+|---|---|
+| `optimise run [--as-of DATE] [--service-level-bp N] [--review-days N] [--history-weeks N] [--default-lead-days N]` | Safety-stock run from demand history (stored, reproducible) |
+| `optimise list [--status draft\|applied\|archived]` / `show ID` / `summary ID` | Runs, component lines, headline numbers |
+| `optimise capital ID` / `exposed ID` | Capital by supplier; lines below safety stock |
+| `optimise apply ID` / `archive ID` | Draft purchase orders per supplier (once); archive |
+| `checklist standard` / `template-add --code CODE --name TEXT` / `template-list` / `template-show ID` | Checklist templates (standard installs idempotently) |
+| `checklist item-add ID --prompt TEXT --severity minor\|major\|critical [--guidance TEXT]` / `template-retire ID` | Template items; retire |
+| `checklist start --template-id ID --hire-id ID --inspector NAME [--started-on DATE]` | Start against an on-hire hire |
+| `checklist list [--status STATUS] [--hire-id ID]` / `show ID` | Checklists with per-item results |
+| `checklist result ID --sequence N --outcome pass\|fail\|na [--photo-path PATH] [--notes TEXT]` | Record one item (photo is a path only) |
+| `checklist complete ID [--completed-on DATE]` / `abandon ID --reason TEXT` | Derive result, record inspection + defects; abandon |
+| `checklist trend-items` / `trend-customers` / `trend-sites [--since DATE]` | Failure rates in basis points |
+| `portal add --customer-id ID --name TEXT --sections hires,invoices [--cadence weekly\|monthly\|quarterly] [--next-due-on DATE]` | Scheduled customer pack (record only) |
+| `portal list [--status STATUS] [--customer-id ID]` / `show ID` / `due [--as-of DATE]` | Packs, generation log, due packs |
+| `portal generate ID [--generated-on DATE]` | Generate document + manifest log; sends nothing |
+| `portal pause ID` / `resume ID` / `archive ID` | Pack lifecycle |
+| `notify portal-reminders [--as-of DATE]` / `checklist-reminders [--as-of DATE]` | Queue due-pack and stale-checklist reminders (idempotent) |
+
+See [optimisation.md](optimisation.md), [checklists.md](checklists.md)
+and [portal.md](portal.md).
