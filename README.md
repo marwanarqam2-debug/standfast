@@ -39,7 +39,11 @@ extensions, what-if simulation scenarios projecting revenue,
 utilisation and stock-outs from the demand forecast without
 touching live data, audit analytics over the mutation trail
 (actor activity, entity heatmap, segregation findings, dormant
-accounts), and export/import/backup/restore,
+accounts), stock optimisation (exact safety-stock runs that apply
+to draft purchase orders), item-by-item inspection checklists
+with derived results and defect auto-creation, scheduled
+customer portal packs with manifest hashes (record only, never
+sent), and export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -284,6 +288,9 @@ unhealthy).
 - [Order intake (EDI)](docs/intake.md)
 - [KPI snapshots and saved reports](docs/reporting-depth.md)
 - [What-if simulation and audit analytics](docs/simulation.md)
+- [Stock optimisation](docs/optimisation.md)
+- [Inspection checklists](docs/checklists.md)
+- [Customer portal packs](docs/portal.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

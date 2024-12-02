@@ -6,6 +6,42 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Stock optimisation (migration 42): stored safety-stock runs
+  from exact demand statistics (mean and population variance as
+  fractions, service-level z by documented interpolation,
+  safety stock ceil(z x sigma x sqrt(lead weeks)), cycle stock,
+  MOQ-rounded reorder quantities, capital in exact cents with
+  the cost source stated per line); applying a run creates one
+  draft purchase order per supplier exactly once and reports
+  unplaced lines. See docs/optimisation.md.
+- Inspection checklists (migration 43): ordered templates with
+  severities (standard template installs idempotently), per-item
+  pass/fail/na results with photo paths only, derived
+  pass/advisory/fail results, completion recording the statutory
+  inspection with one defect per failed item, and failure-trend
+  reports by item, customer and site. See docs/checklists.md.
+- Customer portal packs (migration 44): scheduled pack
+  definitions over closed sections and cadences, generated pack
+  documents with SHA-256 manifest hashes and a generation log,
+  schedule-anchored next due dates. Record only, never sent.
+  See docs/portal.md.
+- Export entities for optimisation, checklists and portal packs
+  (114); doctor checks for line arithmetic, checklist
+  completion links and generation manifests (62); metrics
+  sections for all three; notification templates and reminders
+  for due portal packs and stale checklists (27); API methods
+  `optimisation.*`, `checklist.*` and `portal.*`.
+
+### Changed
+
+- Notification generators consolidated: every generator now
+  declares reminder items and shared internal/customer runners
+  own recipient handling, dedupe tallying and the transaction,
+  deleting the repeated prologues from the audit, credit, ops,
+  expiry, hire-purchase, dunning and due generators.
+
 ## [0.24.0] - 2023-12-25
 
 ### Added
