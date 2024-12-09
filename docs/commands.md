@@ -971,7 +971,7 @@ See [accounting.md](accounting.md), [payroll.md](payroll.md) and
 | `testing list [--sku SKU]` / `show ID` | Batch test records |
 | `document test-certificate ID` | Batch test certificate document |
 | `report testing-due` / `testing-overdue` / `quarantine` / `testing-summary` | Due states, overdue, quarantine pool, summary |
-| `fleet inspect --vehicle-id ID --inspector NAME [--defect item\|severity\|description]...` | Vehicle inspection; result derived from severities |
+| `fleet inspect --vehicle-id ID [--defect item\|severity\|description]...` | Vehicle inspection; result derived from severities |
 | `fleet inspections [--vehicle-id ID] [--result pass\|fail]` / `defects [--vehicle-id ID] [--status STATUS] [--severity SEV]` | Inspections and defects |
 | `fleet defect-link ID --maintenance-schedule-id ID` / `defect-rectify ID --rectified-by NAME` | Link defect to maintenance; rectify (clears out-of-service) |
 | `fleet licence-add --member-id ID --category CAT --licence-number TEXT --issued-on DATE --expires-on DATE` | Driver licence record |
@@ -1016,14 +1016,14 @@ See [simulation.md](simulation.md).
 | `optimise list [--status draft\|applied\|archived]` / `show ID` / `summary ID` | Runs, component lines, headline numbers |
 | `optimise capital ID` / `exposed ID` | Capital by supplier; lines below safety stock |
 | `optimise apply ID` / `archive ID` | Draft purchase orders per supplier (once); archive |
-| `checklist standard` / `template-add --code CODE --name TEXT` / `template-list` / `template-show ID` | Checklist templates (standard installs idempotently) |
+| `checklist template-standard` / `template-add --code CODE --name TEXT` / `template-list` / `template-show ID` | Checklist templates (standard installs idempotently) |
 | `checklist item-add ID --prompt TEXT --severity minor\|major\|critical [--guidance TEXT]` / `template-retire ID` | Template items; retire |
-| `checklist start --template-id ID --hire-id ID --inspector NAME [--started-on DATE]` | Start against an on-hire hire |
+| `checklist start --template-id ID --hire-id ID [--started-on DATE]` | Start against an on-hire hire |
 | `checklist list [--status STATUS] [--hire-id ID]` / `show ID` | Checklists with per-item results |
 | `checklist result ID --sequence N --outcome pass\|fail\|na [--photo-path PATH] [--notes TEXT]` | Record one item (photo is a path only) |
 | `checklist complete ID [--completed-on DATE]` / `abandon ID --reason TEXT` | Derive result, record inspection + defects; abandon |
 | `checklist trend-items` / `trend-customers` / `trend-sites [--since DATE]` | Failure rates in basis points |
-| `portal add --customer-id ID --name TEXT --sections hires,invoices [--cadence weekly\|monthly\|quarterly] [--next-due-on DATE]` | Scheduled customer pack (record only) |
+| `portal add --customer-id ID --name TEXT --sections hires,invoices --cadence weekly\|monthly\|quarterly --first-due-on DATE` | Scheduled customer pack (record only) |
 | `portal list [--status STATUS] [--customer-id ID]` / `show ID` / `due [--as-of DATE]` | Packs, generation log, due packs |
 | `portal generate ID [--generated-on DATE]` | Generate document + manifest log; sends nothing |
 | `portal pause ID` / `resume ID` / `archive ID` | Pack lifecycle |

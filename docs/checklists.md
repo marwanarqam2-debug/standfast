@@ -5,8 +5,8 @@ Checklists add depth: a repeatable, item-by-item record of what
 was actually checked, by whom, with photo evidence references.
 
 ```sh
-standfast checklist standard
-standfast checklist start --template-id 1 --hire-id 12 --inspector "Sam" --started-on 2026-12-20
+standfast checklist template-standard
+standfast checklist start --template-id 1 --hire-id 12 --started-on 2026-12-20
 standfast checklist result 1 --sequence 1 --outcome pass
 standfast checklist result 1 --sequence 4 --outcome fail --photo-path photos/tie-4.jpg --notes "tie loose"
 standfast checklist complete 1 --completed-on 2026-12-20
@@ -17,7 +17,7 @@ standfast checklist trend-items
 
 A template is an ordered list of prompts, each with a severity
 (minor, major or critical) and optional guidance.
-`checklist standard` installs the standard ten-item template
+`checklist template-standard` installs the standard ten-item template
 idempotently — the same configured-data pattern as
 certification requirements. Templates with inspections in
 progress cannot gain items, so the list cannot change under an

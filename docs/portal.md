@@ -9,7 +9,7 @@ customer is a human step outside Standfast, the same honesty
 rule as notifications.
 
 ```sh
-standfast portal add --customer-id 3 --name "Monthly pack" --sections hires,invoices,balance --cadence monthly --next-due-on 2027-01-01
+standfast portal add --customer-id 3 --name "Monthly pack" --sections hires,invoices,balance --cadence monthly --first-due-on 2027-01-01
 standfast portal due --as-of 2027-01-01
 standfast portal generate 1 --generated-on 2027-01-01
 standfast portal show 1
