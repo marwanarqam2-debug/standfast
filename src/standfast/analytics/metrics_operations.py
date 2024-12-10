@@ -76,6 +76,9 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "vehicle_inspections": ("pass", "fail"),
     "service_requests": ("new", "triaged", "scheduled", "completed", "cancelled", "rejected"),
     "simulation_scenarios": ("draft", "archived"),
+    "optimisation_runs": ("draft", "applied", "archived"),
+    "checklist_inspections": ("in_progress", "completed", "abandoned"),
+    "portal_packs": ("active", "paused", "archived"),
 }
 
 
