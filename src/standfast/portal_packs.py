@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from standfast.dates import add_months
@@ -208,130 +209,106 @@ def due_packs(db: Database, *, as_of: date) -> list[Row]:
         )
 
 
+@dataclass(frozen=True)
+class _SectionSpec:
+    """One pack section: query, headings, row fields, money fields."""
+
+    title: str
+    columns: tuple[str, ...]
+    query: str
+    fields: tuple[str, ...]
+    period: bool = False
+    money_fields: frozenset[str] = frozenset()
+
+
+_SECTION_SPECS: dict[str, _SectionSpec] = {
+    "hires": _SectionSpec(
+        "Current hires",
+        ("Reference", "Status", "Start", "Expected end"),
+        "SELECT reference, status, start_date, expected_end_date FROM hires"
+        " WHERE customer_id = ? AND status IN ('reserved', 'on_hire', 'off_hired')"
+        " ORDER BY start_date, id",
+        ("reference", "status", "start_date", "expected_end_date"),
+    ),
+    "invoices": _SectionSpec(
+        "Invoices issued in period",
+        ("Reference", "Issued", "Due", "Total"),
+        "SELECT reference, issued_on, due_on, total_cents FROM invoices"
+        " WHERE customer_id = ? AND status = 'issued'"
+        " AND issued_on BETWEEN ? AND ? ORDER BY issued_on, id",
+        ("reference", "issued_on", "due_on", "total_cents"),
+        period=True,
+        money_fields=frozenset({"total_cents"}),
+    ),
+    "inspections": _SectionSpec(
+        "Inspections in period",
+        ("Hire", "Inspected", "Result", "Next due"),
+        "SELECT h.reference AS hire_reference, i.inspected_on, i.result,"
+        " i.next_due_date FROM inspections i JOIN hires h ON h.id = i.hire_id"
+        " WHERE h.customer_id = ? AND i.inspected_on BETWEEN ? AND ?"
+        " ORDER BY i.inspected_on, i.id",
+        ("hire_reference", "inspected_on", "result", "next_due_date"),
+        period=True,
+    ),
+    "requests": _SectionSpec(
+        "Service requests in period",
+        ("Reference", "Kind", "Priority", "Status", "Requested"),
+        "SELECT reference, kind, priority, status, requested_on"
+        " FROM service_requests WHERE customer_id = ?"
+        " AND requested_on BETWEEN ? AND ? ORDER BY requested_on, id",
+        ("reference", "kind", "priority", "status", "requested_on"),
+        period=True,
+    ),
+    "balance": _SectionSpec(
+        "Account balance",
+        ("Open invoices", "Balance"),
+        "SELECT COUNT(*) AS open_invoices,"
+        " COALESCE(SUM(i.total_cents"
+        " - COALESCE((SELECT SUM(amount_cents) FROM payments p"
+        "   WHERE p.invoice_id = i.id), 0)"
+        " - COALESCE((SELECT SUM(amount_cents) FROM credit_notes cn"
+        "   WHERE cn.invoice_id = i.id), 0)), 0) AS balance_cents"
+        " FROM invoices i WHERE i.customer_id = ? AND i.status = 'issued'",
+        ("open_invoices", "balance_cents"),
+        money_fields=frozenset({"balance_cents"}),
+    ),
+    "contracts": _SectionSpec(
+        "Framework contracts",
+        ("Reference", "Title", "Status", "Ends"),
+        "SELECT reference, title, status, ends_on FROM contracts"
+        " WHERE customer_id = ? AND status = 'active' ORDER BY ends_on, id",
+        ("reference", "title", "status", "ends_on"),
+    ),
+}
+
+
 def _section_data(
     conn: sqlite3.Connection, pack: Row, period_from: date, period_to: date
 ) -> list[Row]:
     customer_id = int(pack["customer_id"])
     sections: list[Row] = []
     for name in str(pack["sections"]).split(","):
-        if name == "hires":
-            rows = fetch_all(
-                conn,
-                "SELECT reference, status, start_date, expected_end_date FROM hires"
-                " WHERE customer_id = ? AND status IN ('reserved', 'on_hire', 'off_hired')"
-                " ORDER BY start_date, id",
-                (customer_id,),
-            )
-            sections.append(
-                {
-                    "name": name,
-                    "title": "Current hires",
-                    "columns": ["Reference", "Status", "Start", "Expected end"],
-                    "rows": [
-                        [r["reference"], r["status"], r["start_date"], r["expected_end_date"]]
-                        for r in rows
-                    ],
-                }
-            )
-        elif name == "invoices":
-            rows = fetch_all(
-                conn,
-                "SELECT reference, issued_on, due_on, total_cents FROM invoices"
-                " WHERE customer_id = ? AND status = 'issued'"
-                " AND issued_on BETWEEN ? AND ? ORDER BY issued_on, id",
-                (customer_id, period_from.isoformat(), period_to.isoformat()),
-            )
-            sections.append(
-                {
-                    "name": name,
-                    "title": "Invoices issued in period",
-                    "columns": ["Reference", "Issued", "Due", "Total"],
-                    "rows": [
-                        [
-                            r["reference"],
-                            r["issued_on"],
-                            r["due_on"],
-                            format_money(int(r["total_cents"])),
-                        ]
-                        for r in rows
-                    ],
-                }
-            )
-        elif name == "inspections":
-            rows = fetch_all(
-                conn,
-                "SELECT h.reference AS hire_reference, i.inspected_on, i.result,"
-                " i.next_due_date FROM inspections i JOIN hires h ON h.id = i.hire_id"
-                " WHERE h.customer_id = ? AND i.inspected_on BETWEEN ? AND ?"
-                " ORDER BY i.inspected_on, i.id",
-                (customer_id, period_from.isoformat(), period_to.isoformat()),
-            )
-            sections.append(
-                {
-                    "name": name,
-                    "title": "Inspections in period",
-                    "columns": ["Hire", "Inspected", "Result", "Next due"],
-                    "rows": [
-                        [r["hire_reference"], r["inspected_on"], r["result"], r["next_due_date"]]
-                        for r in rows
-                    ],
-                }
-            )
-        elif name == "requests":
-            rows = fetch_all(
-                conn,
-                "SELECT reference, kind, priority, status, requested_on"
-                " FROM service_requests WHERE customer_id = ?"
-                " AND requested_on BETWEEN ? AND ? ORDER BY requested_on, id",
-                (customer_id, period_from.isoformat(), period_to.isoformat()),
-            )
-            sections.append(
-                {
-                    "name": name,
-                    "title": "Service requests in period",
-                    "columns": ["Reference", "Kind", "Priority", "Status", "Requested"],
-                    "rows": [
-                        [r["reference"], r["kind"], r["priority"], r["status"], r["requested_on"]]
-                        for r in rows
-                    ],
-                }
-            )
-        elif name == "balance":
-            rows = fetch_all(
-                conn,
-                "SELECT COALESCE(SUM(i.total_cents"
-                " - COALESCE((SELECT SUM(amount_cents) FROM payments p"
-                "   WHERE p.invoice_id = i.id), 0)"
-                " - COALESCE((SELECT SUM(amount_cents) FROM credit_notes cn"
-                "   WHERE cn.invoice_id = i.id), 0)), 0) AS balance_cents,"
-                " COUNT(*) AS open_invoices FROM invoices i"
-                " WHERE i.customer_id = ? AND i.status = 'issued'",
-                (customer_id,),
-            )
-            row = rows[0]
-            sections.append(
-                {
-                    "name": name,
-                    "title": "Account balance",
-                    "columns": ["Open invoices", "Balance"],
-                    "rows": [[str(row["open_invoices"]), format_money(int(row["balance_cents"]))]],
-                }
-            )
-        elif name == "contracts":
-            rows = fetch_all(
-                conn,
-                "SELECT reference, title, status, ends_on FROM contracts"
-                " WHERE customer_id = ? AND status = 'active' ORDER BY ends_on, id",
-                (customer_id,),
-            )
-            sections.append(
-                {
-                    "name": name,
-                    "title": "Framework contracts",
-                    "columns": ["Reference", "Title", "Status", "Ends"],
-                    "rows": [[r["reference"], r["title"], r["status"], r["ends_on"]] for r in rows],
-                }
-            )
+        spec = _SECTION_SPECS[name]
+        params: tuple[object, ...] = (customer_id,)
+        if spec.period:
+            params = (customer_id, period_from.isoformat(), period_to.isoformat())
+        rows = fetch_all(conn, spec.query, params)
+        sections.append(
+            {
+                "name": name,
+                "title": spec.title,
+                "columns": list(spec.columns),
+                "rows": [
+                    [
+                        format_money(int(row[field]))
+                        if field in spec.money_fields
+                        else str(row[field])
+                        for field in spec.fields
+                    ]
+                    for row in rows
+                ],
+            }
+        )
     return sections
 
 
