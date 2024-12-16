@@ -9,11 +9,15 @@ the method registry and dispatch.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from standfast.errors import ValidationError
 from standfast.validate import parse_date
+
+if TYPE_CHECKING:
+    from standfast.store import Database
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -102,7 +106,14 @@ class Params:
         return self.require_date(name)
 
 
-def bind_method(fn, summary, *, mutating=False, actor=False, params=()):
+def bind_method(
+    fn: Callable[..., Any],
+    summary: str,
+    *,
+    mutating: bool = False,
+    actor: bool = False,
+    params: tuple[tuple[str, str], ...] = (),
+) -> tuple[Callable[[Database, Params, str], Any], bool, tuple[str, ...], str]:
     """Declare one registry method without a hand-written lambda.
 
     ``params`` is a tuple of ``(name, kind)`` pairs in allowed
@@ -117,9 +128,9 @@ def bind_method(fn, summary, *, mutating=False, actor=False, params=()):
     from the declaration instead of repeated beside it.
     """
 
-    def handler(db, raw_params, actor_name):
-        kwargs = {}
-        positional = []
+    def handler(db: Database, raw_params: Params, actor_name: str) -> Any:
+        kwargs: dict[str, Any] = {}
+        positional: list[Any] = []
         for name, kind in params:
             positional_arg = name.startswith("!")
             clean = name.lstrip("!")
@@ -127,6 +138,7 @@ def bind_method(fn, summary, *, mutating=False, actor=False, params=()):
             rename = None
             if rest and not rest.lstrip("-").isdigit() and kind_name not in ("str_or",):
                 rename = rest
+            value: Any
             if kind_name == "req_int":
                 value = raw_params.require_int(clean)
             elif kind_name == "opt_int":

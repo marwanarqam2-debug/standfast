@@ -1,8 +1,7 @@
 """Round-25 JSON-RPC methods: optimisation, checklists, portal.
 
-Split from :mod:`standfast.api_methods` at the size cap; the
-registry there merges this table unchanged, so method names,
-params and summaries are exactly as declared here.
+Split from :mod:`standfast.api_methods`; the registry there
+merges this table unchanged.
 """
 
 from __future__ import annotations
@@ -10,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from standfast.api_params import Params
+from standfast.api_params import Params, bind_method
 from standfast.checklist_reports import trend_by_item
 from standfast.checklists import get_checklist, list_checklists, list_templates
 from standfast.optimisation import apply_run, get_run, run_optimisation
@@ -20,102 +19,68 @@ from standfast.portal_packs import due_packs, generate_pack, get_pack, list_pack
 from standfast.store import Database
 
 Handler = Callable[[Database, Params, str], Any]
+m = bind_method
 
 ROUND25_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
-    "optimisation.list": (
-        lambda db, params, actor: list_optimisation_runs(db, status=params.optional_str("status")),
-        False,
-        ("status",),
-        "stock optimisation runs",
+    "optimisation.list": m(
+        list_optimisation_runs, "stock optimisation runs", params=(("status", "opt_str"),)
     ),
-    "optimisation.get": (
-        lambda db, params, actor: get_run(db, params.require_int("id")),
-        False,
-        ("id",),
-        "one optimisation run with component lines",
+    "optimisation.get": m(
+        get_run, "one optimisation run with component lines", params=(("!id", "req_int"),)
     ),
-    "optimisation.summary": (
-        lambda db, params, actor: run_summary(db, params.require_int("id")),
-        False,
-        ("id",),
-        "optimisation headline numbers",
+    "optimisation.summary": m(
+        run_summary, "optimisation headline numbers", params=(("!id", "req_int"),)
     ),
-    "optimisation.run": (
-        lambda db, params, actor: run_optimisation(
-            db,
-            actor=actor,
-            as_of=params.require_date("as_of"),
-            service_level_bp=params.optional_int("service_level_bp") or 9500,
-        ),
-        True,
-        ("as_of", "service_level_bp"),
+    "optimisation.run": m(
+        run_optimisation,
         "compute a safety-stock optimisation run",
+        mutating=True,
+        actor=True,
+        params=(("as_of", "req_date"), ("service_level_bp", "opt_int_or:9500")),
     ),
-    "optimisation.apply": (
-        lambda db, params, actor: apply_run(db, actor=actor, run_id=params.require_int("id")),
-        True,
-        ("id",),
+    "optimisation.apply": m(
+        apply_run,
         "create draft purchase orders from a run",
+        mutating=True,
+        actor=True,
+        params=(("id", "req_int:run_id"),),
     ),
-    "checklist.templates": (
-        lambda db, params, actor: list_templates(db, status=params.optional_str("status")),
-        False,
-        ("status",),
+    "checklist.templates": m(
+        list_templates,
         "inspection checklist templates",
+        params=(("status", "opt_str"),),
     ),
-    "checklist.list": (
-        lambda db, params, actor: list_checklists(
-            db,
-            status=params.optional_str("status"),
-            hire_id=params.optional_int("hire_id"),
-        ),
-        False,
-        ("status", "hire_id"),
+    "checklist.list": m(
+        list_checklists,
         "checklist inspections",
+        params=(("status", "opt_str"), ("hire_id", "opt_int")),
     ),
-    "checklist.get": (
-        lambda db, params, actor: get_checklist(db, params.require_int("id")),
-        False,
-        ("id",),
+    "checklist.get": m(
+        get_checklist,
         "one checklist with per-item results",
+        params=(("!id", "req_int"),),
     ),
-    "checklist.trend": (
-        lambda db, params, actor: trend_by_item(db, since=params.optional_date("since")),
-        False,
-        ("since",),
+    "checklist.trend": m(
+        trend_by_item,
         "failure rate per checklist item",
+        params=(("since", "opt_date"),),
     ),
-    "portal.list": (
-        lambda db, params, actor: list_packs(
-            db,
-            status=params.optional_str("status"),
-            customer_id=params.optional_int("customer_id"),
-        ),
-        False,
-        ("status", "customer_id"),
+    "portal.list": m(
+        list_packs,
         "customer portal packs",
+        params=(("status", "opt_str"), ("customer_id", "opt_int")),
     ),
-    "portal.get": (
-        lambda db, params, actor: get_pack(db, params.require_int("id")),
-        False,
-        ("id",),
+    "portal.get": m(
+        get_pack,
         "one portal pack with generation log",
+        params=(("!id", "req_int"),),
     ),
-    "portal.due": (
-        lambda db, params, actor: due_packs(db, as_of=params.require_date("as_of")),
-        False,
-        ("as_of",),
-        "portal packs due",
-    ),
-    "portal.generate": (
-        lambda db, params, actor: generate_pack(
-            db,
-            actor=actor,
-            pack_id=params.require_int("id"),
-            generated_on=params.require_date("generated_on"),
-        ),
-        True,
-        ("id", "generated_on"),
+    "portal.due": m(due_packs, "portal packs due", params=(("as_of", "req_date"),)),
+    "portal.generate": m(
+        generate_pack,
         "generate a portal pack (record only, never sent)",
+        mutating=True,
+        actor=True,
+        params=(("id", "req_int:pack_id"), ("generated_on", "req_date")),
     ),
 }

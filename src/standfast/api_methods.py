@@ -1,10 +1,10 @@
 """The closed JSON-RPC method registry.
 
-Method name -> (handler, mutating, allowed params, summary).
-Handlers are one-line adapters onto the domain services; anything
+Method name -> (handler, mutating, allowed params, summary),
+declared with bind_method so the allowed-params tuple is derived
+from the binding instead of repeated beside a lambda. Anything
 with real logic belongs in the service, not here. Split from
-:mod:`standfast.api` so the dispatch module stays transport-only
-and under the size cap.
+:mod:`standfast.api` so dispatch stays transport-only.
 """
 
 from __future__ import annotations
@@ -14,9 +14,7 @@ from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
 from standfast.api_methods_round25 import ROUND25_METHODS
-from standfast.api_params import (
-    Params,
-)
+from standfast.api_params import Params, bind_method
 from standfast.audit_analytics import (
     actor_activity,
     audit_summary,
@@ -47,353 +45,226 @@ from standfast.webhook_sync import list_events, sync_webhooks
 from standfast.webhooks import list_subscriptions
 
 Handler = Callable[[Database, Params, str], Any]
+m = bind_method
 
-
-# method -> (handler, mutating, allowed params, summary). Handlers
-# are one-line adapters onto the domain services; anything with
-# real logic belongs in the service, not here.
 METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
-    "health.get": (
-        lambda db, params, actor: health_check(db),
-        False,
-        (),
-        "database health and schema version",
+    "health.get": m(health_check, "database health and schema version"),
+    "metrics.get": m(
+        collect_metrics, "operational metrics snapshot", params=(("as_of", "opt_date"),)
     ),
-    "metrics.get": (
-        lambda db, params, actor: collect_metrics(db, as_of=params.optional_date("as_of")),
-        False,
-        ("as_of",),
-        "operational metrics snapshot",
-    ),
-    "availability.list": (
-        lambda db, params, actor: list_components(db, category=params.optional_str("category")),
-        False,
-        ("category",),
+    "availability.list": m(
+        list_components,
         "component availability by category",
+        params=(("category", "opt_str"),),
     ),
-    "availability.get": (
-        lambda db, params, actor: get_component(db, params.require_str("sku")),
-        False,
-        ("sku",),
-        "one component's availability",
+    "availability.get": m(
+        get_component, "one component's availability", params=(("!sku", "req_str"),)
     ),
-    "hires.list": (
-        lambda db, params, actor: list_hires(
-            db,
-            status=params.optional_str("status"),
-            customer_id=params.optional_int("customer_id"),
-        ),
-        False,
-        ("status", "customer_id"),
+    "hires.list": m(
+        list_hires,
         "list hires",
+        params=(("status", "opt_str"), ("customer_id", "opt_int")),
     ),
-    "hires.get": (
-        lambda db, params, actor: get_hire(db, params.require_int("id")),
-        False,
-        ("id",),
-        "one hire with lines",
-    ),
-    "hires.create": (
-        lambda db, params, actor: create_hire(
-            db,
-            actor=actor,
-            customer_id=params.require_int("customer_id"),
-            start_date=params.require_date("start_date"),
-            expected_end_date=params.require_date("expected_end_date"),
-            site_id=params.optional_int("site_id"),
-            deposit_cents=params.int_or("deposit_cents", 0),
-            notes=params.optional_str("notes"),
-        ),
-        True,
-        ("customer_id", "start_date", "expected_end_date", "site_id", "deposit_cents", "notes"),
+    "hires.get": m(get_hire, "one hire with lines", params=(("!id", "req_int"),)),
+    "hires.create": m(
+        create_hire,
         "create a draft hire",
-    ),
-    "quotes.list": (
-        lambda db, params, actor: list_quotes(
-            db,
-            status=params.optional_str("status"),
-            customer_id=params.optional_int("customer_id"),
+        mutating=True,
+        actor=True,
+        params=(
+            ("customer_id", "req_int"),
+            ("start_date", "req_date"),
+            ("expected_end_date", "req_date"),
+            ("site_id", "opt_int"),
+            ("deposit_cents", "int_or:0"),
+            ("notes", "opt_str"),
         ),
-        False,
-        ("status", "customer_id"),
+    ),
+    "quotes.list": m(
+        list_quotes,
         "list quotes",
+        params=(("status", "opt_str"), ("customer_id", "opt_int")),
     ),
-    "quotes.get": (
-        lambda db, params, actor: get_quote(db, params.require_int("id")),
-        False,
-        ("id",),
-        "one quote with lines",
-    ),
-    "quotes.create": (
-        lambda db, params, actor: create_quote(
-            db,
-            actor=actor,
-            customer_id=params.require_int("customer_id"),
-            valid_until=params.require_date("valid_until"),
-            hire_start_date=params.require_date("hire_start_date"),
-            hire_end_date=params.require_date("hire_end_date"),
-            site_id=params.optional_int("site_id"),
-            deposit_cents=params.int_or("deposit_cents", 0),
-            tax_rate_basis_points=params.int_or("tax_rate_basis_points", 0),
-            notes=params.optional_str("notes"),
-        ),
-        True,
-        (
-            "customer_id",
-            "valid_until",
-            "hire_start_date",
-            "hire_end_date",
-            "site_id",
-            "deposit_cents",
-            "tax_rate_basis_points",
-            "notes",
-        ),
+    "quotes.get": m(get_quote, "one quote with lines", params=(("!id", "req_int"),)),
+    "quotes.create": m(
+        create_quote,
         "create a draft quote",
-    ),
-    "invoices.list": (
-        lambda db, params, actor: list_invoices(
-            db,
-            customer_id=params.optional_int("customer_id"),
-            status=params.optional_str("status"),
-            as_of=params.optional_date("as_of"),
+        mutating=True,
+        actor=True,
+        params=(
+            ("customer_id", "req_int"),
+            ("valid_until", "req_date"),
+            ("hire_start_date", "req_date"),
+            ("hire_end_date", "req_date"),
+            ("site_id", "opt_int"),
+            ("deposit_cents", "int_or:0"),
+            ("tax_rate_basis_points", "int_or:0"),
+            ("notes", "opt_str"),
         ),
-        False,
-        ("customer_id", "status", "as_of"),
+    ),
+    "invoices.list": m(
+        list_invoices,
         "list invoices",
-    ),
-    "invoices.get": (
-        lambda db, params, actor: get_invoice(
-            db, params.require_int("id"), as_of=params.optional_date("as_of")
+        params=(
+            ("customer_id", "opt_int"),
+            ("status", "opt_str"),
+            ("as_of", "opt_date"),
         ),
-        False,
-        ("id", "as_of"),
+    ),
+    "invoices.get": m(
+        get_invoice,
         "one invoice with lines/payments",
+        params=(("!id", "req_int"), ("as_of", "opt_date")),
     ),
-    "webhooks.subscriptions": (
-        lambda db, params, actor: list_subscriptions(db, status=params.optional_str("status")),
-        False,
-        ("status",),
-        "webhook subscriptions",
+    "webhooks.subscriptions": m(
+        list_subscriptions, "webhook subscriptions", params=(("status", "opt_str"),)
     ),
-    "webhooks.events": (
-        lambda db, params, actor: list_events(
-            db,
-            status=params.optional_str("status"),
-            subscription_id=params.optional_int("subscription_id"),
-            limit=params.int_or("limit", 100),
-        ),
-        False,
-        ("status", "subscription_id", "limit"),
+    "webhooks.events": m(
+        list_events,
         "webhook outbox events, newest first",
+        params=(
+            ("status", "opt_str"),
+            ("subscription_id", "opt_int"),
+            ("limit", "int_or:100"),
+        ),
     ),
-    "webhooks.delivery": (
-        lambda db, params, actor: delivery_report(db, as_of=params.optional_date("as_of")),
-        False,
-        ("as_of",),
+    "webhooks.delivery": m(
+        delivery_report,
         "webhook delivery health and dead letters",
+        params=(("as_of", "opt_date"),),
     ),
-    "training.sessions": (
-        lambda db, params, actor: list_sessions(
-            db,
-            status=params.optional_str("status"),
-            course_code=params.optional_str("course_code"),
-            from_date=params.optional_date("from_date"),
-            to_date=params.optional_date("to_date"),
-        ),
-        False,
-        ("status", "course_code", "from_date", "to_date"),
+    "training.sessions": m(
+        list_sessions,
         "training sessions with places left",
-    ),
-    "webhooks.sync": (
-        lambda db, params, actor: sync_webhooks(db, actor=actor),
-        True,
-        (),
-        "queue events from new audit rows",
-    ),
-    "training.book": (
-        lambda db, params, actor: book_member(
-            db,
-            actor=actor,
-            session_id=params.require_int("session_id"),
-            member_id=params.require_int("member_id"),
+        params=(
+            ("status", "opt_str"),
+            ("course_code", "opt_str"),
+            ("from_date", "opt_date"),
+            ("to_date", "opt_date"),
         ),
-        True,
-        ("session_id", "member_id"),
+    ),
+    "webhooks.sync": m(
+        sync_webhooks, "queue events from new audit rows", mutating=True, actor=True
+    ),
+    "training.book": m(
+        book_member,
         "book a member onto a session (waitlists when full)",
+        mutating=True,
+        actor=True,
+        params=(("session_id", "req_int"), ("member_id", "req_int")),
     ),
-    "requests.list": (
-        lambda db, params, actor: list_requests(
-            db,
-            status=params.optional_str("status"),
-            kind=params.optional_str("kind"),
-            customer_id=params.optional_int("customer_id"),
-            as_of=params.optional_date("as_of"),
-        ),
-        False,
-        ("status", "kind", "customer_id", "as_of"),
+    "requests.list": m(
+        list_requests,
         "list customer service requests",
-    ),
-    "requests.get": (
-        lambda db, params, actor: get_request(
-            db, params.require_int("id"), as_of=params.optional_date("as_of")
+        params=(
+            ("status", "opt_str"),
+            ("kind", "opt_str"),
+            ("customer_id", "opt_int"),
+            ("as_of", "opt_date"),
         ),
-        False,
-        ("id", "as_of"),
+    ),
+    "requests.get": m(
+        get_request,
         "one service request with SLA state",
+        params=(("!id", "req_int"), ("as_of", "opt_date")),
     ),
-    "testing.due": (
-        lambda db, params, actor: due_report(
-            db, as_of=params.optional_date("as_of"), sku=params.optional_str("sku")
-        ),
-        False,
-        ("as_of", "sku"),
+    "testing.due": m(
+        due_report,
         "component test due states by regime",
+        params=(("as_of", "opt_date"), ("sku", "opt_str")),
     ),
-    "testing.overdue": (
-        lambda db, params, actor: overdue_report(db, as_of=params.optional_date("as_of")),
-        False,
-        ("as_of",),
+    "testing.overdue": m(
+        overdue_report,
         "never-tested and overdue component tests",
+        params=(("as_of", "opt_date"),),
     ),
-    "fleet.defects": (
-        lambda db, params, actor: defect_report(db, as_of=params.optional_date("as_of")),
-        False,
-        ("as_of",),
+    "fleet.defects": m(
+        defect_report,
         "open vehicle defects by severity and age",
+        params=(("as_of", "opt_date"),),
     ),
-    "fleet.licences": (
-        lambda db, params, actor: licence_report(db, as_of=params.optional_date("as_of")),
-        False,
-        ("as_of",),
+    "fleet.licences": m(
+        licence_report,
         "driver licence states and gaps",
+        params=(("as_of", "opt_date"),),
     ),
-    "requests.create": (
-        lambda db, params, actor: create_request(
-            db,
-            actor=actor,
-            customer_id=params.require_int("customer_id"),
-            kind=params.require_str("kind"),
-            title=params.require_str("title"),
-            hire_id=params.optional_int("hire_id"),
-            site_id=params.optional_int("site_id"),
-            priority=params.optional_str("priority") or "normal",
-            description=params.optional_str("description"),
-            requested_on=params.optional_date("requested_on"),
-            requested_by=params.optional_str("requested_by"),
-            sla_days=params.optional_int("sla_days"),
-            extend_to_date=params.optional_date("extend_to_date"),
-        ),
-        True,
-        (
-            "customer_id",
-            "kind",
-            "title",
-            "hire_id",
-            "site_id",
-            "priority",
-            "description",
-            "requested_on",
-            "requested_by",
-            "sla_days",
-            "extend_to_date",
-        ),
+    "requests.create": m(
+        create_request,
         "record a customer service request",
-    ),
-    "requests.convert": (
-        lambda db, params, actor: convert_request(
-            db,
-            actor=actor,
-            request_id=params.require_int("id"),
-            scheduled_date=params.optional_date("scheduled_date"),
-            start_time=params.optional_str("start_time") or "08:00",
-            end_time=params.optional_str("end_time") or "10:00",
-            crew_id=params.optional_int("crew_id"),
-            vehicle_id=params.optional_int("vehicle_id"),
-            job_kind=params.optional_str("job_kind"),
+        mutating=True,
+        actor=True,
+        params=(
+            ("customer_id", "req_int"),
+            ("kind", "req_str"),
+            ("title", "req_str"),
+            ("hire_id", "opt_int"),
+            ("site_id", "opt_int"),
+            ("priority", "str_or:normal"),
+            ("description", "opt_str"),
+            ("requested_on", "opt_date"),
+            ("requested_by", "opt_str"),
+            ("sla_days", "opt_int"),
+            ("extend_to_date", "opt_date"),
         ),
-        True,
-        ("id", "scheduled_date", "start_time", "end_time", "crew_id", "vehicle_id", "job_kind"),
+    ),
+    "requests.convert": m(
+        convert_request,
         "convert a request to a job or hire extension",
+        mutating=True,
+        actor=True,
+        params=(
+            ("id", "req_int:request_id"),
+            ("scheduled_date", "opt_date"),
+            ("start_time", "str_or:08:00"),
+            ("end_time", "str_or:10:00"),
+            ("crew_id", "opt_int"),
+            ("vehicle_id", "opt_int"),
+            ("job_kind", "opt_str"),
+        ),
     ),
-    "simulation.list": (
-        lambda db, params, actor: list_scenarios(db, status=params.optional_str("status")),
-        False,
-        ("status",),
-        "what-if simulation scenarios",
+    "simulation.list": m(
+        list_scenarios, "what-if simulation scenarios", params=(("status", "opt_str"),)
     ),
-    "simulation.get": (
-        lambda db, params, actor: get_scenario(db, params.require_int("id")),
-        False,
-        ("id",),
-        "one scenario with purchases and runs",
+    "simulation.get": m(
+        get_scenario, "one scenario with purchases and runs", params=(("!id", "req_int"),)
     ),
-    "simulation.runs": (
-        lambda db, params, actor: list_runs(db, scenario_id=params.optional_int("scenario_id")),
-        False,
-        ("scenario_id",),
+    "simulation.runs": m(
+        list_runs,
         "stored simulation runs",
+        params=(("scenario_id", "opt_int"),),
     ),
-    "simulation.run": (
-        lambda db, params, actor: run_scenario(
-            db,
-            actor=actor,
-            scenario_id=params.require_int("id"),
-            as_of=params.require_date("as_of"),
-        ),
-        True,
-        ("id", "as_of"),
+    "simulation.run": m(
+        run_scenario,
         "run and store a labelled projection",
+        mutating=True,
+        actor=True,
+        params=(("id", "req_int:scenario_id"), ("as_of", "req_date")),
     ),
-    "simulation.compare": (
-        lambda db, params, actor: compare_runs(
-            db,
-            run_id=params.require_int("run_id"),
-            other_run_id=params.require_int("other_run_id"),
-        ),
-        False,
-        ("run_id", "other_run_id"),
+    "simulation.compare": m(
+        compare_runs,
         "headline deltas between two stored runs",
+        params=(("run_id", "req_int"), ("other_run_id", "req_int")),
     ),
-    "audit.summary": (
-        lambda db, params, actor: audit_summary(db, as_of=params.require_date("as_of")),
-        False,
-        ("as_of",),
-        "headline audit numbers",
-    ),
-    "audit.actors": (
-        lambda db, params, actor: actor_activity(
-            db, since=params.optional_date("since"), until=params.optional_date("until")
-        ),
-        False,
-        ("since", "until"),
+    "audit.summary": m(audit_summary, "headline audit numbers", params=(("as_of", "req_date"),)),
+    "audit.actors": m(
+        actor_activity,
         "mutations per actor",
+        params=(("since", "opt_date"), ("until", "opt_date")),
     ),
-    "audit.segregation": (
-        lambda db, params, actor: segregation_report(db),
-        False,
-        (),
-        "same actor on both sides of a segregated pair",
-    ),
-    "audit.dormant": (
-        lambda db, params, actor: dormant_report(
-            db,
-            as_of=params.require_date("as_of"),
-            days=params.optional_int("days") or 90,
-        ),
-        False,
-        ("as_of", "days"),
+    "audit.segregation": m(segregation_report, "same actor on both sides of a segregated pair"),
+    "audit.dormant": m(
+        dormant_report,
         "actors, customers and components gone quiet",
+        params=(("as_of", "req_date"), ("days", "opt_int_or:90")),
     ),
-    "training.matrix": (
-        lambda db, params, actor: training_matrix(
-            db,
-            as_of=params.optional_date("as_of"),
-            warning_days=params.optional_int("warning_days"),
-            crew_id=params.optional_int("crew_id"),
-        ),
-        False,
-        ("as_of", "warning_days", "crew_id"),
+    "training.matrix": m(
+        training_matrix,
         "member x required-card training matrix",
+        params=(
+            ("as_of", "opt_date"),
+            ("warning_days", "opt_int"),
+            ("crew_id", "opt_int"),
+        ),
     ),
     **ROUND25_METHODS,
 }
