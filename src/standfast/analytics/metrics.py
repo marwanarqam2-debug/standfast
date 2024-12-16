@@ -403,13 +403,53 @@ _subcontractors = build_section(_SECTIONS["subcontractors"])
 _cross_hire = build_section(_SECTIONS["cross_hire"])
 
 
+_SECTION_BUILDERS = (
+    ("pricing", _pricing),
+    ("notifications", _notifications),
+    ("labour", _labour),
+    ("transfers", _transfers),
+    ("contracts", _contracts),
+    ("assets", _assets),
+    ("designs", _designs),
+    ("insurance", _insurance),
+    ("subcontractors", _subcontractors),
+    ("cross_hire", _cross_hire),
+    ("dispatch", dispatch_section),
+    ("sites", sites_section),
+    ("budgets", budgets_section),
+    ("tenders", tenders_section),
+    ("kits", kits_section),
+    ("tagged_units", tagged_section),
+    ("credit", credit_section),
+    ("hire_purchase", hire_purchase_section),
+    ("environment", environment_section),
+    ("gate", gate_section),
+    ("intake", intake_section),
+    ("kpi", kpi_section),
+    ("reports", reports_section),
+    ("webhooks", webhooks_section),
+    ("training", training_section),
+    ("compliance", compliance_section),
+    ("accounting", accounting_section),
+    ("payroll", payroll_section),
+    ("erection", erection_section),
+    ("testing", testing_section),
+    ("fleet", fleet_section),
+    ("requests", requests_section),
+    ("simulation", simulation_section),
+    ("optimisation", optimisation_section),
+    ("checklists", checklists_section),
+    ("portal", portal_section),
+)
+
+
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
     """The full operational snapshot as of a date (default today)."""
     effective = as_of or date.today()
     audit = audit_summary(db, as_of=effective)
     with db.read() as conn:
         schema = _one(conn, "SELECT MAX(version) AS v FROM schema_migrations")
-        return {
+        result: Row = {
             "as_of": effective.isoformat(),
             "version": __version__,
             "schema_version": int(schema["v"]) if schema["v"] else 0,
@@ -423,45 +463,12 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "quotes": conversion_report(db),
             "inspections": _inspections(db, conn, effective),
             "invoices": _invoices(conn, effective),
-            "pricing": _pricing(conn, effective),
-            "notifications": _notifications(conn, effective),
-            "labour": _labour(conn, effective),
-            "transfers": _transfers(conn, effective),
-            "contracts": _contracts(conn, effective),
-            "assets": _assets(conn, effective),
-            "designs": _designs(conn, effective),
-            "insurance": _insurance(conn, effective),
-            "subcontractors": _subcontractors(conn, effective),
-            "cross_hire": _cross_hire(conn, effective),
-            "dispatch": dispatch_section(conn, effective),
-            "sites": sites_section(conn, effective),
-            "budgets": budgets_section(conn, effective),
-            "tenders": tenders_section(conn, effective),
-            "kits": kits_section(conn, effective),
-            "tagged_units": tagged_section(conn, effective),
-            "credit": credit_section(conn, effective),
-            "hire_purchase": hire_purchase_section(conn, effective),
-            "environment": environment_section(conn, effective),
-            "gate": gate_section(conn, effective),
-            "intake": intake_section(conn, effective),
-            "kpi": kpi_section(conn, effective),
-            "reports": reports_section(conn, effective),
-            "webhooks": webhooks_section(conn, effective),
-            "training": training_section(conn, effective),
-            "compliance": compliance_section(conn, effective),
-            "accounting": accounting_section(conn, effective),
-            "payroll": payroll_section(conn, effective),
-            "erection": erection_section(conn, effective),
-            "testing": testing_section(conn, effective),
-            "fleet": fleet_section(conn, effective),
-            "requests": requests_section(conn, effective),
-            "simulation": simulation_section(conn, effective),
-            "optimisation": optimisation_section(conn, effective),
-            "checklists": checklists_section(conn, effective),
-            "portal": portal_section(conn, effective),
-            "audit": {
-                **_audit(conn, effective),
-                "segregation_findings": audit["segregation_findings"],
-                "dormant_actors_90d": audit["dormant_actors_90d"],
-            },
         }
+        for name, builder in _SECTION_BUILDERS:
+            result[name] = builder(conn, effective)
+        result["audit"] = {
+            **_audit(conn, effective),
+            "segregation_findings": audit["segregation_findings"],
+            "dormant_actors_90d": audit["dormant_actors_90d"],
+        }
+        return result
