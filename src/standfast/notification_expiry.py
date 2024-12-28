@@ -174,7 +174,9 @@ def _run_internal(db: Database, *, actor: str, as_of: date, spec: _ExpirySpec) -
                 "due_on": str(row[spec.date_field]),
             }
         )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+    return run_internal_reminders(
+        db, actor=actor, as_of=as_of, items=items, skipped_count=len(rows) + len(past)
+    )
 
 
 def run_contract_reminders(db: Database, *, actor: str, as_of: date) -> Row:

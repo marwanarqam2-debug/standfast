@@ -136,7 +136,14 @@ def _result() -> Row:
     }
 
 
-def run_internal_reminders(db: Database, *, actor: str, as_of: date, items: list[Row]) -> Row:
+def run_internal_reminders(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    items: list[Row],
+    skipped_count: int | None = None,
+) -> Row:
     """Queue internal reminders to the company email, idempotently.
 
     Every internal generator used to repeat the same prologue --
@@ -146,7 +153,9 @@ def run_internal_reminders(db: Database, *, actor: str, as_of: date, items: list
     Each item carries template_code, variables (company_name is
     added here), dedupe_key, entity_type, entity_id and due_on.
     Without a company email every item counts as skipped, never
-    queued to nowhere.
+    queued to nowhere -- unless the generator passes
+    ``skipped_count``: staged expiry reminders count due records,
+    not the stage items they expand into.
     """
     actor = require_actor(actor)
     profile = company_profile(db)
@@ -155,7 +164,7 @@ def run_internal_reminders(db: Database, *, actor: str, as_of: date, items: list
     result = _result()
     result["as_of"] = as_of.isoformat()
     if recipient is None:
-        result["skipped_no_recipient"] += len(items)
+        result["skipped_no_recipient"] += len(items) if skipped_count is None else skipped_count
         return result
     with db.transaction() as conn:
         for item in items:
