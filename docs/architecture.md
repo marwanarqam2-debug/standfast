@@ -65,6 +65,16 @@ adding a row is a data change, not a new code path.
   catalogue rates and writes only its own scenario/run tables.
   A run cannot mutate live data, and its stored result carries
   the projection label and assumptions the doctor verifies.
+- Stock optimisation reads demand history and stock positions
+  with exact rational statistics; applying a run writes draft
+  purchase orders through the ordinary purchasing service in one
+  transaction, exactly once. Checklist completion writes the
+  ordinary statutory inspection and its defects, so existing
+  guards see no special case. Portal pack generation is record
+  only: a document, a manifest hash and a log entry, never a
+  send. Notification generators declare reminder items and one
+  runner owns recipient handling, dedupe tallying and the
+  transaction for internal and customer reminders alike.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:

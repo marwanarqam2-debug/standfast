@@ -32,7 +32,7 @@ def test_doctor_finance_checks_pass(db: Database, actor: str) -> None:
     )
     _active_plan(db)
     report = doctor_report(db)
-    assert len(report["checks"]) == 59
+    assert len(report["checks"]) == 62
     names = {check["name"] for check in report["checks"]}
     assert {
         "journal_entries_balanced",

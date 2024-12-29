@@ -46,7 +46,7 @@ def test_doctor_round20_clean(db: Database, actor: str) -> None:
     names = {check["name"] for check in report["checks"]}
     assert names >= NEW_CHECKS
     assert not (NEW_CHECKS & problems(db))
-    assert len(report["checks"]) == 59
+    assert len(report["checks"]) == 62
 
 
 def test_doctor_round20_flags_corruption(db: Database, actor: str) -> None:

@@ -1,4 +1,5 @@
-"""Metrics sections for testing, fleet, requests, training, simulation.
+"""Metrics sections for testing, fleet, requests, training, simulation,
+optimisation, checklists and portal packs.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -102,6 +103,48 @@ _SPECS: dict[str, SectionSpec] = {
         ("runs", "runs_last_30_days", "purchase_lines", "planned_purchase_cents"),
         params=lambda as_of: ((as_of - timedelta(days=29)).isoformat(),),
     ),
+    "optimisation": SectionSpec(
+        "optimisation_runs",
+        "SELECT (SELECT COUNT(*) FROM optimisation_runs WHERE status = 'draft')"
+        "   AS draft_runs,"
+        " (SELECT COUNT(*) FROM optimisation_runs WHERE status = 'applied')"
+        "   AS applied_runs,"
+        " (SELECT COALESCE(SUM(total_capital_cents), 0) FROM optimisation_runs"
+        "   WHERE status = 'draft') AS draft_capital_cents,"
+        " (SELECT COUNT(*) FROM optimisation_lines WHERE reorder_quantity > 0"
+        "   AND purchase_order_id IS NULL) AS unapplied_reorder_lines",
+        ("draft_runs", "applied_runs", "draft_capital_cents", "unapplied_reorder_lines"),
+    ),
+    "checklists": SectionSpec(
+        "checklist_inspections",
+        "SELECT (SELECT COUNT(*) FROM checklist_inspections"
+        "   WHERE status = 'in_progress') AS in_progress,"
+        " (SELECT COUNT(*) FROM checklist_inspections WHERE status = 'completed'"
+        "   AND completed_on >= ?) AS completed_last_30_days,"
+        " (SELECT COUNT(*) FROM checklist_inspections WHERE status = 'completed'"
+        "   AND result = 'fail' AND completed_on >= ?) AS failed_last_30_days,"
+        " (SELECT COUNT(*) FROM checklist_templates WHERE status = 'active')"
+        "   AS active_templates",
+        ("in_progress", "completed_last_30_days", "failed_last_30_days", "active_templates"),
+        params=lambda as_of: (
+            (as_of - timedelta(days=29)).isoformat(),
+            (as_of - timedelta(days=29)).isoformat(),
+        ),
+    ),
+    "portal": SectionSpec(
+        "portal_packs",
+        "SELECT (SELECT COUNT(*) FROM portal_packs WHERE status = 'active')"
+        "   AS active_packs,"
+        " (SELECT COUNT(*) FROM portal_packs WHERE status = 'active'"
+        "   AND next_due_on <= ?) AS packs_due,"
+        " (SELECT COUNT(*) FROM portal_pack_generations"
+        "   WHERE generated_on >= ?) AS generated_last_30_days",
+        ("active_packs", "packs_due", "generated_last_30_days"),
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of - timedelta(days=29)).isoformat(),
+        ),
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -109,3 +152,6 @@ fleet_section = build_section(_SPECS["fleet"])
 requests_section = build_section(_SPECS["requests"])
 training_section = build_section(_SPECS["training"])
 simulation_section = build_section(_SPECS["simulation"])
+optimisation_section = build_section(_SPECS["optimisation"])
+checklists_section = build_section(_SPECS["checklists"])
+portal_section = build_section(_SPECS["portal"])

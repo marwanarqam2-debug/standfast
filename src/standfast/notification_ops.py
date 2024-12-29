@@ -17,10 +17,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from standfast.money import format_money
-from standfast.notification_generators import _queue_internal, _result
-from standfast.settings import company_profile
+from standfast.notification_generators import run_internal_reminders
 from standfast.store import Database, Row, fetch_all
-from standfast.validate import require_actor
 
 
 @dataclass(frozen=True)
@@ -331,39 +329,26 @@ def run_ops_reminders(db: Database, *, actor: str, as_of: date) -> Row:
 
     Stale timesheets, ageing transfers, subcontractor insurance
     expiring within 30 days (or lapsed), cross-hire still on hand
-    past its period end, dead-lettered webhook events, and training
-    sessions starting within a week, unpaid pay runs near their pay date,
-    erection steps due or overdue, and compliance obligations
-    overdue or inside their warning window. Dedupe keys re-arm when the
-    underlying fact changes (a renewal, an extension, a new status)
-    instead of being swallowed by the old key. Recipient is the
-    company email setting; without one, reminders are counted as
-    skipped, never queued to nowhere.
+    past its period end, dead-lettered webhook events, training
+    sessions starting within a week, unpaid pay runs near their
+    pay date, erection steps due or overdue, and compliance
+    obligations overdue or inside their warning window. Dedupe
+    keys re-arm when the underlying fact changes (a renewal, an
+    extension, a new status) instead of being swallowed by the
+    old key.
     """
-    actor = require_actor(actor)
-    profile = company_profile(db)
-    company = str(profile["name"])
-    recipient = str(profile["email"] or "") or None
-    result = _result()
-    result["as_of"] = as_of.isoformat()
-    with db.transaction() as conn:
+    with db.read() as conn:
         due = _due_rows(conn, as_of)
-        if recipient is None:
-            result["skipped_no_recipient"] += sum(len(rows) for _spec, rows in due)
-            return result
-        for spec, rows in due:
-            for row in rows:
-                _queue_internal(
-                    conn,
-                    db,
-                    actor=actor,
-                    recipient=recipient,
-                    template_code=spec.template_code,
-                    variables={**spec.variables(row, as_of), "company_name": company},
-                    dedupe_key=spec.dedupe_key(row),
-                    entity_type=spec.entity_type,
-                    entity_id=int(row["id"]),
-                    due_on=spec.due_on(row, as_of),
-                    result=result,
-                )
-    return result
+    items: list[Row] = [
+        {
+            "template_code": spec.template_code,
+            "variables": spec.variables(row, as_of),
+            "dedupe_key": spec.dedupe_key(row),
+            "entity_type": spec.entity_type,
+            "entity_id": int(row["id"]),
+            "due_on": spec.due_on(row, as_of),
+        }
+        for spec, rows in due
+        for row in rows
+    ]
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)

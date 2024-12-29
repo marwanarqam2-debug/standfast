@@ -18,12 +18,9 @@ from datetime import date, timedelta
 from typing import Any
 
 from standfast.notification_generators import (
-    _customer_map,
-    _queue_for_customer,
-    _queue_internal,
-    _result,
+    run_customer_reminders,
+    run_internal_reminders,
 )
-from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_all
 from standfast.validate import require_actor
 
@@ -142,86 +139,69 @@ def _past_rows(conn: sqlite3.Connection, spec: _ExpirySpec, as_of: date) -> list
 
 def _run_internal(db: Database, *, actor: str, as_of: date, spec: _ExpirySpec) -> Row:
     """Staged reminders to the company email; counted skips without one."""
-    profile = company_profile(db)
-    company = str(profile["name"])
-    recipient = str(profile["email"] or "") or None
-    result = _result()
-    result["as_of"] = as_of.isoformat()
     horizon = (as_of + timedelta(days=max(spec.stages))).isoformat()
-    with db.transaction() as conn:
+    with db.read() as conn:
         rows = fetch_all(conn, spec.query, spec.params(as_of, horizon))
         past = _past_rows(conn, spec, as_of)
-        if recipient is None:
-            result["skipped_no_recipient"] += len(rows) + len(past)
-            return result
-        for row in rows:
-            days_remaining = (date.fromisoformat(str(row[spec.date_field])) - as_of).days
-            if days_remaining < 0 and spec.past_stage == "overdue":
-                stages: list[str] = ["overdue"]
-            else:
-                stages = [str(stage) for stage in _stages_due(days_remaining, spec.stages)]
-            for stage in stages:
-                _queue_internal(
-                    conn,
-                    db,
-                    actor=actor,
-                    recipient=recipient,
-                    template_code=spec.template_code,
-                    variables={**spec.variables(row), "company_name": company},
-                    dedupe_key=spec.dedupe_prefix.format(id=row["id"], stage=stage),
-                    entity_type=spec.entity_type,
-                    entity_id=int(row["id"]),
-                    due_on=str(row[spec.date_field]),
-                    result=result,
-                )
-        for row in past:
-            _queue_internal(
-                conn,
-                db,
-                actor=actor,
-                recipient=recipient,
-                template_code=spec.template_code,
-                variables={**spec.variables(row), "company_name": company},
-                dedupe_key=spec.dedupe_prefix.format(id=row["id"], stage=spec.past_stage).replace(
-                    ":expiring:", ":"
-                ),
-                entity_type=spec.entity_type,
-                entity_id=int(row["id"]),
-                due_on=str(row[spec.date_field]),
-                result=result,
+    items: list[Row] = []
+    for row in rows:
+        days_remaining = (date.fromisoformat(str(row[spec.date_field])) - as_of).days
+        if days_remaining < 0 and spec.past_stage == "overdue":
+            stages: list[str] = ["overdue"]
+        else:
+            stages = [str(stage) for stage in _stages_due(days_remaining, spec.stages)]
+        for stage in stages:
+            items.append(
+                {
+                    "template_code": spec.template_code,
+                    "variables": spec.variables(row),
+                    "dedupe_key": spec.dedupe_prefix.format(id=row["id"], stage=stage),
+                    "entity_type": spec.entity_type,
+                    "entity_id": int(row["id"]),
+                    "due_on": str(row[spec.date_field]),
+                }
             )
-    return result
+    for row in past:
+        items.append(
+            {
+                "template_code": spec.template_code,
+                "variables": spec.variables(row),
+                "dedupe_key": spec.dedupe_prefix.format(
+                    id=row["id"], stage=spec.past_stage
+                ).replace(":expiring:", ":"),
+                "entity_type": spec.entity_type,
+                "entity_id": int(row["id"]),
+                "due_on": str(row[spec.date_field]),
+            }
+        )
+    return run_internal_reminders(
+        db, actor=actor, as_of=as_of, items=items, skipped_count=len(rows) + len(past)
+    )
 
 
 def run_contract_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     """Queue framework-contract expiry reminders at 90/30/7 days out,
     to each customer, honouring opt-outs and missing recipients."""
-    actor = require_actor(actor)
-    company = str(company_profile(db)["name"])
-    result = _result()
-    result["as_of"] = as_of.isoformat()
     spec = _CONTRACT
     horizon = (as_of + timedelta(days=max(spec.stages))).isoformat()
-    with db.transaction() as conn:
+    with db.read() as conn:
         contracts = fetch_all(conn, spec.query, spec.params(as_of, horizon))
-        customers = _customer_map(conn, {int(row["customer_id"]) for row in contracts})
-        for contract in contracts:
-            days_remaining = (date.fromisoformat(str(contract["ends_on"])) - as_of).days
-            for stage in _stages_due(days_remaining, spec.stages):
-                _queue_for_customer(
-                    conn,
-                    db,
-                    actor=actor,
-                    customer=customers[int(contract["customer_id"])],
-                    template_code=spec.template_code,
-                    variables={**spec.variables(contract), "company_name": company},
-                    dedupe_key=spec.dedupe_prefix.format(id=contract["id"], stage=stage),
-                    entity_type=spec.entity_type,
-                    entity_id=int(contract["id"]),
-                    due_on=str(contract["ends_on"]),
-                    result=result,
-                )
-    return result
+    items: list[Row] = []
+    for contract in contracts:
+        days_remaining = (date.fromisoformat(str(contract["ends_on"])) - as_of).days
+        for stage in _stages_due(days_remaining, spec.stages):
+            items.append(
+                {
+                    "customer_id": int(contract["customer_id"]),
+                    "template_code": spec.template_code,
+                    "variables": spec.variables(contract),
+                    "dedupe_key": spec.dedupe_prefix.format(id=contract["id"], stage=stage),
+                    "entity_type": spec.entity_type,
+                    "entity_id": int(contract["id"]),
+                    "due_on": str(contract["ends_on"]),
+                }
+            )
+    return run_customer_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_policy_reminders(db: Database, *, actor: str, as_of: date) -> Row:

@@ -9,11 +9,15 @@ the method registry and dispatch.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from standfast.errors import ValidationError
 from standfast.validate import parse_date
+
+if TYPE_CHECKING:
+    from standfast.store import Database
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -100,3 +104,68 @@ class Params:
         if self._value(name) is None:
             return None
         return self.require_date(name)
+
+
+def bind_method(
+    fn: Callable[..., Any],
+    summary: str,
+    *,
+    mutating: bool = False,
+    actor: bool = False,
+    params: tuple[tuple[str, str], ...] = (),
+) -> tuple[Callable[[Database, Params, str], Any], bool, tuple[str, ...], str]:
+    """Declare one registry method without a hand-written lambda.
+
+    ``params`` is a tuple of ``(name, kind)`` pairs in allowed
+    order; kind is one of req_int/opt_int/req_str/opt_str/
+    req_date/opt_date, ``int_or:<default>``, ``str_or:<default>``
+    or ``int_or_none``-style ``opt_int_or:<default>``. A name
+    prefixed ``!`` is passed positionally (the record id in
+    ``get_*`` services); ``rename:name`` after the kind maps the
+    param to a differently named service argument. The handler
+    calls ``fn(db, [actor=actor,] **bound)`` -- the same call the
+    lambda table made, with the allowed-params tuple derived
+    from the declaration instead of repeated beside it.
+    """
+
+    def handler(db: Database, raw_params: Params, actor_name: str) -> Any:
+        kwargs: dict[str, Any] = {}
+        positional: list[Any] = []
+        for name, kind in params:
+            positional_arg = name.startswith("!")
+            clean = name.lstrip("!")
+            kind_name, _, rest = kind.partition(":")
+            rename = None
+            if rest and not rest.lstrip("-").isdigit() and kind_name not in ("str_or",):
+                rename = rest
+            value: Any
+            if kind_name == "req_int":
+                value = raw_params.require_int(clean)
+            elif kind_name == "opt_int":
+                value = raw_params.optional_int(clean)
+            elif kind_name == "req_str":
+                value = raw_params.require_str(clean)
+            elif kind_name == "opt_str":
+                value = raw_params.optional_str(clean)
+            elif kind_name == "req_date":
+                value = raw_params.require_date(clean)
+            elif kind_name == "opt_date":
+                value = raw_params.optional_date(clean)
+            elif kind_name == "int_or":
+                value = raw_params.int_or(clean, int(rest))
+            elif kind_name == "opt_int_or":
+                value = raw_params.optional_int(clean) or int(rest)
+            elif kind_name == "str_or":
+                value = raw_params.optional_str(clean) or rest
+            else:  # pragma: no cover - declaration error, caught by tests
+                raise AssertionError(f"unknown param kind {kind!r}")
+            if positional_arg:
+                positional.append(value)
+            else:
+                kwargs[rename or clean] = value
+        if actor:
+            kwargs["actor"] = actor_name
+        return fn(db, *positional, **kwargs)
+
+    allowed = tuple(name.lstrip("!") for name, _kind in params)
+    return (handler, mutating, allowed, summary)

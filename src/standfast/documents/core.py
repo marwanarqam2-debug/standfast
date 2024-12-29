@@ -50,6 +50,7 @@ DOCUMENT_KINDS = (
     "payslip",
     "test_certificate",
     "simulation_summary",
+    "portal_pack",
 )
 
 _NUMBER_PREFIX = {
@@ -72,6 +73,7 @@ _NUMBER_PREFIX = {
     "payslip": "PAYSLIP",
     "test_certificate": "TCERT",
     "simulation_summary": "SIM",
+    "portal_pack": "PPACK",
 }
 
 FORMATS = ("text", "html", "json")

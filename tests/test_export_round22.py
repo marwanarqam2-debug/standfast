@@ -1,4 +1,4 @@
-"""Export includes journal, payroll and erection (106 entities)."""
+"""Export includes journal, payroll and erection (114 entities)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_export_round22_entities(db: Database, actor: str) -> None:
     )
     _active_plan(db)
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 106
+    assert len(envelope["counts"]) == 114
     assert envelope["counts"]["journal_entries"] == 1
     assert envelope["counts"]["pay_runs"] == 1
     assert envelope["counts"]["erection_steps"] == 2

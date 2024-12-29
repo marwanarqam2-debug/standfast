@@ -136,6 +136,104 @@ def _result() -> Row:
     }
 
 
+def run_internal_reminders(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    items: list[Row],
+    skipped_count: int | None = None,
+) -> Row:
+    """Queue internal reminders to the company email, idempotently.
+
+    Every internal generator used to repeat the same prologue --
+    profile, recipient, result shape, skipped-without-recipient
+    counting, one transaction -- around its own scan. The scan
+    stays with the generator; this runner owns the prologue.
+    Each item carries template_code, variables (company_name is
+    added here), dedupe_key, entity_type, entity_id and due_on.
+    Without a company email every item counts as skipped, never
+    queued to nowhere -- unless the generator passes
+    ``skipped_count``: staged expiry reminders count due records,
+    not the stage items they expand into.
+    """
+    actor = require_actor(actor)
+    profile = company_profile(db)
+    company = str(profile["name"])
+    recipient = str(profile["email"] or "") or None
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    if recipient is None:
+        result["skipped_no_recipient"] += len(items) if skipped_count is None else skipped_count
+        return result
+    with db.transaction() as conn:
+        for item in items:
+            _queue_internal(
+                conn,
+                db,
+                actor=actor,
+                recipient=recipient,
+                template_code=str(item["template_code"]),
+                variables={**item["variables"], "company_name": company},
+                dedupe_key=str(item["dedupe_key"]),
+                entity_type=str(item["entity_type"]),
+                entity_id=item["entity_id"],
+                due_on=item["due_on"],
+                result=result,
+            )
+    return result
+
+
+def run_customer_reminders(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    items: list[Row],
+    extra: Row | None = None,
+) -> Row:
+    """Queue customer reminders from declared items, idempotently.
+
+    Each item carries customer_id plus the same fields as an
+    internal item; company_name and customer_name are added here.
+    Customers are fetched in one query. An item whose customer
+    row is missing counts as skipped_no_recipient (the
+    hire-purchase generator relies on this); opt-outs and
+    missing recipients are counted by _queue_for_customer.
+    """
+    actor = require_actor(actor)
+    company = str(company_profile(db)["name"])
+    result = _result()
+    result["as_of"] = as_of.isoformat()
+    if extra:
+        result.update(extra)
+    with db.transaction() as conn:
+        customers = _customer_map(conn, {int(item["customer_id"]) for item in items})
+        for item in items:
+            customer = customers.get(int(item["customer_id"]))
+            if customer is None:
+                result["skipped_no_recipient"] += 1
+                continue
+            _queue_for_customer(
+                conn,
+                db,
+                actor=actor,
+                customer=customer,
+                template_code=str(item["template_code"]),
+                variables={
+                    **item["variables"],
+                    "company_name": company,
+                    "customer_name": customer["name"],
+                },
+                dedupe_key=str(item["dedupe_key"]),
+                entity_type=str(item["entity_type"]),
+                entity_id=int(item["entity_id"]),
+                due_on=item["due_on"],
+                result=result,
+            )
+    return result
+
+
 def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
     """Queue the issued-invoice message for one issued invoice."""
     actor = require_actor(actor)
@@ -183,12 +281,7 @@ def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
 
 def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
     """Queue overdue reminders at the 7/14/30-day stages."""
-    actor = require_actor(actor)
-    company = str(company_profile(db)["name"])
-    result = _result()
-    result["as_of"] = as_of.isoformat()
-    result["stages_days"] = list(DUNNING_STAGES_DAYS)
-    with db.transaction() as conn:
+    with db.read() as conn:
         invoices = fetch_all(
             conn,
             "SELECT i.*, c.name AS customer_name,"
@@ -201,36 +294,37 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
             " WHERE i.status = 'issued' AND i.due_on < ? ORDER BY i.due_on, i.id",
             (as_of.isoformat(),),
         )
-        customers = _customer_map(conn, {int(invoice["customer_id"]) for invoice in invoices})
-        for invoice in invoices:
-            balance = int(invoice["balance_cents"])
-            if balance <= 0:
+    items: list[Row] = []
+    for invoice in invoices:
+        balance = int(invoice["balance_cents"])
+        if balance <= 0:
+            continue
+        days_overdue = (as_of - date.fromisoformat(str(invoice["due_on"]))).days
+        for stage in DUNNING_STAGES_DAYS:
+            if days_overdue < stage:
                 continue
-            days_overdue = (as_of - date.fromisoformat(str(invoice["due_on"]))).days
-            customer = customers[int(invoice["customer_id"])]
-            for stage in DUNNING_STAGES_DAYS:
-                if days_overdue < stage:
-                    continue
-                _queue_for_customer(
-                    conn,
-                    db,
-                    actor=actor,
-                    customer=customer,
-                    template_code="invoice_overdue",
-                    variables={
+            items.append(
+                {
+                    "customer_id": int(invoice["customer_id"]),
+                    "template_code": "invoice_overdue",
+                    "variables": {
                         "invoice_reference": invoice["reference"],
-                        "company_name": company,
-                        "customer_name": customer["name"],
                         "due_on": invoice["due_on"],
                         "balance": format_money(balance),
                     },
-                    dedupe_key=f"invoice:{invoice['id']}:overdue:{stage}",
-                    entity_type="invoice",
-                    entity_id=int(invoice["id"]),
-                    due_on=str(invoice["due_on"]),
-                    result=result,
-                )
-    return result
+                    "dedupe_key": f"invoice:{invoice['id']}:overdue:{stage}",
+                    "entity_type": "invoice",
+                    "entity_id": int(invoice["id"]),
+                    "due_on": str(invoice["due_on"]),
+                }
+            )
+    return run_customer_reminders(
+        db,
+        actor=actor,
+        as_of=as_of,
+        items=items,
+        extra={"stages_days": list(DUNNING_STAGES_DAYS)},
+    )
 
 
 @dataclass(frozen=True)
@@ -301,37 +395,26 @@ _DUE_SPECS: tuple[_DueSpec, ...] = (
 
 def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int = 7) -> Row:
     """Queue inspection-due, quote-expiring and delivery reminders."""
-    actor = require_actor(actor)
     require_non_negative_int(within_days, field="within days")
-    company = str(company_profile(db)["name"])
     horizon = (as_of + timedelta(days=within_days)).isoformat()
-    result = _result()
-    result["as_of"] = as_of.isoformat()
-    result["within_days"] = within_days
-    with db.transaction() as conn:
+    items: list[Row] = []
+    with db.read() as conn:
         for spec in _DUE_SPECS:
-            rows = fetch_all(conn, spec.query, spec.params(as_of, horizon))
-            customers = _customer_map(conn, {int(row["customer_id"]) for row in rows})
-            for row in rows:
-                customer = customers[int(row["customer_id"])]
-                _queue_for_customer(
-                    conn,
-                    db,
-                    actor=actor,
-                    customer=customer,
-                    template_code=spec.template_code,
-                    variables={
-                        **spec.variables(row),
-                        "company_name": company,
-                        "customer_name": customer["name"],
-                    },
-                    dedupe_key=spec.dedupe_key(row),
-                    entity_type=spec.entity_type,
-                    entity_id=int(row[spec.id_field]),
-                    due_on=str(row[spec.due_field]),
-                    result=result,
+            for row in fetch_all(conn, spec.query, spec.params(as_of, horizon)):
+                items.append(
+                    {
+                        "customer_id": int(row["customer_id"]),
+                        "template_code": spec.template_code,
+                        "variables": spec.variables(row),
+                        "dedupe_key": spec.dedupe_key(row),
+                        "entity_type": spec.entity_type,
+                        "entity_id": int(row[spec.id_field]),
+                        "due_on": str(row[spec.due_field]),
+                    }
                 )
-    return result
+    return run_customer_reminders(
+        db, actor=actor, as_of=as_of, items=items, extra={"within_days": within_days}
+    )
 
 
 # Expiry generators live in notification_expiry; re-exported here so
