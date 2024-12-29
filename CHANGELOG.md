@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.25.0] - 2023-12-26
+
 ### Added
 
 - Stock optimisation (migration 42): stored safety-stock runs
