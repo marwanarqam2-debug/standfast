@@ -47,6 +47,7 @@ _TABLES = frozenset(
         "repair_orders",
         "risk_assessments",
         "route_plans",
+        "scaffold_tags",
         "service_requests",
         "simulation_scenarios",
         "snags",
