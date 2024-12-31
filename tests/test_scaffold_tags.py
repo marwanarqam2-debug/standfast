@@ -158,3 +158,31 @@ def test_list_report_and_reassess_all(db: Database, actor: str, hire: dict) -> N
     assert result["green"] == 2
     assert result["changed"] == 2
     assert tag_report(db, as_of=date(2026, 12, 5))["stale_assessments"] == 0
+
+
+def test_red_tag_blocks_erect_but_not_inspect(db: Database, actor: str, hire: dict) -> None:
+    from standfast.jobs import schedule_job, start_job
+
+    create_tag(db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2))
+    erect = schedule_job(
+        db,
+        actor=actor,
+        kind="erect",
+        scheduled_date=date(2026, 12, 3),
+        start_time="08:00",
+        end_time="12:00",
+        hire_id=int(hire["id"]),
+    )
+    with pytest.raises(ConflictError) as raised:
+        start_job(db, actor=actor, job_id=int(erect["id"]))
+    assert raised.value.code == "scaffold_tag_red"
+    inspect = schedule_job(
+        db,
+        actor=actor,
+        kind="inspect",
+        scheduled_date=date(2026, 12, 3),
+        start_time="13:00",
+        end_time="14:00",
+        hire_id=int(hire["id"]),
+    )
+    assert start_job(db, actor=actor, job_id=int(inspect["id"]))["status"] == "in_progress"

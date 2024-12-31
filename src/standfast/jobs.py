@@ -28,6 +28,10 @@ rules that keep the diary honest:
   flagged ``rams_required`` needs an approved risk assessment (see
   :mod:`standfast.risk_assessments`); unflagged jobs, including all
   pre-migration bookings, start as before.
+* A hire carrying an active red scaffold tag is do-not-use:
+  erect/deliver/collect jobs cannot start until reassessment
+  clears it; inspect/repair/dismantle -- the remedy -- still can
+  (see :mod:`standfast.scaffold_tags`).
 * With ``sites.require_inductions`` switched on, scheduling or
   rescheduling refuses a crew whose active members lack a valid
   induction for the job's site on that date; off by default, so
@@ -49,6 +53,7 @@ from standfast.job_checks import check_crew_vehicle, check_diary_conflicts
 from standfast.permits import check_job_permit
 from standfast.references import assign_reference
 from standfast.risk_assessments import check_job_rams
+from standfast.scaffold_tags import check_tag_gate
 from standfast.site_ops import check_job_induction
 from standfast.store import Database, Row, fetch_one, require_row
 from standfast.validate import (
@@ -338,6 +343,8 @@ def start_job(db: Database, *, actor: str, job_id: int) -> Row:
     with db.transaction() as conn:
         job = _job_row(conn, job_id)
         _check_job_transition(job, "in_progress")
+        if str(job["kind"]) in ("erect", "deliver", "collect"):
+            check_tag_gate(conn, job["hire_id"])
         check_job_permit(conn, job)
         check_job_rams(conn, job)
         conn.execute(
