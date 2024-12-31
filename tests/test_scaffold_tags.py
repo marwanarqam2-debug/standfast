@@ -1,0 +1,160 @@
+"""Scaffold tags: derivation, lifecycle, history, report."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from standfast.catalogue import create_component, create_customer
+from standfast.errors import ConflictError, StateError
+from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
+from standfast.inspections import record_inspection, resolve_defect
+from standfast.scaffold_tags import (
+    create_tag,
+    derive_tag_kind,
+    get_tag,
+    list_tags,
+    reassess_all_tags,
+    reassess_tag,
+    retire_tag,
+    tag_report,
+)
+from standfast.store import Database
+
+START = date(2026, 12, 1)
+
+
+@pytest.fixture
+def hire(db: Database, actor: str) -> dict:
+    customer = create_customer(db, actor=actor, name="Acme Builders")
+    create_component(db, actor=actor, sku="TUBE-1", name="Tube", category="tube", stock_total=100)
+    row = create_hire(
+        db,
+        actor=actor,
+        customer_id=int(customer["id"]),
+        start_date=START,
+        expected_end_date=date(2027, 2, 1),
+    )
+    add_line(db, actor=actor, hire_id=int(row["id"]), sku="TUBE-1", quantity=5)
+    reserve_hire(db, actor=actor, hire_id=int(row["id"]))
+    dispatch_hire(db, actor=actor, hire_id=int(row["id"]))
+    return row
+
+
+def test_no_inspection_after_start_is_red(db: Database, actor: str, hire: dict) -> None:
+    tag = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 3)
+    )
+    assert tag["reference"] == "TAG-000001"
+    assert tag["current_kind"] == "red"
+    assert "no inspection" in str(tag["current_reason"])
+
+
+def test_pass_then_due_soon_then_overdue(db: Database, actor: str, hire: dict) -> None:
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
+    )
+    with db.read() as conn:
+        assert derive_tag_kind(conn, int(hire["id"]), as_of=date(2026, 12, 3))[0] == "green"
+        # due 2026-12-09: within two days is amber, after is red
+        assert derive_tag_kind(conn, int(hire["id"]), as_of=date(2026, 12, 8))[0] == "amber"
+        kind, reasons = derive_tag_kind(conn, int(hire["id"]), as_of=date(2026, 12, 10))
+    assert kind == "red"
+    assert any("overdue" in reason for reason in reasons)
+
+
+def test_defect_severities_drive_colour(db: Database, actor: str, hire: dict) -> None:
+    inspection = record_inspection(
+        db,
+        actor=actor,
+        hire_id=int(hire["id"]),
+        inspected_on=date(2026, 12, 2),
+        result="advisory",
+        defects=[("loose coupler", "major"), ("paint scuff", "minor")],
+    )
+    tag = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 3)
+    )
+    assert tag["current_kind"] == "amber"
+    record_inspection(
+        db,
+        actor=actor,
+        hire_id=int(hire["id"]),
+        inspected_on=date(2026, 12, 3),
+        result="fail",
+        defects=[("missing tie", "critical")],
+    )
+    updated = reassess_tag(db, actor=actor, tag_id=int(tag["id"]), as_of=date(2026, 12, 3))
+    assert updated["current_kind"] == "red"
+    assert updated["previous_kind"] == "amber"
+    assert updated["changed"] is True
+    history = get_tag(db, int(tag["id"]))["history"]
+    assert [row["kind"] for row in history] == ["amber", "red"]
+    assert inspection["id"]
+
+
+def test_resolving_critical_and_reinspecting_clears_red(
+    db: Database, actor: str, hire: dict
+) -> None:
+    inspection = record_inspection(
+        db,
+        actor=actor,
+        hire_id=int(hire["id"]),
+        inspected_on=date(2026, 12, 2),
+        result="fail",
+        defects=[("missing tie", "critical")],
+    )
+    defect_id = int(inspection["defects"][0]["id"])
+    tag = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2)
+    )
+    assert tag["current_kind"] == "red"
+    resolve_defect(db, actor=actor, defect_id=defect_id, note="tie fitted")
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 3), result="pass"
+    )
+    updated = reassess_tag(db, actor=actor, tag_id=int(tag["id"]), as_of=date(2026, 12, 3))
+    assert updated["current_kind"] == "green"
+
+
+def test_duplicate_label_and_retire(db: Database, actor: str, hire: dict) -> None:
+    tag = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2)
+    )
+    with pytest.raises(ConflictError) as raised:
+        create_tag(
+            db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2)
+        )
+    assert raised.value.code == "scaffold_tag_exists"
+    retired = retire_tag(
+        db, actor=actor, tag_id=int(tag["id"]), retired_on=date(2026, 12, 20), reason="struck"
+    )
+    assert retired["status"] == "retired"
+    # label frees up once retired
+    again = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 21)
+    )
+    assert again["status"] == "active"
+    with pytest.raises(StateError):
+        reassess_tag(db, actor=actor, tag_id=int(tag["id"]), as_of=date(2026, 12, 21))
+    with pytest.raises(StateError):
+        retire_tag(db, actor=actor, tag_id=int(tag["id"]), retired_on=date(2026, 12, 21))
+
+
+def test_list_report_and_reassess_all(db: Database, actor: str, hire: dict) -> None:
+    create_tag(db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2))
+    create_tag(db, actor=actor, hire_id=int(hire["id"]), label="South", issued_on=date(2026, 12, 2))
+    assert len(list_tags(db, kind="red")) == 2
+    report = tag_report(db, as_of=date(2026, 12, 5))
+    assert report["active_by_kind"] == {"green": 0, "amber": 0, "red": 2}
+    assert report["stale_assessments"] == 2
+    assert len(report["red_tags"]) == 2
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 5), result="pass"
+    )
+    result = reassess_all_tags(db, actor=actor, as_of=date(2026, 12, 5))
+    assert result["assessed"] == 2
+    assert result["green"] == 2
+    assert result["changed"] == 2
+    assert tag_report(db, as_of=date(2026, 12, 5))["stale_assessments"] == 0
