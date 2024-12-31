@@ -51,6 +51,7 @@ DOCUMENT_KINDS = (
     "test_certificate",
     "simulation_summary",
     "portal_pack",
+    "scaffold_tag",
 )
 
 _NUMBER_PREFIX = {
@@ -74,6 +75,7 @@ _NUMBER_PREFIX = {
     "test_certificate": "TCERT",
     "simulation_summary": "SIM",
     "portal_pack": "PPACK",
+    "scaffold_tag": "TAGDOC",
 }
 
 FORMATS = ("text", "html", "json")

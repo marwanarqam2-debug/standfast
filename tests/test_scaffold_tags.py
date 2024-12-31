@@ -7,9 +7,12 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_component, create_customer
+from standfast.documents.core import DOCUMENT_KINDS, render_text
+from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.errors import ConflictError, StateError
 from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
 from standfast.inspections import record_inspection, resolve_defect
+from standfast.jobs import schedule_job, start_job
 from standfast.scaffold_tags import (
     create_tag,
     derive_tag_kind,
@@ -161,8 +164,6 @@ def test_list_report_and_reassess_all(db: Database, actor: str, hire: dict) -> N
 
 
 def test_red_tag_blocks_erect_but_not_inspect(db: Database, actor: str, hire: dict) -> None:
-    from standfast.jobs import schedule_job, start_job
-
     create_tag(db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2))
     erect = schedule_job(
         db,
@@ -186,3 +187,15 @@ def test_red_tag_blocks_erect_but_not_inspect(db: Database, actor: str, hire: di
         hire_id=int(hire["id"]),
     )
     assert start_job(db, actor=actor, job_id=int(inspect["id"]))["status"] == "in_progress"
+
+
+def test_tag_document_says_do_not_use(db: Database, actor: str, hire: dict) -> None:
+    tag = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2)
+    )
+    document = scaffold_tag_document(db, int(tag["id"]), issued_on=date(2026, 12, 2))
+    assert document["kind"] == "scaffold_tag"
+    assert "scaffold_tag" in DOCUMENT_KINDS
+    text = render_text(document)
+    assert "RED -- DO NOT USE" in text
+    assert "North" in text
