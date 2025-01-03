@@ -18,6 +18,7 @@ _TABLES = frozenset(
     {
         "assets",
         "budgets",
+        "capacity_plans",
         "call_off_orders",
         "checklist_inspections",
         "compliance_obligations",

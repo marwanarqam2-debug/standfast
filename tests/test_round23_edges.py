@@ -46,7 +46,7 @@ def test_upgrade_v37_to_v40_keeps_data(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.initialise() == 45
+    assert db.initialise() == 46
     with db.read() as read_conn:
         tables = {
             row[0]
@@ -94,7 +94,7 @@ def test_quarantine_retest_releases_exactly(db: Database, actor: str) -> None:
     )
     component = get_component(db, "TUBE-48-3M")
     assert component["stock_quarantined"] == 5
-    assert component["available"] == 45
+    assert component["available"] == 46
     record_test(
         db,
         actor=actor,

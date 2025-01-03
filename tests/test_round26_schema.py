@@ -32,15 +32,20 @@ def test_upgrade_v44_to_current_keeps_data(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == MIGRATIONS[-1][0] == 45
+    assert db.initialise() == MIGRATIONS[-1][0] == 46
     with db.read() as read_conn:
         assert read_conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
         tables = {
             row[0]
             for row in read_conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-    assert {"scaffold_tags", "scaffold_tag_history"} <= tables
-    assert db.initialise() == 45
+    assert {
+        "scaffold_tags",
+        "scaffold_tag_history",
+        "capacity_plans",
+        "capacity_plan_lines",
+    } <= tables
+    assert db.initialise() == 46
 
 
 def _hire(conn: sqlite3.Connection) -> None:
@@ -74,4 +79,23 @@ def test_scaffold_tag_checks(db: Database) -> None:
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(
                 "UPDATE scaffold_tags SET status = 'retired' WHERE reference = 'TAG-000001'"
+            )
+
+
+def test_capacity_plan_checks(db: Database) -> None:
+    with db.transaction() as conn:
+        base = (
+            "INSERT INTO capacity_plans (reference, name, as_of, horizon_weeks,"
+            " growth_bp, created_by, created_at) VALUES (?, 'Plan', '2026-12-20', ?, ?,"
+            " 'sam', '2026-12-20T00:00:00+00:00')"
+        )
+        conn.execute(base, ("CAP-000001", 12, 1000))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(base, ("CAP-000002", 0, 1000))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(base, ("CAP-000003", 12, -9001))
+        # applied needs applied_by/at together
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE capacity_plans SET status = 'applied' WHERE reference = 'CAP-000001'"
             )
