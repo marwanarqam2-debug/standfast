@@ -60,6 +60,7 @@ from standfast import (
     cli_subcontractors,
     cli_system,
     cli_tagged,
+    cli_tags,
     cli_tenders,
     cli_testing,
     cli_training,
@@ -127,5 +128,6 @@ CLI_MODULES = (
     cli_optimisation,
     cli_checklists,
     cli_portal,
+    cli_tags,
     cli_api,
 )
