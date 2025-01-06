@@ -14,6 +14,7 @@ from standfast import (
     cli_assets,
     cli_backup,
     cli_budgets,
+    cli_capacity,
     cli_certifications,
     cli_checklists,
     cli_compliance,
@@ -129,5 +130,6 @@ CLI_MODULES = (
     cli_checklists,
     cli_portal,
     cli_tags,
+    cli_capacity,
     cli_api,
 )
