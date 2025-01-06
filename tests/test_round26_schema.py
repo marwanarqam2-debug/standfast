@@ -32,7 +32,7 @@ def test_upgrade_v44_to_current_keeps_data(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == MIGRATIONS[-1][0] == 46
+    assert db.initialise() == MIGRATIONS[-1][0] == 47
     with db.read() as read_conn:
         assert read_conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
         tables = {
@@ -45,7 +45,7 @@ def test_upgrade_v44_to_current_keeps_data(tmp_path: Path) -> None:
         "capacity_plans",
         "capacity_plan_lines",
     } <= tables
-    assert db.initialise() == 46
+    assert db.initialise() == 47
 
 
 def _hire(conn: sqlite3.Connection) -> None:
@@ -99,3 +99,19 @@ def test_capacity_plan_checks(db: Database) -> None:
             conn.execute(
                 "UPDATE capacity_plans SET status = 'applied' WHERE reference = 'CAP-000001'"
             )
+
+
+def test_dispute_checks(db: Database, actor: str) -> None:
+    from standfast.catalogue import create_customer
+
+    customer = create_customer(db, actor=actor, name="Acme")
+    with db.transaction() as conn:
+        base = (
+            "INSERT INTO disputes (reference, customer_id, invoice_id, hire_id,"
+            " amount_cents, reason, opened_on, opened_by, created_at)"
+            " VALUES (?, ?, NULL, NULL, ?, 'query', '2026-12-20', 'sam',"
+            " '2026-12-20T00:00:00+00:00')"
+        )
+        # neither invoice nor hire: refused by CHECK
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(base, ("DSP-000001", customer["id"], 100))
