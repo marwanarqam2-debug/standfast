@@ -26,6 +26,7 @@ from standfast import (
     cli_deliveries,
     cli_design,
     cli_dispatch,
+    cli_disputes,
     cli_documents,
     cli_environment,
     cli_erection,
@@ -131,5 +132,6 @@ CLI_MODULES = (
     cli_portal,
     cli_tags,
     cli_capacity,
+    cli_disputes,
     cli_api,
 )
