@@ -1,5 +1,5 @@
 """Metrics sections for testing, fleet, requests, training, simulation,
-optimisation, checklists and portal packs.
+optimisation, checklists, portal packs, tags, capacity and disputes.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -131,6 +131,47 @@ _SPECS: dict[str, SectionSpec] = {
             (as_of - timedelta(days=29)).isoformat(),
         ),
     ),
+    "scaffold_tags": SectionSpec(
+        "scaffold_tags",
+        "SELECT (SELECT COUNT(*) FROM scaffold_tags WHERE status = 'active')"
+        "   AS active_tags,"
+        " (SELECT COUNT(*) FROM scaffold_tags WHERE status = 'active'"
+        "   AND current_kind = 'red') AS red_tags,"
+        " (SELECT COUNT(*) FROM scaffold_tags WHERE status = 'active'"
+        "   AND current_kind = 'amber') AS amber_tags,"
+        " (SELECT COUNT(*) FROM scaffold_tag_history WHERE assessed_on >= ?)"
+        "   AS assessments_last_7_days",
+        ("active_tags", "red_tags", "amber_tags", "assessments_last_7_days"),
+        params=lambda as_of: ((as_of - timedelta(days=6)).isoformat(),),
+    ),
+    "capacity": SectionSpec(
+        "capacity_plans",
+        "SELECT (SELECT COUNT(*) FROM capacity_plans WHERE status = 'draft')"
+        "   AS draft_plans,"
+        " (SELECT COUNT(*) FROM capacity_plans WHERE status = 'applied')"
+        "   AS applied_plans,"
+        " (SELECT COALESCE(SUM(l.overflow_units), 0) FROM capacity_plan_lines l"
+        "   JOIN capacity_plans p ON p.id = l.plan_id WHERE p.status = 'draft')"
+        "   AS draft_overflow_units",
+        ("draft_plans", "applied_plans", "draft_overflow_units"),
+    ),
+    "disputes": SectionSpec(
+        "disputes",
+        "SELECT (SELECT COUNT(*) FROM disputes"
+        "   WHERE status IN ('open', 'under_review')) AS open_disputes,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM disputes"
+        "   WHERE status IN ('open', 'under_review')) AS open_amount_cents,"
+        " (SELECT COUNT(*) FROM disputes"
+        "   WHERE status IN ('open', 'under_review') AND opened_on < ?)"
+        "   AS open_over_30_days,"
+        " (SELECT COUNT(*) FROM disputes WHERE resolved_on >= ?)"
+        "   AS resolved_last_30_days",
+        ("open_disputes", "open_amount_cents", "open_over_30_days", "resolved_last_30_days"),
+        params=lambda as_of: (
+            (as_of - timedelta(days=30)).isoformat(),
+            (as_of - timedelta(days=29)).isoformat(),
+        ),
+    ),
     "portal": SectionSpec(
         "portal_packs",
         "SELECT (SELECT COUNT(*) FROM portal_packs WHERE status = 'active')"
@@ -155,3 +196,6 @@ simulation_section = build_section(_SPECS["simulation"])
 optimisation_section = build_section(_SPECS["optimisation"])
 checklists_section = build_section(_SPECS["checklists"])
 portal_section = build_section(_SPECS["portal"])
+scaffold_tags_section = build_section(_SPECS["scaffold_tags"])
+capacity_section = build_section(_SPECS["capacity"])
+disputes_section = build_section(_SPECS["disputes"])
