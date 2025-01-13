@@ -429,6 +429,25 @@ _ENTITY_SPEC: dict[str, str] = {
         "id pack_id generated_on period_from period_to document_reference "
         "manifest_sha256 section_counts generated_by generated_at"
     ),
+    "scaffold_tags": (
+        "id reference hire_id site_id label status current_kind current_reason "
+        "issued_on issued_by retired_on retired_by retire_reason created_at"
+    ),
+    "scaffold_tag_history": "id tag_id kind reason assessed_on assessed_by created_at",
+    "capacity_plans": (
+        "id reference name status as_of horizon_weeks growth_bp notes "
+        "created_by created_at applied_by applied_at"
+    ),
+    "capacity_plan_lines": (
+        "id plan_id yard_id location_id capacity_units current_units "
+        "projected_units overflow_units utilisation_bp"
+    ),
+    "disputes": (
+        "id reference customer_id invoice_id hire_id amount_cents reason "
+        "status opened_on opened_by created_at resolved_on resolved_by "
+        "resolution_notes credit_note_id"
+    ),
+    "dispute_evidence": "id dispute_id kind body recorded_by recorded_at",
 }
 
 # entity -> (table, columns in export order)
@@ -477,6 +496,9 @@ NESTED: dict[str, tuple[str, str, str]] = {
     "checklist_templates": ("checklist_items", "template_id", "items"),
     "checklist_inspections": ("checklist_results", "checklist_inspection_id", "results"),
     "portal_packs": ("portal_pack_generations", "pack_id", "generations"),
+    "scaffold_tags": ("scaffold_tag_history", "tag_id", "history"),
+    "capacity_plans": ("capacity_plan_lines", "plan_id", "lines"),
+    "disputes": ("dispute_evidence", "dispute_id", "evidence"),
 }
 
 TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
