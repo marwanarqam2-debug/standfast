@@ -43,7 +43,11 @@ accounts), stock optimisation (exact safety-stock runs that apply
 to draft purchase orders), item-by-item inspection checklists
 with derived results and defect auto-creation, scheduled
 customer portal packs with manifest hashes (record only, never
-sent), and export/import/backup/restore,
+sent), derived green/amber/red scaffold tags with a do-not-use
+gate on job start, yard capacity plans projecting overflow with
+rebalancing into draft transfers, customer disputes with
+segregated resolution and a dunning pause while open, and
+export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -291,6 +295,9 @@ unhealthy).
 - [Stock optimisation](docs/optimisation.md)
 - [Inspection checklists](docs/checklists.md)
 - [Customer portal packs](docs/portal.md)
+- [Scaffold tags](docs/tags.md)
+- [Yard capacity planning](docs/capacity.md)
+- [Customer disputes](docs/disputes.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

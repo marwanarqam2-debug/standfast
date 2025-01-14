@@ -75,6 +75,14 @@ adding a row is a data change, not a new code path.
   send. Notification generators declare reminder items and one
   runner owns recipient handling, dedupe tallying and the
   transaction for internal and customer reminders alike.
+- Scaffold tag colours are derived from the inspection record at
+  assessment time and stored with their reasons and history; the
+  job-start gate reads the stored colour, so reassessment is the
+  only way a red tag clears. Capacity plans store their projected
+  lines so the doctor can recompute them, and applying one writes
+  ordinary draft transfers. Disputes resolve through the ordinary
+  credit-note path, and the dunning generator consults live
+  disputes before queueing, counting what it paused.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:

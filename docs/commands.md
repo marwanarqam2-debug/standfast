@@ -1031,3 +1031,26 @@ See [simulation.md](simulation.md).
 
 See [optimisation.md](optimisation.md), [checklists.md](checklists.md)
 and [portal.md](portal.md).
+
+## Scaffold tags, capacity planning and disputes
+
+| Command | Purpose |
+|---|---|
+| `scaffold-tag add --hire-id ID --label TEXT --issued-on DATE` | Hang a tag (colour derived from inspections) |
+| `scaffold-tag list [--status STATUS] [--kind green\|amber\|red] [--hire-id ID] [--site-id ID]` / `show ID` | Tags red-first; one tag with history |
+| `scaffold-tag reassess ID [--as-of DATE]` / `reassess-all [--as-of DATE]` | Re-derive colours, append history |
+| `scaffold-tag report [--as-of DATE]` / `retire ID --retired-on DATE [--reason TEXT]` | Colours + red tags named; take a tag down |
+| `document scaffold-tag ID` | Printable tag card with assessment history |
+| `capacity add --name TEXT [--as-of DATE] [--horizon-weeks N] [--growth-bp N]` | Snapshot locations, project stock exactly |
+| `capacity list [--status STATUS]` / `show ID` / `overflow ID` | Plans, lines, overflow by yard |
+| `capacity suggestions ID` / `apply ID` / `archive ID` | Rebalancing moves; draft transfers once; archive |
+| `dispute open [--invoice-id ID] [--hire-id ID] --amount-cents N --reason TEXT --opened-on DATE` | Contest an exact amount; dunning pauses |
+| `dispute list [--status STATUS] [--customer-id ID] [--invoice-id ID]` / `show ID` | Disputes; one with evidence |
+| `dispute evidence ID --kind KIND --body TEXT` / `review ID` | Append evidence; move under review |
+| `dispute resolve-credit ID --resolved-on DATE` / `resolve-writeoff ID --resolved-on DATE` | Segregated resolution issuing a credit note |
+| `dispute reject ID --resolved-on DATE` / `withdraw ID --resolved-on DATE` | Balance stands; opener withdraws |
+| `dispute ageing [--as-of DATE]` | Open disputes by age bucket, exact totals |
+| `notify tag-reminders [--as-of DATE]` / `capacity-reminders [--as-of DATE]` / `dispute-reminders [--as-of DATE]` | Queue red-tag, overflow and ageing reminders (idempotent) |
+
+See [tags.md](tags.md), [capacity.md](capacity.md) and
+[disputes.md](disputes.md).
