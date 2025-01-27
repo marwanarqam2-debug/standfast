@@ -14,8 +14,8 @@ from standfast.cli_args import (
     CommandSpec,
     Handler,
     as_of_arg,
+    bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     optional_date,
@@ -25,7 +25,6 @@ from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
 from standfast.inspections import inspection_due, list_inspections, record_inspection
 from standfast.jobs import cancel_job, complete_job, reschedule_job, schedule_job, start_job
-from standfast.money import parse_money
 from standfast.validate import parse_date
 from standfast.workforce import (
     add_crew_member,
@@ -267,77 +266,34 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("crew", "add"): lambda db, a, actor: create_crew(
         db, actor=actor(a), name=a.name, members=_parse_members(a.member), notes=a.notes
     ),
-    ("crew", "list"): lambda db, a, actor: list_crews(db, status=a.status),
-    ("crew", "member-add"): lambda db, a, actor: add_crew_member(
-        db,
-        actor=actor(a),
-        crew_id=a.crew_id,
-        name=a.name,
-        role=a.role,
-        phone=a.phone,
-        hourly_rate_cents=parse_money(a.hourly_rate, field="hourly rate") if a.hourly_rate else 0,
-        overtime_multiplier_bp=a.overtime_multiplier_bp,
+    ("crew", "list"): bind(list_crews),
+    ("crew", "member-add"): bind(
+        add_crew_member,
+        optional_money_params=("hourly_rate_cents",),
+        rename={"hourly_rate_cents": "hourly_rate"},
     ),
-    ("crew", "member-rate"): lambda db, a, actor: set_member_rate(
-        db,
-        actor=actor(a),
-        member_id=a.member_id,
-        hourly_rate_cents=parse_money(a.hourly_rate, field="hourly rate"),
-        overtime_multiplier_bp=a.overtime_multiplier_bp,
+    ("crew", "member-rate"): bind(
+        set_member_rate,
+        money=("hourly_rate_cents",),
+        rename={"hourly_rate_cents": "hourly_rate"},
     ),
-    ("crew", "members"): lambda db, a, actor: list_members(db, crew_id=a.crew_id),
-    ("vehicle", "add"): lambda db, a, actor: create_vehicle(
-        db,
-        actor=actor(a),
-        registration=a.registration,
-        kind=a.kind,
-        capacity_kg=a.capacity_kg,
-        payload_kg=a.payload_kg,
-        volume_litres=a.volume_litres,
-        notes=a.notes,
+    ("crew", "members"): bind(list_members),
+    ("vehicle", "add"): bind(create_vehicle),
+    ("vehicle", "list"): bind(list_vehicles),
+    ("job", "schedule"): bind(
+        schedule_job,
+        required_dates=("scheduled_date",),
+        rename={"scheduled_date": "date", "start_time": "start", "end_time": "end"},
     ),
-    ("vehicle", "list"): lambda db, a, actor: list_vehicles(db, status=a.status),
-    ("job", "schedule"): lambda db, a, actor: schedule_job(
-        db,
-        actor=actor(a),
-        kind=a.kind,
-        scheduled_date=parse_date(a.date, field="job date"),
-        start_time=a.start,
-        end_time=a.end,
-        hire_id=a.hire_id,
-        customer_id=a.customer_id,
-        site_id=a.site_id,
-        crew_id=a.crew_id,
-        vehicle_id=a.vehicle_id,
-        permit_required=a.permit_required,
-        rams_required=a.rams_required,
-        notes=a.notes,
+    ("job", "list"): bind(list_jobs, dates=("date_from", "date_to")),
+    ("job", "show"): bind(get_job),
+    ("job", "reschedule"): bind(
+        reschedule_job,
+        required_dates=("scheduled_date",),
+        rename={"scheduled_date": "date", "start_time": "start", "end_time": "end"},
     ),
-    ("job", "list"): lambda db, a, actor: list_jobs(
-        db,
-        date_from=optional_date(a.date_from, "from date"),
-        date_to=optional_date(a.date_to, "to date"),
-        crew_id=a.crew_id,
-        vehicle_id=a.vehicle_id,
-        status=a.status,
-        kind=a.kind,
-        hire_id=a.hire_id,
-    ),
-    ("job", "show"): lambda db, a, actor: get_job(db, a.job_id),
-    ("job", "reschedule"): lambda db, a, actor: reschedule_job(
-        db,
-        actor=actor(a),
-        job_id=a.job_id,
-        scheduled_date=parse_date(a.date, field="job date"),
-        start_time=a.start,
-        end_time=a.end,
-        crew_id=a.crew_id,
-        vehicle_id=a.vehicle_id,
-    ),
-    ("job", "cancel"): lambda db, a, actor: cancel_job(
-        db, actor=actor(a), job_id=a.job_id, reason=a.reason
-    ),
-    ("job", "start"): lambda db, a, actor: start_job(db, actor=actor(a), job_id=a.job_id),
+    ("job", "cancel"): bind(cancel_job),
+    ("job", "start"): bind(start_job),
     ("job", "complete"): lambda db, a, actor: complete_job(
         db,
         actor=actor(a),
@@ -360,13 +316,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         override_reason=a.override_reason,
         notes=a.notes,
     ),
-    ("inspection", "list"): lambda db, a, actor: list_inspections(db, hire_id=a.hire_id),
-    ("inspection", "due"): lambda db, a, actor: inspection_due(
-        db, as_of=date_or_today(a.as_of, "as-of date"), within_days=a.within_days
-    ),
-    ("report", "jobs-overdue"): lambda db, a, actor: overdue_jobs(
-        db, as_of=date_or_today(a.as_of, "as-of date")
-    ),
+    ("inspection", "list"): bind(list_inspections),
+    ("inspection", "due"): bind(inspection_due, today_dates=("as_of",)),
+    ("report", "jobs-overdue"): bind(overdue_jobs, today_dates=("as_of",)),
 }
 
 
