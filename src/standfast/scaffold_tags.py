@@ -16,8 +16,11 @@ inspection record condemns.
 
 Issuing or reassessing a tag stores the derived colour and the
 reasons behind it, and appends a history row; history is never
-rewritten. While any active tag on a hire is red, starting a job
-on that hire is refused (:func:`check_tag_gate`).
+rewritten. Recording an inspection or resolving a defect
+reassesses the hire's active tags in the same transaction, so
+the card never lags the record that condemns or clears it.
+While any active tag on a hire is red, starting a job on that
+hire is refused (:func:`check_tag_gate`).
 """
 
 from __future__ import annotations
@@ -386,3 +389,58 @@ def check_tag_gate(conn: sqlite3.Connection, hire_id: int | None) -> None:
             f"scaffold is red-tagged do-not-use: {named}",
             code="scaffold_tag_red",
         )
+
+
+def reassess_hire_tags(
+    conn: sqlite3.Connection,
+    db: Database,
+    *,
+    hire_id: int,
+    as_of: date,
+    actor: str,
+) -> int:
+    """Reassess a hire's active tags inside the caller's transaction.
+
+    Called when the inspection record moves (inspection recorded,
+    defect resolved). A history row is appended only when the
+    colour or its reasons actually change, so routine inspections
+    that confirm green do not flood the card's history. Returns
+    how many tags changed.
+    """
+    tags = fetch_all(
+        conn,
+        "SELECT id, current_kind, current_reason FROM scaffold_tags"
+        " WHERE hire_id = ? AND status = 'active' ORDER BY id",
+        (hire_id,),
+    )
+    if not tags:
+        return 0
+    kind, reasons = derive_tag_kind(conn, hire_id, as_of=as_of)
+    reason_text = "; ".join(reasons)
+    changed = 0
+    for tag in tags:
+        if str(tag["current_kind"]) == kind and str(tag["current_reason"]) == reason_text:
+            continue
+        conn.execute(
+            "UPDATE scaffold_tags SET current_kind = ?, current_reason = ? WHERE id = ?",
+            (kind, reason_text, int(tag["id"])),
+        )
+        _record_assessment(
+            conn,
+            db,
+            tag_id=int(tag["id"]),
+            kind=kind,
+            reasons=reasons,
+            assessed_on=as_of,
+            actor=actor,
+        )
+        db.audit(
+            conn,
+            actor,
+            "scaffold_tag.reassess",
+            "scaffold_tag",
+            int(tag["id"]),
+            {"from": tag["current_kind"], "to": kind, "as_of": as_of.isoformat()},
+        )
+        changed += 1
+    return changed

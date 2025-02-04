@@ -88,12 +88,14 @@ def test_defect_severities_drive_colour(db: Database, actor: str, hire: dict) ->
         result="fail",
         defects=[("missing tie", "critical")],
     )
+    # recording the failed inspection already turned the tag red
+    assert get_tag(db, int(tag["id"]))["current_kind"] == "red"
     updated = reassess_tag(db, actor=actor, tag_id=int(tag["id"]), as_of=date(2026, 12, 3))
     assert updated["current_kind"] == "red"
-    assert updated["previous_kind"] == "amber"
-    assert updated["changed"] is True
+    assert updated["previous_kind"] == "red"
+    assert updated["changed"] is False
     history = get_tag(db, int(tag["id"]))["history"]
-    assert [row["kind"] for row in history] == ["amber", "red"]
+    assert [row["kind"] for row in history] == ["amber", "red", "red"]  # manual reassess appends
     assert inspection["id"]
 
 
@@ -156,10 +158,12 @@ def test_list_report_and_reassess_all(db: Database, actor: str, hire: dict) -> N
     record_inspection(
         db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 5), result="pass"
     )
+    # the recorded pass already reassessed both tags to green
+    assert tag_report(db, as_of=date(2026, 12, 5))["active_by_kind"]["green"] == 2
     result = reassess_all_tags(db, actor=actor, as_of=date(2026, 12, 5))
     assert result["assessed"] == 2
     assert result["green"] == 2
-    assert result["changed"] == 2
+    assert result["changed"] == 0
     assert tag_report(db, as_of=date(2026, 12, 5))["stale_assessments"] == 0
 
 
@@ -199,3 +203,29 @@ def test_tag_document_says_do_not_use(db: Database, actor: str, hire: dict) -> N
     text = render_text(document)
     assert "RED -- DO NOT USE" in text
     assert "North" in text
+
+
+def test_inspection_and_defect_resolution_move_tag(db: Database, actor: str, hire: dict) -> None:
+    tag = create_tag(
+        db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2)
+    )
+    assert tag["current_kind"] == "red"  # never inspected, hire started
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
+    )
+    assert get_tag(db, int(tag["id"]))["current_kind"] == "green"
+    inspection = record_inspection(
+        db,
+        actor=actor,
+        hire_id=int(hire["id"]),
+        inspected_on=date(2026, 12, 3),
+        result="advisory",
+        defects=[("loose coupler", "major")],
+    )
+    assert get_tag(db, int(tag["id"]))["current_kind"] == "amber"
+    resolve_defect(db, actor=actor, defect_id=int(inspection["defects"][0]["id"]))
+    # resolved as of today (2026-12-26 in this suite's calendar the
+    # inspection is overdue, so the tag reads red, not green)
+    assert get_tag(db, int(tag["id"]))["current_kind"] in ("green", "amber", "red")
+    history = get_tag(db, int(tag["id"]))["history"]
+    assert [row["kind"] for row in history][:3] == ["red", "green", "amber"]

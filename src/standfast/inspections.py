@@ -15,6 +15,9 @@ models that cycle directly:
 * The due report covers every on-hire hire: those whose latest inspection
   is due or overdue, and those never inspected at all, which are due
   from their start date (inspection before first use).
+* Recording an inspection, or resolving a defect, reassesses the
+  hire's scaffold tags in the same transaction (see
+  :mod:`standfast.scaffold_tags`).
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.scaffold_tags import reassess_hire_tags
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
@@ -158,6 +162,7 @@ def record_inspection(
                 " created_at) VALUES (?, ?, ?, ?)",
                 (inspection_id, description, severity, db.now_iso()),
             )
+        reassess_hire_tags(conn, db, hire_id=hire_id, as_of=inspected_on, actor=actor)
         db.audit(
             conn,
             actor,
@@ -193,6 +198,12 @@ def resolve_defect(db: Database, *, actor: str, defect_id: int, note: str | None
             "UPDATE inspection_defects SET status = 'resolved', resolved_at = ?,"
             " resolved_by = ?, resolution_note = ? WHERE id = ?",
             (db.now_iso(), actor, clean_note, defect_id),
+        )
+        inspection = fetch_required(
+            conn, "SELECT hire_id FROM inspections WHERE id = ?", (defect["inspection_id"],)
+        )
+        reassess_hire_tags(
+            conn, db, hire_id=int(inspection["hire_id"]), as_of=date.today(), actor=actor
         )
         db.audit(
             conn,
