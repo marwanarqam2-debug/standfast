@@ -6,6 +6,7 @@ from standfast.capacity import (
     PLAN_STATUSES,
     apply_rebalance,
     archive_plan,
+    compare_plans,
     create_plan,
     get_plan,
     list_plans,
@@ -45,6 +46,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (id_arg("plan_id"),),
     ),
     ("archive", "archive a draft plan", (id_arg("plan_id"),)),
+    (
+        "compare",
+        "line-by-line difference between two plans",
+        (id_arg("plan_id"), id_arg("other_plan_id")),
+    ),
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
@@ -55,6 +61,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("capacity", "suggestions"): bind(rebalance_suggestions),
     ("capacity", "apply"): bind(apply_rebalance),
     ("capacity", "archive"): bind(archive_plan),
+    ("capacity", "compare"): bind(compare_plans),
 }
 
 register, register_reports, dispatch = cli_module(

@@ -381,3 +381,52 @@ def apply_rebalance(db: Database, *, actor: str, plan_id: int) -> Row:
         applied["transfers"] = transfers
         applied["suggestions_applied"] = len(suggestions)
         return applied
+
+
+def compare_plans(db: Database, plan_id: int, other_plan_id: int) -> Row:
+    """Line-by-line difference between two plans, by location.
+
+    Locations present in only one plan are reported as added or
+    removed rather than silently dropped; deltas are
+    ``other - plan`` so a later plan reads as movement.
+    """
+    with db.read() as conn:
+        plan = _plan_row(conn, plan_id)
+        other = _plan_row(conn, other_plan_id)
+    mine = {int(line["location_id"]): line for line in plan["lines"]}
+    theirs = {int(line["location_id"]): line for line in other["lines"]}
+    rows: list[Row] = []
+    for location_id in sorted(set(mine) | set(theirs)):
+        before = mine.get(location_id)
+        after = theirs.get(location_id)
+        reference = after or before
+        assert reference is not None
+        rows.append(
+            {
+                "location_id": location_id,
+                "yard_name": reference["yard_name"],
+                "location_code": reference["location_code"],
+                "change": ("added" if before is None else "removed" if after is None else "kept"),
+                "capacity_delta": int(after["capacity_units"]) - int(before["capacity_units"])
+                if before and after
+                else None,
+                "current_delta": int(after["current_units"]) - int(before["current_units"])
+                if before and after
+                else None,
+                "projected_delta": int(after["projected_units"]) - int(before["projected_units"])
+                if before and after
+                else None,
+                "overflow_delta": int(after["overflow_units"]) - int(before["overflow_units"])
+                if before and after
+                else None,
+            }
+        )
+    return {
+        "plan_reference": plan["reference"],
+        "other_reference": other["reference"],
+        "total_overflow_delta": int(other["total_overflow_units"])
+        - int(plan["total_overflow_units"]),
+        "total_projected_delta": int(other["total_projected_units"])
+        - int(plan["total_projected_units"]),
+        "lines": rows,
+    }

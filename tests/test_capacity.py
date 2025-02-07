@@ -9,6 +9,7 @@ import pytest
 from standfast.capacity import (
     apply_rebalance,
     archive_plan,
+    compare_plans,
     create_plan,
     get_plan,
     list_plans,
@@ -117,3 +118,15 @@ def test_no_locations_refused(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as raised:
         create_plan(db, actor=actor, name="Empty", as_of=DAY)
     assert raised.value.code == "capacity_no_locations"
+
+
+def test_compare_plans(db: Database, actor: str, yards: dict) -> None:
+    first = create_plan(db, actor=actor, name="Flat", as_of=DAY, growth_bp=0)
+    second = create_plan(db, actor=actor, name="Growth", as_of=DAY, growth_bp=2000)
+    diff = compare_plans(db, int(first["id"]), int(second["id"]))
+    assert diff["total_overflow_delta"] == 8
+    north = next(row for row in diff["lines"] if row["location_id"] == yards["north_bay"]["id"])
+    assert north["change"] == "kept"
+    assert north["projected_delta"] == 18  # 90 -> 108
+    assert north["overflow_delta"] == 8
+    assert north["current_delta"] == 0
