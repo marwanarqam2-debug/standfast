@@ -17,6 +17,7 @@ from standfast.disputes import (
     EVIDENCE_KINDS,
     add_evidence,
     dispute_ageing,
+    dispute_summary,
     get_dispute,
     list_disputes,
     open_dispute,
@@ -70,6 +71,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ("reject", "reject the dispute; balance stands", _RESOLVE_ARGS),
     ("withdraw", "opener withdraws the dispute", _RESOLVE_ARGS),
     ("ageing", "open disputes by age bucket", (as_of_arg(),)),
+    ("summary", "resolution outcomes and open exposure", (as_of_arg(),)),
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
@@ -83,6 +85,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("dispute", "reject"): bind(reject_dispute, required_dates=("resolved_on",)),
     ("dispute", "withdraw"): bind(withdraw_dispute, required_dates=("resolved_on",)),
     ("dispute", "ageing"): bind(dispute_ageing, today_dates=("as_of",)),
+    ("dispute", "summary"): bind(dispute_summary, today_dates=("as_of",)),
 }
 
 register, register_reports, dispatch = cli_module(

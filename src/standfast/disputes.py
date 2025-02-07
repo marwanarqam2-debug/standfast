@@ -412,3 +412,52 @@ def open_dispute_invoice_ids(conn: sqlite3.Connection) -> set[int]:
             " WHERE invoice_id IS NOT NULL AND status IN ('open', 'under_review')",
         )
     }
+
+
+def dispute_summary(db: Database, *, as_of: date) -> Row:
+    """Resolution outcomes and open exposure, exact cents.
+
+    Uphold rate is basis points of resolved-by-decision disputes
+    (credit + write-off over credit + write-off + rejected);
+    withdrawn disputes are excluded from the denominator and
+    stated, never folded in. ``None`` when nothing has been
+    decided -- a rate over zero decisions would be invented.
+    """
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT status, COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS cents"
+            " FROM disputes GROUP BY status",
+        )
+        oldest = fetch_all(
+            conn,
+            "SELECT reference, opened_on FROM disputes"
+            " WHERE status IN ('open', 'under_review') ORDER BY opened_on, id LIMIT 1",
+        )
+    by_status = {status: {"count": 0, "amount_cents": 0} for status in DISPUTE_STATUSES}
+    for row in rows:
+        by_status[str(row["status"])] = {
+            "count": int(row["n"]),
+            "amount_cents": int(row["cents"]),
+        }
+    upheld = by_status["resolved_credit"]["count"] + by_status["resolved_writeoff"]["count"]
+    decided = upheld + by_status["rejected"]["count"]
+    return {
+        "as_of": as_of.isoformat(),
+        "by_status": by_status,
+        "open_count": by_status["open"]["count"] + by_status["under_review"]["count"],
+        "open_amount_cents": by_status["open"]["amount_cents"]
+        + by_status["under_review"]["amount_cents"],
+        "upheld_count": upheld,
+        "decided_count": decided,
+        "uphold_rate_bp": upheld * 10_000 // decided if decided else None,
+        "oldest_open": (
+            {
+                "reference": oldest[0]["reference"],
+                "opened_on": oldest[0]["opened_on"],
+                "age_days": (as_of - date.fromisoformat(str(oldest[0]["opened_on"]))).days,
+            }
+            if oldest
+            else None
+        ),
+    }

@@ -10,6 +10,7 @@ from standfast.catalogue import create_customer
 from standfast.disputes import (
     add_evidence,
     dispute_ageing,
+    dispute_summary,
     get_dispute,
     list_disputes,
     open_dispute,
@@ -185,3 +186,39 @@ def test_ageing_buckets(db: Database, actor: str, invoice: dict) -> None:
     assert ageing["open_amount_cents"] == 40_000
     assert ageing["buckets"]["8_30"]["count"] == 1
     assert ageing["buckets"]["8_30"]["disputes"][0]["age_days"] == 18
+
+
+def test_summary_uphold_rate(db: Database, actor: str, invoice: dict) -> None:
+    empty = dispute_summary(db, as_of=date(2026, 12, 20))
+    assert empty["uphold_rate_bp"] is None
+    first = open_dispute(
+        db,
+        actor=actor,
+        invoice_id=int(invoice["id"]),
+        amount_cents=10_000,
+        reason="query",
+        opened_on=date(2026, 12, 2),
+    )
+    resolve_credit(db, actor="pat", dispute_id=int(first["id"]), resolved_on=date(2026, 12, 3))
+    second = open_dispute(
+        db,
+        actor=actor,
+        invoice_id=int(invoice["id"]),
+        amount_cents=5_000,
+        reason="query",
+        opened_on=date(2026, 12, 3),
+    )
+    reject_dispute(db, actor="pat", dispute_id=int(second["id"]), resolved_on=date(2026, 12, 4))
+    open_dispute(
+        db,
+        actor=actor,
+        invoice_id=int(invoice["id"]),
+        amount_cents=1_000,
+        reason="query",
+        opened_on=date(2026, 12, 10),
+    )
+    summary = dispute_summary(db, as_of=date(2026, 12, 20))
+    assert summary["uphold_rate_bp"] == 5000
+    assert summary["decided_count"] == 2
+    assert summary["open_amount_cents"] == 1_000
+    assert summary["oldest_open"]["age_days"] == 10
