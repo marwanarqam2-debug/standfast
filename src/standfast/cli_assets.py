@@ -23,15 +23,13 @@ from standfast.assets import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     reason_arg,
     text_arg,
 )
-from standfast.money import parse_money
-from standfast.validate import parse_date
 
 _KINDS = ["vehicle", "equipment", "component_batch", "other"]
 _ASSET_ID: tuple[str, dict[str, Any]] = id_arg("asset_id")
@@ -122,63 +120,36 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("asset", "create"): lambda db, args, actor: create_asset(
-        db,
-        actor=actor(args),
-        kind=args.kind,
-        name=args.name,
-        acquired_on=parse_date(args.acquired, field="acquired date"),
-        cost_cents=parse_money(args.cost, field="cost"),
-        residual_cents=parse_money(args.residual, field="residual"),
-        life_months=args.life_months,
-        method=args.method,
-        reducing_balance_bp=args.reducing_balance_bp,
-        vehicle_id=args.vehicle_id,
-        component_sku=args.component_sku,
-        quantity=args.quantity,
-        notes=args.notes,
+    ("asset", "create"): bind(
+        create_asset,
+        required_dates=("acquired_on",),
+        money=("cost_cents", "residual_cents"),
+        rename={
+            "acquired_on": "acquired",
+            "cost_cents": "cost",
+            "residual_cents": "residual",
+        },
     ),
-    ("asset", "show"): lambda db, args, actor: get_asset(db, args.asset_id),
-    ("asset", "list"): lambda db, args, actor: list_assets(db, status=args.status, kind=args.kind),
-    ("asset", "depreciate"): lambda db, args, actor: run_depreciation(
-        db, actor=actor(args), period=args.period
+    ("asset", "show"): bind(get_asset),
+    ("asset", "list"): bind(list_assets),
+    ("asset", "depreciate"): bind(run_depreciation),
+    ("asset", "depreciate-range"): bind(run_depreciation_range),
+    ("asset", "dispose"): bind(
+        dispose_asset,
+        required_dates=("disposed_on",),
+        money=("proceeds_cents",),
+        rename={"proceeds_cents": "proceeds"},
     ),
-    ("asset", "depreciate-range"): lambda db, args, actor: run_depreciation_range(
-        db, actor=actor(args), from_period=args.from_period, to_period=args.to_period
+    ("asset", "capitalise-receipt"): bind(
+        capitalise_from_receipt,
+        money=("residual_cents",),
+        rename={"residual_cents": "residual"},
     ),
-    ("asset", "dispose"): lambda db, args, actor: dispose_asset(
-        db,
-        actor=actor(args),
-        asset_id=args.asset_id,
-        disposed_on=parse_date(args.disposed_on, field="disposal date"),
-        proceeds_cents=parse_money(args.proceeds, field="proceeds"),
-        reason=args.reason,
-    ),
-    ("asset", "capitalise-receipt"): lambda db, args, actor: capitalise_from_receipt(
-        db,
-        actor=actor(args),
-        receipt_id=args.receipt_id,
-        sku=args.sku,
-        life_months=args.life_months,
-        residual_cents=parse_money(args.residual, field="residual"),
-    ),
-    ("asset", "register-csv"): lambda db, args, actor: export_register_csv(
-        db,
-        actor=actor(args),
-        path=args.path,
-        as_of=date_or_today(args.as_of, "as-of"),
-        overwrite=args.overwrite,
-    ),
-    ("report", "depreciation-by-month"): lambda db, args, actor: depreciation_by_month(
-        db, year=args.year
-    ),
-    ("report", "depreciation-forecast"): lambda db, args, actor: depreciation_forecast(
-        db, from_period=args.from_period, months=args.months
-    ),
-    ("report", "disposals"): lambda db, args, actor: disposal_report(db, year=args.year),
-    ("report", "book-value"): lambda db, args, actor: book_value_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("asset", "register-csv"): bind(export_register_csv, today_dates=("as_of",)),
+    ("report", "depreciation-by-month"): bind(depreciation_by_month),
+    ("report", "depreciation-forecast"): bind(depreciation_forecast),
+    ("report", "disposals"): bind(disposal_report),
+    ("report", "book-value"): bind(book_value_report, today_dates=("as_of",)),
 }
 
 
