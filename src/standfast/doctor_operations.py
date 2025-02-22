@@ -105,7 +105,10 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "      AND b.action = 'risk_assessment.approve')"
         "  OR (a.action = 'sub_invoice.receive' AND b.action = 'sub_invoice.approve')"
         "  OR (a.action = 'payroll.pay_run_create'"
-        "      AND b.action = 'payroll.pay_run_approve'))"
+        "      AND b.action = 'payroll.pay_run_approve')"
+        "  OR (a.action = 'dispute.open'"
+        "      AND b.action IN ('dispute.resolved_credit',"
+        "                       'dispute.resolved_writeoff', 'dispute.rejected')))"
         " GROUP BY a.entity_type, a.entity_id, a.actor)",
         "no enforced segregation pair was performed by one actor",
         "{n} record(s) where one actor did both sides of a segregated pair",

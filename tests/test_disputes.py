@@ -222,3 +222,19 @@ def test_summary_uphold_rate(db: Database, actor: str, invoice: dict) -> None:
     assert summary["decided_count"] == 2
     assert summary["open_amount_cents"] == 1_000
     assert summary["oldest_open"]["age_days"] == 10
+
+
+def test_segregation_report_covers_disputes(db: Database, actor: str, invoice: dict) -> None:
+    from standfast.audit_analytics import segregation_report
+
+    dispute = open_dispute(
+        db,
+        actor=actor,
+        invoice_id=int(invoice["id"]),
+        amount_cents=1_000,
+        reason="query",
+        opened_on=date(2026, 12, 2),
+    )
+    resolve_credit(db, actor="pat", dispute_id=int(dispute["id"]), resolved_on=date(2026, 12, 3))
+    findings = [row for row in segregation_report(db) if row["entity_type"] == "dispute"]
+    assert findings == []
