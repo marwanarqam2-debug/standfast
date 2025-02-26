@@ -228,6 +228,24 @@ KPIS: tuple[Kpi, ...] = (
         "what-if projection runs in the last 30 days",
         "simulation.runs_last_30_days",
     ),
+    _plain_kpi(
+        "red_scaffold_tags",
+        "tags",
+        "active red do-not-use scaffold tags",
+        "scaffold_tags.red_tags",
+    ),
+    _plain_kpi(
+        "capacity_draft_overflow_units",
+        "units",
+        "projected overflow in draft capacity plans",
+        "capacity.draft_overflow_units",
+    ),
+    _plain_kpi(
+        "open_dispute_cents",
+        "cents",
+        "amount contested in open customer disputes",
+        "disputes.open_amount_cents",
+    ),
     _ratio_kpi(
         "request_sla_attainment_bp",
         "SLA-met over decided service requests",

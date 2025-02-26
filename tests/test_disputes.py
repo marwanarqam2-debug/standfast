@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from standfast.audit_analytics import segregation_report
 from standfast.catalogue import create_customer
 from standfast.disputes import (
     add_evidence,
@@ -225,8 +226,6 @@ def test_summary_uphold_rate(db: Database, actor: str, invoice: dict) -> None:
 
 
 def test_segregation_report_covers_disputes(db: Database, actor: str, invoice: dict) -> None:
-    from standfast.audit_analytics import segregation_report
-
     dispute = open_dispute(
         db,
         actor=actor,

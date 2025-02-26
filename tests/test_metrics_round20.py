@@ -47,7 +47,7 @@ def test_round20_kpis_captured(db: Database, actor: str) -> None:
     queue_test_event(db, actor=actor, subscription_id=int(subscription["id"]))
     keys = {row["key"] for row in list_kpi_definitions()}
     assert {"webhook_queued_events", "webhook_dead_events", "training_waitlisted"} <= keys
-    assert len(keys) == 35
+    assert len(keys) == 38
     snapshot = capture_snapshot(db, actor=actor, as_of=date(2026, 2, 1))
     assert snapshot["values"]["webhook_queued_events"]["value"] == 1
     assert snapshot["values"]["webhook_dead_events"]["value"] == 0
