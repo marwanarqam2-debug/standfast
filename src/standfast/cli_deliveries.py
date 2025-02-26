@@ -16,6 +16,7 @@ from typing import Any
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
     id_arg,
     int_arg,
@@ -40,7 +41,6 @@ from standfast.money import parse_money
 from standfast.settings import default_transport_tariff
 from standfast.store import Database
 from standfast.transport_charges import Tariff, parse_distance_km
-from standfast.validate import parse_date
 
 
 def _tariff(db: Database, args: argparse.Namespace) -> Tariff:
@@ -257,20 +257,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         lines=_parse_lines(args.line),
         notes=args.notes,
     ),
-    ("delivery", "list"): lambda db, args, actor: list_deliveries(
-        db,
-        status=args.status,
-        kind=args.kind,
-        hire_id=args.hire_id,
-        vehicle_id=args.vehicle_id,
-        driver_member_id=args.driver_member_id,
-        date_from=optional_date(args.date_from, "from date"),
-        date_to=optional_date(args.date_to, "to date"),
-    ),
-    ("delivery", "show"): lambda db, args, actor: get_delivery(db, args.delivery_id),
-    ("delivery", "load-plan"): lambda db, args, actor: load_plan(
-        db, delivery_id=args.delivery_id, vehicle_id=args.vehicle_id
-    ),
+    ("delivery", "list"): bind(list_deliveries, dates=("date_from", "date_to")),
+    ("delivery", "show"): bind(get_delivery),
+    ("delivery", "load-plan"): bind(load_plan),
     ("delivery", "load"): lambda db, args, actor: load_delivery(
         db,
         actor=actor(args),
@@ -279,15 +268,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         vehicle_id=args.vehicle_id,
         driver_member_id=args.driver_member_id,
     ),
-    ("delivery", "unload"): lambda db, args, actor: unload_delivery(
-        db, actor=actor(args), delivery_id=args.delivery_id
-    ),
-    ("delivery", "dispatch"): lambda db, args, actor: dispatch_delivery(
-        db,
-        actor=actor(args),
-        delivery_id=args.delivery_id,
-        driver_member_id=args.driver_member_id,
-    ),
+    ("delivery", "unload"): bind(unload_delivery),
+    ("delivery", "dispatch"): bind(dispatch_delivery),
     ("delivery", "complete"): lambda db, args, actor: complete_delivery(
         db,
         actor=actor(args),
@@ -300,25 +282,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         record_returns=args.record_returns,
         damaged_lines=_parse_lines(args.damaged_line, field="damaged line") or (),
     ),
-    ("delivery", "fail"): lambda db, args, actor: fail_delivery(
-        db,
-        actor=actor(args),
-        delivery_id=args.delivery_id,
-        reason=args.reason,
-        waiting_minutes=args.waiting_minutes,
-    ),
-    ("delivery", "cancel"): lambda db, args, actor: cancel_delivery(
-        db, actor=actor(args), delivery_id=args.delivery_id, reason=args.reason
-    ),
-    ("delivery", "reschedule"): lambda db, args, actor: reschedule_delivery(
-        db,
-        actor=actor(args),
-        delivery_id=args.delivery_id,
-        scheduled_date=parse_date(args.date, field="delivery date"),
-        window_start=args.window_start,
-        window_end=args.window_end,
-        vehicle_id=args.vehicle_id,
-        driver_member_id=args.driver_member_id,
+    ("delivery", "fail"): bind(fail_delivery),
+    ("delivery", "cancel"): bind(cancel_delivery),
+    ("delivery", "reschedule"): bind(
+        reschedule_delivery,
+        required_dates=("scheduled_date",),
+        rename={"scheduled_date": "date"},
     ),
     ("delivery", "note"): _note,
 }
