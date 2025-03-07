@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import Handler, bind, make_dispatch
 from standfast.cross_hire import (
     CROSS_HIRE_STATUSES,
     cancel_cross_hire,
@@ -20,8 +20,6 @@ from standfast.cross_hire_reports import (
     cross_hire_margin_report,
     cross_hire_overdue_report,
 )
-from standfast.money import parse_money
-from standfast.validate import parse_date
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -73,59 +71,32 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("cross-hire", "create"): lambda db, args, actor: create_cross_hire(
-        db,
-        actor=actor(args),
-        supplier_name=args.supplier,
-        supplier_reference=args.supplier_reference,
-        sku=args.sku,
-        quantity=args.quantity,
-        weekly_rate_cents=parse_money(args.weekly_rate, field="weekly rate"),
-        period_from=parse_date(args.period_from, field="period from"),
-        period_to=parse_date(args.period_to, field="period to"),
-        hire_id=args.hire_id,
-        notes=args.notes,
+    ("cross-hire", "create"): bind(
+        create_cross_hire,
+        required_dates=("period_from", "period_to"),
+        money=("weekly_rate_cents",),
+        rename={"supplier_name": "supplier", "weekly_rate_cents": "weekly_rate"},
     ),
-    ("cross-hire", "show"): lambda db, args, actor: get_cross_hire(
-        db, args.order_id, as_of=date_or_today(args.as_of, "as-of")
+    ("cross-hire", "show"): bind(get_cross_hire, today_dates=("as_of",)),
+    ("cross-hire", "list"): bind(list_cross_hire, today_dates=("as_of",)),
+    ("cross-hire", "receive"): bind(
+        receive_cross_hire,
+        required_dates=("received_on",),
+        rename={"received_on": "received"},
     ),
-    ("cross-hire", "list"): lambda db, args, actor: list_cross_hire(
-        db, status=args.status, sku=args.sku, as_of=date_or_today(args.as_of, "as-of")
+    ("cross-hire", "return"): bind(
+        return_cross_hire,
+        required_dates=("returned_on",),
+        rename={"returned_on": "returned", "written_off_quantity": "written_off"},
     ),
-    ("cross-hire", "receive"): lambda db, args, actor: receive_cross_hire(
-        db,
-        actor=actor(args),
-        order_id=args.order_id,
-        quantity=args.quantity,
-        received_on=parse_date(args.received, field="received date"),
+    ("cross-hire", "extend"): bind(
+        extend_cross_hire,
+        required_dates=("new_period_to",),
+        rename={"new_period_to": "period_to"},
     ),
-    ("cross-hire", "return"): lambda db, args, actor: return_cross_hire(
-        db,
-        actor=actor(args),
-        order_id=args.order_id,
-        quantity=args.quantity,
-        written_off_quantity=args.written_off,
-        returned_on=parse_date(args.returned, field="returned date"),
-    ),
-    ("cross-hire", "extend"): lambda db, args, actor: extend_cross_hire(
-        db,
-        actor=actor(args),
-        order_id=args.order_id,
-        new_period_to=parse_date(args.period_to, field="period to"),
-        reason=args.reason,
-    ),
-    ("cross-hire", "cancel"): lambda db, args, actor: cancel_cross_hire(
-        db, actor=actor(args), order_id=args.order_id, reason=args.reason
-    ),
-    ("report", "cross-hire-margin"): lambda db, args, actor: cross_hire_margin_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "cross-hire-overdue"): lambda db, args, actor: cross_hire_overdue_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "cross-hire-exposure"): lambda db, args, actor: cross_hire_exposure_report(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("cross-hire", "cancel"): bind(cancel_cross_hire),
+    ("report", "cross-hire-margin"): bind(cross_hire_margin_report, today_dates=("as_of",)),
+    ("report", "cross-hire-overdue"): bind(cross_hire_overdue_report, today_dates=("as_of",)),
+    ("report", "cross-hire-exposure"): bind(cross_hire_exposure_report, today_dates=("as_of",)),
 }
-
 dispatch = make_dispatch(_HANDLERS)
