@@ -47,7 +47,6 @@ from standfast.contracts import (
     terminate_contract,
 )
 from standfast.errors import ValidationError
-from standfast.money import parse_money
 from standfast.validate import parse_date
 
 
@@ -210,34 +209,30 @@ def _period(args: Any) -> dict[str, Any]:
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("contract", "create"): lambda db, args, actor: create_contract(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        title=args.title,
-        starts_on=parse_date(args.starts, field="start date"),
-        ends_on=parse_date(args.ends, field="end date"),
-        committed_min_spend_cents=parse_money(args.min_spend, field="minimum spend"),
-        committed_min_units=args.min_units,
-        price_list_id=args.price_list_id,
-        notes=args.notes,
+    ("contract", "create"): bind(
+        create_contract,
+        required_dates=("starts_on", "ends_on"),
+        money=("committed_min_spend_cents",),
+        rename={
+            "starts_on": "starts",
+            "ends_on": "ends",
+            "committed_min_spend_cents": "min_spend",
+            "committed_min_units": "min_units",
+        },
     ),
     ("contract", "show"): bind(get_contract, dates=("as_of",)),
     ("contract", "list"): bind(list_contracts, dates=("as_of",)),
     ("contract", "activate"): bind(activate_contract),
     ("contract", "terminate"): bind(terminate_contract),
-    ("contract", "rebate-tier"): lambda db, args, actor: set_rebate_tier(
-        db,
-        actor=actor(args),
-        contract_id=args.contract_id,
-        threshold_cents=parse_money(args.threshold, field="threshold"),
-        rebate_basis_points=args.rebate_bp,
+    ("contract", "rebate-tier"): bind(
+        set_rebate_tier,
+        money=("threshold_cents",),
+        rename={"threshold_cents": "threshold", "rebate_basis_points": "rebate_bp"},
     ),
-    ("contract", "rebate-tier-remove"): lambda db, args, actor: remove_rebate_tier(
-        db,
-        actor=actor(args),
-        contract_id=args.contract_id,
-        threshold_cents=parse_money(args.threshold, field="threshold"),
+    ("contract", "rebate-tier-remove"): bind(
+        remove_rebate_tier,
+        money=("threshold_cents",),
+        rename={"threshold_cents": "threshold"},
     ),
     ("contract", "accruals"): bind(list_accruals),
     ("contract", "spend"): lambda db, args, actor: contract_spend(db, **_period(args)),
