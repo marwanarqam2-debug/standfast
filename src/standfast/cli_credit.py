@@ -5,8 +5,8 @@ from __future__ import annotations
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
-    date_or_today,
     id_arg,
 )
 from standfast.credit import (
@@ -50,30 +50,14 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("credit", "score"): lambda db, args, actor: score_customer(
-        db, args.customer_id, as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("credit", "snapshot"): lambda db, args, actor: snapshot_credit(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        as_of=date_or_today(args.as_of, "as-of"),
-    ),
-    ("credit", "history"): lambda db, args, actor: credit_history(db, args.customer_id),
-    ("credit", "trend"): lambda db, args, actor: credit_trend(db, args.customer_id),
-    ("credit", "apply-recommended"): lambda db, args, actor: apply_recommended_limit(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        as_of=date_or_today(args.as_of, "as-of"),
-    ),
-    ("credit", "snapshot-all"): lambda db, args, actor: snapshot_all_customers(
-        db, actor=actor(args), as_of=date_or_today(args.as_of, "as-of")
-    ),
-    ("report", "credit-bands"): lambda db, args, actor: credit_band_distribution(db),
-    ("report", "credit-watchlist"): lambda db, args, actor: credit_watchlist(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("credit", "score"): bind(score_customer, today_dates=("as_of",)),
+    ("credit", "snapshot"): bind(snapshot_credit, today_dates=("as_of",)),
+    ("credit", "history"): bind(credit_history),
+    ("credit", "trend"): bind(credit_trend),
+    ("credit", "apply-recommended"): bind(apply_recommended_limit, today_dates=("as_of",)),
+    ("credit", "snapshot-all"): bind(snapshot_all_customers, today_dates=("as_of",)),
+    ("report", "credit-bands"): bind(credit_band_distribution),
+    ("report", "credit-watchlist"): bind(credit_watchlist, today_dates=("as_of",)),
 }
 
 

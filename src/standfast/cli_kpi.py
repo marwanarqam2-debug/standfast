@@ -8,6 +8,7 @@ from collections.abc import Callable
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
     date_or_today,
     optional_date,
@@ -84,33 +85,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("kpi", "definitions"): lambda db, args, actor: list_kpi_definitions(),
     ("kpi", "capture"): _capture,
     ("kpi", "capture-all"): _capture,
-    ("kpi", "list"): lambda db, args, actor: list_snapshots(
-        db,
-        from_date=optional_date(args.from_date, "from"),
-        to_date=optional_date(args.to_date, "to"),
-    ),
-    ("kpi", "show"): lambda db, args, actor: get_snapshot(
-        db, as_of=optional_date(args.as_of, "as-of")
-    ),
+    ("kpi", "list"): bind(list_snapshots, dates=("from_date", "to_date")),
+    ("kpi", "show"): bind(get_snapshot, dates=("as_of",)),
     ("kpi", "trend"): _trend,
-    ("kpi", "threshold-set"): lambda db, args, actor: set_threshold(
-        db,
-        actor=actor(args),
-        kpi_key=args.kpi_key,
-        min_value=args.min_value,
-        max_value=args.max_value,
-    ),
-    ("kpi", "threshold-clear"): lambda db, args, actor: clear_threshold(
-        db, actor=actor(args), kpi_key=args.kpi_key
-    ),
-    ("kpi", "thresholds"): lambda db, args, actor: list_thresholds(db),
-    ("kpi", "alerts"): lambda db, args, actor: kpi_alerts(
-        db, as_of=optional_date(args.as_of, "as-of")
-    ),
+    ("kpi", "threshold-set"): bind(set_threshold),
+    ("kpi", "threshold-clear"): bind(clear_threshold),
+    ("kpi", "thresholds"): bind(list_thresholds),
+    ("kpi", "alerts"): bind(kpi_alerts, dates=("as_of",)),
     ("report", "kpi-trend"): _trend,
-    ("report", "kpi-alerts"): lambda db, args, actor: kpi_alerts(
-        db, as_of=optional_date(args.as_of, "as-of")
-    ),
+    ("report", "kpi-alerts"): bind(kpi_alerts, dates=("as_of",)),
 }
 
 
