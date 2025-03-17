@@ -10,7 +10,7 @@ from standfast.catalogue import create_component, create_customer
 from standfast.documents.core import DOCUMENT_KINDS, render_text
 from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.errors import ConflictError, StateError
-from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
+from standfast.hires import add_line, create_hire, dispatch_hire, get_hire, reserve_hire
 from standfast.inspections import record_inspection, resolve_defect
 from standfast.jobs import schedule_job, start_job
 from standfast.scaffold_tags import (
@@ -229,3 +229,10 @@ def test_inspection_and_defect_resolution_move_tag(db: Database, actor: str, hir
     assert get_tag(db, int(tag["id"]))["current_kind"] in ("green", "amber", "red")
     history = get_tag(db, int(tag["id"]))["history"]
     assert [row["kind"] for row in history][:3] == ["red", "green", "amber"]
+
+
+def test_hire_show_carries_tags(db: Database, actor: str, hire: dict) -> None:
+    create_tag(db, actor=actor, hire_id=int(hire["id"]), label="North", issued_on=date(2026, 12, 2))
+    shown = get_hire(db, int(hire["id"]))
+    assert shown["scaffold_tags"][0]["current_kind"] == "red"
+    assert shown["open_disputes"] == []
