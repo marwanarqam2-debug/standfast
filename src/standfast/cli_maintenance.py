@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 
 from standfast.analytics.maintenance import maintenance_due
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import Handler, bind, make_dispatch
 from standfast.maintenance import (
     create_maintenance_schedule,
     get_maintenance_schedule,
@@ -14,8 +14,6 @@ from standfast.maintenance import (
     record_service,
     set_maintenance_schedule_status,
 )
-from standfast.money import parse_money
-from standfast.validate import parse_date
 
 
 def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -65,21 +63,15 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("maintenance", "add"): lambda db, args, actor: create_maintenance_schedule(
-        db,
-        actor=actor(args),
-        service_kind=args.service,
-        vehicle_id=args.vehicle_id,
-        equipment_name=args.equipment,
-        yard_id=args.yard_id,
-        safety_critical=args.safety_critical,
-        interval_days=args.interval_days,
-        interval_km=args.interval_km,
-        last_done_on=(optional_date(args.last_done, "last done date")),
-        last_done_km=args.last_done_km,
-        next_due_on=(optional_date(args.next_due, "next due date")),
-        next_due_km=args.next_due_km,
-        notes=args.notes,
+    ("maintenance", "add"): bind(
+        create_maintenance_schedule,
+        dates=("last_done_on", "next_due_on"),
+        rename={
+            "service_kind": "service",
+            "equipment_name": "equipment",
+            "last_done_on": "last_done",
+            "next_due_on": "next_due",
+        },
     ),
     ("maintenance", "list"): lambda db, args, actor: list_maintenance_schedules(
         db,
@@ -87,31 +79,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         vehicle_id=args.vehicle_id,
         safety_critical=True if args.safety_critical else None,
     ),
-    ("maintenance", "show"): lambda db, args, actor: get_maintenance_schedule(db, args.schedule_id),
-    ("maintenance", "status"): lambda db, args, actor: set_maintenance_schedule_status(
-        db, actor=actor(args), schedule_id=args.schedule_id, status=args.status
+    ("maintenance", "show"): bind(get_maintenance_schedule),
+    ("maintenance", "status"): bind(set_maintenance_schedule_status),
+    ("maintenance", "service"): bind(
+        record_service,
+        required_dates=("serviced_on",),
+        money=("cost_cents",),
+        rename={"serviced_on": "date", "cost_cents": "cost"},
     ),
-    ("maintenance", "service"): lambda db, args, actor: record_service(
-        db,
-        actor=actor(args),
-        schedule_id=args.schedule_id,
-        serviced_on=parse_date(args.date, field="serviced date"),
-        performed_by=args.performed_by,
-        odometer_km=args.odometer_km,
-        cost_cents=parse_money(args.cost, field="service cost"),
-        notes=args.notes,
-    ),
-    ("maintenance", "records"): lambda db, args, actor: list_service_records(
-        db, schedule_id=args.schedule_id
-    ),
-    ("maintenance", "due"): lambda db, args, actor: maintenance_due(
-        db,
-        as_of=optional_date(args.as_of, "as-of date"),
-        within_days=args.within_days,
-        within_km=args.within_km,
-        include_all=args.all,
-    ),
+    ("maintenance", "records"): bind(list_service_records),
+    ("maintenance", "due"): bind(maintenance_due, dates=("as_of",), rename={"include_all": "all"}),
 }
-
 
 dispatch = make_dispatch(_HANDLERS)
