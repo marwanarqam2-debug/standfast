@@ -12,10 +12,11 @@ cents, so handler tables stop restating ``parse_money`` per lambda.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from inspect import signature
 from typing import Any
 
+from standfast.dates import parse_datetime
 from standfast.money import parse_money
 from standfast.validate import parse_date
 
@@ -35,6 +36,16 @@ def optional_date(value: str | None, field: str) -> date | None:
 def date_or_today(value: str | None, field: str) -> date:
     """Parse an optional ISO date argument, defaulting to today."""
     return optional_date(value, field) or date.today()
+
+
+def optional_datetime(value: str | None, field: str) -> datetime | None:
+    """Parse an optional ISO datetime argument; ``None`` when absent."""
+    return parse_datetime(value, field=field) if value else None
+
+
+def datetime_or_now(value: str | None, field: str) -> datetime:
+    """Parse an optional ISO datetime argument, defaulting to now."""
+    return optional_datetime(value, field) or datetime.now().replace(second=0, microsecond=0)
 
 
 def optional_money(value: str | None, field: str) -> int | None:
@@ -74,6 +85,8 @@ def bind(
     today_dates: tuple[str, ...] = (),
     money: tuple[str, ...] = (),
     optional_money_params: tuple[str, ...] = (),
+    datetimes: tuple[str, ...] = (),
+    now_datetimes: tuple[str, ...] = (),
     rename: dict[str, str] | None = None,
     consts: dict[str, Any] | None = None,
 ) -> Handler:
@@ -110,6 +123,10 @@ def bind(
                     value = parse_date(value, field=name.replace("_", " "))
                 elif name in today_dates:
                     value = date_or_today(value, name.replace("_", " "))
+                elif name in datetimes:
+                    value = optional_datetime(value, name.replace("_", " "))
+                elif name in now_datetimes:
+                    value = datetime_or_now(value, name.replace("_", " "))
                 elif name in money:
                     value = parse_money(value, field=name.removesuffix("_cents").replace("_", " "))
                 elif name in optional_money_params:
