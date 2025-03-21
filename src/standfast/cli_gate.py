@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
     id_arg,
     int_arg,
 )
-from standfast.dates import parse_datetime
 from standfast.gate import list_movements, on_site, record_entry, record_exit
 from standfast.gate_reports import gate_summary, overstay_report
 
@@ -65,53 +63,19 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def _at(value: str | None) -> datetime:
-    if value:
-        return parse_datetime(value, field="at")
-    return datetime.now().replace(second=0, microsecond=0)
-
-
-def _optional_at(value: str | None, field: str) -> datetime | None:
-    return parse_datetime(value, field=field) if value else None
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("gate", "enter"): lambda db, args, actor: record_entry(
-        db,
-        actor=actor(args),
-        yard_id=args.yard_id,
-        kind=args.kind,
-        subject_name=args.subject,
-        entered_at=_at(args.at),
-        purpose=args.purpose,
-        company=args.company,
-        vehicle_id=args.vehicle_id,
-        member_id=args.member_id,
-        delivery_id=args.delivery_id,
-        job_id=args.job_id,
-        site_id=args.site_id,
-        host_name=args.host,
-        notes=args.notes,
+    ("gate", "enter"): bind(
+        record_entry,
+        now_datetimes=("entered_at",),
+        rename={"subject_name": "subject", "entered_at": "at", "host_name": "host"},
     ),
-    ("gate", "exit"): lambda db, args, actor: record_exit(
-        db, actor=actor(args), movement_id=args.movement_id, exited_at=_at(args.at)
+    ("gate", "exit"): bind(record_exit, now_datetimes=("exited_at",), rename={"exited_at": "at"}),
+    ("gate", "on-site"): bind(on_site),
+    ("gate", "list"): bind(list_movements, datetimes=("from_at", "to_at")),
+    ("report", "gate-overstays"): bind(
+        overstay_report, now_datetimes=("as_of",), rename={"as_of": "at"}
     ),
-    ("gate", "on-site"): lambda db, args, actor: on_site(db, yard_id=args.yard_id),
-    ("gate", "list"): lambda db, args, actor: list_movements(
-        db,
-        yard_id=args.yard_id,
-        kind=args.kind,
-        from_at=_optional_at(args.from_at, "from"),
-        to_at=_optional_at(args.to_at, "to"),
-    ),
-    ("report", "gate-overstays"): lambda db, args, actor: overstay_report(
-        db, as_of=_at(args.at), threshold_hours=args.threshold_hours
-    ),
-    ("report", "gate-summary"): lambda db, args, actor: gate_summary(
-        db,
-        from_at=_optional_at(args.from_at, "from"),
-        to_at=_optional_at(args.to_at, "to"),
-    ),
+    ("report", "gate-summary"): bind(gate_summary, datetimes=("from_at", "to_at")),
 }
 
 
