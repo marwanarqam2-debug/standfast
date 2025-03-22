@@ -236,3 +236,17 @@ def test_hire_show_carries_tags(db: Database, actor: str, hire: dict) -> None:
     shown = get_hire(db, int(hire["id"]))
     assert shown["scaffold_tags"][0]["current_kind"] == "red"
     assert shown["open_disputes"] == []
+
+
+def test_amber_window_is_configured(db: Database, actor: str, hire: dict) -> None:
+    from standfast.settings import set_setting
+
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
+    )
+    # due 2026-12-09; five days out is green at the default window of 2
+    with db.read() as conn:
+        assert derive_tag_kind(conn, int(hire["id"]), as_of=date(2026, 12, 4))[0] == "green"
+    set_setting(db, actor=actor, key="tags.amber_due_within_days", value=7)
+    with db.read() as conn:
+        assert derive_tag_kind(conn, int(hire["id"]), as_of=date(2026, 12, 4))[0] == "amber"

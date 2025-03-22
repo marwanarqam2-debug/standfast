@@ -9,10 +9,11 @@ inspection record condemns.
   inspection, an inspection overdue on an on-hire hire, or no
   inspection at all once the hire has started.
 * **amber** -- use with caution: an open major defect, minor
-  defects still open after a pass, an inspection due within two
-  days, or no inspection yet on a hire that has not started.
+  defects still open after a pass, an inspection due within the
+  configured window (``tags.amber_due_within_days``, default two
+  days), or no inspection yet on a hire that has not started.
 * **green** -- latest inspection passed, nothing serious open,
-  next inspection not due within two days.
+  next inspection not due within that window.
 
 Issuing or reassessing a tag stores the derived colour and the
 reasons behind it, and appends a history row; history is never
@@ -61,6 +62,10 @@ def derive_tag_kind(
     Returns ``(kind, reasons)``; every reason that applies is
     named, worst first, so the card explains itself.
     """
+    amber_window = AMBER_DUE_WITHIN_DAYS
+    setting = fetch_all(conn, "SELECT value FROM settings WHERE key = 'tags.amber_due_within_days'")
+    if setting:
+        amber_window = int(setting[0]["value"])
     hire = require_row(
         conn,
         "SELECT * FROM hires WHERE id = ?",
@@ -98,7 +103,7 @@ def derive_tag_kind(
         due = date.fromisoformat(str(inspection["next_due_date"]))
         if due < as_of and str(hire["status"]) == "on_hire":
             red.append(f"inspection overdue since {due.isoformat()}")
-        elif 0 <= (due - as_of).days <= AMBER_DUE_WITHIN_DAYS:
+        elif 0 <= (due - as_of).days <= amber_window:
             amber.append(f"inspection due {due.isoformat()}")
     if open_by_severity.get("major"):
         amber.append(f"{open_by_severity['major']} open major defect(s)")
