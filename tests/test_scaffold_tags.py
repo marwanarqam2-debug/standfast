@@ -23,6 +23,7 @@ from standfast.scaffold_tags import (
     retire_tag,
     tag_report,
 )
+from standfast.settings import set_setting
 from standfast.store import Database
 
 START = date(2026, 12, 1)
@@ -239,8 +240,6 @@ def test_hire_show_carries_tags(db: Database, actor: str, hire: dict) -> None:
 
 
 def test_amber_window_is_configured(db: Database, actor: str, hire: dict) -> None:
-    from standfast.settings import set_setting
-
     record_inspection(
         db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
     )

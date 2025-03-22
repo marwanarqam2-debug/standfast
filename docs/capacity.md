@@ -39,7 +39,9 @@ Applying a plan creates one draft transfer order per (origin
 yard, destination yard) pair, exactly once; draft transfers
 reserve nothing, and dispatch still checks the stock. A plan
 with no possible moves applies with zero transfers, recording
-the decision. Draft plans projecting overflow queue a weekly
+the decision. `capacity compare PLAN OTHER` diffs two plans line by line by
+location, reporting added and removed locations rather than
+dropping them. Draft plans projecting overflow queue a weekly
 internal reminder (`notify capacity-reminders`, record only).
-Plans and lines join the JSON export, metrics, and the API
-(`capacity.*`).
+Plans and lines join the JSON export, metrics, KPI snapshots
+(`capacity_draft_overflow_units`), and the API (`capacity.*`).

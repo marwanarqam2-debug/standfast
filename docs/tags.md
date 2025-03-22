@@ -46,6 +46,13 @@ tags by colour, names every red tag, and counts stale
 assessments (latest assessment before the report date) so a
 reader knows the reading may have moved.
 
+Recording an inspection or resolving a defect reassesses the
+hire's active tags in the same transaction, appending history
+only when the colour or its reasons change. The amber window is
+the `tags.amber_due_within_days` setting (default 2, range
+0–7). A hire's tags and open disputes appear on `hire show`.
+
 Red tags queue a weekly internal reminder (`notify
 tag-reminders`, record only). Tags and their history join the
-JSON export, the metrics snapshot, and the API (`tag.*`).
+JSON export, the metrics snapshot, KPI snapshots
+(`red_scaffold_tags`), and the API (`tag.*`).

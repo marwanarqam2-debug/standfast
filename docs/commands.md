@@ -1044,12 +1044,14 @@ and [portal.md](portal.md).
 | `capacity add --name TEXT [--as-of DATE] [--horizon-weeks N] [--growth-bp N]` | Snapshot locations, project stock exactly |
 | `capacity list [--status STATUS]` / `show ID` / `overflow ID` | Plans, lines, overflow by yard |
 | `capacity suggestions ID` / `apply ID` / `archive ID` | Rebalancing moves; draft transfers once; archive |
+| `capacity compare ID OTHER_ID` | Line-by-line difference between two plans |
 | `dispute open [--invoice-id ID] [--hire-id ID] --amount-cents N --reason TEXT --opened-on DATE` | Contest an exact amount; dunning pauses |
 | `dispute list [--status STATUS] [--customer-id ID] [--invoice-id ID]` / `show ID` | Disputes; one with evidence |
 | `dispute evidence ID --kind KIND --body TEXT` / `review ID` | Append evidence; move under review |
 | `dispute resolve-credit ID --resolved-on DATE` / `resolve-writeoff ID --resolved-on DATE` | Segregated resolution issuing a credit note |
 | `dispute reject ID --resolved-on DATE` / `withdraw ID --resolved-on DATE` | Balance stands; opener withdraws |
-| `dispute ageing [--as-of DATE]` | Open disputes by age bucket, exact totals |
+| `dispute ageing [--as-of DATE]` / `summary [--as-of DATE]` | Age buckets; outcomes and uphold rate |
+| `document dispute ID` | Dispute record with evidence trail |
 | `notify tag-reminders [--as-of DATE]` / `capacity-reminders [--as-of DATE]` / `dispute-reminders [--as-of DATE]` | Queue red-tag, overflow and ageing reminders (idempotent) |
 
 See [tags.md](tags.md), [capacity.md](capacity.md) and

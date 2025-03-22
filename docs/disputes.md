@@ -40,7 +40,11 @@ every linked credit note matches the disputed amount and
 invoice.
 
 Ageing reports open disputes in 0–7, 8–30, 31–60 and over-60
-day buckets with exact contested totals. Open disputes queue
-internal reminders at 14 and 30 days (`notify
+day buckets with exact contested totals; `dispute summary`
+reports outcomes and the uphold rate in basis points over
+decided disputes (`null` when none decided). `document dispute
+ID` prints the contested amount with its evidence trail. Open
+disputes queue internal reminders at 14 and 30 days (`notify
 dispute-reminders`, record only). Disputes and evidence join
-the JSON export, metrics, and the API (`dispute.*`).
+the JSON export, metrics, KPI snapshots (`open_dispute_cents`),
+audit segregation reporting, and the API (`dispute.*`).
