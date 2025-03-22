@@ -21,6 +21,8 @@ from standfast.disputes import (
     start_review,
     withdraw_dispute,
 )
+from standfast.documents.core import render_text
+from standfast.documents.dispute import dispute_document
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.invoicing import add_invoice_line, create_invoice, issue_invoice
 from standfast.notification_generators import run_dunning
@@ -237,3 +239,20 @@ def test_segregation_report_covers_disputes(db: Database, actor: str, invoice: d
     resolve_credit(db, actor="pat", dispute_id=int(dispute["id"]), resolved_on=date(2026, 12, 3))
     findings = [row for row in segregation_report(db) if row["entity_type"] == "dispute"]
     assert findings == []
+
+
+def test_dispute_document(db: Database, actor: str, invoice: dict) -> None:
+    dispute = open_dispute(
+        db,
+        actor=actor,
+        invoice_id=int(invoice["id"]),
+        amount_cents=40_000,
+        reason="boards charged twice",
+        opened_on=date(2026, 12, 2),
+    )
+    add_evidence(db, actor=actor, dispute_id=int(dispute["id"]), kind="note", body="photo")
+    document = dispute_document(db, int(dispute["id"]), issued_on=date(2026, 12, 3))
+    assert document["kind"] == "dispute"
+    text = render_text(document)
+    assert "400.00" in text
+    assert "boards charged twice" in text
