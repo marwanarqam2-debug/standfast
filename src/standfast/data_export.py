@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from standfast.errors import ValidationError
-from standfast.export_registry import ENTITY_COLUMNS, EXPORT_ENTITIES, NESTED, TOP_LEVEL_ENTITIES
+from standfast.export_nested import NESTED, TOP_LEVEL_ENTITIES
+from standfast.export_registry import ENTITY_COLUMNS, EXPORT_ENTITIES
 from standfast.files import write_private_file
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_actor
