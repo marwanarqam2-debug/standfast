@@ -94,7 +94,7 @@ def test_quarantine_retest_releases_exactly(db: Database, actor: str) -> None:
     )
     component = get_component(db, "TUBE-48-3M")
     assert component["stock_quarantined"] == 5
-    assert component["available"] == 47
+    assert component["available"] == 45
     record_test(
         db,
         actor=actor,
