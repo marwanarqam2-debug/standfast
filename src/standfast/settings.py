@@ -166,6 +166,24 @@ SETTINGS: tuple[Setting, ...] = (
         (0, 7),
     ),
     _int(
+        "weather.wind_limit_kmh",
+        50,
+        "sustained wind at or above this flags scheduled work at risk",
+        (1, 200),
+    ),
+    _int(
+        "weather.gust_limit_kmh",
+        65,
+        "gusts at or above this flag scheduled work at risk",
+        (1, 250),
+    ),
+    _int(
+        "weather.rain_limit_mm",
+        10,
+        "rain at or above this many mm flags scheduled work at risk",
+        (0, 200),
+    ),
+    _int(
         "webhooks.default_max_attempts",
         5,
         "delivery attempts before a webhook event dead-letters",
