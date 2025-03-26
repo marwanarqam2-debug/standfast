@@ -14,6 +14,7 @@ from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
 from standfast.api_methods_round25 import ROUND25_METHODS
+from standfast.api_methods_round26 import ROUND26_METHODS
 from standfast.api_params import Params, bind_method
 from standfast.audit_analytics import (
     actor_activity,
@@ -267,4 +268,5 @@ METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
         ),
     ),
     **ROUND25_METHODS,
+    **ROUND26_METHODS,
 }

@@ -7,8 +7,8 @@ from typing import Any
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     reason_arg,
@@ -141,42 +141,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         lines=[_parse_line(value) for value in args.line],
         notes=args.notes,
     ),
-    ("transfer", "dispatch"): lambda db, args, actor: dispatch_transfer(
-        db, actor=actor(args), order_id=args.order_id
-    ),
-    ("transfer", "show"): lambda db, args, actor: get_transfer(db, args.order_id),
-    ("transfer", "receive"): lambda db, args, actor: receive_transfer(
-        db,
-        actor=actor(args),
-        order_id=args.order_id,
-        line_id=args.line_id,
-        location_id=args.location_id,
-        quantity=args.quantity,
-    ),
-    ("transfer", "variance"): lambda db, args, actor: declare_transfer_variance(
-        db,
-        actor=actor(args),
-        order_id=args.order_id,
-        line_id=args.line_id,
-        quantity=args.quantity,
-        reason=args.reason,
-    ),
-    ("transfer", "cancel"): lambda db, args, actor: cancel_transfer(
-        db, actor=actor(args), order_id=args.order_id, reason=args.reason
-    ),
-    ("transfer", "fulfil"): lambda db, args, actor: create_fulfilment_transfers(
-        db, actor=actor(args), hire_id=args.hire_id, to_yard_id=args.to_yard_id
-    ),
-    ("transfer", "list"): lambda db, args, actor: list_transfers(
-        db, status=args.status, from_yard_id=args.from_yard_id, to_yard_id=args.to_yard_id
-    ),
-    ("report", "transfer-ageing"): lambda db, args, actor: transfer_ageing(
-        db, as_of=date_or_today(args.as_of, "as-of date")
-    ),
-    ("report", "yard-summary"): lambda db, args, actor: yard_stock_summary(db),
-    ("report", "fulfilment"): lambda db, args, actor: hire_fulfilment_plan(
-        db, hire_id=args.hire_id
-    ),
+    ("transfer", "dispatch"): bind(dispatch_transfer),
+    ("transfer", "show"): bind(get_transfer),
+    ("transfer", "receive"): bind(receive_transfer),
+    ("transfer", "variance"): bind(declare_transfer_variance),
+    ("transfer", "cancel"): bind(cancel_transfer),
+    ("transfer", "fulfil"): bind(create_fulfilment_transfers),
+    ("transfer", "list"): bind(list_transfers),
+    ("report", "transfer-ageing"): bind(transfer_ageing, today_dates=("as_of",)),
+    ("report", "yard-summary"): bind(yard_stock_summary),
+    ("report", "fulfilment"): bind(hire_fulfilment_plan),
 }
 
 

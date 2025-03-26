@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from typing import Any
 
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import Handler, bind, make_dispatch
 from standfast.forecast_reports import (
     backtest,
     forecast_summary,
@@ -52,41 +51,22 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     _horizon_args(purchases)
 
 
-def _horizon(db: Any, args: Any, report: Any) -> Any:
-    return report(
-        db,
-        as_of=date_or_today(args.as_of, "as-of"),
-        horizon_weeks=args.horizon_weeks,
-        history_weeks=args.history_weeks,
-        window=args.window_weeks,
-    )
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("forecast", "history"): lambda db, args, actor: demand_history(
-        db, sku=args.sku, as_of=date_or_today(args.as_of, "as-of"), weeks=args.weeks
+    ("forecast", "history"): bind(demand_history, today_dates=("as_of",)),
+    ("forecast", "component"): bind(
+        forecast_component, today_dates=("as_of",), rename={"window": "window_weeks"}
     ),
-    ("forecast", "component"): lambda db, args, actor: forecast_component(
-        db,
-        sku=args.sku,
-        as_of=date_or_today(args.as_of, "as-of"),
-        horizon_weeks=args.horizon_weeks,
-        history_weeks=args.history_weeks,
-        window=args.window_weeks,
+    ("forecast", "backtest"): bind(
+        backtest, today_dates=("as_of",), rename={"window": "window_weeks"}
     ),
-    ("forecast", "backtest"): lambda db, args, actor: backtest(
-        db,
-        sku=args.sku,
-        as_of=date_or_today(args.as_of, "as-of"),
-        holdout_weeks=args.holdout_weeks,
-        history_weeks=args.history_weeks,
-        window=args.window_weeks,
+    ("report", "stock-out-risk"): bind(
+        stock_out_risk, today_dates=("as_of",), rename={"window": "window_weeks"}
     ),
-    ("report", "stock-out-risk"): lambda db, args, actor: _horizon(db, args, stock_out_risk),
-    ("report", "forecast-summary"): lambda db, args, actor: _horizon(db, args, forecast_summary),
-    ("report", "purchase-recommendations"): lambda db, args, actor: _horizon(
-        db, args, purchase_recommendations
+    ("report", "forecast-summary"): bind(
+        forecast_summary, today_dates=("as_of",), rename={"window": "window_weeks"}
+    ),
+    ("report", "purchase-recommendations"): bind(
+        purchase_recommendations, today_dates=("as_of",), rename={"window": "window_weeks"}
     ),
 }
-
 dispatch = make_dispatch(_HANDLERS)

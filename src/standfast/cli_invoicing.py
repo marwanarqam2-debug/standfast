@@ -22,7 +22,6 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -36,7 +35,6 @@ from standfast.invoicing import (
     remove_invoice_line,
     void_invoice,
 )
-from standfast.money import parse_money
 from standfast.payments import PAYMENT_METHODS, issue_credit_note, record_payment
 from standfast.receivables import (
     ageing_report,
@@ -194,37 +192,27 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         apply_deposit=not args.no_deposit,
         notes=args.notes,
     ),
-    ("invoice", "add-line"): lambda db, args, actor: add_invoice_line(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        description=args.description,
-        quantity=args.quantity,
-        unit_price_cents=parse_money(args.unit_price, field="unit price"),
-        kind=args.kind,
-        weeks=args.weeks,
+    ("invoice", "add-line"): bind(
+        add_invoice_line,
+        money=("unit_price_cents",),
+        rename={"unit_price_cents": "unit_price"},
     ),
     ("invoice", "remove-line"): bind(remove_invoice_line),
     ("invoice", "show"): bind(get_invoice, dates=("as_of",)),
     ("invoice", "list"): bind(list_invoices, dates=("as_of",)),
     ("invoice", "issue"): bind(issue_invoice, dates=("issued_on",), rename={"issued_on": "date"}),
     ("invoice", "void"): bind(void_invoice, dates=("voided_on",), rename={"voided_on": "date"}),
-    ("invoice", "pay"): lambda db, args, actor: record_payment(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        amount_cents=parse_money(args.amount, field="payment amount"),
-        paid_on=optional_date(args.date, "payment date"),
-        method=args.method,
-        reference=args.reference,
+    ("invoice", "pay"): bind(
+        record_payment,
+        dates=("paid_on",),
+        money=("amount_cents",),
+        rename={"amount_cents": "amount", "paid_on": "date"},
     ),
-    ("invoice", "credit-note"): lambda db, args, actor: issue_credit_note(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        amount_cents=parse_money(args.amount, field="credit note amount"),
-        reason=args.reason,
-        issued_on=optional_date(args.date, "credit note date"),
+    ("invoice", "credit-note"): bind(
+        issue_credit_note,
+        dates=("issued_on",),
+        money=("amount_cents",),
+        rename={"amount_cents": "amount", "issued_on": "date"},
     ),
     ("report", "ageing"): bind(ageing_report, dates=("as_of",)),
     ("report", "exposure"): bind(customer_exposure, dates=("as_of",)),

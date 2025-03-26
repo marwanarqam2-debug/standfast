@@ -17,10 +17,10 @@ from standfast.analytics.metrics import collect_metrics
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
 )
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
@@ -195,18 +195,6 @@ def _quote_dates(args: Any) -> dict[str, Any]:
     }
 
 
-def _lifecycle(fn: Any, field: str) -> Handler:
-    def run(db: Any, args: Any, actor: Any) -> Any:
-        return fn(
-            db,
-            actor=actor(args),
-            quote_id=args.quote_id,
-            **{field: optional_date(args.date, "date")},
-        )
-
-    return run
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("quote", "create"): lambda db, args, actor: create_quote(
         db,
@@ -218,36 +206,22 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         notes=args.notes,
         contract_id=args.contract_id,
     ),
-    ("quote", "add-line"): lambda db, args, actor: add_quote_line(
-        db,
-        actor=actor(args),
-        quote_id=args.quote_id,
-        kind=args.kind,
-        sku=args.sku,
-        description=args.description,
-        quantity=args.quantity,
-        weekly_rate_cents=(
-            parse_money(args.weekly_rate, field="weekly rate")
-            if args.weekly_rate is not None
-            else None
-        ),
-        weeks=args.weeks,
+    ("quote", "add-line"): bind(
+        add_quote_line,
+        optional_money_params=("weekly_rate_cents",),
+        rename={"weekly_rate_cents": "weekly_rate"},
     ),
-    ("quote", "remove-line"): lambda db, args, actor: remove_quote_line(
-        db, actor=actor(args), quote_id=args.quote_id, line_id=args.line_id
+    ("quote", "remove-line"): bind(remove_quote_line),
+    ("quote", "show"): bind(get_quote),
+    ("quote", "list"): bind(list_quotes),
+    ("quote", "send"): bind(send_quote, dates=("sent_on",), rename={"sent_on": "date"}),
+    ("quote", "accept"): bind(accept_quote, dates=("accepted_on",), rename={"accepted_on": "date"}),
+    ("quote", "reject"): bind(reject_quote, dates=("rejected_on",), rename={"rejected_on": "date"}),
+    ("quote", "expire"): bind(expire_quote, dates=("as_of",), rename={"as_of": "date"}),
+    ("quote", "convert"): bind(
+        convert_quote, dates=("converted_on",), rename={"converted_on": "date"}
     ),
-    ("quote", "show"): lambda db, args, actor: get_quote(db, args.quote_id),
-    ("quote", "list"): lambda db, args, actor: list_quotes(
-        db, status=args.status, customer_id=args.customer_id
-    ),
-    ("quote", "send"): _lifecycle(send_quote, "sent_on"),
-    ("quote", "accept"): _lifecycle(accept_quote, "accepted_on"),
-    ("quote", "reject"): _lifecycle(reject_quote, "rejected_on"),
-    ("quote", "expire"): _lifecycle(expire_quote, "as_of"),
-    ("quote", "convert"): _lifecycle(convert_quote, "converted_on"),
-    ("quote", "expire-sweep"): lambda db, args, actor: expire_quotes(
-        db, actor=actor(args), as_of=optional_date(args.date, "date")
-    ),
+    ("quote", "expire-sweep"): bind(expire_quotes, dates=("as_of",), rename={"as_of": "date"}),
     ("quote", "from-design"): lambda db, args, actor: create_quote_from_design(
         db,
         actor=actor(args),
@@ -270,10 +244,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         notes=args.notes,
         sku_mapping=_sku_mapping(args.sku_map),
     ),
-    ("quote", "report"): lambda db, args, actor: conversion_report(db),
-    ("metrics", None): lambda db, args, actor: collect_metrics(
-        db, as_of=optional_date(args.as_of, "as-of date")
-    ),
+    ("quote", "report"): bind(conversion_report),
+    ("metrics", None): bind(collect_metrics, dates=("as_of",)),
 }
 
 

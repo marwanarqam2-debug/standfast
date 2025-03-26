@@ -15,7 +15,6 @@ from standfast.cli_args import (
     Handler,
     add_group,
     bind,
-    date_or_today,
     id_arg,
     int_arg,
     make_dispatch,
@@ -36,6 +35,11 @@ from standfast.notification_generators import (
     run_tender_reminders,
 )
 from standfast.notification_round25 import run_checklist_reminders, run_portal_reminders
+from standfast.notification_round26 import (
+    run_capacity_reminders,
+    run_dispute_reminders,
+    run_tag_reminders,
+)
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -128,6 +132,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ("hp-reminders", "queue hire-purchase arrears reminders (idempotent)", (_AS_OF,)),
     ("portal-reminders", "queue due portal-pack reminders (idempotent)", (_AS_OF,)),
     ("checklist-reminders", "queue stale-checklist reminders (idempotent)", (_AS_OF,)),
+    ("tag-reminders", "queue red scaffold-tag reminders (idempotent)", (_AS_OF,)),
+    ("capacity-reminders", "queue capacity-overflow reminders (idempotent)", (_AS_OF,)),
+    ("dispute-reminders", "queue dispute-ageing reminders (idempotent)", (_AS_OF,)),
     (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
@@ -172,13 +179,6 @@ def _queue(db: Any, args: Any, actor: Any) -> Any:
     )
 
 
-def _reminders(fn: Any) -> Handler:
-    def run(db: Any, args: Any, actor: Any) -> Any:
-        return fn(db, actor=actor(args), as_of=date_or_today(args.as_of, "as of"))
-
-    return run
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "install-defaults"): bind(install_default_templates),
     ("notify", "templates"): bind(list_templates),
@@ -193,16 +193,19 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "cancel"): bind(cancel_notification),
     ("notify", "queue"): _queue,
     ("notify", "invoice-issued"): bind(queue_invoice_issued),
-    ("notify", "dunning"): _reminders(run_dunning),
-    ("notify", "contract-reminders"): _reminders(run_contract_reminders),
-    ("notify", "policy-reminders"): _reminders(run_policy_reminders),
-    ("notify", "tender-reminders"): _reminders(run_tender_reminders),
-    ("notify", "ops-reminders"): _reminders(run_ops_reminders),
-    ("notify", "credit-reminders"): _reminders(run_credit_reminders),
-    ("notify", "audit-reminders"): _reminders(run_audit_reminders),
-    ("notify", "portal-reminders"): _reminders(run_portal_reminders),
-    ("notify", "checklist-reminders"): _reminders(run_checklist_reminders),
-    ("notify", "hp-reminders"): _reminders(run_hp_reminders),
+    ("notify", "dunning"): bind(run_dunning, today_dates=("as_of",)),
+    ("notify", "contract-reminders"): bind(run_contract_reminders, today_dates=("as_of",)),
+    ("notify", "policy-reminders"): bind(run_policy_reminders, today_dates=("as_of",)),
+    ("notify", "tender-reminders"): bind(run_tender_reminders, today_dates=("as_of",)),
+    ("notify", "ops-reminders"): bind(run_ops_reminders, today_dates=("as_of",)),
+    ("notify", "credit-reminders"): bind(run_credit_reminders, today_dates=("as_of",)),
+    ("notify", "audit-reminders"): bind(run_audit_reminders, today_dates=("as_of",)),
+    ("notify", "portal-reminders"): bind(run_portal_reminders, today_dates=("as_of",)),
+    ("notify", "checklist-reminders"): bind(run_checklist_reminders, today_dates=("as_of",)),
+    ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),
+    ("notify", "capacity-reminders"): bind(run_capacity_reminders, today_dates=("as_of",)),
+    ("notify", "dispute-reminders"): bind(run_dispute_reminders, today_dates=("as_of",)),
+    ("notify", "hp-reminders"): bind(run_hp_reminders, today_dates=("as_of",)),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     ("notify", "preferences"): bind(
         set_contact_preferences,

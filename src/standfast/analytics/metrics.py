@@ -53,11 +53,14 @@ from standfast.analytics.metrics_operations import (
     webhooks_section,
 )
 from standfast.analytics.metrics_yard import (
+    capacity_section,
     checklists_section,
+    disputes_section,
     fleet_section,
     optimisation_section,
     portal_section,
     requests_section,
+    scaffold_tags_section,
     simulation_section,
     testing_section,
     training_section,
@@ -440,6 +443,9 @@ _SECTION_BUILDERS = (
     ("optimisation", optimisation_section),
     ("checklists", checklists_section),
     ("portal", portal_section),
+    ("scaffold_tags", scaffold_tags_section),
+    ("capacity", capacity_section),
+    ("disputes", disputes_section),
 )
 
 

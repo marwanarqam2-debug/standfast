@@ -18,6 +18,8 @@ _TABLES = frozenset(
     {
         "assets",
         "budgets",
+        "capacity_plans",
+        "disputes",
         "call_off_orders",
         "checklist_inspections",
         "compliance_obligations",
@@ -47,6 +49,7 @@ _TABLES = frozenset(
         "repair_orders",
         "risk_assessments",
         "route_plans",
+        "scaffold_tags",
         "service_requests",
         "simulation_scenarios",
         "snags",

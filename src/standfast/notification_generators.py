@@ -10,7 +10,9 @@ reason*, never silently dropped.
 Dunning stages are 7, 14 and 30 days past the invoice due date: an
 invoice 20 days overdue queues the 7- and 14-day reminders it
 missed (each is a distinct stage of record), and re-running queues
-nothing new.
+nothing new. An invoice with an open or under-review dispute is
+paused -- not chased for contested money -- and counted in the
+result as ``paused_disputed``.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from standfast.disputes import open_dispute_invoice_ids
 from standfast.errors import NotFoundError, StateError
 from standfast.money import format_money
 from standfast.notifications import (
@@ -282,6 +285,7 @@ def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
 def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
     """Queue overdue reminders at the 7/14/30-day stages."""
     with db.read() as conn:
+        disputed = open_dispute_invoice_ids(conn)
         invoices = fetch_all(
             conn,
             "SELECT i.*, c.name AS customer_name,"
@@ -295,9 +299,13 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
             (as_of.isoformat(),),
         )
     items: list[Row] = []
+    paused_disputed = 0
     for invoice in invoices:
         balance = int(invoice["balance_cents"])
         if balance <= 0:
+            continue
+        if int(invoice["id"]) in disputed:
+            paused_disputed += 1
             continue
         days_overdue = (as_of - date.fromisoformat(str(invoice["due_on"]))).days
         for stage in DUNNING_STAGES_DAYS:
@@ -323,7 +331,7 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
         actor=actor,
         as_of=as_of,
         items=items,
-        extra={"stages_days": list(DUNNING_STAGES_DAYS)},
+        extra={"stages_days": list(DUNNING_STAGES_DAYS), "paused_disputed": paused_disputed},
     )
 
 

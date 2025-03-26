@@ -160,6 +160,12 @@ SETTINGS: tuple[Setting, ...] = (
         (0, 365),
     ),
     _int(
+        "tags.amber_due_within_days",
+        2,
+        "inspection due within this many days makes a scaffold tag amber",
+        (0, 7),
+    ),
+    _int(
         "webhooks.default_max_attempts",
         5,
         "delivery attempts before a webhook event dead-letters",

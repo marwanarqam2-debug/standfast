@@ -5,11 +5,11 @@ from __future__ import annotations
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
     date_or_today,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -93,20 +93,9 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("environment", "stream-add"): lambda db, args, actor: create_stream(
-        db,
-        actor=actor(args),
-        code=args.code,
-        name=args.name,
-        category=args.category,
-        hazardous=args.hazardous,
-        recyclable=args.recyclable,
-        notes=args.notes,
-    ),
-    ("environment", "streams"): lambda db, args, actor: list_streams(db, status=args.status),
-    ("environment", "stream-status"): lambda db, args, actor: set_stream_status(
-        db, actor=actor(args), code=args.code, status=args.status
-    ),
+    ("environment", "stream-add"): bind(create_stream),
+    ("environment", "streams"): bind(list_streams),
+    ("environment", "stream-status"): bind(set_stream_status),
     ("environment", "consign"): lambda db, args, actor: record_consignment(
         db,
         actor=actor(args),
@@ -123,38 +112,18 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         cost_cents=parse_money(args.cost, field="consignment cost"),
         notes=args.notes,
     ),
-    ("environment", "consignments"): lambda db, args, actor: list_consignments(
-        db,
-        stream_code=args.stream,
-        status=args.status,
-        from_date=optional_date(args.from_date, "from"),
-        to_date=optional_date(args.to_date, "to"),
+    ("environment", "consignments"): bind(
+        list_consignments,
+        dates=("from_date", "to_date"),
+        rename={"stream_code": "stream"},
     ),
-    ("environment", "consignment"): lambda db, args, actor: get_consignment(
-        db, args.consignment_id
+    ("environment", "consignment"): bind(get_consignment),
+    ("environment", "void"): bind(
+        void_consignment, today_dates=("voided_on",), rename={"voided_on": "on"}
     ),
-    ("environment", "void"): lambda db, args, actor: void_consignment(
-        db,
-        actor=actor(args),
-        consignment_id=args.consignment_id,
-        voided_on=date_or_today(args.on, "on"),
-        reason=args.reason,
-    ),
-    ("report", "waste-summary"): lambda db, args, actor: waste_summary(
-        db,
-        from_date=optional_date(args.from_date, "from"),
-        to_date=optional_date(args.to_date, "to"),
-    ),
-    ("report", "waste-monthly"): lambda db, args, actor: waste_monthly(
-        db,
-        from_date=optional_date(args.from_date, "from"),
-        to_date=optional_date(args.to_date, "to"),
-    ),
-    ("report", "carbon"): lambda db, args, actor: carbon_report(
-        db,
-        from_date=optional_date(args.from_date, "from"),
-        to_date=optional_date(args.to_date, "to"),
-    ),
+    ("report", "waste-summary"): bind(waste_summary, dates=("from_date", "to_date")),
+    ("report", "waste-monthly"): bind(waste_monthly, dates=("from_date", "to_date")),
+    ("report", "carbon"): bind(carbon_report, dates=("from_date", "to_date")),
 }
 
 

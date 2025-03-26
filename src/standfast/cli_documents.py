@@ -28,6 +28,7 @@ from standfast.documents.commercial import (
 )
 from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
+from standfast.documents.dispute import dispute_document
 from standfast.documents.handover_pack import handover_pack_document
 from standfast.documents.operations import (
     cross_hire_note_document,
@@ -38,6 +39,7 @@ from standfast.documents.operations import (
     transfer_note_document,
 )
 from standfast.documents.payslip import payslip_document
+from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
 from standfast.store import Database
@@ -114,6 +116,20 @@ _BUILDERS = (
         simulation_summary_document,
         "issued_on",
         "what-if simulation run summary (projection)",
+    ),
+    (
+        "scaffold-tag",
+        "tag_id",
+        scaffold_tag_document,
+        "issued_on",
+        "scaffold tag card with assessment history",
+    ),
+    (
+        "dispute",
+        "dispute_id",
+        dispute_document,
+        "issued_on",
+        "dispute record with evidence trail",
     ),
     (
         "handover-pack",

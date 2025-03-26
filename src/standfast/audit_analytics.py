@@ -29,6 +29,9 @@ SEGREGATION_PAIRS: tuple[tuple[str, str, str, bool], ...] = (
     ("pay_run", "payroll.pay_run_create", "payroll.pay_run_approve", True),
     ("journal_period", "journal.period_lock", "journal.period_unlock", True),
     ("permit", "permit.create", "permit.approve", False),
+    ("dispute", "dispute.open", "dispute.resolved_credit", True),
+    ("dispute", "dispute.open", "dispute.resolved_writeoff", True),
+    ("dispute", "dispute.open", "dispute.rejected", True),
 )
 
 

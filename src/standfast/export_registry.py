@@ -6,7 +6,8 @@ every entity; a future exception must extend the spec format, not
 sneak in a second registry). Identifiers come only from this fixed
 registry, never from input, so interpolating them into SQL is safe;
 values are never interpolated at all. Adding an entity is one entry
-here plus, when it nests under a parent, one ``NESTED`` entry.
+here plus, when it nests under a parent, one ``NESTED`` entry in
+:mod:`standfast.export_nested`.
 """
 
 from __future__ import annotations
@@ -429,6 +430,25 @@ _ENTITY_SPEC: dict[str, str] = {
         "id pack_id generated_on period_from period_to document_reference "
         "manifest_sha256 section_counts generated_by generated_at"
     ),
+    "scaffold_tags": (
+        "id reference hire_id site_id label status current_kind current_reason "
+        "issued_on issued_by retired_on retired_by retire_reason created_at"
+    ),
+    "scaffold_tag_history": "id tag_id kind reason assessed_on assessed_by created_at",
+    "capacity_plans": (
+        "id reference name status as_of horizon_weeks growth_bp notes "
+        "created_by created_at applied_by applied_at"
+    ),
+    "capacity_plan_lines": (
+        "id plan_id yard_id location_id capacity_units current_units "
+        "projected_units overflow_units utilisation_bp"
+    ),
+    "disputes": (
+        "id reference customer_id invoice_id hire_id amount_cents reason "
+        "status opened_on opened_by created_at resolved_on resolved_by "
+        "resolution_notes credit_note_id"
+    ),
+    "dispute_evidence": "id dispute_id kind body recorded_by recorded_at",
 }
 
 # entity -> (table, columns in export order)
@@ -437,48 +457,3 @@ ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 EXPORT_ENTITIES: tuple[str, ...] = tuple(ENTITY_COLUMNS)
-
-# Parent entity -> (child entity, foreign key on the child, JSON key).
-NESTED: dict[str, tuple[str, str, str]] = {
-    "hires": ("hire_lines", "hire_id", "lines"),
-    "invoices": ("invoice_lines", "invoice_id", "lines"),
-    "quotes": ("quote_lines", "quote_id", "lines"),
-    "crews": ("crew_members", "crew_id", "members"),
-    "price_lists": ("price_list_items", "price_list_id", "items"),
-    "timesheets": ("timesheet_entries", "timesheet_id", "entries"),
-    "transfer_orders": ("transfer_order_lines", "transfer_order_id", "lines"),
-    "contracts": ("contract_rebate_tiers", "contract_id", "rebate_tiers"),
-    "call_off_orders": ("call_off_lines", "call_off_order_id", "lines"),
-    "assets": ("depreciation_entries", "asset_id", "entries"),
-    "insurance_policies": ("insurance_claims", "policy_id", "claims"),
-    "subcontractors": ("subcontractor_work_orders", "subcontractor_id", "work_orders"),
-    "route_plans": ("route_stops", "route_plan_id", "stops"),
-    "toolbox_talks": ("toolbox_attendees", "talk_id", "attendees"),
-    "budgets": ("budget_lines", "budget_id", "lines"),
-    "tenders": ("tender_checklist_items", "tender_id", "checklist"),
-    "kits": ("kit_items", "kit_id", "items"),
-    "tagged_units": ("scan_events", "tagged_unit_id", "scan_events"),
-    "hp_agreements": ("hp_lines", "agreement_id", "lines"),
-    "waste_streams": ("waste_consignments", "stream_id", "consignments"),
-    "intake_batches": ("intake_orders", "batch_id", "orders"),
-    "intake_orders": ("intake_order_lines", "order_id", "lines"),
-    "kpi_snapshots": ("kpi_snapshot_values", "snapshot_id", "values"),
-    "report_definitions": ("report_definition_history", "definition_id", "history"),
-    "webhook_subscriptions": ("webhook_events", "subscription_id", "events"),
-    "webhook_events": ("webhook_attempts", "event_id", "attempts"),
-    "training_courses": ("training_sessions", "course_id", "sessions"),
-    "training_sessions": ("training_bookings", "session_id", "bookings"),
-    "journal_entries": ("journal_lines", "entry_id", "lines"),
-    "pay_runs": ("pay_run_lines", "pay_run_id", "lines"),
-    "erection_plans": ("erection_steps", "plan_id", "steps"),
-    "vehicle_inspections": ("vehicle_defects", "inspection_id", "defects"),
-    "simulation_scenarios": ("simulation_purchases", "scenario_id", "purchases"),
-    "optimisation_runs": ("optimisation_lines", "run_id", "lines"),
-    "checklist_templates": ("checklist_items", "template_id", "items"),
-    "checklist_inspections": ("checklist_results", "checklist_inspection_id", "results"),
-    "portal_packs": ("portal_pack_generations", "pack_id", "generations"),
-}
-
-TOP_LEVEL_ENTITIES: tuple[str, ...] = tuple(
-    entity for entity in EXPORT_ENTITIES if entity not in {child for child, _, _ in NESTED.values()}
-)

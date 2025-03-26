@@ -1,5 +1,5 @@
 """Doctor checks for testing, fleet, requests, simulation, audit,
-optimisation, checklists and portal packs.
+optimisation, checklists, portal packs, tags, capacity and disputes.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -105,7 +105,10 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "      AND b.action = 'risk_assessment.approve')"
         "  OR (a.action = 'sub_invoice.receive' AND b.action = 'sub_invoice.approve')"
         "  OR (a.action = 'payroll.pay_run_create'"
-        "      AND b.action = 'payroll.pay_run_approve'))"
+        "      AND b.action = 'payroll.pay_run_approve')"
+        "  OR (a.action = 'dispute.open'"
+        "      AND b.action IN ('dispute.resolved_credit',"
+        "                       'dispute.resolved_writeoff', 'dispute.rejected')))"
         " GROUP BY a.entity_type, a.entity_id, a.actor)",
         "no enforced segregation pair was performed by one actor",
         "{n} record(s) where one actor did both sides of a segregated pair",
@@ -129,6 +132,45 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "    WHERE r.checklist_inspection_id = ci.id AND r.item_id = i.id)))",
         "every completed checklist links an inspection and answered every item",
         "{n} completed checklist(s) missing an inspection or an answer",
+    ),
+    (
+        "scaffold_tag_history_current",
+        "SELECT COUNT(*) AS n FROM scaffold_tags t"
+        " WHERE NOT EXISTS (SELECT 1 FROM scaffold_tag_history h"
+        "  WHERE h.tag_id = t.id)"
+        " OR t.current_kind != (SELECT h.kind FROM scaffold_tag_history h"
+        "  WHERE h.tag_id = t.id ORDER BY h.assessed_on DESC, h.id DESC LIMIT 1)",
+        "every tag's colour matches its latest assessment",
+        "{n} scaffold tag(s) whose colour disagrees with their history",
+    ),
+    (
+        "capacity_line_arithmetic",
+        "SELECT COUNT(*) AS n FROM capacity_plan_lines l"
+        " JOIN capacity_plans p ON p.id = l.plan_id"
+        " WHERE l.overflow_units != CASE WHEN l.capacity_units = 0 THEN 0"
+        "   ELSE MAX(0, l.projected_units - l.capacity_units) END"
+        " OR (l.capacity_units = 0 AND l.utilisation_bp IS NOT NULL)"
+        " OR (l.capacity_units > 0 AND l.utilisation_bp"
+        "     != l.projected_units * 10000 / l.capacity_units)"
+        " OR l.projected_units < (l.current_units * (10000 + p.growth_bp)"
+        "     + 9999) / 10000"
+        " OR l.projected_units > (l.current_units * (10000 + p.growth_bp)"
+        "     + 9999) / 10000",
+        "every capacity line's projection, overflow and utilisation reconcile",
+        "{n} capacity line(s) whose arithmetic does not reconcile",
+    ),
+    (
+        "dispute_resolution_coherence",
+        "SELECT COUNT(*) AS n FROM disputes d"
+        " WHERE (d.status IN ('resolved_credit', 'resolved_writeoff', 'rejected')"
+        "        AND d.resolved_by = d.opened_by)"
+        " OR (d.status = 'withdrawn' AND d.resolved_by != d.opened_by)"
+        " OR (d.credit_note_id IS NOT NULL AND NOT EXISTS"
+        "     (SELECT 1 FROM credit_notes cn WHERE cn.id = d.credit_note_id"
+        "      AND cn.invoice_id = d.invoice_id"
+        "      AND cn.amount_cents = d.amount_cents))",
+        "every dispute resolution is segregated and credits reconcile",
+        "{n} dispute(s) with incoherent resolution or credit",
     ),
     (
         "portal_generation_manifests",

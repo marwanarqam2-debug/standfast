@@ -33,10 +33,10 @@ from standfast.catalogue import (
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -60,7 +60,6 @@ from standfast.hires import (
 )
 from standfast.money import parse_money
 from standfast.settings import default_payment_terms_days
-from standfast.validate import parse_date
 
 _CUSTOMER_ID: tuple[str, dict[str, Any]] = id_arg("customer_id")
 _HIRE_ID: tuple[str, dict[str, Any]] = id_arg("hire_id")
@@ -274,8 +273,22 @@ _HIRE_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def _optional_money(value: str | None, field: str) -> int | None:
-    return parse_money(value, field=field) if value is not None else None
+def _create_customer(db: Any, args: Any, actor: Any) -> Any:
+    return create_customer(
+        db,
+        actor=actor(args),
+        name=args.name,
+        contact_name=args.contact_name,
+        email=args.email,
+        phone=args.phone,
+        address=args.address,
+        credit_limit_cents=parse_money(args.credit_limit, field="credit limit"),
+        payment_terms_days=(
+            args.payment_terms_days
+            if args.payment_terms_days is not None
+            else default_payment_terms_days(db)
+        ),
+    )
 
 
 def _remove_line(db: Any, args: Any, actor: Any) -> Any:
@@ -314,157 +327,74 @@ def _hire_quote(db: Any, args: Any, actor: Any) -> Any:
     }
 
 
-def _hire_action(fn: Any) -> Handler:
-    def run(db: Any, args: Any, actor: Any) -> Any:
-        return fn(db, actor=actor(args), hire_id=args.hire_id)
-
-    return run
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("customer", "add"): lambda db, args, actor: create_customer(
-        db,
-        actor=actor(args),
-        name=args.name,
-        contact_name=args.contact_name,
-        email=args.email,
-        phone=args.phone,
-        address=args.address,
-        credit_limit_cents=parse_money(args.credit_limit, field="credit limit"),
-        payment_terms_days=(
-            args.payment_terms_days
-            if args.payment_terms_days is not None
-            else default_payment_terms_days(db)
-        ),
+    ("customer", "add"): _create_customer,
+    ("customer", "list"): bind(list_customers),
+    ("customer", "show"): bind(get_customer),
+    ("customer", "update"): bind(
+        update_customer,
+        optional_money_params=("credit_limit_cents",),
+        rename={"credit_limit_cents": "credit_limit"},
     ),
-    ("customer", "list"): lambda db, args, actor: list_customers(db, status=args.status),
-    ("customer", "show"): lambda db, args, actor: get_customer(db, args.customer_id),
-    ("customer", "update"): lambda db, args, actor: update_customer(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        name=args.name,
-        contact_name=args.contact_name,
-        email=args.email,
-        phone=args.phone,
-        address=args.address,
-        credit_limit_cents=_optional_money(args.credit_limit, "credit limit"),
-        payment_terms_days=args.payment_terms_days,
+    ("customer", "status"): bind(set_customer_status),
+    ("site", "add"): bind(create_site),
+    ("site", "list"): bind(list_sites),
+    ("component", "add"): bind(
+        create_component,
+        money=("weekly_hire_rate_cents", "replacement_cost_cents"),
+        rename={
+            "stock_total": "stock",
+            "weekly_hire_rate_cents": "weekly_rate",
+            "replacement_cost_cents": "replacement_cost",
+        },
     ),
-    ("customer", "status"): lambda db, args, actor: set_customer_status(
-        db, actor=actor(args), customer_id=args.customer_id, status=args.status
+    ("component", "list"): bind(list_components),
+    ("component", "show"): bind(get_component),
+    ("component", "adjust"): bind(adjust_stock),
+    ("component", "repair"): bind(repair_stock),
+    ("component", "update"): bind(
+        update_component,
+        optional_money_params=("weekly_hire_rate_cents", "replacement_cost_cents"),
+        rename={
+            "weekly_hire_rate_cents": "weekly_rate",
+            "replacement_cost_cents": "replacement_cost",
+        },
     ),
-    ("site", "add"): lambda db, args, actor: create_site(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        name=args.name,
-        address=args.address,
-        access_notes=args.access_notes,
+    ("component", "status"): bind(set_component_status),
+    ("component", "reorder-point"): bind(set_reorder_point, rename={"reorder_point": "quantity"}),
+    ("stock", "list"): bind(stock_report),
+    ("stock", "low"): bind(low_stock),
+    ("hire", "create"): bind(
+        create_hire,
+        required_dates=("start_date", "expected_end_date"),
+        money=("deposit_cents",),
+        rename={
+            "start_date": "start",
+            "expected_end_date": "expected_end",
+            "deposit_cents": "deposit",
+        },
     ),
-    ("site", "list"): lambda db, args, actor: list_sites(db, customer_id=args.customer_id),
-    ("component", "add"): lambda db, args, actor: create_component(
-        db,
-        actor=actor(args),
-        sku=args.sku,
-        name=args.name,
-        category=args.category,
-        stock_total=args.stock,
-        weekly_hire_rate_cents=parse_money(args.weekly_rate, field="weekly rate"),
-        replacement_cost_cents=parse_money(args.replacement_cost, field="replacement cost"),
-        weight_grams=args.weight_grams,
-        volume_litres=args.volume_litres,
-        reorder_point=args.reorder_point,
-        description=args.description,
-    ),
-    ("component", "list"): lambda db, args, actor: list_components(db, category=args.category),
-    ("component", "show"): lambda db, args, actor: get_component(db, args.sku),
-    ("component", "adjust"): lambda db, args, actor: adjust_stock(
-        db, actor=actor(args), sku=args.sku, delta=args.delta, reason=args.reason
-    ),
-    ("component", "repair"): lambda db, args, actor: repair_stock(
-        db, actor=actor(args), sku=args.sku, quantity=args.quantity
-    ),
-    ("component", "update"): lambda db, args, actor: update_component(
-        db,
-        actor=actor(args),
-        sku=args.sku,
-        name=args.name,
-        category=args.category,
-        description=args.description,
-        weekly_hire_rate_cents=_optional_money(args.weekly_rate, "weekly rate"),
-        replacement_cost_cents=_optional_money(args.replacement_cost, "replacement cost"),
-        weight_grams=args.weight_grams,
-        volume_litres=args.volume_litres,
-        reorder_point=args.reorder_point,
-    ),
-    ("component", "status"): lambda db, args, actor: set_component_status(
-        db, actor=actor(args), sku=args.sku, status=args.status
-    ),
-    ("component", "reorder-point"): lambda db, args, actor: set_reorder_point(
-        db, actor=actor(args), sku=args.sku, reorder_point=args.quantity
-    ),
-    ("stock", "list"): lambda db, args, actor: stock_report(db),
-    ("stock", "low"): lambda db, args, actor: low_stock(db, threshold=args.threshold),
-    ("hire", "create"): lambda db, args, actor: create_hire(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        site_id=args.site_id,
-        start_date=parse_date(args.start, field="start date"),
-        expected_end_date=parse_date(args.expected_end, field="expected end date"),
-        deposit_cents=parse_money(args.deposit, field="deposit"),
-        notes=args.notes,
-        contract_id=args.contract_id,
-    ),
-    ("hire", "add-line"): lambda db, args, actor: add_line(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        sku=args.sku,
-        quantity=args.quantity,
-        weekly_rate_cents=_optional_money(args.weekly_rate, "weekly rate"),
+    ("hire", "add-line"): bind(
+        add_line,
+        optional_money_params=("weekly_rate_cents",),
+        rename={"weekly_rate_cents": "weekly_rate"},
     ),
     ("hire", "remove-line"): _remove_line,
-    ("hire", "show"): lambda db, args, actor: get_hire(db, args.hire_id),
-    ("hire", "list"): lambda db, args, actor: list_hires(
-        db, status=args.status, customer_id=args.customer_id
+    ("hire", "show"): bind(get_hire),
+    ("hire", "list"): bind(list_hires),
+    ("hire", "reserve"): bind(reserve_hire),
+    ("hire", "dispatch"): bind(dispatch_hire),
+    ("hire", "cancel"): bind(cancel_hire),
+    ("hire", "close"): bind(close_hire),
+    ("hire", "return"): bind(return_items, dates=("return_date",), rename={"return_date": "date"}),
+    ("hire", "extend"): bind(
+        extend_hire,
+        required_dates=("new_expected_end",),
+        rename={"new_expected_end": "expected_end"},
     ),
-    ("hire", "reserve"): _hire_action(reserve_hire),
-    ("hire", "dispatch"): _hire_action(dispatch_hire),
-    ("hire", "cancel"): _hire_action(cancel_hire),
-    ("hire", "close"): _hire_action(close_hire),
-    ("hire", "return"): lambda db, args, actor: return_items(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        sku=args.sku,
-        returned=args.returned,
-        damaged=args.damaged,
-        lost=args.lost,
-        return_date=optional_date(args.date, "return date"),
-    ),
-    ("hire", "extend"): lambda db, args, actor: extend_hire(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        new_expected_end=parse_date(args.expected_end, field="expected end date"),
-        reason=args.reason,
-    ),
-    ("hire", "vary-line"): lambda db, args, actor: vary_line_quantity(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        sku=args.sku,
-        quantity=args.quantity,
-        reason=args.reason,
-    ),
-    ("hire", "early-credit"): lambda db, args, actor: early_offhire_credit(
-        db,
-        hire_id=args.hire_id,
-        actual_end=parse_date(args.actual_end, field="actual end date"),
-    ),
-    ("hire", "variations"): lambda db, args, actor: variation_history(db, hire_id=args.hire_id),
+    ("hire", "vary-line"): bind(vary_line_quantity),
+    ("hire", "early-credit"): bind(early_offhire_credit, required_dates=("actual_end",)),
+    ("hire", "variations"): bind(variation_history),
     ("hire", "quote"): _hire_quote,
 }
 

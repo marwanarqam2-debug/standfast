@@ -402,6 +402,18 @@ def get_hire(db: Database, hire_id: int) -> Row:
             conn, "SELECT name FROM customers WHERE id = ?", (hire["customer_id"],)
         )
         hire["customer_name"] = customer["name"] if customer else None
+        hire["scaffold_tags"] = fetch_all(
+            conn,
+            "SELECT id, reference, label, status, current_kind, current_reason"
+            " FROM scaffold_tags WHERE hire_id = ? ORDER BY id",
+            (hire_id,),
+        )
+        hire["open_disputes"] = fetch_all(
+            conn,
+            "SELECT id, reference, amount_cents, status, opened_on FROM disputes"
+            " WHERE hire_id = ? AND status IN ('open', 'under_review') ORDER BY id",
+            (hire_id,),
+        )
         hire["kit_applications"] = fetch_all(
             conn,
             "SELECT a.*, k.code AS kit_code FROM hire_kit_applications a"

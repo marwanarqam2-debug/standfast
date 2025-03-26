@@ -207,6 +207,27 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "is record-only and sends nothing.\n\n{company_name}",
     ),
     _email(
+        "tag_red",
+        "RED scaffold tag {tag_reference} on hire {hire_reference}",
+        "Tag {tag_reference} ({tag_label}) on hire {hire_reference} is red: "
+        "{reason}. The scaffold is do-not-use until a reassessment clears "
+        "it.\n\n{company_name}",
+    ),
+    _email(
+        "capacity_overflow",
+        "Capacity plan {plan_reference} projects overflow",
+        "Draft capacity plan {plan_reference} ({plan_name}) projects "
+        "{overflow_units} units of overflow. Review its rebalancing "
+        "suggestions or archive it.\n\n{company_name}",
+    ),
+    _email(
+        "dispute_ageing",
+        "Dispute {dispute_reference} open {age_days} days",
+        "Dispute {dispute_reference} for {customer_name} ({amount}) opened "
+        "on {opened_on} is still unresolved after {age_days} days. Dunning "
+        "for its invoice is paused while it is open.\n\n{company_name}",
+    ),
+    _email(
         "checklist_stale",
         "Checklist {checklist_reference} still in progress",
         "Checklist {checklist_reference} for hire {hire_reference} was "

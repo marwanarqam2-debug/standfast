@@ -6,6 +6,53 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.26.0] - 2023-12-26
+
+### Added
+
+- Scaffold tags (migration 45): green/amber/red cards per hire
+  structure whose colour is derived from the latest statutory
+  inspection and open defects, never chosen; assessment history
+  is append-only, recording an inspection or resolving a defect
+  reassesses active tags in the same transaction, and an active
+  red tag refuses erect/deliver/collect job starts
+  (`scaffold_tag_red`) while inspect/repair/dismantle still run.
+  Tag document, red-tag reminders, configured amber window
+  (`tags.amber_due_within_days`). See docs/tags.md.
+- Yard capacity planning (migration 46): stored plans snapshot
+  every active location and project stock by a stated growth
+  assumption with exact ceiling arithmetic; overflow and
+  utilisation per line (uncapped locations report `null`
+  utilisation), rebalancing suggestions into other yards'
+  headroom, applying creates draft transfers exactly once, and
+  plans compare line by line. See docs/capacity.md.
+- Customer disputes (migration 47): exact contested amounts
+  against invoices or hires with an append-only evidence log;
+  dunning pauses while a dispute is open or under review and
+  counts what it paused; resolution is segregated, credit and
+  write-off issue a credit note for the disputed amount,
+  rejection resumes dunning including missed stages. Ageing
+  buckets, outcome summary with uphold rate, dispute document.
+  See docs/disputes.md.
+- Export entities for tags, capacity and disputes (120); doctor
+  checks for tag history, capacity arithmetic and dispute
+  resolution coherence (65); metrics sections and KPIs for red
+  tags, draft overflow and open dispute cents (38); notification
+  templates and reminders for red tags, capacity overflow and
+  dispute ageing (30); API methods `tag.*`, `capacity.*` and
+  `dispute.*`; dispute pairs in audit segregation reporting;
+  tags and open disputes on `hire show`.
+
+### Changed
+
+- CLI handler tables consolidated onto `bind`: it now parses
+  decimal money to integer cents and ISO datetimes as well as
+  dates, and the core, ops, assets, deliveries, incidents,
+  transfers, cross-hire, environment, quotes, contracts, credit,
+  KPI, invoicing, notifications, maintenance, gate, forecasting
+  and workshop handler lambdas and helpers were deleted in
+  favour of declarations.
+
 ## [0.25.0] - 2023-12-26
 
 ### Added

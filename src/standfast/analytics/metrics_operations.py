@@ -79,6 +79,16 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "optimisation_runs": ("draft", "applied", "archived"),
     "checklist_inspections": ("in_progress", "completed", "abandoned"),
     "portal_packs": ("active", "paused", "archived"),
+    "scaffold_tags": ("active", "retired"),
+    "capacity_plans": ("draft", "applied", "archived"),
+    "disputes": (
+        "open",
+        "under_review",
+        "resolved_credit",
+        "resolved_writeoff",
+        "rejected",
+        "withdrawn",
+    ),
 }
 
 
