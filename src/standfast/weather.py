@@ -254,6 +254,7 @@ def weather_for_date(
             "breaches": [],
             "thresholds": limits,
             "record": None,
+            "exit_code": 1,
         }
     decorated = _decorate(row, limits)
     return {
@@ -265,4 +266,5 @@ def weather_for_date(
         "breaches": decorated["breaches"],
         "thresholds": limits,
         "record": decorated,
+        "exit_code": 1 if decorated["at_risk"] else 0,
     }

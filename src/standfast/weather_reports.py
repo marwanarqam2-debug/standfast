@@ -117,6 +117,7 @@ def job_weather_risk(db: Database, *, date_from: date, date_to: date) -> Row:
         "at_risk": sum(1 for row in rows if row["risk"] == "at_risk"),
         "unknown": sum(1 for row in rows if row["risk"] == "unknown"),
         "clear": sum(1 for row in rows if row["risk"] == "clear"),
+        "exit_code": 1 if any(row["risk"] in ("at_risk", "unknown") for row in rows) else 0,
     }
 
 
@@ -143,6 +144,7 @@ def postponement_suggestion(db: Database, *, job_id: int, horizon_days: int = 14
         "breaches": found,
         "thresholds": limits,
         "postponement": None,
+        "exit_code": 0 if record is not None and not found else 1,
     }
     if result["risk"] == "at_risk":
         result["postponement"] = _suggestion(
