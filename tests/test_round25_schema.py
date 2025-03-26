@@ -32,7 +32,7 @@ def test_upgrade_v41_to_current_keeps_data(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == MIGRATIONS[-1][0] == 48
+    assert db.initialise() == MIGRATIONS[-1][0] == 49
     with db.read() as read_conn:
         assert read_conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
         tables = {
@@ -49,7 +49,7 @@ def test_upgrade_v41_to_current_keeps_data(tmp_path: Path) -> None:
         "portal_packs",
         "portal_pack_generations",
     } <= tables
-    assert db.initialise() == 48
+    assert db.initialise() == 49
 
 
 def test_optimisation_checks(db: Database) -> None:
