@@ -215,7 +215,7 @@ def list_weather(
     return [_decorate(row, limits) for row in rows]
 
 
-def _active_for(
+def active_weather_record(
     conn: sqlite3.Connection, *, kind: str, on_date: date, site_id: int | None
 ) -> Row | None:
     """Site record beats general; neither means unknown, not safe."""
@@ -243,7 +243,7 @@ def weather_for_date(
     require_choice(kind, WEATHER_KINDS, field="weather kind")
     limits = thresholds(db)
     with db.read() as conn:
-        row = _active_for(conn, kind=kind, on_date=on_date, site_id=site_id)
+        row = active_weather_record(conn, kind=kind, on_date=on_date, site_id=site_id)
     if row is None:
         return {
             "valid_date": on_date.isoformat(),
