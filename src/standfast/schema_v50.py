@@ -89,4 +89,74 @@ CREATE TABLE disposal_bids (
     CHECK ((status = 'withdrawn') = (withdrawn_reason IS NOT NULL))
 );
 CREATE INDEX idx_disposal_bids_lot ON disposal_bids(lot_id, status, amount_cents);
+
+-- Widen the journal vocabulary for disposal derivation: two new
+-- system accounts and a new entry source type. Both tables are
+-- rebuilt with data copied across, following the v34 pattern.
+PRAGMA legacy_alter_table = ON;
+ALTER TABLE chart_of_accounts RENAME TO chart_of_accounts_pre_v50;
+PRAGMA legacy_alter_table = OFF;
+CREATE TABLE chart_of_accounts (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    account_type TEXT NOT NULL
+        CHECK (account_type IN ('asset', 'liability', 'equity',
+                                'revenue', 'expense')),
+    normal_balance TEXT NOT NULL
+        CHECK (normal_balance IN ('debit', 'credit')),
+    system_key TEXT UNIQUE
+        CHECK (system_key IS NULL OR system_key IN
+            ('cash', 'accounts_receivable', 'hp_receivable',
+             'fixed_assets', 'accumulated_depreciation',
+             'customer_deposits', 'tax_payable', 'wages_payable',
+             'deductions_payable', 'hire_revenue', 'interest_income',
+             'disposal_gain_loss', 'depreciation_expense',
+             'payroll_expense')),
+    status TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'archived')),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    archived_by TEXT,
+    archived_at TEXT,
+    CHECK ((status = 'archived') = (archived_at IS NOT NULL))
+);
+INSERT INTO chart_of_accounts (id, code, name, account_type,
+    normal_balance, system_key, status, created_by, created_at,
+    archived_by, archived_at)
+    SELECT id, code, name, account_type, normal_balance, system_key,
+           status, created_by, created_at, archived_by, archived_at
+    FROM chart_of_accounts_pre_v50;
+DROP TABLE chart_of_accounts_pre_v50;
+CREATE INDEX idx_accounts_type ON chart_of_accounts(account_type, status);
+
+PRAGMA legacy_alter_table = ON;
+ALTER TABLE journal_entries RENAME TO journal_entries_pre_v50;
+PRAGMA legacy_alter_table = OFF;
+CREATE TABLE journal_entries (
+    id INTEGER PRIMARY KEY,
+    reference TEXT NOT NULL UNIQUE,
+    entry_date TEXT NOT NULL,
+    source_type TEXT NOT NULL
+        CHECK (source_type IN ('invoice', 'invoice_void', 'payment',
+                               'credit_note', 'hp_agreement',
+                               'hp_payment', 'hp_settlement',
+                               'depreciation', 'pay_run', 'disposal_lot',
+                               'manual')),
+    source_id INTEGER,
+    source_key TEXT NOT NULL UNIQUE,
+    memo TEXT NOT NULL,
+    total_cents INTEGER NOT NULL CHECK (total_cents > 0),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    CHECK ((source_type = 'manual') = (source_id IS NULL))
+);
+INSERT INTO journal_entries (id, reference, entry_date, source_type,
+    source_id, source_key, memo, total_cents, created_by, created_at)
+    SELECT id, reference, entry_date, source_type, source_id,
+           source_key, memo, total_cents, created_by, created_at
+    FROM journal_entries_pre_v50;
+DROP TABLE journal_entries_pre_v50;
+CREATE INDEX idx_journal_date ON journal_entries(entry_date, id);
+CREATE INDEX idx_journal_source ON journal_entries(source_type, source_id);
 """

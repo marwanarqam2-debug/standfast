@@ -96,4 +96,4 @@ def test_archive_guards(db: Database) -> None:
     with pytest.raises(StateError):
         archive_account(db, actor="sam", account_id=int(extra["id"]))
     assert len(list_accounts(db, status="archived")) == 1
-    assert len(list_accounts(db, account_type="asset")) == 4
+    assert len(list_accounts(db, account_type="asset")) == 5

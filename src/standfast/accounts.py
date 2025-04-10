@@ -27,6 +27,7 @@ STANDARD_ACCOUNTS: tuple[tuple[str, str, str, str, str], ...] = (
     ("1000", "Cash and bank", "asset", "debit", "cash"),
     ("1100", "Accounts receivable", "asset", "debit", "accounts_receivable"),
     ("1110", "Hire-purchase receivable", "asset", "debit", "hp_receivable"),
+    ("1400", "Fixed assets at cost", "asset", "debit", "fixed_assets"),
     ("1500", "Accumulated depreciation", "asset", "credit", "accumulated_depreciation"),
     ("2000", "Customer deposits", "liability", "credit", "customer_deposits"),
     ("2100", "Tax payable", "liability", "credit", "tax_payable"),
@@ -34,6 +35,7 @@ STANDARD_ACCOUNTS: tuple[tuple[str, str, str, str, str], ...] = (
     ("2210", "Payroll deductions payable", "liability", "credit", "deductions_payable"),
     ("4000", "Hire revenue", "revenue", "credit", "hire_revenue"),
     ("4100", "Interest income", "revenue", "credit", "interest_income"),
+    ("4200", "Gain/loss on disposal", "revenue", "credit", "disposal_gain_loss"),
     ("5000", "Depreciation expense", "expense", "debit", "depreciation_expense"),
     ("5100", "Payroll expense", "expense", "debit", "payroll_expense"),
 )
