@@ -449,6 +449,37 @@ _ENTITY_SPEC: dict[str, str] = {
         "resolution_notes credit_note_id"
     ),
     "dispute_evidence": "id dispute_id kind body recorded_by recorded_at",
+    "weather_records": (
+        "id reference kind site_id valid_date condition wind_kmh gust_kmh "
+        "rain_mm temperature_c status source notes recorded_by created_at"
+    ),
+    "subcontractor_rates": (
+        "id subcontractor_id rate_kind description rate_cents valid_from "
+        "valid_to status created_by created_at"
+    ),
+    "subcontractor_capacity": (
+        "id subcontractor_id capacity_date crews_available notes recorded_by created_at updated_at"
+    ),
+    "subcontractor_defects": (
+        "id subcontractor_id work_order_id severity description status "
+        "raised_by raised_on resolved_by resolved_on resolution created_at"
+    ),
+    "disposal_lots": (
+        "id reference title status reserve_cents opens_on closes_on "
+        "created_by created_at awarded_bid_id awarded_by awarded_on "
+        "proceeds_cents book_value_cents cost_cents accumulated_cents "
+        "gain_loss_cents settled_on settled_by payment_reference "
+        "cancel_reason notes"
+    ),
+    "disposal_lot_items": (
+        "id lot_id asset_id component_id quantity description "
+        "book_value_cents cost_cents accumulated_cents "
+        "allocated_proceeds_cents created_at"
+    ),
+    "disposal_bids": (
+        "id lot_id bidder_name bidder_email amount_cents bid_on status "
+        "recorded_by created_at withdrawn_by withdrawn_reason"
+    ),
 }
 
 # entity -> (table, columns in export order)

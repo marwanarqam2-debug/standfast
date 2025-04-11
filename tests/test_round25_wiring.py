@@ -50,7 +50,7 @@ def seed(db: Database, actor: str) -> None:
 def test_export_includes_round25(db: Database, actor: str) -> None:
     seed(db, actor)
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 120
+    assert len(envelope["counts"]) == 127
     assert envelope["counts"]["optimisation_runs"] == 1
     assert envelope["counts"]["optimisation_lines"] >= 1
     assert envelope["counts"]["checklist_templates"] == 1
