@@ -131,3 +131,27 @@ def test_lost_time_report(db: Database, actor: str) -> None:
     assert report["observation_days"] == 2
     assert report["breach_observation_days"] == 1
     assert len(report["breach_observations"][0]["breaches"]) == 4
+
+
+def test_apply_postponement_moves_job(db: Database, actor: str) -> None:
+    from standfast.weather_reports import apply_postponement
+
+    job = _job(db, actor)
+    _forecast(db, actor, DAY, 70)
+    _forecast(db, actor, DAY + timedelta(days=3), 10)
+    moved = apply_postponement(db, actor=actor, job_id=int(job["id"]))
+    assert moved["scheduled_date"] == (DAY + timedelta(days=3)).isoformat()
+    assert moved["postponed_from"] == DAY.isoformat()
+    # now clear: applying again refuses rather than moving blindly
+    with pytest.raises(ValidationError):
+        apply_postponement(db, actor=actor, job_id=int(job["id"]))
+
+
+def test_apply_postponement_no_clear_date(db: Database, actor: str) -> None:
+    from standfast.weather_reports import apply_postponement
+
+    job = _job(db, actor)
+    _forecast(db, actor, DAY, 70)
+    with pytest.raises(ValidationError) as raised:
+        apply_postponement(db, actor=actor, job_id=int(job["id"]), horizon_days=2)
+    assert raised.value.code == "weather_no_clear_date"

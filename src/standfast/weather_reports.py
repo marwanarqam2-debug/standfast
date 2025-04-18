@@ -12,8 +12,10 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import NotFoundError, ValidationError
+from standfast.jobs import reschedule_job
 from standfast.site_snags import weather_delay_report
 from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.validate import require_actor
 from standfast.weather import HEIGHT_KINDS, active_weather_record, breaches, thresholds
 
 MAX_HORIZON_DAYS = 31
@@ -203,3 +205,44 @@ def weather_lost_time_report(db: Database, *, date_from: date, date_to: date) ->
             {str(row["valid_date"]) for row in forecasts if breaches(row, limits)}
         ),
     }
+
+
+def apply_postponement(db: Database, *, actor: str, job_id: int, horizon_days: int = 14) -> Row:
+    """Move an at-risk job to its suggested date, rechecking conflicts.
+
+    The suggestion is recomputed at apply time, never trusted
+    from an earlier report: if the forecast changed, the job
+    moves to the new first clear date or refuses with the reason.
+    Times, crew and vehicle carry over; ``reschedule_job``
+    rechecks diary conflicts and hire state.
+    """
+    actor = require_actor(actor)
+    suggestion = postponement_suggestion(db, job_id=job_id, horizon_days=horizon_days)
+    if suggestion["risk"] != "at_risk":
+        raise ValidationError(
+            f"job {suggestion['job_reference']} is {suggestion['risk']}, not at"
+            " risk; nothing to postpone",
+            code="weather_not_at_risk",
+        )
+    postponement = suggestion["postponement"]
+    if not postponement or postponement["action"] != "postpone_to":
+        raise ValidationError(
+            f"no forecast inside the thresholds in the next {horizon_days} days;"
+            " the job stays where it is",
+            code="weather_no_clear_date",
+        )
+    with db.read() as conn:
+        job = fetch_one(conn, "SELECT * FROM jobs WHERE id = ?", (job_id,))
+    assert job is not None  # postponement_suggestion proved it exists
+    moved = reschedule_job(
+        db,
+        actor=actor,
+        job_id=job_id,
+        scheduled_date=date.fromisoformat(str(postponement["date"])),
+        start_time=str(job["start_time"]),
+        end_time=str(job["end_time"]),
+    )
+    moved["postponed_from"] = suggestion["scheduled_date"]
+    moved["postponement"] = postponement
+    moved["breaches"] = suggestion["breaches"]
+    return moved
