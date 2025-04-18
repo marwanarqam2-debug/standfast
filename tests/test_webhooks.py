@@ -129,3 +129,12 @@ def test_default_max_attempts_from_setting(db: Database, actor: str) -> None:
     assert row["max_attempts"] == 3
     explicit = subscribe(db, actor, name="other", max_attempts=7)
     assert explicit["max_attempts"] == 7
+
+
+def test_round27_event_types_subscribable(db: Database, actor: str) -> None:
+    from standfast.webhooks import EVENT_TYPES, SUBSCRIBABLE_EVENT_TYPES
+
+    assert EVENT_TYPES["disposal.award"] == "disposal_lot.awarded"
+    assert "weather.recorded" in SUBSCRIBABLE_EVENT_TYPES
+    row = subscribe(db, actor, event_types=["disposal_lot.settled"])
+    assert row["event_types"] == ["disposal_lot.settled"]
