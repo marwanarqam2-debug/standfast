@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.subcontractor_work import issue_work_order
 from standfast.subcontractors import _subcontractor_row
 from standfast.validate import (
     choice_or_none,
@@ -483,3 +484,63 @@ def capacity_horizon(db: Database, *, as_of: date, days: int = 14) -> Row:
     if not 1 <= days <= 93:
         raise ValidationError("horizon must be 1-93 days", code="sub_capacity_range")
     return capacity_calendar(db, date_from=as_of, date_to=as_of + timedelta(days=days - 1))
+
+
+def issue_from_rate(
+    db: Database,
+    *,
+    actor: str,
+    subcontractor_id: int,
+    rate_kind: str,
+    description: str,
+    quantity: int,
+    scheduled_date: date,
+    hire_id: int | None = None,
+    job_id: int | None = None,
+    work_description: str | None = None,
+) -> Row:
+    """Issue a work order priced from the framework rate.
+
+    The agreed price is rate x quantity, exact cents, frozen on
+    the order like any other agreed price; the rate it came from
+    is named in the description and audit detail so the three-way
+    match can be explained later. No covering rate refuses --
+    a guessed price is worse than no order.
+    """
+    actor = require_actor(actor)
+    if isinstance(quantity, bool) or not 1 <= quantity <= 1000:
+        raise ValidationError(
+            f"quantity must be 1-1000, not {quantity}", code="sub_rate_quantity_invalid"
+        )
+    lookup = rate_lookup(
+        db,
+        subcontractor_id=subcontractor_id,
+        rate_kind=rate_kind,
+        on_date=scheduled_date,
+        description=description,
+    )
+    if not lookup["found"]:
+        raise StateError(
+            f"no active {rate_kind} framework rate {description!r} covers"
+            f" {scheduled_date.isoformat()} for subcontractor {subcontractor_id}",
+            code="sub_rate_not_found",
+        )
+    rate = lookup["rates"][0]
+    agreed = int(rate["rate_cents"]) * quantity
+    label = work_description or description
+    order = issue_work_order(
+        db,
+        actor=actor,
+        subcontractor_id=subcontractor_id,
+        description=(
+            f"{label} ({quantity} x {rate_kind} rate {description!r} at {rate['rate_cents']} cents)"
+        ),
+        agreed_price_cents=agreed,
+        scheduled_date=scheduled_date,
+        hire_id=hire_id,
+        job_id=job_id,
+    )
+    order["framework_rate_id"] = int(rate["id"])
+    order["framework_rate_cents"] = int(rate["rate_cents"])
+    order["quantity"] = quantity
+    return order

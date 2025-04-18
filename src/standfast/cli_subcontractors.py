@@ -21,6 +21,7 @@ from standfast.subcontractor_depth import (
     RATE_STATUSES,
     add_rate,
     capacity_calendar,
+    issue_from_rate,
     list_defects,
     list_rates,
     raise_defect,
@@ -193,6 +194,20 @@ _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
             ("--severity", {"choices": list(DEFECT_SEVERITIES)}),
         ),
     ),
+    (
+        "issue-from-rate",
+        "issue a work order priced from the framework rate",
+        (
+            int_arg("--subcontractor-id", required=True),
+            ("--rate-kind", {"choices": list(RATE_KINDS), "required": True}),
+            text_arg("--description", required=True),
+            int_arg("--quantity", required=True),
+            ("--scheduled-date", {"required": True, "help": "ISO YYYY-MM-DD"}),
+            int_arg("--hire-id"),
+            int_arg("--job-id"),
+            text_arg("--work-description"),
+        ),
+    ),
     ("scorecard", "performance scorecard for one firm", (id_arg("subcontractor_id"),)),
     ("preferred", "preferred suppliers ranked by score", (text_arg("--trade"),)),
 )
@@ -345,6 +360,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "defect-raise"): bind(raise_defect, required_dates=("raised_on",)),
     ("subcontractor", "defect-resolve"): bind(resolve_defect, required_dates=("resolved_on",)),
     ("subcontractor", "defects"): bind(list_defects),
+    ("subcontractor", "issue-from-rate"): bind(issue_from_rate, required_dates=("scheduled_date",)),
     ("subcontractor", "scorecard"): bind(subcontractor_scorecard),
     ("subcontractor", "preferred"): bind(preferred_suppliers),
     ("work-order", "issue"): lambda db, args, actor: issue_work_order(

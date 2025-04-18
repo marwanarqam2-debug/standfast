@@ -197,3 +197,43 @@ def test_defects_raise_and_resolve(db: Database, actor: str) -> None:
             resolved_on=date(2026, 12, 31),
             resolution="again",
         )
+
+
+def test_issue_from_framework_rate(db: Database, actor: str) -> None:
+    from standfast.subcontractor_depth import issue_from_rate
+
+    sub_id, hire_id = seed(db, actor)
+    add_rate(
+        db,
+        actor=actor,
+        subcontractor_id=sub_id,
+        rate_kind="day",
+        description="two-person crew",
+        rate_cents=45_000,
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 12, 31),
+    )
+    order = issue_from_rate(
+        db,
+        actor=actor,
+        subcontractor_id=sub_id,
+        rate_kind="day",
+        description="two-person crew",
+        quantity=3,
+        scheduled_date=DAY,
+        hire_id=hire_id,
+    )
+    assert order["agreed_price_cents"] == 135_000
+    assert order["framework_rate_cents"] == 45_000
+    assert "two-person crew" in order["description"]
+    with pytest.raises(StateError):
+        issue_from_rate(
+            db,
+            actor=actor,
+            subcontractor_id=sub_id,
+            rate_kind="day",
+            description="two-person crew",
+            quantity=1,
+            scheduled_date=date(2027, 2, 1),
+            hire_id=hire_id,
+        )
