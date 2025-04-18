@@ -28,6 +28,7 @@ from standfast.documents.commercial import (
 )
 from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
+from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.handover_pack import handover_pack_document
 from standfast.documents.operations import (
@@ -130,6 +131,13 @@ _BUILDERS = (
         dispute_document,
         "issued_on",
         "dispute record with evidence trail",
+    ),
+    (
+        "disposal-lot",
+        "lot_id",
+        disposal_lot_document,
+        "issued_on",
+        "disposal lot catalogue and sale record",
     ),
     (
         "handover-pack",
