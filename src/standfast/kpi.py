@@ -246,6 +246,24 @@ KPIS: tuple[Kpi, ...] = (
         "amount contested in open customer disputes",
         "disputes.open_amount_cents",
     ),
+    _plain_kpi(
+        "weather_storm_records_30d",
+        "records",
+        "active storm weather records in the last 30 days",
+        "weather.storm_records_last_30_days",
+    ),
+    _plain_kpi(
+        "subcontractor_open_critical_defects",
+        "defects",
+        "open critical subcontractor defects",
+        "subcontractor_depth.open_critical_defects",
+    ),
+    _plain_kpi(
+        "disposal_awaiting_settlement_cents",
+        "cents",
+        "awarded disposal proceeds not yet settled",
+        "disposal.awaiting_settlement_cents",
+    ),
     _ratio_kpi(
         "request_sla_attainment_bp",
         "SLA-met over decided service requests",
