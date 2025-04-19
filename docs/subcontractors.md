@@ -50,6 +50,56 @@ paid as separate numbers — they answer different questions and are
 never netted. `report subcontractor-expiry` watches insurance and
 certification dates, including unrecorded insurance.
 
+## Framework rates, capacity and scorecard
+
+```bash
+standfast subcontractor rate-add --subcontractor-id 1 --rate-kind day \
+    --description "two-person crew" --rate 450.00 --valid-from 2026-01-01
+standfast subcontractor rate-lookup --subcontractor-id 1 --rate-kind day --on-date 2026-12-28
+standfast subcontractor issue-from-rate --subcontractor-id 1 --rate-kind day \
+    --description "two-person crew" --quantity 3 \
+    --scheduled-date 2026-12-28 --hire-id 12
+standfast subcontractor capacity-set --subcontractor-id 1 \
+    --capacity-date 2026-12-28 --crews-available 2
+standfast subcontractor capacity --date-from 2026-12-28 --date-to 2027-01-10
+standfast subcontractor defect-raise --work-order-id 1 --severity major \
+    --description "missing ties on level 3" --raised-on 2026-12-29
+standfast subcontractor scorecard 1
+standfast subcontractor preferred --trade erect
+```
+
+Framework rates (day, hour or job) carry a validity window;
+overlapping windows for the same rate are refused, so the rate
+covering a date has at most one answer. `issue-from-rate`
+prices a work order at rate x quantity, exact cents, frozen at
+issue like any agreed price, with the rate named on the order.
+No covering rate refuses rather than guessing a price.
+
+Capacity is a statement, not a booking: crews available per
+firm per date, restated with audit. The calendar compares it
+with issued and in-progress work orders scheduled that date
+(each consuming one crew) and names overcommitment and
+unstated capacity separately — unstated is neither zero nor
+infinite. `notify overcommit-reminders` queues the
+overcommitted firm/dates (record only).
+
+Defects are raised against a work order with a severity and
+resolved with a stated resolution. The scorecard is documented
+arithmetic: 400 points for on-time completion (completed on
+the scheduled date; the schema refuses earlier), 300 for the
+defect record (open defects deduct 10/40/100 by severity,
+resolved half), and 300 for invoice accuracy (absolute matched
+variance against agreed prices, so over- and under-billing
+cannot cancel). A leg with no data is `null` and the total is
+`null` with the missing legs named — a firm with no history is
+unscored, never zero or perfect. `preferred` ranks scored
+active firms by score, then completed orders, then name, and
+lists unscored firms apart.
+
+Rates, capacity and defects join the JSON export, metrics, KPI
+snapshots (`subcontractor_open_critical_defects`), doctor
+rate-window checks and the API (`subcontractor.*`).
+
 ## Cross-hire
 
 ```bash
