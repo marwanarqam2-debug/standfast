@@ -10,16 +10,15 @@ from standfast.catalogue import create_customer
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.hires import create_hire
 from standfast.store import Database
+from standfast.subcontractor_capacity import capacity_calendar, set_capacity
 from standfast.subcontractor_depth import (
     add_rate,
-    capacity_calendar,
     list_defects,
     list_rates,
     raise_defect,
     rate_lookup,
     resolve_defect,
     retire_rate,
-    set_capacity,
 )
 from standfast.subcontractor_work import issue_work_order
 from standfast.subcontractors import create_subcontractor

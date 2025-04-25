@@ -10,7 +10,8 @@ from tests.test_subcontractor_depth import seed
 from standfast.data_export import export_json
 from standfast.disposal import add_asset_item, create_lot, open_lot, record_bid
 from standfast.store import Database
-from standfast.subcontractor_depth import add_rate, set_capacity
+from standfast.subcontractor_capacity import set_capacity
+from standfast.subcontractor_depth import add_rate
 from standfast.weather import record_weather
 
 

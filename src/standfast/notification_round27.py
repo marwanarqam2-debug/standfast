@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from standfast.money import format_money
 from standfast.notification_generators import run_internal_reminders
 from standfast.store import Database, Row, fetch_all
-from standfast.subcontractor_depth import capacity_calendar
+from standfast.subcontractor_capacity import capacity_calendar
 from standfast.weather_reports import job_weather_risk
 
 

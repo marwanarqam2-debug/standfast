@@ -19,12 +19,11 @@ from standfast.disposal import (
 )
 from standfast.disposal_award import award_lot, disposal_report, settle_lot
 from standfast.store import Database
+from standfast.subcontractor_capacity import capacity_calendar, set_capacity
 from standfast.subcontractor_depth import (
     add_rate,
-    capacity_calendar,
     list_rates,
     rate_lookup,
-    set_capacity,
 )
 from standfast.subcontractor_scorecard import preferred_suppliers, subcontractor_scorecard
 from standfast.weather import get_weather, list_weather, record_weather, weather_for_date

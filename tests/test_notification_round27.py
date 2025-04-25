@@ -18,7 +18,7 @@ from standfast.notification_round27 import (
 from standfast.notification_templates import install_default_templates
 from standfast.settings import set_setting
 from standfast.store import Database
-from standfast.subcontractor_depth import set_capacity
+from standfast.subcontractor_capacity import set_capacity
 from standfast.subcontractor_work import issue_work_order
 from standfast.weather import record_weather
 

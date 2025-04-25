@@ -14,13 +14,13 @@ from standfast.cli_args import (
     text_arg,
 )
 from standfast.money import parse_money
+from standfast.subcontractor_capacity import capacity_calendar, set_capacity
 from standfast.subcontractor_depth import (
     DEFECT_SEVERITIES,
     DEFECT_STATUSES,
     RATE_KINDS,
     RATE_STATUSES,
     add_rate,
-    capacity_calendar,
     issue_from_rate,
     list_defects,
     list_rates,
@@ -28,7 +28,6 @@ from standfast.subcontractor_depth import (
     rate_lookup,
     resolve_defect,
     retire_rate,
-    set_capacity,
 )
 from standfast.subcontractor_invoices import (
     SUB_INVOICE_STATUSES,
