@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction
 
-from standfast.assets import _asset_row, dispose_asset
+from standfast.assets import asset_row, dispose_asset
 from standfast.disposal import (
     _decorate,
     add_asset_item,
@@ -95,7 +95,7 @@ def award_lot(db: Database, *, actor: str, lot_id: int, awarded_on: date) -> Row
         # book value at award.
         for item in items:
             if item["asset_id"] is not None:
-                asset = _asset_row(conn, int(item["asset_id"]))
+                asset = asset_row(conn, int(item["asset_id"]))
                 if asset["status"] != "in_service":
                     raise StateError(
                         f"asset {asset['reference']} is {asset['status']};"

@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.assets import _asset_row
+from standfast.assets import asset_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
@@ -151,7 +151,7 @@ def add_asset_item(db: Database, *, actor: str, lot_id: int, asset_id: int) -> R
     with db.transaction() as conn:
         lot = lot_row(conn, lot_id)
         _require_draft(lot, "adding items")
-        asset = _asset_row(conn, asset_id)
+        asset = asset_row(conn, asset_id)
         if asset["status"] != "in_service":
             raise StateError(
                 f"asset {asset['reference']} is {asset['status']}; only in-service"

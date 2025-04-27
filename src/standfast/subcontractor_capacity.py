@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from standfast.errors import ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
-from standfast.subcontractors import _subcontractor_row
+from standfast.subcontractors import subcontractor_row
 from standfast.validate import optional_text, require_actor
 
 
@@ -33,7 +33,7 @@ def set_capacity(
             code="sub_capacity_invalid",
         )
     with db.transaction() as conn:
-        _subcontractor_row(conn, subcontractor_id)
+        subcontractor_row(conn, subcontractor_id)
         existing = fetch_one(
             conn,
             "SELECT * FROM subcontractor_capacity WHERE subcontractor_id = ? AND capacity_date = ?",

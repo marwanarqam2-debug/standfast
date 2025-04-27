@@ -16,7 +16,7 @@ from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.subcontractor_work import issue_work_order
-from standfast.subcontractors import _subcontractor_row
+from standfast.subcontractors import subcontractor_row
 from standfast.validate import (
     choice_or_none,
     require_actor,
@@ -62,7 +62,7 @@ def add_rate(
     if valid_to is not None and valid_to < valid_from:
         raise ValidationError("rate validity ends before it starts", code="sub_rate_dates_invalid")
     with db.transaction() as conn:
-        _subcontractor_row(conn, subcontractor_id)
+        subcontractor_row(conn, subcontractor_id)
         overlap = fetch_one(
             conn,
             "SELECT id FROM subcontractor_rates WHERE subcontractor_id = ?"
@@ -171,7 +171,7 @@ def rate_lookup(
     """The framework rate covering a date, or an explicit absence."""
     clean_kind = require_choice(rate_kind, RATE_KINDS, field="rate kind")
     with db.read() as conn:
-        _subcontractor_row(conn, subcontractor_id)
+        subcontractor_row(conn, subcontractor_id)
         rows = fetch_all(
             conn,
             "SELECT * FROM subcontractor_rates WHERE subcontractor_id = ?"
