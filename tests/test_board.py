@@ -109,3 +109,46 @@ def test_board_counts_transfers_in_transit(db: Database) -> None:
     board = day_board(db, on_date=date(2026, 12, 24))
     assert board["counts"]["transfers_in_transit"] == 1
     assert board["transfers_in_transit"][0]["in_transit_units"] == 4
+
+
+def test_board_round27_sections(db: Database, actor: str) -> None:
+    from tests.test_disposal import _asset
+
+    from standfast.catalogue import create_customer
+    from standfast.disposal import add_asset_item, create_lot, open_lot
+    from standfast.jobs import schedule_job
+    from standfast.weather import record_weather
+
+    customer = create_customer(db, actor=actor, name="Acme")
+    schedule_job(
+        db,
+        actor=actor,
+        kind="deliver",
+        scheduled_date=MONDAY,
+        start_time="08:00",
+        end_time="16:00",
+        customer_id=int(customer["id"]),
+    )
+    record_weather(
+        db,
+        actor=actor,
+        kind="forecast",
+        valid_date=MONDAY,
+        condition="storm",
+        wind_kmh=65,
+        gust_kmh=90,
+    )
+    lot = create_lot(db, actor=actor, title="Surplus", reserve_cents=10_000)
+    add_asset_item(db, actor=actor, lot_id=int(lot["id"]), asset_id=_asset(db, actor))
+    open_lot(
+        db,
+        actor=actor,
+        lot_id=int(lot["id"]),
+        opens_on=MONDAY,
+        closes_on=MONDAY,
+    )
+    board = day_board(db, on_date=MONDAY)
+    assert board["counts"]["weather_at_risk"] == 1
+    assert board["counts"]["disposal_closing"] == 1
+    assert board["counts"]["subcontractor_overcommitted"] == 0
+    assert board["disposal_closing"][0]["reference"] == "LOT-000001"
