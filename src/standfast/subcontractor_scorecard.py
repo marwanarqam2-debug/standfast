@@ -20,7 +20,8 @@ import sqlite3
 from datetime import date
 from fractions import Fraction
 
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.subcontractors import subcontractor_row
 
 DEFECT_DEDUCTIONS = {"minor": 10, "major": 40, "critical": 100}
 SCORE_LEGS = ("on_time", "defects", "invoice_accuracy")
@@ -124,13 +125,7 @@ def _scorecard(conn: sqlite3.Connection, subcontractor: Row) -> Row:
 
 def subcontractor_scorecard(db: Database, subcontractor_id: int) -> Row:
     with db.read() as conn:
-        subcontractor = require_row(
-            conn,
-            "SELECT * FROM subcontractors WHERE id = ?",
-            (subcontractor_id,),
-            f"subcontractor {subcontractor_id} does not exist",
-            code="subcontractor_not_found",
-        )
+        subcontractor = subcontractor_row(conn, subcontractor_id)
         return _scorecard(conn, subcontractor)
 
 
