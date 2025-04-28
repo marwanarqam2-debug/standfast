@@ -236,3 +236,24 @@ def test_issue_from_framework_rate(db: Database, actor: str) -> None:
             scheduled_date=date(2027, 2, 1),
             hire_id=hire_id,
         )
+
+
+def test_get_subcontractor_includes_depth(db: Database, actor: str) -> None:
+    from standfast.subcontractor_capacity import set_capacity
+    from standfast.subcontractors import get_subcontractor
+
+    sub_id, _hire_id = seed(db, actor)
+    add_rate(
+        db,
+        actor=actor,
+        subcontractor_id=sub_id,
+        rate_kind="day",
+        description="crew",
+        rate_cents=45_000,
+        valid_from=date(2026, 1, 1),
+    )
+    set_capacity(db, actor=actor, subcontractor_id=sub_id, capacity_date=DAY, crews_available=2)
+    firm = get_subcontractor(db, sub_id)
+    assert len(firm["framework_rates"]) == 1
+    assert len(firm["capacity"]) == 1
+    assert firm["defects"] == []

@@ -138,6 +138,23 @@ def get_subcontractor(db: Database, subcontractor_id: int, *, as_of: date | None
             "SELECT * FROM subcontractor_invoices WHERE subcontractor_id = ? ORDER BY id",
             (subcontractor_id,),
         )
+        row["framework_rates"] = fetch_all(
+            conn,
+            "SELECT * FROM subcontractor_rates WHERE subcontractor_id = ?"
+            " ORDER BY rate_kind, valid_from, id",
+            (subcontractor_id,),
+        )
+        row["capacity"] = fetch_all(
+            conn,
+            "SELECT * FROM subcontractor_capacity WHERE subcontractor_id = ?"
+            " ORDER BY capacity_date",
+            (subcontractor_id,),
+        )
+        row["defects"] = fetch_all(
+            conn,
+            "SELECT * FROM subcontractor_defects WHERE subcontractor_id = ? ORDER BY raised_on, id",
+            (subcontractor_id,),
+        )
     return row
 
 
