@@ -53,6 +53,15 @@ never duplicates:
   quote-expiring (sent quotes expiring in the window) and
   delivery-scheduled (planned deliveries in the window) reminders.
 
+- `notify weather-reminders --as-of <date>` queues one reminder
+  per at-risk job in the next three days, deduped per job and
+  date. `notify overcommit-reminders` queues firm/dates where
+  issued work exceeds stated subcontractor capacity in the next
+  fourteen days. `notify disposal-reminders` queues open
+  disposal lots closing within three days. All three are
+  internal, record-only reminders like the tag, capacity and
+  dispute generators.
+
 ## Contact preferences
 
 Each customer has a preferred channel and an opt-out flag

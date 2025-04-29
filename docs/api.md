@@ -71,6 +71,20 @@ is no generic table access.
 | `simulation.run` | yes | run and store a labelled projection (`as_of` required) |
 | `simulation.compare` | no | headline deltas between two stored runs |
 | `audit.summary` / `audit.actors` / `audit.segregation` / `audit.dormant` | no | audit analytics over the mutation trail |
+| `tag.list` / `tag.get` / `tag.report` | no | scaffold tags by colour |
+| `tag.create` / `tag.reassess` | yes | hang a tag; re-derive its colour |
+| `capacity.list` / `capacity.get` / `capacity.overflow` / `capacity.suggestions` | no | capacity plans and rebalancing |
+| `capacity.create` / `capacity.apply` | yes | snapshot/project; draft transfers once |
+| `dispute.list` / `dispute.get` / `dispute.ageing` | no | customer disputes |
+| `dispute.open` / `dispute.resolve_credit` | yes | open; uphold with credit note |
+| `weather.list` / `weather.get` / `weather.for_date` / `weather.risk` / `weather.postpone` | no | weather records, risk flags, postponement |
+| `weather.record` | yes | record observation/forecast (supersedes) |
+| `subcontractor.rates` / `subcontractor.rate_lookup` / `subcontractor.capacity` | no | framework rates and capacity calendar |
+| `subcontractor.rate_add` / `subcontractor.capacity_set` | yes | add rate; state crews |
+| `subcontractor.scorecard` / `subcontractor.preferred` | no | scorecard and preferred ranking |
+| `disposal.list` / `disposal.get` / `disposal.report` | no | disposal lots and proceeds/gain |
+| `disposal.create` / `disposal.open` / `disposal.bid` | yes | lot lifecycle and bids |
+| `disposal.award` / `disposal.settle` | yes | segregated award; settlement |
 
 Mutating methods go through the same domain services as the CLI,
 so validation, credit checks, audit rows and webhook events behave
