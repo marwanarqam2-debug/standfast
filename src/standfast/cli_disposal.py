@@ -28,6 +28,7 @@ from standfast.disposal import (
 from standfast.disposal_award import (
     award_lot,
     close_unsold,
+    disposal_ageing,
     disposal_report,
     relist_lot,
     settle_lot,
@@ -112,6 +113,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (id_arg("lot_id"), ("--reserve", {"help": "decimal reserve price"})),
     ),
     ("report", "proceeds and gain/loss by status", (int_arg("--year"),)),
+    (
+        "ageing",
+        "open lots past close and awarded lots awaiting settlement",
+        (("--as-of", {"help": "ISO date (default: today)"}),),
+    ),
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
@@ -143,6 +149,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         relist_lot, optional_money_params=("reserve_cents",), rename={"reserve_cents": "reserve"}
     ),
     ("disposal", "report"): bind(disposal_report),
+    ("disposal", "ageing"): bind(disposal_ageing, today_dates=("as_of",)),
 }
 
 register, register_reports, dispatch = cli_module(

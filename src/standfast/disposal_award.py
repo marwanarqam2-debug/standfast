@@ -355,3 +355,42 @@ def disposal_report(db: Database, *, year: int | None = None) -> Row:
             int(row["proceeds_cents"]) for row in rows if row["status"] == "awarded"
         ),
     }
+
+
+def disposal_ageing(db: Database, *, as_of: date) -> Row:
+    """Open lots by time to close, and awarded lots awaiting money.
+
+    An open lot past its close date with no award is a decision
+    waiting; an awarded lot unsettled is money waiting. Both are
+    named with exact amounts, never netted.
+    """
+    with db.read() as conn:
+        open_lots = fetch_all(
+            conn,
+            "SELECT l.*, (SELECT MAX(b.amount_cents) FROM disposal_bids b"
+            "   WHERE b.lot_id = l.id AND b.status = 'active') AS highest_bid_cents"
+            " FROM disposal_lots l WHERE l.status = 'open'"
+            " ORDER BY l.closes_on, l.id",
+        )
+        awarded = fetch_all(
+            conn,
+            "SELECT * FROM disposal_lots WHERE status = 'awarded' ORDER BY awarded_on, id",
+        )
+    for lot in open_lots:
+        closes = date.fromisoformat(str(lot["closes_on"]))
+        lot["days_to_close"] = (closes - as_of).days
+        lot["state"] = "past_close" if closes < as_of else "bidding"
+        lot["reserve_met"] = bool(
+            lot["highest_bid_cents"] is not None
+            and int(lot["highest_bid_cents"]) >= int(lot["reserve_cents"])
+        )
+    for lot in awarded:
+        lot["days_since_award"] = (as_of - date.fromisoformat(str(lot["awarded_on"]))).days
+    return {
+        "as_of": as_of.isoformat(),
+        "open_lots": open_lots,
+        "past_close": sum(1 for lot in open_lots if lot["state"] == "past_close"),
+        "awarded_unsettled": awarded,
+        "awaiting_settlement_cents": sum(int(lot["proceeds_cents"] or 0) for lot in awarded),
+        "exit_code": 1 if any(lot["state"] == "past_close" for lot in open_lots) else 0,
+    }

@@ -175,3 +175,27 @@ def test_withdrawn_bid_stops_counting(db: Database, actor: str) -> None:
             amount_cents=95_000,
             bid_on=date(2026, 12, 28),
         )
+
+
+def test_disposal_ageing(db: Database, actor: str) -> None:
+    from standfast.disposal_award import disposal_ageing
+
+    lot_id, _asset_id = _lot_with_asset(db, actor, reserve=10_000)
+    open_lot(db, actor=actor, lot_id=lot_id, opens_on=OPEN, closes_on=CLOSE)
+    record_bid(
+        db,
+        actor=actor,
+        lot_id=lot_id,
+        bidder_name="Buyer",
+        amount_cents=20_000,
+        bid_on=OPEN,
+    )
+    ageing = disposal_ageing(db, as_of=date(2026, 12, 29))
+    assert ageing["past_close"] == 1
+    assert ageing["exit_code"] == 1
+    assert ageing["open_lots"][0]["reserve_met"] is True
+    award_lot(db, actor="pat", lot_id=lot_id, awarded_on=CLOSE)
+    ageing = disposal_ageing(db, as_of=date(2027, 1, 5))
+    assert ageing["past_close"] == 0
+    assert ageing["awaiting_settlement_cents"] == 20_000
+    assert ageing["awarded_unsettled"][0]["days_since_award"] == 9
