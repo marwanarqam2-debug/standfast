@@ -17,17 +17,18 @@ from standfast.disposal import (
     open_lot,
     record_bid,
 )
-from standfast.disposal_award import award_lot, disposal_report, settle_lot
+from standfast.disposal_award import award_lot, disposal_ageing, disposal_report, settle_lot
 from standfast.store import Database
 from standfast.subcontractor_capacity import capacity_calendar, set_capacity
 from standfast.subcontractor_depth import (
     add_rate,
     list_rates,
+    rate_expiry_report,
     rate_lookup,
 )
 from standfast.subcontractor_scorecard import preferred_suppliers, subcontractor_scorecard
 from standfast.weather import get_weather, list_weather, record_weather, weather_for_date
-from standfast.weather_reports import job_weather_risk, postponement_suggestion
+from standfast.weather_reports import job_weather_risk, postponement_suggestion, weather_coverage
 
 Handler = Callable[[Database, Params, str], Any]
 m = bind_method
@@ -78,6 +79,11 @@ ROUND27_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
         "suggest a later clear date for an at-risk job",
         params=(("job_id", "req_int"), ("horizon_days", "opt_int_or:14")),
     ),
+    "weather.coverage": m(
+        weather_coverage,
+        "forecast coverage and gaps",
+        params=(("as_of", "req_date"), ("days", "opt_int_or:14")),
+    ),
     "subcontractor.rates": m(
         list_rates,
         "framework rates",
@@ -106,6 +112,11 @@ ROUND27_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
             ("valid_from", "req_date"),
             ("valid_to", "opt_date"),
         ),
+    ),
+    "subcontractor.rate_expiry": m(
+        rate_expiry_report,
+        "framework rates expiring or expired",
+        params=(("as_of", "req_date"), ("within_days", "opt_int_or:30")),
     ),
     "subcontractor.capacity": m(
         capacity_calendar,
@@ -138,6 +149,11 @@ ROUND27_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
     "disposal.get": m(get_lot, "one lot with items and bids", params=(("!id", "req_int"),)),
     "disposal.report": m(
         disposal_report, "proceeds and gain/loss by status", params=(("year", "opt_int"),)
+    ),
+    "disposal.ageing": m(
+        disposal_ageing,
+        "open lots past close, awarded awaiting settlement",
+        params=(("as_of", "req_date"),),
     ),
     "disposal.create": m(
         create_lot,

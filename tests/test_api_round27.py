@@ -58,3 +58,12 @@ def test_round27_methods(db: Database, actor: str) -> None:
     assert status == 200 and envelope["result"]["reserve_met"] is True
     status, envelope = rpc(db, "disposal.list", {"status": "open"})
     assert status == 200 and len(envelope["result"]) == 1
+
+
+def test_round27_report_methods(db: Database, actor: str) -> None:
+    status, envelope = rpc(db, "weather.coverage", {"as_of": "2026-12-26", "days": 3})
+    assert status == 200 and envelope["result"]["unknown_days"] == 3
+    status, envelope = rpc(db, "subcontractor.rate_expiry", {"as_of": "2026-12-26"})
+    assert status == 200 and envelope["result"]["rates"] == []
+    status, envelope = rpc(db, "disposal.ageing", {"as_of": "2026-12-26"})
+    assert status == 200 and envelope["result"]["open_lots"] == []
