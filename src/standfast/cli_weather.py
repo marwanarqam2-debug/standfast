@@ -21,6 +21,7 @@ from standfast.weather_reports import (
     apply_postponement,
     job_weather_risk,
     postponement_suggestion,
+    weather_coverage,
     weather_lost_time_report,
 )
 
@@ -75,6 +76,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ),
     ("lost-time", "weather delay minutes beside breach days", _RANGE_ARGS),
     (
+        "coverage",
+        "forecast coverage and gaps for the coming days",
+        (("--as-of", {"help": "ISO date (default: today)"}), int_arg("--days", default=14)),
+    ),
+    (
         "apply-postpone",
         "move an at-risk job to the first clear forecast date",
         (id_arg("job_id"), int_arg("--horizon-days", default=14)),
@@ -88,6 +94,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("weather-plan", "for-date"): bind(weather_for_date, required_dates=("on_date",)),
     ("weather-plan", "risk"): bind(job_weather_risk, required_dates=("date_from", "date_to")),
     ("weather-plan", "postpone"): bind(postponement_suggestion),
+    ("weather-plan", "coverage"): bind(weather_coverage, today_dates=("as_of",)),
     ("weather-plan", "apply-postpone"): bind(apply_postponement),
     ("weather-plan", "lost-time"): bind(
         weather_lost_time_report, required_dates=("date_from", "date_to")

@@ -246,3 +246,48 @@ def apply_postponement(db: Database, *, actor: str, job_id: int, horizon_days: i
     moved["postponement"] = postponement
     moved["breaches"] = suggestion["breaches"]
     return moved
+
+
+def weather_coverage(db: Database, *, as_of: date, days: int = 14) -> Row:
+    """Forecast coverage for the coming days, gaps named.
+
+    A planning horizon is only as good as its forecasts: each
+    date states whether a general forecast exists, whether it
+    breaches, and how many jobs are scheduled into it.
+    """
+    if not 1 <= days <= 31:
+        raise ValidationError("coverage horizon must be 1-31 days", code="weather_horizon_invalid")
+    limits = thresholds(db)
+    rows: list[Row] = []
+    with db.read() as conn:
+        for offset in range(days):
+            on_date = as_of + timedelta(days=offset)
+            record = active_weather_record(conn, kind="forecast", on_date=on_date, site_id=None)
+            jobs = fetch_one(
+                conn,
+                "SELECT COUNT(*) AS n FROM jobs WHERE scheduled_date = ?"
+                " AND status IN ('scheduled', 'in_progress')",
+                (on_date.isoformat(),),
+            )
+            found = breaches(record, limits) if record else []
+            rows.append(
+                {
+                    "date": on_date.isoformat(),
+                    "known": record is not None,
+                    "forecast_reference": record["reference"] if record else None,
+                    "condition": record["condition"] if record else None,
+                    "at_risk": bool(found) if record else None,
+                    "breaches": found,
+                    "jobs_scheduled": int((jobs or {}).get("n") or 0),
+                }
+            )
+    return {
+        "as_of": as_of.isoformat(),
+        "days": days,
+        "thresholds": limits,
+        "coverage": rows,
+        "known_days": sum(1 for row in rows if row["known"]),
+        "unknown_days": sum(1 for row in rows if not row["known"]),
+        "breach_days": sum(1 for row in rows if row["at_risk"]),
+        "exit_code": 1 if any(not row["known"] and row["jobs_scheduled"] for row in rows) else 0,
+    }

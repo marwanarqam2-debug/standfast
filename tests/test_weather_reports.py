@@ -155,3 +155,17 @@ def test_apply_postponement_no_clear_date(db: Database, actor: str) -> None:
     with pytest.raises(ValidationError) as raised:
         apply_postponement(db, actor=actor, job_id=int(job["id"]), horizon_days=2)
     assert raised.value.code == "weather_no_clear_date"
+
+
+def test_weather_coverage_names_gaps(db: Database, actor: str) -> None:
+    from standfast.weather_reports import weather_coverage
+
+    _job(db, actor, on=DAY + timedelta(days=1))
+    _forecast(db, actor, DAY, 70)
+    result = weather_coverage(db, as_of=DAY, days=3)
+    assert result["known_days"] == 1
+    assert result["unknown_days"] == 2
+    assert result["breach_days"] == 1
+    assert result["coverage"][1]["jobs_scheduled"] == 1
+    assert result["coverage"][1]["known"] is False
+    assert result["exit_code"] == 1
