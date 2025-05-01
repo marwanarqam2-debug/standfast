@@ -257,3 +257,34 @@ def test_get_subcontractor_includes_depth(db: Database, actor: str) -> None:
     assert len(firm["framework_rates"]) == 1
     assert len(firm["capacity"]) == 1
     assert firm["defects"] == []
+
+
+def test_rate_expiry_report(db: Database, actor: str) -> None:
+    from standfast.subcontractor_depth import rate_expiry_report
+
+    sub_id, _hire_id = seed(db, actor)
+    add_rate(
+        db,
+        actor=actor,
+        subcontractor_id=sub_id,
+        rate_kind="day",
+        description="crew",
+        rate_cents=45_000,
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 12, 31),
+    )
+    add_rate(
+        db,
+        actor=actor,
+        subcontractor_id=sub_id,
+        rate_kind="hour",
+        description="labourer",
+        rate_cents=3_000,
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 6, 30),
+    )
+    report = rate_expiry_report(db, as_of=DAY, within_days=30)
+    assert report["expired"] == 1
+    assert report["expiring"] == 1
+    assert report["exit_code"] == 1
+    assert report["rates"][0]["state"] == "expired"

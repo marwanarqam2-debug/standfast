@@ -10,7 +10,7 @@ Capacity statements live in :mod:`standfast.subcontractor_capacity`.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
@@ -381,3 +381,36 @@ def issue_from_rate(
     order["framework_rate_cents"] = int(rate["rate_cents"])
     order["quantity"] = quantity
     return order
+
+
+def rate_expiry_report(db: Database, *, as_of: date, within_days: int = 30) -> Row:
+    """Active framework rates expiring soon, or already expired.
+
+    A rate whose window has ended but was never retired still
+    sits in the table; it no longer covers lookups, and this
+    report names it so the framework can be renewed or retired
+    deliberately.
+    """
+    if not 0 <= within_days <= 365:
+        raise ValidationError("within-days must be 0-365", code="sub_rate_expiry_invalid")
+    horizon = as_of + timedelta(days=within_days)
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT r.*, s.name AS subcontractor_name FROM subcontractor_rates r"
+            " JOIN subcontractors s ON s.id = r.subcontractor_id"
+            " WHERE r.status = 'active' AND r.valid_to IS NOT NULL"
+            " AND r.valid_to <= ? ORDER BY r.valid_to, s.name, r.id",
+            (horizon.isoformat(),),
+        )
+    for row in rows:
+        row["state"] = "expired" if str(row["valid_to"]) < as_of.isoformat() else "expiring"
+        row["days_left"] = (date.fromisoformat(str(row["valid_to"])) - as_of).days
+    return {
+        "as_of": as_of.isoformat(),
+        "within_days": within_days,
+        "rates": rows,
+        "expired": sum(1 for row in rows if row["state"] == "expired"),
+        "expiring": sum(1 for row in rows if row["state"] == "expiring"),
+        "exit_code": 1 if any(row["state"] == "expired" for row in rows) else 0,
+    }

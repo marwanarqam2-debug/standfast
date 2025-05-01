@@ -19,6 +19,7 @@ from standfast.subcontractor_depth import (
     list_defects,
     list_rates,
     raise_defect,
+    rate_expiry_report,
     rate_lookup,
     resolve_defect,
     retire_rate,
@@ -118,6 +119,11 @@ DEPTH_COMMANDS: tuple[CommandSpec, ...] = (
             text_arg("--work-description"),
         ),
     ),
+    (
+        "rate-expiry",
+        "framework rates expiring or expired",
+        (("--as-of", {"help": "ISO date (default: today)"}), int_arg("--within-days", default=30)),
+    ),
     ("scorecard", "performance scorecard for one firm", (id_arg("subcontractor_id"),)),
     ("preferred", "preferred suppliers ranked by score", (text_arg("--trade"),)),
 )
@@ -139,6 +145,7 @@ DEPTH_HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "defect-resolve"): bind(resolve_defect, required_dates=("resolved_on",)),
     ("subcontractor", "defects"): bind(list_defects),
     ("subcontractor", "issue-from-rate"): bind(issue_from_rate, required_dates=("scheduled_date",)),
+    ("subcontractor", "rate-expiry"): bind(rate_expiry_report, today_dates=("as_of",)),
     ("subcontractor", "scorecard"): bind(subcontractor_scorecard),
     ("subcontractor", "preferred"): bind(preferred_suppliers),
 }
