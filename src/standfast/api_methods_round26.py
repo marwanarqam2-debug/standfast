@@ -6,10 +6,7 @@ merges this table unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
-from standfast.api_params import Params, bind_method
+from standfast.api_params import MethodTable, bind_method
 from standfast.capacity import (
     apply_rebalance,
     create_plan,
@@ -32,12 +29,10 @@ from standfast.scaffold_tags import (
     reassess_tag,
     tag_report,
 )
-from standfast.store import Database
 
-Handler = Callable[[Database, Params, str], Any]
 m = bind_method
 
-ROUND26_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
+ROUND26_METHODS: MethodTable = {
     "tag.list": m(
         list_tags,
         "scaffold tags, red first",

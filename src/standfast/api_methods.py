@@ -9,14 +9,11 @@ with real logic belongs in the service, not here. Split from
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
 from standfast.analytics.metrics import collect_metrics
 from standfast.api_methods_round25 import ROUND25_METHODS
 from standfast.api_methods_round26 import ROUND26_METHODS
 from standfast.api_methods_round27 import ROUND27_METHODS
-from standfast.api_params import Params, bind_method
+from standfast.api_params import MethodTable, bind_method
 from standfast.audit_analytics import (
     actor_activity,
     audit_summary,
@@ -37,7 +34,6 @@ from standfast.simulation import (
     list_scenarios,
     run_scenario,
 )
-from standfast.store import Database
 from standfast.testing_reports import due_report, overdue_report
 from standfast.training_bookings import book_member
 from standfast.training_courses import list_sessions
@@ -46,10 +42,9 @@ from standfast.webhook_reports import delivery_report
 from standfast.webhook_sync import list_events, sync_webhooks
 from standfast.webhooks import list_subscriptions
 
-Handler = Callable[[Database, Params, str], Any]
 m = bind_method
 
-METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
+METHODS: MethodTable = {
     "health.get": m(health_check, "database health and schema version"),
     "metrics.get": m(
         collect_metrics, "operational metrics snapshot", params=(("as_of", "opt_date"),)

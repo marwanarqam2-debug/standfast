@@ -19,6 +19,11 @@ from standfast.validate import parse_date
 if TYPE_CHECKING:
     from standfast.store import Database
 
+#: One registry handler: (db, params, actor) -> JSON-able result.
+Handler = Callable[["Database", "Params", str], Any]
+#: A method table: name -> (handler, mutating, allowed params, summary).
+MethodTable = dict[str, tuple[Handler, bool, tuple[str, ...], str]]
+
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601

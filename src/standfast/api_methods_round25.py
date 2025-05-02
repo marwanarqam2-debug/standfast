@@ -6,22 +6,17 @@ merges this table unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
-from standfast.api_params import Params, bind_method
+from standfast.api_params import MethodTable, bind_method
 from standfast.checklist_reports import trend_by_item
 from standfast.checklists import get_checklist, list_checklists, list_templates
 from standfast.optimisation import apply_run, get_run, run_optimisation
 from standfast.optimisation import list_runs as list_optimisation_runs
 from standfast.optimisation_reports import run_summary
 from standfast.portal_packs import due_packs, generate_pack, get_pack, list_packs
-from standfast.store import Database
 
-Handler = Callable[[Database, Params, str], Any]
 m = bind_method
 
-ROUND25_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
+ROUND25_METHODS: MethodTable = {
     "optimisation.list": m(
         list_optimisation_runs, "stock optimisation runs", params=(("status", "opt_str"),)
     ),

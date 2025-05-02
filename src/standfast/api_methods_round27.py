@@ -6,10 +6,7 @@ merges this table unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
-from standfast.api_params import Params, bind_method
+from standfast.api_params import MethodTable, bind_method
 from standfast.disposal import (
     create_lot,
     get_lot,
@@ -18,7 +15,6 @@ from standfast.disposal import (
     record_bid,
 )
 from standfast.disposal_award import award_lot, disposal_ageing, disposal_report, settle_lot
-from standfast.store import Database
 from standfast.subcontractor_capacity import capacity_calendar, set_capacity
 from standfast.subcontractor_depth import (
     add_rate,
@@ -30,10 +26,9 @@ from standfast.subcontractor_scorecard import preferred_suppliers, subcontractor
 from standfast.weather import get_weather, list_weather, record_weather, weather_for_date
 from standfast.weather_reports import job_weather_risk, postponement_suggestion, weather_coverage
 
-Handler = Callable[[Database, Params, str], Any]
 m = bind_method
 
-ROUND27_METHODS: dict[str, tuple[Handler, bool, tuple[str, ...], str]] = {
+ROUND27_METHODS: MethodTable = {
     "weather.list": m(
         list_weather,
         "weather records",
