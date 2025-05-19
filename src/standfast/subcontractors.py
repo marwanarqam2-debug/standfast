@@ -46,7 +46,7 @@ def _decorate(row: Row, as_of: date) -> Row:
     return row
 
 
-def _subcontractor_row(conn: sqlite3.Connection, subcontractor_id: int) -> Row:
+def subcontractor_row(conn: sqlite3.Connection, subcontractor_id: int) -> Row:
     return require_row(
         conn,
         "SELECT * FROM subcontractors WHERE id = ?",
@@ -122,12 +122,12 @@ def create_subcontractor(
             subcontractor_id,
             {"reference": reference, "name": clean_name, "trade": clean_trade},
         )
-        return _decorate(_subcontractor_row(conn, subcontractor_id), date.today())
+        return _decorate(subcontractor_row(conn, subcontractor_id), date.today())
 
 
 def get_subcontractor(db: Database, subcontractor_id: int, *, as_of: date | None = None) -> Row:
     with db.read() as conn:
-        row = _decorate(_subcontractor_row(conn, subcontractor_id), as_of or date.today())
+        row = _decorate(subcontractor_row(conn, subcontractor_id), as_of or date.today())
         row["work_orders"] = fetch_all(
             conn,
             "SELECT * FROM subcontractor_work_orders WHERE subcontractor_id = ? ORDER BY id",
@@ -136,6 +136,23 @@ def get_subcontractor(db: Database, subcontractor_id: int, *, as_of: date | None
         row["invoices"] = fetch_all(
             conn,
             "SELECT * FROM subcontractor_invoices WHERE subcontractor_id = ? ORDER BY id",
+            (subcontractor_id,),
+        )
+        row["framework_rates"] = fetch_all(
+            conn,
+            "SELECT * FROM subcontractor_rates WHERE subcontractor_id = ?"
+            " ORDER BY rate_kind, valid_from, id",
+            (subcontractor_id,),
+        )
+        row["capacity"] = fetch_all(
+            conn,
+            "SELECT * FROM subcontractor_capacity WHERE subcontractor_id = ?"
+            " ORDER BY capacity_date",
+            (subcontractor_id,),
+        )
+        row["defects"] = fetch_all(
+            conn,
+            "SELECT * FROM subcontractor_defects WHERE subcontractor_id = ? ORDER BY raised_on, id",
             (subcontractor_id,),
         )
     return row
@@ -199,7 +216,7 @@ def update_subcontractor(
     if not updates:
         raise ValidationError("nothing to update", code="subcontractor_update_empty")
     with db.transaction() as conn:
-        row = _subcontractor_row(conn, subcontractor_id)
+        row = subcontractor_row(conn, subcontractor_id)
         conn.execute(
             f"UPDATE subcontractors SET {', '.join(updates)} WHERE id = ?",  # noqa: S608
             (*params, subcontractor_id),
@@ -212,14 +229,14 @@ def update_subcontractor(
             subcontractor_id,
             {"reference": row["reference"], "fields": len(updates)},
         )
-        return _decorate(_subcontractor_row(conn, subcontractor_id), date.today())
+        return _decorate(subcontractor_row(conn, subcontractor_id), date.today())
 
 
 def suspend_subcontractor(db: Database, *, actor: str, subcontractor_id: int, reason: str) -> Row:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="suspend reason")
     with db.transaction() as conn:
-        row = _subcontractor_row(conn, subcontractor_id)
+        row = subcontractor_row(conn, subcontractor_id)
         if row["status"] == "suspended":
             raise StateError(
                 f"{row['reference']} is already suspended",
@@ -249,7 +266,7 @@ def suspend_subcontractor(db: Database, *, actor: str, subcontractor_id: int, re
             subcontractor_id,
             {"reference": row["reference"], "reason": clean_reason},
         )
-        return _decorate(_subcontractor_row(conn, subcontractor_id), date.today())
+        return _decorate(subcontractor_row(conn, subcontractor_id), date.today())
 
 
 def require_workable(row: Row, *, on_date: date) -> None:

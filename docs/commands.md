@@ -1056,3 +1056,37 @@ and [portal.md](portal.md).
 
 See [tags.md](tags.md), [capacity.md](capacity.md) and
 [disputes.md](disputes.md).
+
+## Weather planning, subcontractor depth and disposal
+
+| Command | Purpose |
+|---|---|
+| `weather-plan record --kind observation\|forecast --valid-date DATE --condition CONDITION --wind-kmh N --gust-kmh N [--rain-mm N] [--site-id ID] [--source TEXT]` | Record weather by hand; supersedes the active record |
+| `weather-plan list [--kind KIND] [--status STATUS] [--site-id ID] [--date-from DATE] [--date-to DATE]` / `show ID` | Weather records with threshold breaches |
+| `weather-plan for-date --on-date DATE [--site-id ID] [--kind KIND]` | Applicable record; unknown is not safe (exit 1) |
+| `weather-plan risk --date-from DATE --date-to DATE` | Scheduled jobs with derived weather risk |
+| `weather-plan postpone JOB_ID [--horizon-days N]` / `apply-postpone JOB_ID [--horizon-days N]` | Suggest / apply first clear forecast date |
+| `weather-plan lost-time --date-from DATE --date-to DATE` | Delay minutes beside breach days |
+| `weather-plan coverage [--as-of DATE] [--days N]` | Forecast coverage; gaps with jobs exit 1 |
+| `subcontractor rate-add --subcontractor-id ID --rate-kind day\|hour\|job --description TEXT --rate AMOUNT --valid-from DATE [--valid-to DATE]` | Framework rate with validity window |
+| `subcontractor rates [--subcontractor-id ID] [--status STATUS] [--rate-kind KIND]` / `rate-retire ID` | List / retire framework rates |
+| `subcontractor rate-lookup --subcontractor-id ID --rate-kind KIND --on-date DATE [--description TEXT]` | Rate covering a date, or explicit absence |
+| `subcontractor issue-from-rate --subcontractor-id ID --rate-kind KIND --description TEXT --quantity N --scheduled-date DATE [--hire-id ID] [--job-id ID]` | Work order priced rate x quantity |
+| `subcontractor capacity-set --subcontractor-id ID --capacity-date DATE --crews-available N` | State crews available |
+| `subcontractor capacity --date-from DATE --date-to DATE` | Capacity beside issued work; overcommitment named |
+| `subcontractor defect-raise --work-order-id ID --severity minor\|major\|critical --description TEXT --raised-on DATE` | Raise a defect |
+| `subcontractor defect-resolve ID --resolved-on DATE --resolution TEXT` / `defects [--subcontractor-id ID] [--status STATUS] [--severity SEVERITY]` | Resolve / list defects |
+| `subcontractor scorecard ID` / `preferred [--trade TEXT]` | 0-1000 scorecard; ranked preferred suppliers |
+| `subcontractor rate-expiry [--as-of DATE] [--within-days N]` | Framework rates expiring or expired |
+| `disposal create --title TEXT [--reserve AMOUNT]` / `list [--status STATUS]` / `show ID` | Draft lot; lots; one with items and bids |
+| `disposal add-asset ID --asset-id ID` / `add-component ID --component-id ID --quantity N [--book-value AMOUNT]` / `remove-item ID --item-id ID` | Gather items in a draft lot |
+| `disposal open ID --opens-on DATE --closes-on DATE` / `cancel ID --reason TEXT` | Open for bids; cancel draft/open |
+| `disposal bid ID --bidder-name TEXT --amount AMOUNT --bid-on DATE` / `withdraw-bid BID_ID --reason TEXT` | Record bid (must beat highest); withdraw |
+| `disposal award ID --awarded-on DATE` / `settle ID --settled-on DATE --payment-reference TEXT` | Segregated award; settlement money received |
+| `disposal close-unsold ID --closed-on DATE` / `relist ID [--reserve AMOUNT]` / `report [--year YYYY]` | Unsold return; relist draft; proceeds/gain |
+| `disposal ageing [--as-of DATE]` | Open lots past close; awarded awaiting settlement |
+| `document disposal-lot ID` | Lot catalogue and sale record |
+| `notify weather-reminders [--as-of DATE]` / `overcommit-reminders [--as-of DATE]` / `disposal-reminders [--as-of DATE]` | Queue risk, overcommitment and closing reminders (idempotent) |
+
+See [weather.md](weather.md), [subcontractors.md](subcontractors.md)
+and [disposal.md](disposal.md).

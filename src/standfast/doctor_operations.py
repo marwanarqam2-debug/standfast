@@ -1,5 +1,6 @@
 """Doctor checks for testing, fleet, requests, simulation, audit,
-optimisation, checklists, portal packs, tags, capacity and disputes.
+optimisation, checklists, portal packs, tags, capacity, disputes,
+weather, subcontractor depth and disposal.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -108,7 +109,8 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "      AND b.action = 'payroll.pay_run_approve')"
         "  OR (a.action = 'dispute.open'"
         "      AND b.action IN ('dispute.resolved_credit',"
-        "                       'dispute.resolved_writeoff', 'dispute.rejected')))"
+        "                       'dispute.resolved_writeoff', 'dispute.rejected'))"
+        "  OR (a.action = 'disposal.create' AND b.action = 'disposal.award'))"
         " GROUP BY a.entity_type, a.entity_id, a.actor)",
         "no enforced segregation pair was performed by one actor",
         "{n} record(s) where one actor did both sides of a segregated pair",
@@ -179,5 +181,47 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         " OR json_valid(section_counts) = 0 OR period_from > period_to",
         "every portal generation carries a manifest hash and a sane period",
         "{n} portal generation(s) with a broken manifest or period",
+    ),
+    (
+        "weather_active_unique",
+        "SELECT COUNT(*) AS n FROM (SELECT kind, valid_date, site_id"
+        " FROM weather_records WHERE status = 'active'"
+        " GROUP BY kind, valid_date, site_id HAVING COUNT(*) > 1)",
+        "at most one active weather record per kind, date and site",
+        "{n} weather slot(s) with more than one active record",
+    ),
+    (
+        "subcontractor_rate_windows",
+        "SELECT COUNT(*) AS n FROM subcontractor_rates a"
+        " JOIN subcontractor_rates b ON b.id > a.id"
+        "  AND b.subcontractor_id = a.subcontractor_id"
+        "  AND b.rate_kind = a.rate_kind AND b.description = a.description"
+        "  AND a.status = 'active' AND b.status = 'active'"
+        "  AND a.valid_from <= COALESCE(b.valid_to, '9999-12-31')"
+        "  AND b.valid_from <= COALESCE(a.valid_to, '9999-12-31')",
+        "no two active framework rates overlap for the same rate",
+        "{n} overlapping framework rate pair(s)",
+    ),
+    (
+        "disposal_award_coherence",
+        "SELECT COUNT(*) AS n FROM disposal_lots l"
+        " WHERE (l.status IN ('awarded', 'settled') AND ("
+        "   l.gain_loss_cents != l.proceeds_cents - l.book_value_cents"
+        "   OR l.awarded_by = l.created_by"
+        "   OR l.book_value_cents != l.cost_cents - l.accumulated_cents"
+        "   OR COALESCE((SELECT SUM(i.allocated_proceeds_cents)"
+        "        FROM disposal_lot_items i WHERE i.lot_id = l.id), 0)"
+        "      != l.proceeds_cents))",
+        "every awarded lot's gain, segregation and allocations reconcile",
+        "{n} awarded disposal lot(s) whose figures do not reconcile",
+    ),
+    (
+        "disposal_live_items_unique",
+        "SELECT COUNT(*) AS n FROM (SELECT i.asset_id"
+        " FROM disposal_lot_items i JOIN disposal_lots l ON l.id = i.lot_id"
+        " WHERE i.asset_id IS NOT NULL AND l.status IN ('draft', 'open')"
+        " GROUP BY i.asset_id HAVING COUNT(*) > 1)",
+        "no asset sits in two live disposal lots",
+        "{n} asset(s) lotted in more than one live lot",
     ),
 )

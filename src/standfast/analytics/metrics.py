@@ -55,6 +55,7 @@ from standfast.analytics.metrics_operations import (
 from standfast.analytics.metrics_yard import (
     capacity_section,
     checklists_section,
+    disposal_section,
     disputes_section,
     fleet_section,
     optimisation_section,
@@ -62,8 +63,10 @@ from standfast.analytics.metrics_yard import (
     requests_section,
     scaffold_tags_section,
     simulation_section,
+    subcontractor_depth_section,
     testing_section,
     training_section,
+    weather_section,
 )
 from standfast.audit_analytics import audit_summary
 from standfast.inspections import inspection_due
@@ -446,6 +449,9 @@ _SECTION_BUILDERS = (
     ("scaffold_tags", scaffold_tags_section),
     ("capacity", capacity_section),
     ("disputes", disputes_section),
+    ("weather", weather_section),
+    ("subcontractor_depth", subcontractor_depth_section),
+    ("disposal", disposal_section),
 )
 
 

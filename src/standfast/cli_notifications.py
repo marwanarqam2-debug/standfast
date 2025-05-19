@@ -40,6 +40,11 @@ from standfast.notification_round26 import (
     run_dispute_reminders,
     run_tag_reminders,
 )
+from standfast.notification_round27 import (
+    run_capacity_overcommit_reminders,
+    run_disposal_reminders,
+    run_weather_reminders,
+)
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -135,6 +140,13 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ("tag-reminders", "queue red scaffold-tag reminders (idempotent)", (_AS_OF,)),
     ("capacity-reminders", "queue capacity-overflow reminders (idempotent)", (_AS_OF,)),
     ("dispute-reminders", "queue dispute-ageing reminders (idempotent)", (_AS_OF,)),
+    ("weather-reminders", "queue weather-risk job reminders (idempotent)", (_AS_OF,)),
+    (
+        "overcommit-reminders",
+        "queue subcontractor overcommitment reminders (idempotent)",
+        (_AS_OF,),
+    ),
+    ("disposal-reminders", "queue disposal-lot closing reminders (idempotent)", (_AS_OF,)),
     (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
@@ -205,6 +217,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),
     ("notify", "capacity-reminders"): bind(run_capacity_reminders, today_dates=("as_of",)),
     ("notify", "dispute-reminders"): bind(run_dispute_reminders, today_dates=("as_of",)),
+    ("notify", "weather-reminders"): bind(run_weather_reminders, today_dates=("as_of",)),
+    ("notify", "overcommit-reminders"): bind(
+        run_capacity_overcommit_reminders, today_dates=("as_of",)
+    ),
+    ("notify", "disposal-reminders"): bind(run_disposal_reminders, today_dates=("as_of",)),
     ("notify", "hp-reminders"): bind(run_hp_reminders, today_dates=("as_of",)),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     ("notify", "preferences"): bind(

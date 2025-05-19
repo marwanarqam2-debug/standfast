@@ -18,6 +18,12 @@ Hire-purchase posting rules:
 
 Depreciation: Dr depreciation expense, Cr accumulated
 depreciation, dated the last day of the period month.
+
+Settled disposal lots: Dr cash (proceeds), Dr accumulated
+depreciation, Cr fixed assets at cost, and the gain/loss to its
+own account (credit for a gain, debit for a loss), dated the
+settlement date. Only settled lots derive -- an awarded lot is
+a promise, not money.
 """
 
 from __future__ import annotations
@@ -145,6 +151,42 @@ def pay_run_candidates(conn: sqlite3.Connection) -> list[Candidate]:
                     signed_line(expense, int(run["gross_cents"])),
                     signed_line(wages, -int(run["net_cents"])),
                     signed_line(deductions, -int(run["deductions_cents"])),
+                ],
+            )
+        )
+    return candidates
+
+
+def disposal_candidates(conn: sqlite3.Connection) -> list[Candidate]:
+    lots = fetch_all(
+        conn,
+        "SELECT * FROM disposal_lots WHERE status = 'settled' ORDER BY id",
+    )
+    if not lots:
+        return []
+    cash = system_account_id(conn, "cash")
+    accumulated = system_account_id(conn, "accumulated_depreciation")
+    fixed_assets = system_account_id(conn, "fixed_assets")
+    gain_loss_account = system_account_id(conn, "disposal_gain_loss")
+    candidates: list[Candidate] = []
+    for lot in lots:
+        proceeds = int(lot["proceeds_cents"] or 0)
+        cost = int(lot["cost_cents"] or 0)
+        accumulated_cents = int(lot["accumulated_cents"] or 0)
+        gain_loss = int(lot["gain_loss_cents"] or 0)
+        candidates.append(
+            Candidate(
+                "disposal_lot",
+                int(lot["id"]),
+                f"disposal_lot:{lot['id']}",
+                date.fromisoformat(str(lot["settled_on"])),
+                f"Disposal lot {lot['reference']} {lot['title']} settled"
+                f" ({lot['payment_reference']})",
+                [
+                    signed_line(cash, proceeds),
+                    signed_line(accumulated, accumulated_cents),
+                    signed_line(fixed_assets, -cost),
+                    signed_line(gain_loss_account, -gain_loss),
                 ],
             )
         )

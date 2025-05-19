@@ -33,7 +33,7 @@ def test_metrics_round22_sections(db: Database, actor: str) -> None:
     _active_plan(db)
     report = collect_metrics(db, as_of=date(2026, 2, 5))
     assert report["accounting"]["journal_entries"] == 1
-    assert report["accounting"]["active_accounts"] == 12
+    assert report["accounting"]["active_accounts"] == 14
     assert report["payroll"]["by_status"]["draft"] == 1
     assert report["payroll"]["unpaid_net_cents"] == 19_200
     assert report["erection"]["by_status"]["active"] == 1

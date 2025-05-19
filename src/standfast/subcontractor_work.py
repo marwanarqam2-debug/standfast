@@ -15,13 +15,13 @@ from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
-from standfast.subcontractors import _subcontractor_row, require_workable
+from standfast.subcontractors import require_workable, subcontractor_row
 from standfast.validate import choice_or_none, require_actor, require_status, require_text
 
 WORK_ORDER_STATUSES = ("issued", "in_progress", "completed", "cancelled")
 
 
-def _work_order_row(conn: sqlite3.Connection, work_order_id: int) -> Row:
+def work_order_row(conn: sqlite3.Connection, work_order_id: int) -> Row:
     return require_row(
         conn,
         "SELECT w.*, s.name AS subcontractor_name, s.reference AS subcontractor_reference,"
@@ -58,7 +58,7 @@ def issue_work_order(
             code="work_order_link_required",
         )
     with db.transaction() as conn:
-        subcontractor = _subcontractor_row(conn, subcontractor_id)
+        subcontractor = subcontractor_row(conn, subcontractor_id)
         require_workable(subcontractor, on_date=scheduled_date)
         if (
             job_id is not None
@@ -99,12 +99,12 @@ def issue_work_order(
                 "agreed_price_cents": agreed_price_cents,
             },
         )
-        return _work_order_row(conn, work_order_id)
+        return work_order_row(conn, work_order_id)
 
 
 def get_work_order(db: Database, work_order_id: int) -> Row:
     with db.read() as conn:
-        row = _work_order_row(conn, work_order_id)
+        row = work_order_row(conn, work_order_id)
         row["invoice"] = fetch_one(
             conn,
             "SELECT * FROM subcontractor_invoices WHERE work_order_id = ?",
@@ -135,7 +135,7 @@ def list_work_orders(
 def start_work_order(db: Database, *, actor: str, work_order_id: int, started_on: date) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
-        order = _work_order_row(conn, work_order_id)
+        order = work_order_row(conn, work_order_id)
         if order["status"] != "issued":
             raise StateError(
                 f"{order['reference']} is {order['status']}; only an issued order can start",
@@ -154,14 +154,14 @@ def start_work_order(db: Database, *, actor: str, work_order_id: int, started_on
             work_order_id,
             {"reference": order["reference"]},
         )
-        return _work_order_row(conn, work_order_id)
+        return work_order_row(conn, work_order_id)
 
 
 def complete_work_order(db: Database, *, actor: str, work_order_id: int, completed_on: date) -> Row:
     """Sign off completion; the issuer cannot sign their own order."""
     actor = require_actor(actor)
     with db.transaction() as conn:
-        order = _work_order_row(conn, work_order_id)
+        order = work_order_row(conn, work_order_id)
         require_status(
             order,
             ("issued", "in_progress"),
@@ -192,14 +192,14 @@ def complete_work_order(db: Database, *, actor: str, work_order_id: int, complet
             work_order_id,
             {"reference": order["reference"], "signed_off_by": actor},
         )
-        return _work_order_row(conn, work_order_id)
+        return work_order_row(conn, work_order_id)
 
 
 def cancel_work_order(db: Database, *, actor: str, work_order_id: int, reason: str) -> Row:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
-        order = _work_order_row(conn, work_order_id)
+        order = work_order_row(conn, work_order_id)
         require_status(
             order,
             ("issued", "in_progress"),
@@ -219,4 +219,4 @@ def cancel_work_order(db: Database, *, actor: str, work_order_id: int, reason: s
             work_order_id,
             {"reference": order["reference"], "reason": clean_reason},
         )
-        return _work_order_row(conn, work_order_id)
+        return work_order_row(conn, work_order_id)

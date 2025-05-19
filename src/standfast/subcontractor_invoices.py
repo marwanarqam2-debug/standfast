@@ -16,7 +16,7 @@ from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
-from standfast.subcontractor_work import _work_order_row
+from standfast.subcontractor_work import work_order_row
 from standfast.validate import choice_or_none, require_actor, require_status, require_text
 
 SUB_INVOICE_STATUSES = ("received", "matched", "disputed", "approved", "paid", "rejected")
@@ -56,7 +56,7 @@ def receive_invoice(
     if due_on < received_on:
         raise ValidationError("due date cannot precede receipt", code="sub_invoice_dates_invalid")
     with db.transaction() as conn:
-        order = _work_order_row(conn, work_order_id)
+        order = work_order_row(conn, work_order_id)
         if order["status"] == "cancelled":
             raise StateError(
                 f"{order['reference']} is cancelled; its invoice cannot be received",

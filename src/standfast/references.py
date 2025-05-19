@@ -19,6 +19,7 @@ _TABLES = frozenset(
         "assets",
         "budgets",
         "capacity_plans",
+        "disposal_lots",
         "disputes",
         "call_off_orders",
         "checklist_inspections",
@@ -61,6 +62,7 @@ _TABLES = frozenset(
         "transfer_orders",
         "vehicle_inspections",
         "waste_consignments",
+        "weather_records",
     }
 )
 

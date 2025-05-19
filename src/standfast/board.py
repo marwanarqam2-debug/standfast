@@ -4,7 +4,8 @@ A board composes existing read models -- diary jobs, deliveries,
 inspections due, permits expiring, maintenance due, crew away,
 transfers in transit, policies expiring, routes, overdue snags,
 inductions expiring, access items overdue, component tests
-overdue, vehicles out of service and SLA-breached requests -- for
+overdue, vehicles out of service, SLA-breached requests, weather
+risk, subcontractor overcommitment and disposal lots closing -- for
 one date (or a Monday week of dates). It computes nothing new and
 writes nothing; each section is exactly what its own report returns,
 so the board can never disagree with the underlying reports.
@@ -28,10 +29,12 @@ from standfast.site_access import access_overdue_report
 from standfast.site_ops import induction_expiry_report
 from standfast.site_snags import list_snags
 from standfast.store import Database, Row, fetch_all
+from standfast.subcontractor_capacity import capacity_calendar
 from standfast.subcontractor_reports import subcontractor_expiry_report
 from standfast.testing_reports import overdue_report as testing_overdue_report
 from standfast.timesheets import monday_of
 from standfast.transfer_reports import transfer_ageing
+from standfast.weather_reports import job_weather_risk
 
 
 def _crew_away(db: Database, on_date: date) -> list[Row]:
@@ -76,6 +79,19 @@ def _crew_away(db: Database, on_date: date) -> list[Row]:
         for row in exceptions
     )
     return rows
+
+
+def _disposal_closing(db: Database, on_date: date) -> list[Row]:
+    with db.read() as conn:
+        return fetch_all(
+            conn,
+            "SELECT l.id, l.reference, l.title, l.reserve_cents, l.closes_on,"
+            " (SELECT MAX(b.amount_cents) FROM disposal_bids b"
+            "   WHERE b.lot_id = l.id AND b.status = 'active') AS highest_bid_cents"
+            " FROM disposal_lots l WHERE l.status = 'open' AND l.closes_on = ?"
+            " ORDER BY l.id",
+            (on_date.isoformat(),),
+        )
 
 
 def day_board(db: Database, *, on_date: date) -> Row:
@@ -144,6 +160,23 @@ def day_board(db: Database, *, on_date: date) -> Row:
             "requests_sla_breached",
             [row for row in ageing_report(db, as_of=on_date) if row["sla_state"] == "breached"],
         ),
+        (
+            "weather_at_risk",
+            [
+                row
+                for row in job_weather_risk(db, date_from=on_date, date_to=on_date)["jobs"]
+                if row["risk"] == "at_risk"
+            ],
+        ),
+        (
+            "subcontractor_overcommitted",
+            [
+                entry
+                for entry in capacity_calendar(db, date_from=on_date, date_to=on_date)["calendar"]
+                if entry["overcommitted"]
+            ],
+        ),
+        ("disposal_closing", _disposal_closing(db, on_date)),
     ]
     board: Row = {
         "date": on_date.isoformat(),

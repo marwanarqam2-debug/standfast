@@ -46,7 +46,11 @@ customer portal packs with manifest hashes (record only, never
 sent), derived green/amber/red scaffold tags with a do-not-use
 gate on job start, yard capacity plans projecting overflow with
 rebalancing into draft transfers, customer disputes with
-segregated resolution and a dunning pause while open, and
+segregated resolution and a dunning pause while open, weather
+planning with threshold risk flags and postponement,
+subcontractor framework rates, capacity calendars and an exact
+performance scorecard, asset disposal lots with recorded bids,
+segregated award and journal-linked settlement, and
 export/import/backup/restore,
 all in one local SQLite database.
 
@@ -298,6 +302,8 @@ unhealthy).
 - [Scaffold tags](docs/tags.md)
 - [Yard capacity planning](docs/capacity.md)
 - [Customer disputes](docs/disputes.md)
+- [Weather planning](docs/weather.md)
+- [Asset disposal lots](docs/disposal.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

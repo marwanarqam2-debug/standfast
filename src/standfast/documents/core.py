@@ -53,6 +53,7 @@ DOCUMENT_KINDS = (
     "portal_pack",
     "scaffold_tag",
     "dispute",
+    "disposal_lot",
 )
 
 _NUMBER_PREFIX = {
@@ -78,6 +79,7 @@ _NUMBER_PREFIX = {
     "portal_pack": "PPACK",
     "scaffold_tag": "TAGDOC",
     "dispute": "DSPDOC",
+    "disposal_lot": "LOTDOC",
 }
 
 FORMATS = ("text", "html", "json")

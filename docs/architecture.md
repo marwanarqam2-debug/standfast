@@ -83,6 +83,16 @@ adding a row is a data change, not a new code path.
   ordinary draft transfers. Disputes resolve through the ordinary
   credit-note path, and the dunning generator consults live
   disputes before queueing, counting what it paused.
+- Weather risk is derived at read time from hand-entered records
+  and configured thresholds; unknown weather is reported as
+  unknown, never assumed safe, and postponement suggestions skip
+  unforecast dates. Subcontractor framework rates carry validity
+  windows with overlaps refused, capacity is a stated comparison
+  against issued work, and the scorecard is documented exact
+  arithmetic with null legs where data is missing. Disposal lots
+  move no stock until segregated award, which disposes assets
+  through the register and deducts component stock atomically;
+  the journal derives only from settled lots.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:

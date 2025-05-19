@@ -48,6 +48,9 @@ EVENT_TYPES: dict[str, str] = {
     "vehicle_inspection.record": "vehicle_inspection.recorded",
     "service_request.create": "service_request.created",
     "service_request.convert": "service_request.converted",
+    "weather.record": "weather.recorded",
+    "disposal.award": "disposal_lot.awarded",
+    "disposal.settle": "disposal_lot.settled",
 }
 
 TEST_EVENT_TYPE = "webhook.test"

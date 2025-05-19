@@ -26,6 +26,7 @@ from standfast import (
     cli_deliveries,
     cli_design,
     cli_dispatch,
+    cli_disposal,
     cli_disputes,
     cli_documents,
     cli_environment,
@@ -67,6 +68,7 @@ from standfast import (
     cli_testing,
     cli_training,
     cli_transfers,
+    cli_weather,
     cli_webhooks,
     cli_workshop,
     cli_yards,
@@ -133,5 +135,7 @@ CLI_MODULES = (
     cli_tags,
     cli_capacity,
     cli_disputes,
+    cli_weather,
+    cli_disposal,
     cli_api,
 )

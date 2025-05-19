@@ -6,6 +6,38 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.27.0] - 2023-12-26
+
+### Added
+
+- Weather planning (migration 48): hand-recorded observations and
+  forecasts (no external feed) with supersession, configured
+  wind/gust/rain limits (`weather.*` settings), derived job risk
+  flags (unknown forecast is never assumed safe), postponement
+  suggestions to the first clear forecast date with an apply
+  path that rechecks conflicts, forecast coverage gaps, and a
+  lost-time report beside recorded delay minutes. See
+  docs/weather.md.
+- Subcontractor depth (migration 49): framework rates with
+  validity windows and overlap refusal, rate lookup and
+  issue-from-rate pricing, stated crew capacity beside issued
+  work with overcommitment named, work-order defects, and a
+  documented 0-1000 scorecard (on-time, defects, invoice
+  variance; missing legs are `null`, never faked) with preferred
+  supplier ranking. See docs/subcontractors.md.
+- Asset disposal auctions (migration 50): lots of fixed assets
+  and components with reserve prices, recorded bids that must
+  beat the highest, segregated award disposing assets and
+  deducting stock atomically, exact proceeds allocation,
+  settlement, unsold return and relist, and a journal link
+  (proceeds, accumulated depreciation, cost, gain/loss) derived
+  on settlement. See docs/disposal.md.
+- Wiring: export entities 120 -> 127, doctor checks 65 -> 69,
+  notification templates 30 -> 33 with weather/overcommit/
+  disposal reminders, KPIs 38 -> 41, disposal-lot document,
+  webhook events for weather/disposal, day-board sections, and
+  API methods for all three subsystems.
+
 ## [0.26.0] - 2023-12-26
 
 ### Added

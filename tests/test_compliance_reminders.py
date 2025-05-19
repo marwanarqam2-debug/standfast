@@ -17,7 +17,7 @@ AS_OF = date(2026, 12, 25)
 def test_templates_now_eighteen(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     codes = {row["code"] for row in list_templates(db)}
-    assert len(codes) == 30
+    assert len(codes) == 33
     assert "compliance_due" in codes
 
 

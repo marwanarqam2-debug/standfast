@@ -32,7 +32,7 @@ ASSET_KINDS = ("vehicle", "equipment", "component_batch", "other")
 ASSET_METHODS = ("straight_line", "reducing_balance")
 
 
-def _asset_row(conn: sqlite3.Connection, asset_id: int) -> Row:
+def asset_row(conn: sqlite3.Connection, asset_id: int) -> Row:
     row = fetch_one(
         conn,
         "SELECT a.*, v.registration AS vehicle_registration, c.sku AS component_sku,"
@@ -140,12 +140,12 @@ def create_asset(
             asset_id,
             {"reference": reference, "kind": clean_kind, "cost_cents": cost_cents},
         )
-        return _asset_row(conn, asset_id)
+        return asset_row(conn, asset_id)
 
 
 def get_asset(db: Database, asset_id: int) -> Row:
     with db.read() as conn:
-        row = _asset_row(conn, asset_id)
+        row = asset_row(conn, asset_id)
         row["entries"] = fetch_all(
             conn,
             "SELECT * FROM depreciation_entries WHERE asset_id = ? ORDER BY period_month",
@@ -167,7 +167,7 @@ def list_assets(db: Database, *, status: str | None = None, kind: str | None = N
         suffix=" ORDER BY id",
     )
     with db.read() as conn:
-        return [_asset_row(conn, int(row["id"])) for row in ids]
+        return [asset_row(conn, int(row["id"])) for row in ids]
 
 
 def run_depreciation(db: Database, *, actor: str, period: str) -> Row:
@@ -256,7 +256,7 @@ def dispose_asset(
     require_non_negative_cents(proceeds_cents, field="disposal proceeds")
     clean_reason = require_text(reason, field="disposal reason")
     with db.transaction() as conn:
-        row = _asset_row(conn, asset_id)
+        row = asset_row(conn, asset_id)
         if row["status"] == "disposed":
             raise StateError(
                 f"asset {row['reference']} is already disposed",
@@ -287,7 +287,7 @@ def dispose_asset(
                 "gain_loss_cents": gain_loss,
             },
         )
-        return _asset_row(conn, asset_id)
+        return asset_row(conn, asset_id)
 
 
 def capitalise_from_receipt(

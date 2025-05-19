@@ -228,6 +228,27 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "for its invoice is paused while it is open.\n\n{company_name}",
     ),
     _email(
+        "weather_risk",
+        "Weather risk: job {job_reference} on {scheduled_date}",
+        "Job {job_reference} ({job_kind}) scheduled {scheduled_date} is "
+        "at weather risk: {breaches}. Forecast {forecast_reference}. "
+        "Postpone or record why the work proceeds.\n\n{company_name}",
+    ),
+    _email(
+        "subcontractor_overcommit",
+        "Subcontractor overcommitted: {subcontractor_name} on {capacity_date}",
+        "{subcontractor_name} stated {crews_available} crew(s) for "
+        "{capacity_date} but {work_orders} work order(s) are issued "
+        "that date. Reassign work or restate capacity.\n\n{company_name}",
+    ),
+    _email(
+        "disposal_closing",
+        "Disposal lot {lot_reference} closes {closes_on}",
+        "Lot {lot_reference} ({lot_title}) closes {closes_on}; highest "
+        "bid {highest_bid} against reserve {reserve}. Award, close "
+        "unsold or relist once bidding ends.\n\n{company_name}",
+    ),
+    _email(
         "checklist_stale",
         "Checklist {checklist_reference} still in progress",
         "Checklist {checklist_reference} for hire {hire_reference} was "

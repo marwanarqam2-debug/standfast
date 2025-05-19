@@ -1,5 +1,6 @@
 """Metrics sections for testing, fleet, requests, training, simulation,
-optimisation, checklists, portal packs, tags, capacity and disputes.
+optimisation, checklists, portal packs, tags, capacity, disputes,
+weather, subcontractor depth and disposal.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -186,6 +187,75 @@ _SPECS: dict[str, SectionSpec] = {
             (as_of - timedelta(days=29)).isoformat(),
         ),
     ),
+    "weather": SectionSpec(
+        "weather_records",
+        "SELECT (SELECT COUNT(*) FROM weather_records WHERE kind = 'forecast'"
+        "   AND status = 'active' AND valid_date BETWEEN ? AND ?)"
+        "   AS forecasts_next_7_days,"
+        " (SELECT COUNT(*) FROM weather_records WHERE kind = 'observation'"
+        "   AND status = 'active' AND valid_date >= ?)"
+        "   AS observations_last_30_days,"
+        " (SELECT COUNT(*) FROM weather_records WHERE status = 'active'"
+        "   AND condition = 'storm' AND valid_date >= ?)"
+        "   AS storm_records_last_30_days,"
+        " (SELECT COALESCE(MAX(wind_kmh), 0) FROM weather_records"
+        "   WHERE kind = 'forecast' AND status = 'active'"
+        "   AND valid_date BETWEEN ? AND ?) AS max_forecast_wind_next_7_days",
+        (
+            "forecasts_next_7_days",
+            "observations_last_30_days",
+            "storm_records_last_30_days",
+            "max_forecast_wind_next_7_days",
+        ),
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of + timedelta(days=6)).isoformat(),
+            (as_of - timedelta(days=29)).isoformat(),
+            (as_of - timedelta(days=29)).isoformat(),
+            as_of.isoformat(),
+            (as_of + timedelta(days=6)).isoformat(),
+        ),
+    ),
+    "subcontractor_depth": SectionSpec(
+        "subcontractor_rates",
+        "SELECT (SELECT COUNT(*) FROM subcontractor_rates WHERE status = 'active')"
+        "   AS active_framework_rates,"
+        " (SELECT COALESCE(SUM(crews_available), 0) FROM subcontractor_capacity"
+        "   WHERE capacity_date BETWEEN ? AND ?) AS crews_stated_next_14_days,"
+        " (SELECT COUNT(*) FROM subcontractor_defects WHERE status = 'open')"
+        "   AS open_defects,"
+        " (SELECT COUNT(*) FROM subcontractor_defects WHERE status = 'open'"
+        "   AND severity = 'critical') AS open_critical_defects",
+        (
+            "active_framework_rates",
+            "crews_stated_next_14_days",
+            "open_defects",
+            "open_critical_defects",
+        ),
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of + timedelta(days=13)).isoformat(),
+        ),
+    ),
+    "disposal": SectionSpec(
+        "disposal_lots",
+        "SELECT (SELECT COUNT(*) FROM disposal_lots WHERE status = 'open')"
+        "   AS open_lots,"
+        " (SELECT COUNT(*) FROM disposal_bids WHERE status = 'active')"
+        "   AS active_bids,"
+        " (SELECT COALESCE(SUM(proceeds_cents), 0) FROM disposal_lots"
+        "   WHERE status = 'awarded') AS awaiting_settlement_cents,"
+        " (SELECT COALESCE(SUM(gain_loss_cents), 0) FROM disposal_lots"
+        "   WHERE status = 'settled' AND settled_on >= ?)"
+        "   AS settled_gain_loss_last_365_days",
+        (
+            "open_lots",
+            "active_bids",
+            "awaiting_settlement_cents",
+            "settled_gain_loss_last_365_days",
+        ),
+        params=lambda as_of: ((as_of - timedelta(days=364)).isoformat(),),
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -199,3 +269,6 @@ portal_section = build_section(_SPECS["portal"])
 scaffold_tags_section = build_section(_SPECS["scaffold_tags"])
 capacity_section = build_section(_SPECS["capacity"])
 disputes_section = build_section(_SPECS["disputes"])
+weather_section = build_section(_SPECS["weather"])
+subcontractor_depth_section = build_section(_SPECS["subcontractor_depth"])
+disposal_section = build_section(_SPECS["disposal"])

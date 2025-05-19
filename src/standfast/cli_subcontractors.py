@@ -9,11 +9,10 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
-from standfast.money import parse_money
+from standfast.cli_subcontractor_depth import DEPTH_COMMANDS, DEPTH_HANDLERS
 from standfast.subcontractor_invoices import (
     SUB_INVOICE_STATUSES,
     approve_invoice,
@@ -45,7 +44,6 @@ from standfast.subcontractors import (
     suspend_subcontractor,
     update_subcontractor,
 )
-from standfast.validate import parse_date
 
 _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -99,6 +97,7 @@ _SUBCONTRACTOR_COMMANDS: tuple[CommandSpec, ...] = (
         "suspend a firm with a reason",
         (id_arg("subcontractor_id"), reason_arg()),
     ),
+    *DEPTH_COMMANDS,
 )
 
 _WORK_ORDER_COMMANDS: tuple[CommandSpec, ...] = (
@@ -206,43 +205,34 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("subcontractor", "create"): lambda db, args, actor: create_subcontractor(
-        db,
-        actor=actor(args),
-        name=args.name,
-        trade=args.trade,
-        day_rate_cents=parse_money(args.day_rate, field="day rate"),
-        contact_name=args.contact_name,
-        email=args.email,
-        phone=args.phone,
-        insurance_expires_on=optional_date(args.insurance_expires, "insurance expiry"),
-        certification=args.certification,
-        certification_expires_on=optional_date(args.certification_expires, "certification expiry"),
-        notes=args.notes,
+    ("subcontractor", "create"): bind(
+        create_subcontractor,
+        money=("day_rate_cents",),
+        dates=("insurance_expires_on", "certification_expires_on"),
+        rename={
+            "day_rate_cents": "day_rate",
+            "insurance_expires_on": "insurance_expires",
+            "certification_expires_on": "certification_expires",
+        },
     ),
     ("subcontractor", "show"): bind(get_subcontractor, today_dates=("as_of",)),
     ("subcontractor", "list"): bind(list_subcontractors, today_dates=("as_of",)),
-    ("subcontractor", "update"): lambda db, args, actor: update_subcontractor(
-        db,
-        actor=actor(args),
-        subcontractor_id=args.subcontractor_id,
-        day_rate_cents=(parse_money(args.day_rate, field="day rate") if args.day_rate else None),
-        insurance_expires_on=optional_date(args.insurance_expires, "insurance expiry"),
-        certification=args.certification,
-        certification_expires_on=optional_date(args.certification_expires, "certification expiry"),
-        email=args.email,
-        phone=args.phone,
+    ("subcontractor", "update"): bind(
+        update_subcontractor,
+        optional_money_params=("day_rate_cents",),
+        dates=("insurance_expires_on", "certification_expires_on"),
+        rename={
+            "day_rate_cents": "day_rate",
+            "insurance_expires_on": "insurance_expires",
+            "certification_expires_on": "certification_expires",
+        },
     ),
     ("subcontractor", "suspend"): bind(suspend_subcontractor),
-    ("work-order", "issue"): lambda db, args, actor: issue_work_order(
-        db,
-        actor=actor(args),
-        subcontractor_id=args.subcontractor_id,
-        description=args.description,
-        agreed_price_cents=parse_money(args.agreed_price, field="agreed price"),
-        scheduled_date=parse_date(args.scheduled, field="scheduled date"),
-        job_id=args.job_id,
-        hire_id=args.hire_id,
+    ("work-order", "issue"): bind(
+        issue_work_order,
+        money=("agreed_price_cents",),
+        required_dates=("scheduled_date",),
+        rename={"agreed_price_cents": "agreed_price", "scheduled_date": "scheduled"},
     ),
     ("work-order", "show"): bind(get_work_order),
     ("work-order", "list"): bind(list_work_orders),
@@ -253,22 +243,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         complete_work_order, required_dates=("completed_on",), rename={"completed_on": "completed"}
     ),
     ("work-order", "cancel"): bind(cancel_work_order),
-    ("sub-invoice", "receive"): lambda db, args, actor: receive_invoice(
-        db,
-        actor=actor(args),
-        work_order_id=args.work_order_id,
-        their_reference=args.their_reference,
-        amount_cents=parse_money(args.amount, field="invoice amount"),
-        received_on=parse_date(args.received, field="received date"),
-        due_on=parse_date(args.due, field="due date"),
+    ("sub-invoice", "receive"): bind(
+        receive_invoice,
+        money=("amount_cents",),
+        required_dates=("received_on", "due_on"),
+        rename={"amount_cents": "amount", "received_on": "received", "due_on": "due"},
     ),
     ("sub-invoice", "show"): bind(get_invoice),
     ("sub-invoice", "list"): bind(list_invoices),
-    ("sub-invoice", "match"): lambda db, args, actor: match_invoice(
-        db,
-        actor=actor(args),
-        invoice_id=args.invoice_id,
-        tolerance_cents=parse_money(args.tolerance, field="tolerance"),
+    ("sub-invoice", "match"): bind(
+        match_invoice, money=("tolerance_cents",), rename={"tolerance_cents": "tolerance"}
     ),
     ("sub-invoice", "approve"): bind(approve_invoice),
     ("sub-invoice", "pay"): bind(
@@ -279,6 +263,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "subcontractor-expiry"): bind(subcontractor_expiry_report, today_dates=("as_of",)),
 }
 
+
+_HANDLERS.update(DEPTH_HANDLERS)
 
 register, register_reports, dispatch = cli_module(
     groups=(

@@ -168,6 +168,7 @@ def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     """Every derivable candidate, oldest source first per kind."""
     from standfast.journal_derive_assets import (
         depreciation_candidates,
+        disposal_candidates,
         hp_candidates,
         pay_run_candidates,
     )
@@ -179,6 +180,7 @@ def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
         *hp_candidates(conn),
         *depreciation_candidates(conn),
         *pay_run_candidates(conn),
+        *disposal_candidates(conn),
     ]
 
 
