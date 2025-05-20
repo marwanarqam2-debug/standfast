@@ -83,12 +83,15 @@ def bind(
     dates: tuple[str, ...] = (),
     required_dates: tuple[str, ...] = (),
     today_dates: tuple[str, ...] = (),
+    year_start_dates: tuple[str, ...] = (),
     money: tuple[str, ...] = (),
     optional_money_params: tuple[str, ...] = (),
     datetimes: tuple[str, ...] = (),
     now_datetimes: tuple[str, ...] = (),
     rename: dict[str, str] | None = None,
     consts: dict[str, Any] | None = None,
+    transforms: dict[str, Callable[[Any], Any]] | None = None,
+    pass_db: bool = True,
 ) -> Handler:
     """Bind a domain function to CLI args by parameter name.
 
@@ -99,13 +102,17 @@ def bind(
     callable's result, ``dates``/``required_dates``/``today_dates`` parse ISO date
     arguments, ``money``/``optional_money_params`` parse decimal
     money strings to integer cents, ``rename`` maps a parameter to a
-    differently named argument, and ``consts`` supplies fixed values.
-    A parameter
+    differently named argument, ``consts`` supplies fixed values, and
+    ``transforms`` runs a stated parser over an argument (the
+    ``SKU:QTY`` line lists). ``year_start_dates`` default to
+    1 January, the analytics range rule. ``pass_db=False`` binds a
+    function that takes no database at all. A parameter
     with a default and no matching argument keeps its default.
     """
-    parameters = list(signature(func).parameters.values())[1:]
+    parameters = list(signature(func).parameters.values())[1 if pass_db else 0 :]
     renames = rename or {}
     constants = consts or {}
+    parsers = transforms or {}
 
     def handler(db: Any, args: Any, actor: Callable[[Any], str]) -> Any:
         kwargs: dict[str, Any] = {}
@@ -123,6 +130,10 @@ def bind(
                     value = parse_date(value, field=name.replace("_", " "))
                 elif name in today_dates:
                     value = date_or_today(value, name.replace("_", " "))
+                elif name in year_start_dates:
+                    value = optional_date(value, name.replace("_", " ")) or date(
+                        date.today().year, 1, 1
+                    )
                 elif name in datetimes:
                     value = optional_datetime(value, name.replace("_", " "))
                 elif name in now_datetimes:
@@ -131,10 +142,12 @@ def bind(
                     value = parse_money(value, field=name.removesuffix("_cents").replace("_", " "))
                 elif name in optional_money_params:
                     value = optional_money(value, name.removesuffix("_cents").replace("_", " "))
+                elif name in parsers:
+                    value = parsers[name](value)
                 kwargs[name] = value
             elif parameter.default is parameter.empty:
                 raise AttributeError(f"{func.__name__} parameter {name!r} has no CLI argument")
-        return func(db, **kwargs)
+        return func(db, **kwargs) if pass_db else func(**kwargs)
 
     return handler
 
