@@ -9,8 +9,6 @@ docs/reporting.md; this module only parses and passes through.
 from __future__ import annotations
 
 import argparse
-from datetime import date
-from typing import Any
 
 from standfast.analytics.commercial import (
     component_profitability,
@@ -30,7 +28,7 @@ from standfast.analytics.utilisation import (
     hire_utilisation_series,
     vehicle_utilisation,
 )
-from standfast.cli_args import Handler, make_dispatch, optional_date
+from standfast.cli_args import Handler, bind, make_dispatch
 
 _RANGE_REPORTS = (
     ("revenue-monthly", "issued revenue per month"),
@@ -74,52 +72,21 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     report.add_parser("stock-value", help="stock at replacement cost by pool/location")
 
 
-def _range(args: argparse.Namespace) -> tuple[date, date]:
-    today = date.today()
-    return (
-        optional_date(args.date_from, "from date") or date(today.year, 1, 1),
-        optional_date(args.date_to, "to date") or today,
-    )
-
-
-def _ranged(handler: Any) -> Handler:
-    def run(db: Any, args: Any, actor: Any) -> Any:
-        del actor  # analytics are reads
-        date_from, date_to = _range(args)
-        return handler(db, date_from=date_from, date_to=date_to)
-
-    return run
-
-
-def _capacity(handler: Any) -> Handler:
-    def run(db: Any, args: Any, actor: Any) -> Any:
-        del actor
-        date_from, date_to = _range(args)
-        return handler(
-            db,
-            date_from=date_from,
-            date_to=date_to,
-            minutes_per_day=args.minutes_per_day,
-        )
-
-    return run
-
+_RANGED = {"year_start_dates": ("date_from",), "today_dates": ("date_to",)}
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("report", "stock-value"): lambda db, args, actor: stock_value_report(db),
-    ("report", "revenue-monthly"): _ranged(revenue_by_month),
-    ("report", "revenue-categories"): _ranged(revenue_by_category),
-    ("report", "cash-collection"): _ranged(cash_collection_by_month),
-    ("report", "utilisation-series"): _ranged(hire_utilisation_series),
-    ("report", "fleet-utilisation"): _ranged(fleet_utilisation),
-    ("report", "profitability"): _ranged(component_profitability),
-    ("report", "quote-funnel"): _ranged(quote_funnel_by_month),
-    ("report", "overdue-trends"): _ranged(overdue_trends),
-    ("report", "revenue-customers"): lambda db, args, actor: revenue_by_customer(
-        db, date_from=_range(args)[0], date_to=_range(args)[1], limit=args.limit
-    ),
-    ("report", "crew-utilisation"): _capacity(crew_utilisation),
-    ("report", "vehicle-utilisation"): _capacity(vehicle_utilisation),
+    ("report", "stock-value"): bind(stock_value_report),
+    ("report", "revenue-monthly"): bind(revenue_by_month, **_RANGED),
+    ("report", "revenue-categories"): bind(revenue_by_category, **_RANGED),
+    ("report", "cash-collection"): bind(cash_collection_by_month, **_RANGED),
+    ("report", "utilisation-series"): bind(hire_utilisation_series, **_RANGED),
+    ("report", "fleet-utilisation"): bind(fleet_utilisation, **_RANGED),
+    ("report", "profitability"): bind(component_profitability, **_RANGED),
+    ("report", "quote-funnel"): bind(quote_funnel_by_month, **_RANGED),
+    ("report", "overdue-trends"): bind(overdue_trends, **_RANGED),
+    ("report", "revenue-customers"): bind(revenue_by_customer, **_RANGED),
+    ("report", "crew-utilisation"): bind(crew_utilisation, **_RANGED),
+    ("report", "vehicle-utilisation"): bind(vehicle_utilisation, **_RANGED),
 }
 
 dispatch = make_dispatch(_HANDLERS)
