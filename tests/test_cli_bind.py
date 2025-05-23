@@ -66,3 +66,11 @@ def test_bind_transforms_year_start_and_no_db() -> None:
     assert date_from == date(date.today().year, 1, 1)
     _, explicit = handler("db", _args(line=[], date_from="2027-02-01"), lambda a: "sam")
     assert explicit == date(2027, 2, 1)
+
+
+def test_bind_db_transforms() -> None:
+    def func(db, *, tariff, title):
+        return db, tariff, title
+
+    handler = bind(func, db_transforms={"tariff": lambda db, args: f"{db}:{args.title}"})
+    assert handler("db", _args(title="x"), lambda a: "sam") == ("db", "db:x", "x")

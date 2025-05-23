@@ -91,6 +91,7 @@ def bind(
     rename: dict[str, str] | None = None,
     consts: dict[str, Any] | None = None,
     transforms: dict[str, Callable[[Any], Any]] | None = None,
+    db_transforms: dict[str, Callable[[Any, Any], Any]] | None = None,
     pass_db: bool = True,
 ) -> Handler:
     """Bind a domain function to CLI args by parameter name.
@@ -104,7 +105,9 @@ def bind(
     money strings to integer cents, ``rename`` maps a parameter to a
     differently named argument, ``consts`` supplies fixed values, and
     ``transforms`` runs a stated parser over an argument (the
-    ``SKU:QTY`` line lists). ``year_start_dates`` default to
+    ``SKU:QTY`` line lists) and ``db_transforms`` computes a
+    parameter from the database and arguments together (a tariff
+    defaulted from settings). ``year_start_dates`` default to
     1 January, the analytics range rule. ``pass_db=False`` binds a
     function that takes no database at all. A parameter
     with a default and no matching argument keeps its default.
@@ -113,12 +116,15 @@ def bind(
     renames = rename or {}
     constants = consts or {}
     parsers = transforms or {}
+    db_parsers = db_transforms or {}
 
     def handler(db: Any, args: Any, actor: Callable[[Any], str]) -> Any:
         kwargs: dict[str, Any] = {}
         for parameter in parameters:
             name = parameter.name
-            if name in constants:
+            if name in db_parsers:
+                kwargs[name] = db_parsers[name](db, args)
+            elif name in constants:
                 kwargs[name] = constants[name]
             elif name == "actor":
                 kwargs[name] = actor(args)
