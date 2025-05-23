@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from standfast.call_offs import (
     add_call_off_line,
     cancel_call_off,
@@ -47,7 +45,6 @@ from standfast.contracts import (
     terminate_contract,
 )
 from standfast.errors import ValidationError
-from standfast.validate import parse_date
 
 
 def _parse_line(value: str) -> tuple[str, int]:
@@ -200,14 +197,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def _period(args: Any) -> dict[str, Any]:
-    return {
-        "contract_id": args.contract_id,
-        "period_start": parse_date(args.period_from, field="period start"),
-        "period_end": parse_date(args.period_to, field="period end"),
-    }
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("contract", "create"): bind(
         create_contract,
@@ -235,10 +224,20 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         rename={"threshold_cents": "threshold"},
     ),
     ("contract", "accruals"): bind(list_accruals),
-    ("contract", "spend"): lambda db, args, actor: contract_spend(db, **_period(args)),
-    ("contract", "rebate-preview"): lambda db, args, actor: rebate_preview(db, **_period(args)),
-    ("contract", "rebate-accrue"): lambda db, args, actor: accrue_rebate(
-        db, actor=actor(args), **_period(args)
+    ("contract", "spend"): bind(
+        contract_spend,
+        required_dates=("period_start", "period_end"),
+        rename={"period_start": "period_from", "period_end": "period_to"},
+    ),
+    ("contract", "rebate-preview"): bind(
+        rebate_preview,
+        required_dates=("period_start", "period_end"),
+        rename={"period_start": "period_from", "period_end": "period_to"},
+    ),
+    ("contract", "rebate-accrue"): bind(
+        accrue_rebate,
+        required_dates=("period_start", "period_end"),
+        rename={"period_start": "period_from", "period_end": "period_to"},
     ),
     ("contract", "spend-by-month"): bind(spend_by_month),
     ("contract", "commitment"): bind(commitment_report, today_dates=("as_of",)),
@@ -249,15 +248,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         rename={"starts_on": "starts", "ends_on": "ends"},
     ),
     ("contract", "rebate-credit"): bind(credit_accrual, today_dates=("issued_on",)),
-    ("call-off", "create"): lambda db, args, actor: create_call_off(
-        db,
-        actor=actor(args),
-        contract_id=args.contract_id,
-        required_from=parse_date(args.required_from, field="required from"),
-        required_to=parse_date(args.required_to, field="required to"),
-        lines=[_parse_line(value) for value in args.line],
-        site_id=args.site_id,
-        notes=args.notes,
+    ("call-off", "create"): bind(
+        create_call_off,
+        required_dates=("required_from", "required_to"),
+        transforms={"lines": lambda values: [_parse_line(v) for v in values]},
+        rename={"lines": "line"},
     ),
     ("call-off", "show"): bind(get_call_off),
     ("call-off", "list"): bind(list_call_offs),
