@@ -13,7 +13,7 @@ import argparse
 import json
 from typing import Any
 
-from standfast.cli_args import Handler, make_dispatch
+from standfast.cli_args import Handler, bind, make_dispatch
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, make_spec
 from standfast.design_kinds import compute_design, design_kinds
 from standfast.designs import (
@@ -211,33 +211,18 @@ def _takeoff(subcommand: str) -> Handler:
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     **{("design", sub): _takeoff(sub) for sub in _SUBCOMMAND_KIND},
-    ("design", "kinds"): lambda db, args, actor: design_kinds(),
-    ("design", "save"): lambda db, args, actor: save_design(
-        db,
-        actor=actor(args),
-        name=args.name,
-        kind=args.kind,
-        spec=_spec_json(args.spec_json),
-        customer_id=args.customer_id,
-        site_id=args.site_id,
-        notes=args.notes,
+    ("design", "kinds"): bind(design_kinds, pass_db=False),
+    ("design", "save"): bind(
+        save_design, rename={"spec": "spec_json"}, transforms={"spec": _spec_json}
     ),
-    ("design", "list"): lambda db, args, actor: list_designs(
-        db, status=args.status, kind=args.kind, customer_id=args.customer_id
+    ("design", "list"): bind(list_designs),
+    ("design", "show"): bind(get_design),
+    ("design", "revise"): bind(
+        revise_design, rename={"spec": "spec_json"}, transforms={"spec": _spec_json}
     ),
-    ("design", "show"): lambda db, args, actor: get_design(db, args.design_id),
-    ("design", "revise"): lambda db, args, actor: revise_design(
-        db,
-        actor=actor(args),
-        design_id=args.design_id,
-        spec=_spec_json(args.spec_json),
-        name=args.name,
-    ),
-    ("design", "finalise"): lambda db, args, actor: finalise_design(
-        db, actor=actor(args), design_id=args.design_id
-    ),
-    ("design", "compare"): lambda db, args, actor: compare_designs(db, args.left_id, args.right_id),
-    ("design", "trace"): lambda db, args, actor: design_traceability(db, args.design_id),
+    ("design", "finalise"): bind(finalise_design),
+    ("design", "compare"): bind(compare_designs),
+    ("design", "trace"): bind(design_traceability),
 }
 
 dispatch = make_dispatch(_HANDLERS)
