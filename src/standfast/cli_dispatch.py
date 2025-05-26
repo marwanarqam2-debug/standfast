@@ -32,7 +32,6 @@ from standfast.dispatch_optimise import (
 )
 from standfast.fuel import fuel_monthly_report, fuel_report, list_fuel_logs, log_fuel
 from standfast.money import parse_money
-from standfast.validate import parse_date
 
 
 def _ids(text: str) -> list[int]:
@@ -190,30 +189,30 @@ def _litres_millilitres(text: str) -> int:
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("grid", "set"): bind(set_grid, rename={"x_metres": "x", "y_metres": "y"}),
-    ("route", "plan"): lambda db, args, actor: plan_route(
-        db,
-        actor=actor(args),
-        plan_date=parse_date(args.date, field="plan date"),
-        yard_id=args.yard_id,
-        delivery_ids=_ids(args.deliveries),
-        vehicle_id=args.vehicle_id,
-        driver_member_id=args.driver_id,
-        start_time=args.start,
+    ("route", "plan"): bind(
+        plan_route,
+        required_dates=("plan_date",),
+        rename={
+            "plan_date": "date",
+            "delivery_ids": "deliveries",
+            "driver_member_id": "driver_id",
+            "start_time": "start",
+        },
+        transforms={"delivery_ids": _ids},
     ),
-    ("route", "optimise"): lambda db, args, actor: optimise_assignments(
-        db,
-        plan_date=parse_date(args.date, field="plan date"),
-        yard_id=args.yard_id,
-        delivery_ids=_ids(args.deliveries),
-        vehicle_ids=_ids(args.vehicles),
-        start_time=args.start,
+    ("route", "optimise"): bind(
+        optimise_assignments,
+        required_dates=("plan_date",),
+        rename={
+            "plan_date": "date",
+            "delivery_ids": "deliveries",
+            "vehicle_ids": "vehicles",
+            "start_time": "start",
+        },
+        transforms={"delivery_ids": _ids, "vehicle_ids": _ids},
     ),
     ("route", "show"): bind(get_route),
-    ("route", "list"): lambda db, args, actor: list_routes(
-        db,
-        plan_date=parse_date(args.date, field="plan date") if args.date else None,
-        status=args.status,
-    ),
+    ("route", "list"): bind(list_routes, dates=("plan_date",), rename={"plan_date": "date"}),
     ("route", "confirm"): bind(confirm_route),
     ("route", "complete"): bind(complete_route),
     ("route", "cancel"): bind(cancel_route),
@@ -221,16 +220,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         replan_route, rename={"driver_member_id": "driver_id", "start_time": "start"}
     ),
     ("route", "board"): bind(dispatch_board, today_dates=("on_date",), rename={"on_date": "date"}),
-    ("fuel", "log"): lambda db, args, actor: log_fuel(
-        db,
-        actor=actor(args),
-        vehicle_id=args.vehicle_id,
-        logged_on=parse_date(args.date, field="fuel date"),
-        odometer_km=args.odometer_km,
-        litres_millilitres=_litres_millilitres(args.litres),
-        cost_cents=parse_money(args.cost, field="fuel cost"),
-        full_tank=args.full_tank,
-        notes=args.notes,
+    ("fuel", "log"): bind(
+        log_fuel,
+        required_dates=("logged_on",),
+        money=("cost_cents",),
+        rename={"logged_on": "date", "litres_millilitres": "litres", "cost_cents": "cost"},
+        transforms={"litres_millilitres": _litres_millilitres},
     ),
     ("fuel", "list"): bind(list_fuel_logs),
     ("report", "driver-hours"): bind(
