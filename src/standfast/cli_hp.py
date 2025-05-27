@@ -7,7 +7,6 @@ from standfast.cli_args import (
     Handler,
     bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     reason_arg,
@@ -162,28 +161,19 @@ def _parse_damaged(entries: list[str]) -> dict[str, int]:
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("hire-purchase", "create"): lambda db, args, actor: create_agreement(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        start_on=date_or_today(args.start, "start"),
-        term_months=args.term_months,
-        lines=[_parse_line(line) for line in args.lines],
-        deposit_cents=parse_money(args.deposit, field="deposit"),
-        interest_rate_bp=args.rate_bp,
-        notes=args.notes,
+    ("hire-purchase", "create"): bind(
+        create_agreement,
+        today_dates=("start_on",),
+        money=("deposit_cents",),
+        rename={"start_on": "start", "deposit_cents": "deposit", "interest_rate_bp": "rate_bp"},
+        transforms={"lines": lambda values: [_parse_line(v) for v in values]},
     ),
     ("hire-purchase", "list"): bind(list_agreements),
     ("hire-purchase", "show"): bind(get_agreement, today_dates=("as_of",)),
-    ("hire-purchase", "add-line"): lambda db, args, actor: add_line(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        sku=args.sku,
-        quantity=args.quantity,
-        unit_price_cents=(
-            parse_money(args.unit_price, field="unit price") if args.unit_price else None
-        ),
+    ("hire-purchase", "add-line"): bind(
+        add_line,
+        optional_money_params=("unit_price_cents",),
+        rename={"unit_price_cents": "unit_price"},
     ),
     ("hire-purchase", "remove-line"): bind(remove_line),
     ("hire-purchase", "activate"): bind(
@@ -192,15 +182,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire-purchase", "cancel"): bind(
         cancel_agreement, today_dates=("cancelled_on",), rename={"cancelled_on": "on"}
     ),
-    ("hire-purchase", "pay"): lambda db, args, actor: record_payment(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        kind=args.kind,
-        paid_on=date_or_today(args.on, "on"),
-        amount_cents=parse_money(args.amount, field="payment amount"),
-        method=args.method,
-        reference_text=args.reference,
+    ("hire-purchase", "pay"): bind(
+        record_payment,
+        today_dates=("paid_on",),
+        money=("amount_cents",),
+        rename={"paid_on": "on", "amount_cents": "amount", "reference_text": "reference"},
     ),
     ("hire-purchase", "default"): bind(mark_defaulted, today_dates=("as_of",)),
     ("hire-purchase", "reinstate"): bind(reinstate_agreement, today_dates=("as_of",)),
@@ -208,13 +194,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire-purchase", "settle"): bind(
         settle_agreement, today_dates=("settled_on",), rename={"settled_on": "on"}
     ),
-    ("hire-purchase", "repossess"): lambda db, args, actor: repossess_agreement(
-        db,
-        actor=actor(args),
-        agreement_id=args.agreement_id,
-        repossessed_on=date_or_today(args.on, "on"),
-        reason=args.reason,
-        damaged=_parse_damaged(args.damaged),
+    ("hire-purchase", "repossess"): bind(
+        repossess_agreement,
+        today_dates=("repossessed_on",),
+        rename={"repossessed_on": "on"},
+        transforms={"damaged": _parse_damaged},
     ),
     ("report", "hp-arrears"): bind(arrears_report, today_dates=("as_of",)),
     ("report", "hp-portfolio"): bind(portfolio_report, today_dates=("as_of",)),
