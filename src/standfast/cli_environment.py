@@ -7,14 +7,12 @@ from standfast.cli_args import (
     Handler,
     bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     reason_arg,
     text_arg,
 )
 from standfast.environment_reports import carbon_report, waste_monthly, waste_summary
-from standfast.money import parse_money
 from standfast.waste import (
     create_stream,
     get_consignment,
@@ -96,21 +94,19 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("environment", "stream-add"): bind(create_stream),
     ("environment", "streams"): bind(list_streams),
     ("environment", "stream-status"): bind(set_stream_status),
-    ("environment", "consign"): lambda db, args, actor: record_consignment(
-        db,
-        actor=actor(args),
-        stream_code=args.stream,
-        carrier_name=args.carrier,
-        destination=args.destination,
-        destination_type=args.destination_type,
-        weight_grams=parse_weight_kg(args.weight_kg),
-        consigned_on=date_or_today(args.on, "on"),
-        yard_id=args.yard_id,
-        incident_id=args.incident_id,
-        carrier_licence=args.carrier_licence,
-        transfer_note_ref=args.transfer_note,
-        cost_cents=parse_money(args.cost, field="consignment cost"),
-        notes=args.notes,
+    ("environment", "consign"): bind(
+        record_consignment,
+        today_dates=("consigned_on",),
+        money=("cost_cents",),
+        rename={
+            "stream_code": "stream",
+            "carrier_name": "carrier",
+            "weight_grams": "weight_kg",
+            "consigned_on": "on",
+            "transfer_note_ref": "transfer_note",
+            "cost_cents": "cost",
+        },
+        transforms={"weight_grams": parse_weight_kg},
     ),
     ("environment", "consignments"): bind(
         list_consignments,
