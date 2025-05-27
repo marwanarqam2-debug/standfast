@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
-from datetime import date
 from typing import Any
 
 from standfast.analytics.safety import incident_rate_report
@@ -15,7 +13,6 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -31,7 +28,6 @@ from standfast.incidents import (
     record_incident,
     set_incident_status,
 )
-from standfast.store import Database
 
 _SEVERITY: tuple[str, dict[str, Any]] = ("--severity", {"choices": list(INCIDENT_SEVERITIES)})
 _AS_OF: tuple[str, dict[str, Any]] = as_of_arg()
@@ -134,15 +130,6 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def _incident_rate(db: Database, args: argparse.Namespace) -> Any:
-    today = date.today()
-    return incident_rate_report(
-        db,
-        date_from=optional_date(args.date_from, "from date") or date(today.year, 1, 1),
-        date_to=optional_date(args.date_to, "to date") or today,
-    )
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("incident", "record"): bind(
         record_incident,
@@ -163,7 +150,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("corrective-action", "cancel"): bind(cancel_corrective_action),
     ("corrective-action", "overdue"): bind(overdue_corrective_actions, dates=("as_of",)),
-    ("report", "incident-rate"): lambda db, args, actor: _incident_rate(db, args),
+    ("report", "incident-rate"): bind(
+        incident_rate_report, year_start_dates=("date_from",), today_dates=("date_to",)
+    ),
     ("report", "overdue-actions"): bind(overdue_corrective_actions, dates=("as_of",)),
 }
 
