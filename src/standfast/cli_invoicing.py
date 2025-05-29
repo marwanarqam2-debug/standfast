@@ -173,24 +173,12 @@ def _tax_rate(db: Any, args: Any) -> int:
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("invoice", "create"): lambda db, args, actor: create_invoice(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        hire_id=args.hire_id,
-        tax_rate_basis_points=_tax_rate(db, args),
-        payment_terms_days=args.payment_terms_days,
-        notes=args.notes,
-        contract_id=args.contract_id,
-    ),
-    ("invoice", "from-hire"): lambda db, args, actor: create_invoice_from_hire(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        tax_rate_basis_points=_tax_rate(db, args),
-        payment_terms_days=args.payment_terms_days,
-        apply_deposit=not args.no_deposit,
-        notes=args.notes,
+    ("invoice", "create"): bind(create_invoice, db_transforms={"tax_rate_basis_points": _tax_rate}),
+    ("invoice", "from-hire"): bind(
+        create_invoice_from_hire,
+        rename={"apply_deposit": "no_deposit"},
+        transforms={"apply_deposit": lambda v: not v},
+        db_transforms={"tax_rate_basis_points": _tax_rate},
     ),
     ("invoice", "add-line"): bind(
         add_invoice_line,
