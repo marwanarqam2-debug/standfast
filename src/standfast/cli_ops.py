@@ -18,14 +18,12 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     text_arg,
 )
 from standfast.diary import get_job, list_jobs, overdue_jobs
 from standfast.errors import ValidationError
 from standfast.inspections import inspection_due, list_inspections, record_inspection
 from standfast.jobs import cancel_job, complete_job, reschedule_job, schedule_job, start_job
-from standfast.validate import parse_date
 from standfast.workforce import (
     add_crew_member,
     create_crew,
@@ -263,8 +261,8 @@ _INSPECTION_COMMANDS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("crew", "add"): lambda db, a, actor: create_crew(
-        db, actor=actor(a), name=a.name, members=_parse_members(a.member), notes=a.notes
+    ("crew", "add"): bind(
+        create_crew, rename={"members": "member"}, transforms={"members": _parse_members}
     ),
     ("crew", "list"): bind(list_crews),
     ("crew", "member-add"): bind(
@@ -294,27 +292,26 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("job", "cancel"): bind(cancel_job),
     ("job", "start"): bind(start_job),
-    ("job", "complete"): lambda db, a, actor: complete_job(
-        db,
-        actor=actor(a),
-        job_id=a.job_id,
-        inspection_result=a.inspection_result,
-        inspection_defects=_parse_defects(a.defect),
-        inspection_notes=a.inspection_notes,
-        inspection_next_due=optional_date(a.next_due, "next due date"),
-        inspection_override_reason=a.override_reason,
-        inspected_on=optional_date(a.inspected_on, "inspection date"),
+    ("job", "complete"): bind(
+        complete_job,
+        dates=("inspection_next_due", "inspected_on"),
+        rename={
+            "inspection_defects": "defect",
+            "inspection_next_due": "next_due",
+            "inspection_override_reason": "override_reason",
+        },
+        transforms={"inspection_defects": _parse_defects},
     ),
-    ("inspection", "record"): lambda db, a, actor: record_inspection(
-        db,
-        actor=actor(a),
-        hire_id=a.hire_id,
-        inspected_on=parse_date(a.date, field="inspection date"),
-        result=a.result,
-        defects=_parse_defects(a.defect),
-        next_due_date=optional_date(a.next_due, "next due date"),
-        override_reason=a.override_reason,
-        notes=a.notes,
+    ("inspection", "record"): bind(
+        record_inspection,
+        required_dates=("inspected_on",),
+        dates=("next_due_date",),
+        rename={
+            "inspected_on": "date",
+            "defects": "defect",
+            "next_due_date": "next_due",
+        },
+        transforms={"defects": _parse_defects},
     ),
     ("inspection", "list"): bind(list_inspections),
     ("inspection", "due"): bind(inspection_due, today_dates=("as_of",)),
