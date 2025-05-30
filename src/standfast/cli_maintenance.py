@@ -73,11 +73,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             "next_due_on": "next_due",
         },
     ),
-    ("maintenance", "list"): lambda db, args, actor: list_maintenance_schedules(
-        db,
-        status=args.status,
-        vehicle_id=args.vehicle_id,
-        safety_critical=True if args.safety_critical else None,
+    ("maintenance", "list"): bind(
+        list_maintenance_schedules,
+        transforms={"safety_critical": lambda v: True if v else None},
     ),
     ("maintenance", "show"): bind(get_maintenance_schedule),
     ("maintenance", "status"): bind(set_maintenance_schedule_status),
