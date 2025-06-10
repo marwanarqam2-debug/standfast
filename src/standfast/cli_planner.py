@@ -5,9 +5,8 @@ from __future__ import annotations
 import argparse
 
 from standfast.board import day_board, week_board
-from standfast.cli_args import Handler, date_or_today, make_dispatch
+from standfast.cli_args import Handler, bind, make_dispatch
 from standfast.planner import find_slot, suggest_crews
-from standfast.validate import parse_date
 
 _KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
 
@@ -43,32 +42,14 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("planner", "slot"): lambda db, args, actor: find_slot(
-        db,
-        kind=args.kind,
-        duration_minutes=args.duration_minutes,
-        window_from=parse_date(args.window_from, field="window start"),
-        window_to=parse_date(args.window_to, field="window end"),
-        crew_id=args.crew_id,
-        crew_size=args.crew_size,
-        vehicle_id=args.vehicle_id,
-        day_start=args.day_start,
-        day_end=args.day_end,
+    ("planner", "slot"): bind(find_slot, required_dates=("window_from", "window_to")),
+    ("planner", "suggest-crews"): bind(
+        suggest_crews,
+        required_dates=("on_date",),
+        rename={"on_date": "date", "start_time": "start", "end_time": "end"},
     ),
-    ("planner", "suggest-crews"): lambda db, args, actor: suggest_crews(
-        db,
-        kind=args.kind,
-        on_date=parse_date(args.date, field="job date"),
-        start_time=args.start,
-        end_time=args.end,
-        min_members=args.min_members,
-    ),
-    ("board", "day"): lambda db, args, actor: day_board(
-        db, on_date=date_or_today(args.date, "board date")
-    ),
-    ("board", "week"): lambda db, args, actor: week_board(
-        db, week_start=parse_date(args.week_start, field="week start")
-    ),
+    ("board", "day"): bind(day_board, today_dates=("on_date",), rename={"on_date": "date"}),
+    ("board", "week"): bind(week_board, required_dates=("week_start",)),
 }
 
 dispatch = make_dispatch(_HANDLERS)
