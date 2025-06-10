@@ -22,7 +22,6 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -32,7 +31,6 @@ from standfast.goods_receipts import (
     list_goods_receipts,
     receive_purchase_order,
 )
-from standfast.money import parse_money
 from standfast.purchasing import (
     add_purchase_order_line,
     cancel_purchase_order,
@@ -217,58 +215,40 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
+def _payment_terms(db: Any, args: Any) -> int:
+    if args.payment_terms_days is not None:
+        return int(args.payment_terms_days)
+    return default_payment_terms_days(db)
+
+
+def _tax_rate(db: Any, args: Any) -> int:
+    if args.tax_rate_bp is not None:
+        return int(args.tax_rate_bp)
+    return default_tax_rate_basis_points(db)
+
+
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("supplier", "add"): lambda db, args, actor: create_supplier(
-        db,
-        actor=actor(args),
-        name=args.name,
-        contact_name=args.contact_name,
-        email=args.email,
-        phone=args.phone,
-        address=args.address,
-        payment_terms_days=(
-            args.payment_terms_days
-            if args.payment_terms_days is not None
-            else default_payment_terms_days(db)
-        ),
-        notes=args.notes,
+    ("supplier", "add"): bind(
+        create_supplier, db_transforms={"payment_terms_days": _payment_terms}
     ),
     ("supplier", "list"): bind(list_suppliers),
     ("supplier", "show"): bind(get_supplier),
     ("supplier", "update"): bind(update_supplier),
     ("supplier", "status"): bind(set_supplier_status),
-    ("supplier", "price"): lambda db, args, actor: set_supplier_price(
-        db,
-        actor=actor(args),
-        supplier_id=args.supplier_id,
-        sku=args.sku,
-        unit_price_cents=parse_money(args.unit_price, field="unit price"),
-        lead_days=args.lead_days,
-        minimum_order_quantity=args.minimum_order_quantity,
-        supplier_sku=args.supplier_sku,
+    ("supplier", "price"): bind(
+        set_supplier_price,
+        money=("unit_price_cents",),
+        rename={"unit_price_cents": "unit_price"},
     ),
     ("supplier", "prices"): bind(list_supplier_prices),
     ("supplier", "unprice"): bind(remove_supplier_price),
-    ("purchase-order", "create"): lambda db, args, actor: create_purchase_order(
-        db,
-        actor=actor(args),
-        supplier_id=args.supplier_id,
-        tax_rate_basis_points=(
-            args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
-        ),
-        notes=args.notes,
+    ("purchase-order", "create"): bind(
+        create_purchase_order, db_transforms={"tax_rate_basis_points": _tax_rate}
     ),
-    ("purchase-order", "add-line"): lambda db, args, actor: add_purchase_order_line(
-        db,
-        actor=actor(args),
-        purchase_order_id=args.purchase_order_id,
-        sku=args.sku,
-        quantity=args.quantity,
-        unit_price_cents=(
-            parse_money(args.unit_price, field="unit price")
-            if args.unit_price is not None
-            else None
-        ),
+    ("purchase-order", "add-line"): bind(
+        add_purchase_order_line,
+        optional_money_params=("unit_price_cents",),
+        rename={"unit_price_cents": "unit_price"},
     ),
     ("purchase-order", "remove-line"): bind(remove_purchase_order_line),
     ("purchase-order", "show"): bind(get_purchase_order),
@@ -281,14 +261,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("purchase-order", "cancel"): bind(
         cancel_purchase_order, dates=("cancelled_on",), rename={"cancelled_on": "date"}
     ),
-    ("purchase-order", "receive"): lambda db, args, actor: receive_purchase_order(
-        db,
-        actor=actor(args),
-        purchase_order_id=args.purchase_order_id,
-        lines=_parse_receipt_lines(args.line),
-        received_on=optional_date(args.date, "received date"),
-        location_id=args.location_id,
-        notes=args.notes,
+    ("purchase-order", "receive"): bind(
+        receive_purchase_order,
+        dates=("received_on",),
+        rename={"lines": "line", "received_on": "date"},
+        transforms={"lines": _parse_receipt_lines},
     ),
     ("purchase-order", "receipts"): bind(list_goods_receipts),
     ("report", "reorder"): bind(reorder_suggestions),
