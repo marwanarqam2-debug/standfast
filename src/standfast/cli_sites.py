@@ -9,6 +9,7 @@ from standfast.cli_args import (
     make_dispatch,
 )
 from standfast.cli_sites_register import register, register_reports
+from standfast.errors import ValidationError
 from standfast.site_access import (
     access_overdue_report,
     get_access_item,
@@ -50,9 +51,19 @@ from standfast.site_talks import (
     record_toolbox_talk,
     toolbox_attendance_report,
 )
-from standfast.validate import parse_date
 
 __all__ = ["dispatch", "register", "register_reports"]
+
+
+def _parse_attendees(text: str) -> list[int]:
+    try:
+        return [int(part) for part in text.split(",") if part.strip()]
+    except ValueError:
+        raise ValidationError(
+            f"attendees must be comma-separated member ids: {text!r}",
+            code="toolbox_attendees_invalid",
+        ) from None
+
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("induction", "record"): bind(
@@ -88,16 +99,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("access", "lost"): bind(
         report_access_lost, required_dates=("lost_on",), rename={"lost_on": "on"}
     ),
-    ("toolbox", "record"): lambda db, args, actor: record_toolbox_talk(
-        db,
-        actor=actor(args),
-        held_on=parse_date(args.date, field="talk date"),
-        topic=args.topic,
-        presenter=args.presenter,
-        attendee_member_ids=[int(p) for p in args.attendees.split(",") if p.strip()],
-        site_id=args.site_id,
-        job_id=args.job_id,
-        notes=args.notes,
+    ("toolbox", "record"): bind(
+        record_toolbox_talk,
+        required_dates=("held_on",),
+        rename={"held_on": "date", "attendee_member_ids": "attendees"},
+        transforms={"attendee_member_ids": _parse_attendees},
     ),
     ("toolbox", "show"): bind(get_toolbox_talk),
     ("toolbox", "list"): bind(list_toolbox_talks),
