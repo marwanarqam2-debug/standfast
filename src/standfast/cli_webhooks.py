@@ -24,6 +24,7 @@ from standfast.webhooks import (
     SUBSCRIBABLE_EVENT_TYPES,
     create_subscription,
     get_subscription,
+    list_event_types,
     list_subscriptions,
     set_subscription_status,
     update_subscription,
@@ -141,9 +142,7 @@ def _update(
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("webhook", "event-types"): lambda db, args, actor: [
-        {"event_type": event_type} for event_type in SUBSCRIBABLE_EVENT_TYPES
-    ],
+    ("webhook", "event-types"): bind(list_event_types, pass_db=False),
     ("webhook", "subscribe"): _subscribe,
     ("webhook", "subscriptions"): bind(list_subscriptions),
     ("webhook", "subscription"): bind(get_subscription),
