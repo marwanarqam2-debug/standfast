@@ -207,10 +207,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("report", "repair-queue"): bind(repair_queue, dates=("as_of",)),
     ("report", "repair-turnaround"): bind(turnaround_report, dates=("date_from", "date_to")),
-    ("report", "repair-vs-replacement"): lambda db, args, actor: repair_vs_replacement(
-        db,
-        only_exceeds=args.only_exceeds,
-        include_open=not args.finished_only,
+    ("report", "repair-vs-replacement"): bind(
+        repair_vs_replacement,
+        rename={"include_open": "finished_only"},
+        transforms={"include_open": lambda v: not v},
     ),
 }
 
