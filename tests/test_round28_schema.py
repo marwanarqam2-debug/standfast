@@ -1,4 +1,4 @@
-"""Migration 51: internal quality audits."""
+"""Migrations 51-52: quality audits and customer onboarding."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_upgrade_v50_to_current_keeps_data(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == MIGRATIONS[-1][0] == 51
+    assert db.initialise() == MIGRATIONS[-1][0] == 52
     with db.read() as read_conn:
         assert read_conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
         tables = {
@@ -44,7 +44,7 @@ def test_upgrade_v50_to_current_keeps_data(tmp_path: Path) -> None:
         "quality_audit_findings",
         "quality_corrective_actions",
     } <= tables
-    assert db.initialise() == 51
+    assert db.initialise() == 52
 
 
 def _audit(conn: sqlite3.Connection, **overrides: object) -> None:
@@ -127,4 +127,36 @@ def test_finding_and_action_checks(db: Database) -> None:
                 " completion_note = 'done', verified_by = 'jo',"
                 " verified_on = '2027-01-04', verification_note = 'seen'"
                 " WHERE id = 1"
+            )
+
+
+def test_onboarding_checks(db: Database) -> None:
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO onboarding_cases (reference, company_name, opened_by,"
+            " opened_on, created_at) VALUES ('OB-000001', 'Acme', 'jo',"
+            " '2026-12-26', ?)",
+            (NOW,),
+        )
+        # approval by the opener is refused by the schema
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE onboarding_cases SET status = 'approved',"
+                " approved_by = 'jo', approved_on = '2026-12-27' WHERE id = 1"
+            )
+        # activation without a customer is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE onboarding_cases SET status = 'activated',"
+                " approved_by = 'sam', approved_on = '2026-12-27',"
+                " activated_by = 'sam', activated_on = '2026-12-28' WHERE id = 1"
+            )
+        # a waived check must cite its evidence
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO onboarding_checks (case_id, check_kind, outcome,"
+                " detail, checked_by, checked_on, created_at) VALUES"
+                " (1, 'credit_check', 'waived', 'known payer', 'sam',"
+                " '2026-12-27', ?)",
+                (NOW,),
             )
