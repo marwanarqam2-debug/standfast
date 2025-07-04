@@ -408,6 +408,9 @@ def _record_checks(conn: sqlite3.Connection) -> list[Row]:
         "disputes",
         "weather_records",
         "disposal_lots",
+        "quality_audits",
+        "quality_audit_findings",
+        "onboarding_cases",
     ):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")
