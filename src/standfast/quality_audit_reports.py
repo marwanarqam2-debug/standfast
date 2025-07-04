@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.quality_audit_findings import overdue_actions
 from standfast.quality_audits import (
     ACTION_STATUSES,
     AUDIT_STATUSES,
     FINDING_STATUSES,
     SEVERITIES,
-    overdue_actions,
 )
 from standfast.store import Database, Row, fetch_all
 
