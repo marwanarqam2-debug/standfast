@@ -419,7 +419,7 @@ def onboarding_summary(db: Database, *, as_of: date) -> Row:
         )
         stale = fetch_all(
             conn,
-            "SELECT reference, company_name, opened_on FROM onboarding_cases"
+            "SELECT id, reference, company_name, opened_on FROM onboarding_cases"
             " WHERE status IN ('open', 'in_checks') ORDER BY opened_on, id",
         )
     by_status = {status: 0 for status in CASE_STATUSES}

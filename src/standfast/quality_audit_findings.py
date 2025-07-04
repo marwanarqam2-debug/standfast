@@ -350,7 +350,7 @@ def overdue_actions(db: Database, *, as_of: date) -> list[Row]:
         rows = fetch_all(
             conn,
             "SELECT ca.*, f.reference AS finding_reference,"
-            " f.severity, a.reference AS audit_reference"
+            " f.severity, a.id AS audit_id, a.reference AS audit_reference"
             " FROM quality_corrective_actions ca"
             " JOIN quality_audit_findings f ON f.id = ca.finding_id"
             " JOIN quality_audits a ON a.id = f.audit_id"

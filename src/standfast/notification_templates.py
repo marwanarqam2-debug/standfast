@@ -249,6 +249,22 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "unsold or relist once bidding ends.\n\n{company_name}",
     ),
     _email(
+        "corrective_action_overdue",
+        "Corrective action overdue: finding {finding_reference}",
+        "Finding {finding_reference} ({severity}) from audit "
+        "{audit_reference} has a corrective action owned by {owner} "
+        "that was due {due_on} and is {days_overdue} day(s) overdue. "
+        "Complete it or record why it slips.\n\n{company_name}",
+    ),
+    _email(
+        "onboarding_stale",
+        "Onboarding case {case_reference} open {age_days} days",
+        "Case {case_reference} for {company_name} opened on "
+        "{opened_on} is still live after {age_days} days. Finish "
+        "the checks, approve or reject it, or withdraw it.\n\n"
+        "{company_name}",
+    ),
+    _email(
         "checklist_stale",
         "Checklist {checklist_reference} still in progress",
         "Checklist {checklist_reference} for hire {hire_reference} was "
