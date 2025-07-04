@@ -70,7 +70,7 @@ def seed(db: Database, actor: str) -> None:
 def test_export_includes_round26(db: Database, actor: str) -> None:
     seed(db, actor)
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 127
+    assert len(envelope["counts"]) == 132
     for entity in (
         "scaffold_tags",
         "scaffold_tag_history",
