@@ -98,6 +98,14 @@ class Params:
             return None
         return self.require_str(name)
 
+    def optional_bool(self, name: str) -> bool:
+        value = self._value(name)
+        if value is None:
+            return False
+        if not isinstance(value, bool):
+            raise _invalid_params(f"param {name} must be a boolean")
+        return value
+
     def require_date(self, name: str) -> date:
         value = self.require_str(name)
         try:
@@ -122,7 +130,7 @@ def bind_method(
     """Declare one registry method without a hand-written lambda.
 
     ``params`` is a tuple of ``(name, kind)`` pairs in allowed
-    order; kind is one of req_int/opt_int/req_str/opt_str/
+    order; kind is one of req_int/opt_int/req_str/opt_str/opt_bool/
     req_date/opt_date, ``int_or:<default>``, ``str_or:<default>``
     or ``int_or_none``-style ``opt_int_or:<default>``. A name
     prefixed ``!`` is passed positionally (the record id in
@@ -152,6 +160,8 @@ def bind_method(
                 value = raw_params.require_str(clean)
             elif kind_name == "opt_str":
                 value = raw_params.optional_str(clean)
+            elif kind_name == "opt_bool":
+                value = raw_params.optional_bool(clean)
             elif kind_name == "req_date":
                 value = raw_params.require_date(clean)
             elif kind_name == "opt_date":
