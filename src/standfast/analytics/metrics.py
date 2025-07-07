@@ -58,8 +58,10 @@ from standfast.analytics.metrics_yard import (
     disposal_section,
     disputes_section,
     fleet_section,
+    onboarding_section,
     optimisation_section,
     portal_section,
+    quality_audits_section,
     requests_section,
     scaffold_tags_section,
     simulation_section,
@@ -452,6 +454,8 @@ _SECTION_BUILDERS = (
     ("weather", weather_section),
     ("subcontractor_depth", subcontractor_depth_section),
     ("disposal", disposal_section),
+    ("quality_audits", quality_audits_section),
+    ("onboarding", onboarding_section),
 )
 
 

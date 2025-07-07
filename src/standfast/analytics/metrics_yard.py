@@ -1,6 +1,7 @@
 """Metrics sections for testing, fleet, requests, training, simulation,
 optimisation, checklists, portal packs, tags, capacity, disputes,
-weather, subcontractor depth and disposal.
+weather, subcontractor depth, disposal, quality audits and
+onboarding.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -256,6 +257,48 @@ _SPECS: dict[str, SectionSpec] = {
         ),
         params=lambda as_of: ((as_of - timedelta(days=364)).isoformat(),),
     ),
+    "quality_audits": SectionSpec(
+        "quality_audits",
+        "SELECT (SELECT COUNT(*) FROM quality_audit_findings"
+        "   WHERE status IN ('open', 'actioned')) AS open_findings,"
+        " (SELECT COUNT(*) FROM quality_audit_findings"
+        "   WHERE status IN ('open', 'actioned') AND severity = 'critical')"
+        "   AS open_critical_findings,"
+        " (SELECT COUNT(*) FROM quality_corrective_actions"
+        "   WHERE status IN ('open', 'completed') AND due_on < ?)"
+        "   AS overdue_actions,"
+        " (SELECT COUNT(*) FROM quality_audits WHERE status = 'closed'"
+        "   AND closed_on >= ?) AS audits_closed_last_90_days",
+        (
+            "open_findings",
+            "open_critical_findings",
+            "overdue_actions",
+            "audits_closed_last_90_days",
+        ),
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of - timedelta(days=89)).isoformat(),
+        ),
+    ),
+    "onboarding": SectionSpec(
+        "onboarding_cases",
+        "SELECT (SELECT COUNT(*) FROM onboarding_cases"
+        "   WHERE status IN ('open', 'in_checks')) AS live_cases,"
+        " (SELECT COUNT(*) FROM onboarding_cases"
+        "   WHERE status = 'approved') AS approved_awaiting_activation,"
+        " (SELECT COUNT(*) FROM onboarding_cases"
+        "   WHERE status = 'activated' AND activated_on >= ?)"
+        "   AS activations_last_90_days,"
+        " (SELECT COUNT(*) FROM onboarding_checks"
+        "   WHERE outcome = 'fail') AS failed_checks",
+        (
+            "live_cases",
+            "approved_awaiting_activation",
+            "activations_last_90_days",
+            "failed_checks",
+        ),
+        params=lambda as_of: ((as_of - timedelta(days=89)).isoformat(),),
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -272,3 +315,5 @@ disputes_section = build_section(_SPECS["disputes"])
 weather_section = build_section(_SPECS["weather"])
 subcontractor_depth_section = build_section(_SPECS["subcontractor_depth"])
 disposal_section = build_section(_SPECS["disposal"])
+quality_audits_section = build_section(_SPECS["quality_audits"])
+onboarding_section = build_section(_SPECS["onboarding"])
