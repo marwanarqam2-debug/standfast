@@ -16,7 +16,14 @@ from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractors import require_workable, subcontractor_row
-from standfast.validate import choice_or_none, require_actor, require_status, require_text
+from standfast.validate import (
+    choice_or_none,
+    require_actor,
+    require_date_not_before,
+    require_segregated,
+    require_status,
+    require_text,
+)
 
 WORK_ORDER_STATUSES = ("issued", "in_progress", "completed", "cancelled")
 
@@ -168,17 +175,20 @@ def complete_work_order(db: Database, *, actor: str, work_order_id: int, complet
             f"{order['reference']} is {order['status']}; only open work can be signed off",
             code="work_order_state_invalid",
         )
-        if actor == order["issued_by"]:
-            raise StateError(
-                f"{order['reference']} was issued by {actor}; completion must be"
-                " signed off by someone else",
-                code="work_order_segregation",
-            )
-        if completed_on.isoformat() < str(order["scheduled_date"]):
-            raise ValidationError(
-                "completion cannot predate the scheduled date",
-                code="work_order_dates_invalid",
-            )
+        require_segregated(
+            actor,
+            order["issued_by"],
+            f"{order['reference']} was issued by {actor}; completion must be"
+            " signed off by someone else",
+            code="work_order_segregation",
+            error=StateError,
+        )
+        require_date_not_before(
+            completed_on,
+            order["scheduled_date"],
+            "completion cannot predate the scheduled date",
+            code="work_order_dates_invalid",
+        )
         conn.execute(
             "UPDATE subcontractor_work_orders SET status = 'completed',"
             " completed_on = ?, signed_off_by = ?, signed_off_at = ? WHERE id = ?",

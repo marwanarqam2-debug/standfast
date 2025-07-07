@@ -16,7 +16,13 @@ from datetime import date
 from standfast.erection import plan_row, step_row
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import optional_text, require_actor, require_status, require_text
+from standfast.validate import (
+    optional_text,
+    require_actor,
+    require_segregated,
+    require_status,
+    require_text,
+)
 
 
 def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
@@ -152,8 +158,10 @@ def complete_step(
                     " an inspection_id or a named signoff_by",
                     code="erection_hold_point_signoff_required",
                 )
-            elif clean_signoff == actor:
-                raise ConflictError(
+            else:
+                require_segregated(
+                    actor,
+                    clean_signoff,
                     "hold-point sign-off must come from someone other than"
                     f" the completing actor ({actor})",
                     code="erection_hold_point_segregation",

@@ -33,6 +33,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_status,
     require_text,
 )
@@ -405,12 +406,10 @@ def _transition(
                 "submission date is after the tender deadline",
                 code="tender_submitted_late",
             )
-        if (
-            decided_on is not None
-            and tender["submitted_on"] is not None
-            and decided_on.isoformat() < str(tender["submitted_on"])
-        ):
-            raise ValidationError(
+        if decided_on is not None:
+            require_date_not_before(
+                decided_on,
+                tender["submitted_on"],
                 "decision date is before the submission date",
                 code="tender_decided_before_submitted",
             )

@@ -23,6 +23,7 @@ from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
+    require_date_not_before,
     require_positive_int,
     require_sku,
     require_status,
@@ -129,12 +130,13 @@ def receive_purchase_order(
             f"purchase order {order['reference']} is {order['status']} and cannot receive goods",
             code="purchase_order_transition_invalid",
         )
-        if order["sent_on"] is not None and received.isoformat() < str(order["sent_on"]):
-            raise ValidationError(
-                f"received date {received.isoformat()} is before the order was "
-                f"sent ({order['sent_on']})",
-                code="date_range_invalid",
-            )
+        require_date_not_before(
+            received,
+            order["sent_on"],
+            f"received date {received.isoformat()} is before the order was "
+            f"sent ({order['sent_on']})",
+            code="date_range_invalid",
+        )
         order_lines = {str(line["sku"]): line for line in order["lines"]}
         for clean_sku, quantity in cleaned:
             line = order_lines.get(clean_sku)

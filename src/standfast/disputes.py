@@ -30,7 +30,9 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_positive_int,
+    require_segregated,
     require_status,
     require_text,
 )
@@ -101,12 +103,13 @@ def open_dispute(
                     f" {balance} cents on invoice {invoice['reference']}",
                     code="dispute_exceeds_balance",
                 )
-            if opened_on.isoformat() < str(invoice["issued_on"]):
-                raise ValidationError(
-                    f"dispute date {opened_on.isoformat()} is before invoice"
-                    f" {invoice['reference']} was issued {invoice['issued_on']}",
-                    code="dispute_before_issue",
-                )
+            require_date_not_before(
+                opened_on,
+                invoice["issued_on"],
+                f"dispute date {opened_on.isoformat()} is before invoice"
+                f" {invoice['reference']} was issued {invoice['issued_on']}",
+                code="dispute_before_issue",
+            )
             customer_id = int(invoice["customer_id"])
             if hire_id is None and invoice["hire_id"] is not None:
                 hire_id = int(invoice["hire_id"])
@@ -274,18 +277,21 @@ def _resolve(
                     f" dispute {dispute['reference']}",
                     code="dispute_withdraw_not_opener",
                 )
-        elif actor == str(dispute["opened_by"]):
-            raise ConflictError(
+        else:
+            require_segregated(
+                actor,
+                dispute["opened_by"],
                 f"{actor} opened dispute {dispute['reference']} and cannot"
                 " resolve it; resolution is segregated",
                 code="dispute_resolution_segregated",
             )
-        if resolved_on.isoformat() < str(dispute["opened_on"]):
-            raise ValidationError(
-                f"resolution date {resolved_on.isoformat()} is before the"
-                f" dispute opened {dispute['opened_on']}",
-                code="dispute_resolve_before_open",
-            )
+        require_date_not_before(
+            resolved_on,
+            dispute["opened_on"],
+            f"resolution date {resolved_on.isoformat()} is before the"
+            f" dispute opened {dispute['opened_on']}",
+            code="dispute_resolve_before_open",
+        )
         credit_note_id: int | None = None
         if status in ("resolved_credit", "resolved_writeoff") and dispute["invoice_id"]:
             label = "credit" if status == "resolved_credit" else "write-off"

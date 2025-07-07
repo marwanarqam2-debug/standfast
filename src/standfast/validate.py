@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from standfast.errors import StateError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
 
 _SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,63}$")
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -221,3 +221,42 @@ def require_status(
     """
     if row["status"] not in allowed:
         raise StateError(message, code=code)
+
+
+def require_date_not_before(
+    value: date,
+    floor: object,
+    message: str,
+    *,
+    code: str,
+) -> None:
+    """Refuse a date earlier than a stored ISO date.
+
+    Lifecycle dates may not run backwards (a settlement before
+    the award, a closure before completion); every service used
+    to repeat the same compare-and-raise with its own message
+    and stable code. Those stay with the caller, the mechanics
+    live here. ``floor`` is the stored ISO text (or ``None``,
+    which never blocks).
+    """
+    if floor is not None and value.isoformat() < str(floor):
+        raise ValidationError(message, code=code)
+
+
+def require_segregated(
+    actor: str,
+    other: object,
+    message: str,
+    *,
+    code: str,
+    error: type[StateError] | type[ConflictError] = ConflictError,
+) -> None:
+    """Refuse the same actor on both sides of a segregated step.
+
+    Approval, verification, award and closure are segregated
+    from whoever opened, completed or created the record; the
+    caller names both sides in its message and keeps its stable
+    code, the comparison lives here.
+    """
+    if actor == str(other):
+        raise error(message, code=code)

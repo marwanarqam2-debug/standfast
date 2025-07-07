@@ -21,6 +21,7 @@ from standfast.validate import (
     choice_or_none,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_status,
     require_text,
 )
@@ -280,11 +281,12 @@ def resolve_defect(
             f"defect {defect_id} is {defect['status']}; only an open defect resolves",
             code="sub_defect_state_invalid",
         )
-        if resolved_on.isoformat() < str(defect["raised_on"]):
-            raise ValidationError(
-                "resolution cannot predate the defect being raised",
-                code="sub_defect_dates_invalid",
-            )
+        require_date_not_before(
+            resolved_on,
+            defect["raised_on"],
+            "resolution cannot predate the defect being raised",
+            code="sub_defect_dates_invalid",
+        )
         conn.execute(
             "UPDATE subcontractor_defects SET status = 'resolved', resolved_by = ?,"
             " resolved_on = ?, resolution = ? WHERE id = ?",

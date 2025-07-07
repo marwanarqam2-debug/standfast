@@ -17,9 +17,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import ConflictError, StateError
 from standfast.store import Database, Row, fetch_required
-from standfast.validate import require_actor, require_non_negative_int, require_status, require_text
+from standfast.validate import (
+    require_actor,
+    require_date_not_before,
+    require_non_negative_int,
+    require_status,
+    require_text,
+)
 from standfast.workshop import repair_order_row
 from standfast.workshop_costing import decrement_located, recompute_repair_costs
 from standfast.yard_stock import expected_in_yards, located_quantity
@@ -27,12 +33,13 @@ from standfast.yards import check_location_capacity, require_usable_location
 
 
 def _check_completed_on(order: Row, completed: date) -> None:
-    if completed.isoformat() < str(order["raised_on"]):
-        raise ValidationError(
-            f"completed date {completed.isoformat()} is before the order was "
-            f"raised ({order['raised_on']})",
-            code="date_range_invalid",
-        )
+    require_date_not_before(
+        completed,
+        order["raised_on"],
+        f"completed date {completed.isoformat()} is before the order was "
+        f"raised ({order['raised_on']})",
+        code="date_range_invalid",
+    )
 
 
 def _shelve_serviceable(

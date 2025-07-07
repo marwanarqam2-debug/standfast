@@ -13,10 +13,16 @@ system is the point of the exercise.
 
 from __future__ import annotations
 
-from standfast.errors import ConflictError, NotFoundError, StateError
+from standfast.errors import NotFoundError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import require_actor, require_non_negative_int, require_status, require_text
+from standfast.validate import (
+    require_actor,
+    require_non_negative_int,
+    require_segregated,
+    require_status,
+    require_text,
+)
 
 
 def _needs_recount(stocktake: Row, line: Row) -> bool:
@@ -139,11 +145,12 @@ def record_recount(
                 "awaiting a recount",
                 code="stocktake_recount_not_required",
             )
-        if actor == line["counted_by"]:
-            raise ConflictError(
-                f"{actor} counted this line; a recount needs a second counter",
-                code="stocktake_recount_same_counter",
-            )
+        require_segregated(
+            actor,
+            line["counted_by"],
+            f"{actor} counted this line; a recount needs a second counter",
+            code="stocktake_recount_same_counter",
+        )
         conn.execute(
             "UPDATE stocktake_lines SET recount_quantity = ?, recount_by = ?,"
             " recount_at = ?, updated_at = ? WHERE id = ?",

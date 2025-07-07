@@ -26,8 +26,10 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_non_negative_int,
     require_payment_terms_days,
+    require_segregated,
     require_status,
     require_text,
 )
@@ -187,12 +189,12 @@ def record_check(
             f"case {case['reference']} is {case['status']}; checks are recorded while it is live",
             code="onboarding_transition_invalid",
         )
-        if checked_on.isoformat() < str(case["opened_on"]):
-            raise ValidationError(
-                f"check date {checked_on.isoformat()} is before the case"
-                f" opened {case['opened_on']}",
-                code="onboarding_check_early",
-            )
+        require_date_not_before(
+            checked_on,
+            case["opened_on"],
+            f"check date {checked_on.isoformat()} is before the case opened {case['opened_on']}",
+            code="onboarding_check_early",
+        )
         cursor = conn.execute(
             "INSERT INTO onboarding_checks (case_id, check_kind, outcome, detail,"
             " evidence_ref, checked_by, checked_on, created_at)"
@@ -232,11 +234,12 @@ def record_check(
 
 
 def _require_segregated(case: Row, actor: str, verb: str) -> None:
-    if actor == str(case["opened_by"]):
-        raise ConflictError(
-            f"{actor} opened case {case['reference']} and cannot {verb} it; {verb} is segregated",
-            code=f"onboarding_{verb}_segregated",
-        )
+    require_segregated(
+        actor,
+        case["opened_by"],
+        f"{actor} opened case {case['reference']} and cannot {verb} it; {verb} is segregated",
+        code=f"onboarding_{verb}_segregated",
+    )
 
 
 def approve_case(
@@ -259,12 +262,13 @@ def approve_case(
             code="onboarding_transition_invalid",
         )
         _require_segregated(case, actor, "approve")
-        if approved_on.isoformat() < str(case["opened_on"]):
-            raise ValidationError(
-                f"approval date {approved_on.isoformat()} is before the case"
-                f" opened {case['opened_on']}",
-                code="onboarding_approve_early",
-            )
+        require_date_not_before(
+            approved_on,
+            case["opened_on"],
+            f"approval date {approved_on.isoformat()} is before the case"
+            f" opened {case['opened_on']}",
+            code="onboarding_approve_early",
+        )
         latest = _latest_checks(conn, case_id)
         blocking = [
             kind
@@ -362,12 +366,13 @@ def activate_case(db: Database, *, actor: str, case_id: int, activated_on: date)
             f"case {case['reference']} is {case['status']}; only approved cases activate",
             code="onboarding_transition_invalid",
         )
-        if activated_on.isoformat() < str(case["approved_on"]):
-            raise ValidationError(
-                f"activation date {activated_on.isoformat()} is before the"
-                f" approval date {case['approved_on']}",
-                code="onboarding_activate_early",
-            )
+        require_date_not_before(
+            activated_on,
+            case["approved_on"],
+            f"activation date {activated_on.isoformat()} is before the"
+            f" approval date {case['approved_on']}",
+            code="onboarding_activate_early",
+        )
         customer = create_customer(
             db,
             actor=actor,

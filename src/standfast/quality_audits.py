@@ -19,13 +19,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
+    require_segregated,
     require_status,
     require_text,
 )
@@ -232,12 +234,13 @@ def start_audit(db: Database, *, actor: str, audit_id: int, started_on: date) ->
             f"audit {audit['reference']} is {audit['status']}; only scheduled audits can start",
             code="quality_audit_transition_invalid",
         )
-        if started_on.isoformat() < str(audit["scheduled_on"]):
-            raise ValidationError(
-                f"start date {started_on.isoformat()} is before the scheduled"
-                f" date {audit['scheduled_on']}",
-                code="quality_audit_start_early",
-            )
+        require_date_not_before(
+            started_on,
+            audit["scheduled_on"],
+            f"start date {started_on.isoformat()} is before the scheduled"
+            f" date {audit['scheduled_on']}",
+            code="quality_audit_start_early",
+        )
         conn.execute(
             "UPDATE quality_audits SET status = 'in_progress', started_on = ?,"
             " started_by = ? WHERE id = ?",
@@ -258,12 +261,13 @@ def complete_audit(db: Database, *, actor: str, audit_id: int, completed_on: dat
             f"audit {audit['reference']} is {audit['status']}; only in-progress audits complete",
             code="quality_audit_transition_invalid",
         )
-        if completed_on.isoformat() < str(audit["started_on"]):
-            raise ValidationError(
-                f"completion date {completed_on.isoformat()} is before the"
-                f" start date {audit['started_on']}",
-                code="quality_audit_complete_early",
-            )
+        require_date_not_before(
+            completed_on,
+            audit["started_on"],
+            f"completion date {completed_on.isoformat()} is before the"
+            f" start date {audit['started_on']}",
+            code="quality_audit_complete_early",
+        )
         conn.execute(
             "UPDATE quality_audits SET status = 'completed', completed_on = ?,"
             " completed_by = ? WHERE id = ?",
@@ -292,18 +296,20 @@ def close_audit(
             f"audit {audit['reference']} is {audit['status']}; only completed audits close",
             code="quality_audit_transition_invalid",
         )
-        if actor == str(audit["completed_by"]):
-            raise ConflictError(
-                f"{actor} completed audit {audit['reference']} and cannot close"
-                " it; closure is segregated",
-                code="quality_audit_closure_segregated",
-            )
-        if closed_on.isoformat() < str(audit["completed_on"]):
-            raise ValidationError(
-                f"closure date {closed_on.isoformat()} is before the completion"
-                f" date {audit['completed_on']}",
-                code="quality_audit_close_early",
-            )
+        require_segregated(
+            actor,
+            audit["completed_by"],
+            f"{actor} completed audit {audit['reference']} and cannot close"
+            " it; closure is segregated",
+            code="quality_audit_closure_segregated",
+        )
+        require_date_not_before(
+            closed_on,
+            audit["completed_on"],
+            f"closure date {closed_on.isoformat()} is before the completion"
+            f" date {audit['completed_on']}",
+            code="quality_audit_close_early",
+        )
         open_findings = int(audit["open_finding_count"])
         if open_findings:
             raise StateError(

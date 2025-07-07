@@ -17,6 +17,7 @@ from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
+    require_date_not_before,
     require_date_range,
     require_text,
 )
@@ -165,10 +166,12 @@ def revoke_induction(
             )
         if row["revoked_on"]:
             raise StateError("induction is already revoked", code="induction_revoked")
-        if revoked_on.isoformat() < str(row["inducted_on"]):
-            raise ValidationError(
-                "revocation cannot predate the induction", code="induction_revoke_date"
-            )
+        require_date_not_before(
+            revoked_on,
+            row["inducted_on"],
+            "revocation cannot predate the induction",
+            code="induction_revoke_date",
+        )
         conn.execute(
             "UPDATE site_inductions SET revoked_on = ?, revoke_reason = ? WHERE id = ?",
             (revoked_on.isoformat(), clean_reason, induction_id),

@@ -17,6 +17,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_segregated,
     require_status,
     require_text,
 )
@@ -31,12 +32,13 @@ def approve_pay_run(db: Database, *, actor: str, pay_run_id: int) -> Row:
                 f"pay run {run['reference']} is {run['status']}, not draft",
                 code="pay_run_not_draft",
             )
-        if run["created_by"] == actor:
-            raise StateError(
-                f"pay run {run['reference']} was created by {actor};"
-                " a different actor must approve it",
-                code="pay_run_approve_segregation",
-            )
+        require_segregated(
+            actor,
+            run["created_by"],
+            f"pay run {run['reference']} was created by {actor}; a different actor must approve it",
+            code="pay_run_approve_segregation",
+            error=StateError,
+        )
         conn.execute(
             "UPDATE pay_runs SET status = 'approved', approved_by = ?,"
             " approved_at = ? WHERE id = ?",

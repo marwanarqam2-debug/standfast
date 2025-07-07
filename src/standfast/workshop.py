@@ -32,6 +32,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_positive_int,
     require_sku,
     require_status,
@@ -316,12 +317,13 @@ def start_repair_order(
     with db.transaction() as conn:
         order = repair_order_row(conn, repair_order_id)
         _transition(order, ("queued",), "be started")
-        if started.isoformat() < str(order["raised_on"]):
-            raise ValidationError(
-                f"started date {started.isoformat()} is before the order was "
-                f"raised ({order['raised_on']})",
-                code="date_range_invalid",
-            )
+        require_date_not_before(
+            started,
+            order["raised_on"],
+            f"started date {started.isoformat()} is before the order was "
+            f"raised ({order['raised_on']})",
+            code="date_range_invalid",
+        )
         conn.execute(
             "UPDATE repair_orders SET status = 'in_progress', started_on = ? WHERE id = ?",
             (started.isoformat(), repair_order_id),

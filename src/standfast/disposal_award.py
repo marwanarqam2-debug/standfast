@@ -26,9 +26,15 @@ from standfast.disposal import (
     lot_items,
     lot_row,
 )
-from standfast.errors import StateError, ValidationError
+from standfast.errors import StateError
 from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import require_actor, require_status, require_text
+from standfast.validate import (
+    require_actor,
+    require_date_not_before,
+    require_segregated,
+    require_status,
+    require_text,
+)
 
 
 def allocate_proceeds(proceeds_cents: int, book_values: list[int]) -> list[int]:
@@ -65,17 +71,20 @@ def award_lot(db: Database, *, actor: str, lot_id: int, awarded_on: date) -> Row
             f"{lot['reference']} is {lot['status']}; only an open lot can award",
             code="disposal_lot_state_invalid",
         )
-        if actor == lot["created_by"]:
-            raise StateError(
-                f"{lot['reference']} was created by {actor}; award must be"
-                " segregated from lot creation",
-                code="disposal_award_segregation",
-            )
-        if awarded_on.isoformat() < str(lot["closes_on"]):
-            raise ValidationError(
-                f"award date {awarded_on.isoformat()} precedes the close {lot['closes_on']}",
-                code="disposal_award_before_close",
-            )
+        require_segregated(
+            actor,
+            lot["created_by"],
+            f"{lot['reference']} was created by {actor}; award must be"
+            " segregated from lot creation",
+            code="disposal_award_segregation",
+            error=StateError,
+        )
+        require_date_not_before(
+            awarded_on,
+            lot["closes_on"],
+            f"award date {awarded_on.isoformat()} precedes the close {lot['closes_on']}",
+            code="disposal_award_before_close",
+        )
         winning = highest_bid(conn, lot_id)
         if winning is None:
             raise StateError(
@@ -216,10 +225,12 @@ def settle_lot(
             f"{lot['reference']} is {lot['status']}; only an awarded lot settles",
             code="disposal_lot_state_invalid",
         )
-        if settled_on.isoformat() < str(lot["awarded_on"]):
-            raise ValidationError(
-                "settlement cannot predate the award", code="disposal_dates_invalid"
-            )
+        require_date_not_before(
+            settled_on,
+            lot["awarded_on"],
+            "settlement cannot predate the award",
+            code="disposal_dates_invalid",
+        )
         conn.execute(
             "UPDATE disposal_lots SET status = 'settled', settled_on = ?,"
             " settled_by = ?, payment_reference = ? WHERE id = ?",
@@ -251,11 +262,12 @@ def close_unsold(db: Database, *, actor: str, lot_id: int, closed_on: date) -> R
             f"{lot['reference']} is {lot['status']}; only an open lot closes unsold",
             code="disposal_lot_state_invalid",
         )
-        if closed_on.isoformat() < str(lot["closes_on"]):
-            raise ValidationError(
-                "the lot is still within its bidding window",
-                code="disposal_close_before_window_end",
-            )
+        require_date_not_before(
+            closed_on,
+            lot["closes_on"],
+            "the lot is still within its bidding window",
+            code="disposal_close_before_window_end",
+        )
         winning = highest_bid(conn, lot_id)
         if winning is not None and int(winning["amount_cents"]) >= int(lot["reserve_cents"]):
             raise StateError(

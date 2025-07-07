@@ -17,7 +17,13 @@ from standfast.insurance import _policy_row
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows
-from standfast.validate import choice_or_none, require_actor, require_status, require_text
+from standfast.validate import (
+    choice_or_none,
+    require_actor,
+    require_date_not_before,
+    require_status,
+    require_text,
+)
 
 CLAIM_STATUSES = ("notified", "assessed", "settled", "rejected", "closed")
 OPEN_CLAIM_STATUSES = ("notified", "assessed")
@@ -191,10 +197,12 @@ def settle_claim(
             f"claim {claim['reference']} is {claim['status']}; only an open claim can settle",
             code="claim_state_invalid",
         )
-        if settled_on.isoformat() < str(claim["notified_on"]):
-            raise ValidationError(
-                "settlement cannot predate notification", code="claim_dates_invalid"
-            )
+        require_date_not_before(
+            settled_on,
+            claim["notified_on"],
+            "settlement cannot predate notification",
+            code="claim_dates_invalid",
+        )
         claimed = int(claim["amount_claimed_cents"])
         excess = (
             min(int(claim["policy_excess_cents"]), claimed)
@@ -276,8 +284,12 @@ def close_claim(db: Database, *, actor: str, claim_id: int, closed_on: date) -> 
             " or rejected claim can close",
             code="claim_state_invalid",
         )
-        if closed_on.isoformat() < str(claim["notified_on"]):
-            raise ValidationError("closure cannot predate notification", code="claim_dates_invalid")
+        require_date_not_before(
+            closed_on,
+            claim["notified_on"],
+            "closure cannot predate notification",
+            code="claim_dates_invalid",
+        )
         conn.execute(
             "UPDATE insurance_claims SET status = 'closed', closed_on = ? WHERE id = ?",
             (closed_on.isoformat(), claim_id),

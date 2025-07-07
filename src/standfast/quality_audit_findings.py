@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import ConflictError, StateError
 from standfast.quality_audits import (
     FINDING_SELECT,
     FINDING_STATUSES,
@@ -27,6 +27,8 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
+    require_segregated,
     require_status,
     require_text,
 )
@@ -229,18 +231,20 @@ def verify_action(
             f"corrective action {action_id} is {action['status']}; only completed actions verify",
             code="corrective_action_transition_invalid",
         )
-        if actor == str(action["completed_by"]):
-            raise ConflictError(
-                f"{actor} completed corrective action {action_id} and cannot"
-                " verify it; verification is segregated",
-                code="corrective_action_verification_segregated",
-            )
-        if verified_on.isoformat() < str(action["completed_on"]):
-            raise ValidationError(
-                f"verification date {verified_on.isoformat()} is before the"
-                f" completion date {action['completed_on']}",
-                code="corrective_action_verify_early",
-            )
+        require_segregated(
+            actor,
+            action["completed_by"],
+            f"{actor} completed corrective action {action_id} and cannot"
+            " verify it; verification is segregated",
+            code="corrective_action_verification_segregated",
+        )
+        require_date_not_before(
+            verified_on,
+            action["completed_on"],
+            f"verification date {verified_on.isoformat()} is before the"
+            f" completion date {action['completed_on']}",
+            code="corrective_action_verify_early",
+        )
         conn.execute(
             "UPDATE quality_corrective_actions SET status = 'verified',"
             " verified_by = ?, verified_on = ?, verification_note = ? WHERE id = ?",
