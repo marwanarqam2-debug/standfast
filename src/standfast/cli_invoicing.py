@@ -23,6 +23,7 @@ from standfast.cli_args import (
     id_arg,
     int_arg,
     reason_arg,
+    tax_rate_from_args,
     text_arg,
 )
 from standfast.hire_invoicing import create_invoice_from_hire
@@ -43,7 +44,6 @@ from standfast.receivables import (
     list_invoices,
     overdue_invoices,
 )
-from standfast.settings import default_tax_rate_basis_points
 
 _TAX_AND_TERMS: tuple[tuple[str, dict[str, Any]], ...] = (
     (
@@ -168,17 +168,15 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def _tax_rate(db: Any, args: Any) -> int:
-    return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("invoice", "create"): bind(create_invoice, db_transforms={"tax_rate_basis_points": _tax_rate}),
+    ("invoice", "create"): bind(
+        create_invoice, db_transforms={"tax_rate_basis_points": tax_rate_from_args}
+    ),
     ("invoice", "from-hire"): bind(
         create_invoice_from_hire,
         rename={"apply_deposit": "no_deposit"},
         transforms={"apply_deposit": lambda v: not v},
-        db_transforms={"tax_rate_basis_points": _tax_rate},
+        db_transforms={"tax_rate_basis_points": tax_rate_from_args},
     ),
     ("invoice", "add-line"): bind(
         add_invoice_line,

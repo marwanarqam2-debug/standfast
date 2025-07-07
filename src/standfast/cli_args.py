@@ -18,6 +18,10 @@ from typing import Any
 
 from standfast.dates import parse_datetime
 from standfast.money import parse_money
+from standfast.settings import (
+    default_payment_terms_days,
+    default_tax_rate_basis_points,
+)
 from standfast.validate import parse_date
 
 NOT_HANDLED = object()
@@ -31,6 +35,24 @@ return this exact instance, not a private copy.
 def optional_date(value: str | None, field: str) -> date | None:
     """Parse an optional ISO date argument; ``None`` when absent."""
     return parse_date(value, field=field) if value else None
+
+
+def tax_rate_from_args(db: Any, args: Any) -> int:
+    """Explicit ``--tax-rate-bp`` wins; else the configured default.
+
+    A ``db_transforms`` value for ``bind``: quote, invoice and
+    purchase-order creation all snapshot the same rule.
+    """
+    if args.tax_rate_bp is not None:
+        return int(args.tax_rate_bp)
+    return default_tax_rate_basis_points(db)
+
+
+def payment_terms_from_args(db: Any, args: Any) -> int:
+    """Explicit ``--payment-terms-days`` wins; else the default."""
+    if args.payment_terms_days is not None:
+        return int(args.payment_terms_days)
+    return default_payment_terms_days(db)
 
 
 def date_or_today(value: str | None, field: str) -> date:

@@ -204,7 +204,7 @@ def test_manual_invoice_and_credit_note_flow(cli) -> None:
     )
     invoice = json.loads(out)
     assert invoice["subtotal_cents"] == 4500 + 2400
-    assert invoice["total_cents"] == 7300 + 1380
+    assert invoice["total_cents"] == 6900 + 1380
 
     # Remove the transport line again while still draft.
     line_id = invoice["lines"][0]["id"]

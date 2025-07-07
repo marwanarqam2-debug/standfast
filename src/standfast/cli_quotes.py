@@ -21,6 +21,7 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
+    tax_rate_from_args,
 )
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
@@ -42,7 +43,6 @@ from standfast.quotes import (
     list_quotes,
     remove_quote_line,
 )
-from standfast.settings import default_tax_rate_basis_points
 
 _DESIGN_ARGS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("--facade-length", {"required": True, "help": "facade length in metres"}),
@@ -180,10 +180,6 @@ _QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def _tax_rate(db: Any, args: Any) -> int:
-    return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
-
-
 _QUOTE_BIND: dict[str, Any] = {
     "required_dates": ("valid_until", "hire_start_date", "hire_end_date"),
     "money": ("deposit_cents",),
@@ -192,7 +188,7 @@ _QUOTE_BIND: dict[str, Any] = {
         "hire_end_date": "end",
         "deposit_cents": "deposit",
     },
-    "db_transforms": {"tax_rate_basis_points": _tax_rate},
+    "db_transforms": {"tax_rate_basis_points": tax_rate_from_args},
 }
 
 

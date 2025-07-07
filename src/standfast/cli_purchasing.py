@@ -22,7 +22,9 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
+    payment_terms_from_args,
     reason_arg,
+    tax_rate_from_args,
     text_arg,
 )
 from standfast.errors import ValidationError
@@ -40,7 +42,6 @@ from standfast.purchasing import (
     remove_purchase_order_line,
     send_purchase_order,
 )
-from standfast.settings import default_payment_terms_days, default_tax_rate_basis_points
 from standfast.suppliers import (
     create_supplier,
     get_supplier,
@@ -215,21 +216,9 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def _payment_terms(db: Any, args: Any) -> int:
-    if args.payment_terms_days is not None:
-        return int(args.payment_terms_days)
-    return default_payment_terms_days(db)
-
-
-def _tax_rate(db: Any, args: Any) -> int:
-    if args.tax_rate_bp is not None:
-        return int(args.tax_rate_bp)
-    return default_tax_rate_basis_points(db)
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("supplier", "add"): bind(
-        create_supplier, db_transforms={"payment_terms_days": _payment_terms}
+        create_supplier, db_transforms={"payment_terms_days": payment_terms_from_args}
     ),
     ("supplier", "list"): bind(list_suppliers),
     ("supplier", "show"): bind(get_supplier),
@@ -243,7 +232,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("supplier", "prices"): bind(list_supplier_prices),
     ("supplier", "unprice"): bind(remove_supplier_price),
     ("purchase-order", "create"): bind(
-        create_purchase_order, db_transforms={"tax_rate_basis_points": _tax_rate}
+        create_purchase_order, db_transforms={"tax_rate_basis_points": tax_rate_from_args}
     ),
     ("purchase-order", "add-line"): bind(
         add_purchase_order_line,
