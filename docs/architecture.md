@@ -93,6 +93,12 @@ adding a row is a data change, not a new code path.
   move no stock until segregated award, which disposes assets
   through the register and deducts component stock atomically;
   the journal derives only from settled lots.
+- Quality audits stage schedule, fieldwork and closure so the
+  completer cannot close their own audit, and findings close
+  only over verified corrective actions. Onboarding keeps the
+  prospect outside the customer register until segregated
+  approval, then activation creates customer and first site in
+  the case's own transaction.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:

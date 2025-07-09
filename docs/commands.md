@@ -1090,3 +1090,28 @@ See [tags.md](tags.md), [capacity.md](capacity.md) and
 
 See [weather.md](weather.md), [subcontractors.md](subcontractors.md)
 and [disposal.md](disposal.md).
+
+## Quality audits and customer onboarding
+
+| Command | Purpose |
+|---|---|
+| `quality-audit schedule --title TEXT --scope-kind yard\|site\|customer\|process [--yard-id ID] [--site-id ID] [--customer-id ID] [--process-name TEXT] --auditor NAME --scheduled-on DATE --due-on DATE` | Schedule against exactly one scope |
+| `quality-audit list [--status STATUS] [--scope-kind KIND] [--auditor NAME]` / `show ID` | Audits; one with findings and actions |
+| `quality-audit start ID --started-on DATE` / `complete ID --completed-on DATE` / `close ID --closed-on DATE` / `cancel ID --reason TEXT` | Lifecycle; closure segregated, refused over open findings |
+| `quality-audit finding-add ID --category TEXT --severity observation\|minor\|major\|critical --description TEXT [--requirement-ref TEXT] [--incident-id ID] [--defect-id ID]` | Raise a finding in progress |
+| `quality-audit findings [--audit-id ID] [--status STATUS] [--severity SEVERITY]` | Findings across audits |
+| `quality-audit action-add FINDING_ID --description TEXT --owner NAME --due-on DATE` | Assign a corrective action |
+| `quality-audit action-complete ACTION_ID --completed-on DATE --completion-note TEXT` / `action-verify ACTION_ID --verified-on DATE --verification-note TEXT` / `action-cancel ACTION_ID --reason TEXT` | Complete; verify segregated; cancel |
+| `quality-audit finding-close FINDING_ID --closed-on DATE --closure-evidence TEXT [--accepted]` | Close or accept (critical cannot be accepted) |
+| `quality-audit overdue-actions [--as-of DATE]` / `summary [--as-of DATE]` / `trend --from DATE --to DATE` | Overdue work; position and rates; monthly trend |
+| `report quality-audits [--as-of DATE]` / `quality-audit-trend [--from DATE] [--to DATE]` | Audit reports |
+| `onboarding open --company-name TEXT --opened-on DATE [--credit-limit AMOUNT] [--payment-terms-days N] [--site-name TEXT]` | Open a case; no customer exists yet |
+| `onboarding list [--status STATUS]` / `show ID` | Cases; one with checks and check status |
+| `onboarding check ID --check-kind credit_check\|insurance_certificate\|site_survey --outcome pass\|fail\|waived --detail TEXT --checked-on DATE [--evidence-ref TEXT]` | Record a check; latest per kind counts |
+| `onboarding approve ID --approved-on DATE` / `reject ID --rejected-on DATE --reason TEXT` / `withdraw ID --reason TEXT` | Segregated decision; opener withdraws |
+| `onboarding activate ID --activated-on DATE` / `summary [--as-of DATE]` | Create customer and site atomically; funnel |
+| `report onboarding [--as-of DATE]` | Onboarding funnel and check outcomes |
+| `notify corrective-action-reminders [--as-of DATE]` / `onboarding-reminders [--as-of DATE]` | Queue overdue-action and stale-case reminders (idempotent) |
+
+See [quality-audits.md](quality-audits.md) and
+[onboarding.md](onboarding.md).
