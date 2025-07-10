@@ -9,6 +9,8 @@ docs/reporting.md; this module only parses and passes through.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from typing import Any
 
 from standfast.analytics.commercial import (
     component_profitability,
@@ -72,21 +74,24 @@ def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignor
     report.add_parser("stock-value", help="stock at replacement cost by pool/location")
 
 
-_RANGED = {"year_start_dates": ("date_from",), "today_dates": ("date_to",)}
+def _ranged(fn: Callable[..., Any]) -> Handler:
+    """Bind a report whose range defaults to year-start..today."""
+    return bind(fn, year_start_dates=("date_from",), today_dates=("date_to",))
+
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "stock-value"): bind(stock_value_report),
-    ("report", "revenue-monthly"): bind(revenue_by_month, **_RANGED),
-    ("report", "revenue-categories"): bind(revenue_by_category, **_RANGED),
-    ("report", "cash-collection"): bind(cash_collection_by_month, **_RANGED),
-    ("report", "utilisation-series"): bind(hire_utilisation_series, **_RANGED),
-    ("report", "fleet-utilisation"): bind(fleet_utilisation, **_RANGED),
-    ("report", "profitability"): bind(component_profitability, **_RANGED),
-    ("report", "quote-funnel"): bind(quote_funnel_by_month, **_RANGED),
-    ("report", "overdue-trends"): bind(overdue_trends, **_RANGED),
-    ("report", "revenue-customers"): bind(revenue_by_customer, **_RANGED),
-    ("report", "crew-utilisation"): bind(crew_utilisation, **_RANGED),
-    ("report", "vehicle-utilisation"): bind(vehicle_utilisation, **_RANGED),
+    ("report", "revenue-monthly"): _ranged(revenue_by_month),
+    ("report", "revenue-categories"): _ranged(revenue_by_category),
+    ("report", "cash-collection"): _ranged(cash_collection_by_month),
+    ("report", "utilisation-series"): _ranged(hire_utilisation_series),
+    ("report", "fleet-utilisation"): _ranged(fleet_utilisation),
+    ("report", "profitability"): _ranged(component_profitability),
+    ("report", "quote-funnel"): _ranged(quote_funnel_by_month),
+    ("report", "overdue-trends"): _ranged(overdue_trends),
+    ("report", "revenue-customers"): _ranged(revenue_by_customer),
+    ("report", "crew-utilisation"): _ranged(crew_utilisation),
+    ("report", "vehicle-utilisation"): _ranged(vehicle_utilisation),
 }
 
 dispatch = make_dispatch(_HANDLERS)
