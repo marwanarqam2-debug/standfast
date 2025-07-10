@@ -6,6 +6,40 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.28.0] - 2023-12-26
+
+### Added
+
+- Internal quality audits (migration 51): audits scheduled
+  against exactly one scope (yard, site, customer or process),
+  findings with severity and optional incident/defect links,
+  corrective actions with owner and due date, verification
+  segregated from completion, critical findings that cannot be
+  accepted, and closure segregated from the completer and
+  refused over open findings. Trend and summary reports with
+  basis-point rates (`null` at zero denominators) and repeat
+  categories. See docs/quality-audits.md.
+- Customer onboarding (migration 52): cases gathering a
+  prospect's details while credit-check, insurance-certificate
+  and site-survey checks are recorded (latest per kind counts,
+  waivers cite evidence), approval and rejection segregated
+  from the opener, and activation creating the customer and
+  first site atomically in the case's transaction. See
+  docs/onboarding.md.
+- Wiring: export entities 127 -> 132, doctor checks 69 -> 73,
+  notification templates 33 -> 35 with corrective-action and
+  onboarding reminders, metrics sections, and API methods for
+  both subsystems.
+
+### Changed
+
+- CLI rewrite completed: every remaining lambda handler table
+  now binds by parameter name (`bind` gained transforms,
+  db-derived parameters, year-start dates and db-less
+  functions), and duplicated date-order/segregation guards and
+  tax-rate/payment-terms defaults consolidated into shared
+  helpers with messages and stable codes unchanged.
+
 ## [0.27.0] - 2023-12-26
 
 ### Added
