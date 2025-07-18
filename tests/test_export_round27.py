@@ -61,7 +61,7 @@ def test_export_includes_round27(db: Database, actor: str) -> None:
         bid_on=date(2026, 12, 21),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 127
+    assert len(envelope["counts"]) == 132
     assert envelope["counts"]["weather_records"] == 1
     assert envelope["counts"]["subcontractor_rates"] == 1
     assert envelope["counts"]["subcontractor_capacity"] == 1

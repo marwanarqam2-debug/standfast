@@ -133,13 +133,10 @@ _REPORT_COMMANDS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("transfer", "create"): lambda db, args, actor: create_transfer(
-        db,
-        actor=actor(args),
-        from_yard_id=args.from_yard_id,
-        to_yard_id=args.to_yard_id,
-        lines=[_parse_line(value) for value in args.line],
-        notes=args.notes,
+    ("transfer", "create"): bind(
+        create_transfer,
+        rename={"lines": "line"},
+        transforms={"lines": lambda values: [_parse_line(v) for v in values]},
     ),
     ("transfer", "dispatch"): bind(dispatch_transfer),
     ("transfer", "show"): bind(get_transfer),

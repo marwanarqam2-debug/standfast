@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     reason_arg,
@@ -66,7 +67,9 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 
-def _import(db: Database, args: argparse.Namespace, actor: str) -> Row:
+def _import(
+    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
+) -> Row:
     path = Path(args.file)
     format = args.format
     if format is None:
@@ -90,7 +93,7 @@ def _import(db: Database, args: argparse.Namespace, actor: str) -> Row:
         ) from exc
     return import_intake(
         db,
-        actor=actor,
+        actor=actor(args),
         source_name=args.source,
         format=format,
         file_name=path.name,
@@ -100,26 +103,16 @@ def _import(db: Database, args: argparse.Namespace, actor: str) -> Row:
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("intake", "import"): lambda db, args, actor: _import(db, args, actor(args)),
-    ("intake", "batches"): lambda db, args, actor: list_batches(db, source_name=args.source),
-    ("intake", "batch"): lambda db, args, actor: get_batch(db, args.batch_id),
-    ("intake", "orders"): lambda db, args, actor: list_orders(
-        db, status=args.status, batch_id=args.batch_id
-    ),
-    ("intake", "order"): lambda db, args, actor: get_order(db, args.order_id),
-    ("intake", "accept"): lambda db, args, actor: accept_order(
-        db, actor=actor(args), order_id=args.order_id
-    ),
-    ("intake", "reject"): lambda db, args, actor: reject_order(
-        db, actor=actor(args), order_id=args.order_id, reason=args.reason
-    ),
-    ("intake", "accept-batch"): lambda db, args, actor: accept_batch(
-        db, actor=actor(args), batch_id=args.batch_id
-    ),
-    ("report", "intake-summary"): lambda db, args, actor: intake_summary(db),
-    ("report", "intake-ageing"): lambda db, args, actor: intake_ageing(
-        db, as_of=date_or_today(args.as_of, "as-of")
-    ),
+    ("intake", "import"): _import,
+    ("intake", "batches"): bind(list_batches, rename={"source_name": "source"}),
+    ("intake", "batch"): bind(get_batch),
+    ("intake", "orders"): bind(list_orders),
+    ("intake", "order"): bind(get_order),
+    ("intake", "accept"): bind(accept_order),
+    ("intake", "reject"): bind(reject_order),
+    ("intake", "accept-batch"): bind(accept_batch),
+    ("report", "intake-summary"): bind(intake_summary),
+    ("report", "intake-ageing"): bind(intake_ageing, today_dates=("as_of",)),
 }
 
 

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.site_ops import _require_member, _require_site
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_date_range,
     require_text,
 )
@@ -159,8 +160,12 @@ def return_access_item(db: Database, *, actor: str, item_id: int, returned_on: d
             raise NotFoundError(f"access item {item_id} does not exist", code="access_not_found")
         if row["holder_member_id"] is None or row["returned_on"]:
             raise StateError(f"{row['label']} is not issued out", code="access_not_issued")
-        if returned_on.isoformat() < str(row["issued_on"]):
-            raise ValidationError("return cannot predate issue", code="access_return_date")
+        require_date_not_before(
+            returned_on,
+            row["issued_on"],
+            "return cannot predate issue",
+            code="access_return_date",
+        )
         conn.execute(
             "UPDATE site_access_items SET returned_on = ? WHERE id = ?",
             (returned_on.isoformat(), item_id),

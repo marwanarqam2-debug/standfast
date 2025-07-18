@@ -11,7 +11,6 @@ from standfast.cli_args import (
     int_arg,
     text_arg,
 )
-from standfast.money import parse_money
 from standfast.tender_conversion import convert_tender_to_quote
 from standfast.tender_reports import deadline_report, pipeline_report, win_loss_report
 from standfast.tenders import (
@@ -27,7 +26,6 @@ from standfast.tenders import (
     submit_tender,
     withdraw_tender,
 )
-from standfast.validate import parse_date
 
 _TENDER_COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -136,33 +134,19 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("tender", "create"): lambda db, args, actor: create_tender(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        title=args.title,
-        deadline_date=parse_date(args.deadline, field="deadline"),
-        estimated_value_cents=parse_money(args.estimated_value, field="estimated value"),
-        win_probability_bp=args.win_probability_bp,
-        site_id=args.site_id,
-        description=args.description,
-        notes=args.notes,
+    ("tender", "create"): bind(
+        create_tender,
+        required_dates=("deadline_date",),
+        money=("estimated_value_cents",),
+        rename={"deadline_date": "deadline", "estimated_value_cents": "estimated_value"},
     ),
     ("tender", "show"): bind(get_tender),
     ("tender", "list"): bind(list_tenders),
-    ("tender", "revise"): lambda db, args, actor: revise_tender_estimate(
-        db,
-        actor=actor(args),
-        tender_id=args.tender_id,
-        estimated_value_cents=(
-            None
-            if args.estimated_value is None
-            else parse_money(args.estimated_value, field="estimated value")
-        ),
-        win_probability_bp=args.win_probability_bp,
-        deadline_date=(
-            None if args.deadline is None else parse_date(args.deadline, field="deadline")
-        ),
+    ("tender", "revise"): bind(
+        revise_tender_estimate,
+        dates=("deadline_date",),
+        optional_money_params=("estimated_value_cents",),
+        rename={"estimated_value_cents": "estimated_value", "deadline_date": "deadline"},
     ),
     ("tender", "checklist-add"): bind(add_checklist_item),
     ("tender", "checklist-defaults"): bind(install_default_checklist),
@@ -170,15 +154,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("tender", "submit"): bind(submit_tender, today_dates=("submitted_on",)),
     ("tender", "decide"): bind(decide_tender, today_dates=("decided_on",)),
     ("tender", "withdraw"): bind(withdraw_tender),
-    ("tender", "convert"): lambda db, args, actor: convert_tender_to_quote(
-        db,
-        actor=actor(args),
-        tender_id=args.tender_id,
-        valid_until=parse_date(args.valid_until, field="valid until"),
-        hire_start_date=parse_date(args.hire_start, field="hire start"),
-        hire_end_date=parse_date(args.hire_end, field="hire end"),
-        deposit_cents=parse_money(args.deposit, field="deposit"),
-        tax_rate_basis_points=args.tax_rate_bp,
+    ("tender", "convert"): bind(
+        convert_tender_to_quote,
+        required_dates=("valid_until", "hire_start_date", "hire_end_date"),
+        money=("deposit_cents",),
+        rename={
+            "hire_start_date": "hire_start",
+            "hire_end_date": "hire_end",
+            "deposit_cents": "deposit",
+            "tax_rate_basis_points": "tax_rate_bp",
+        },
     ),
     ("report", "tender-pipeline"): bind(pipeline_report, today_dates=("as_of",)),
     ("report", "tender-deadlines"): bind(deadline_report, today_dates=("as_of",)),

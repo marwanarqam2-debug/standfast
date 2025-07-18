@@ -20,7 +20,6 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
-    optional_date,
     reason_arg,
     text_arg,
 )
@@ -45,7 +44,6 @@ from standfast.risk_assessments import (
     record_rams_review,
     remove_hazard,
 )
-from standfast.validate import parse_date
 
 
 def _parse_hazard(value: str) -> Hazard:
@@ -215,28 +213,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("permit", "cancel"): bind(cancel_permit),
     ("permit", "revoke"): bind(revoke_permit),
     ("permit", "expiry"): bind(permit_expiry_report, dates=("as_of",)),
-    ("risk-assessment", "create"): lambda db, args, actor: create_risk_assessment(
-        db,
-        actor=actor(args),
-        title=args.title,
-        assessor=args.assessor,
-        assessed_on=parse_date(args.assessed_on, field="assessed date"),
-        hire_id=args.hire_id,
-        site_id=args.site_id,
-        job_id=args.job_id,
-        review_due_on=optional_date(args.review_due_on, "review due date"),
-        supersedes_id=args.supersedes_id,
-        hazards=tuple(_parse_hazard(value) for value in args.hazard or []),
-        notes=args.notes,
+    ("risk-assessment", "create"): bind(
+        create_risk_assessment,
+        required_dates=("assessed_on",),
+        dates=("review_due_on",),
+        rename={"hazards": "hazard"},
+        transforms={"hazards": lambda values: tuple(_parse_hazard(v) for v in values or [])},
     ),
     ("risk-assessment", "list"): bind(list_risk_assessments),
     ("risk-assessment", "show"): bind(get_risk_assessment),
-    ("risk-assessment", "hazard-add"): lambda db, args, actor: add_hazard(
-        db,
-        actor=actor(args),
-        assessment_id=args.assessment_id,
-        hazard=_parse_hazard(args.hazard),
-    ),
+    ("risk-assessment", "hazard-add"): bind(add_hazard, transforms={"hazard": _parse_hazard}),
     ("risk-assessment", "hazard-remove"): bind(remove_hazard),
     ("risk-assessment", "approve"): bind(
         approve_risk_assessment, dates=("approved_on",), rename={"approved_on": "date"}

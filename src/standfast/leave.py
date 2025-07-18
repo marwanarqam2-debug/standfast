@@ -22,6 +22,7 @@ from standfast.validate import (
     parse_time,
     require_actor,
     require_choice,
+    require_segregated,
     require_status,
     require_text,
     require_time_range,
@@ -140,11 +141,12 @@ def decide_leave(
                 " requests can be decided",
                 code="leave_transition_invalid",
             )
-        if actor == leave["requested_by"]:
-            raise ConflictError(
-                f"{actor} requested leave {leave_id} and cannot decide it; segregation of duties",
-                code="leave_segregation",
-            )
+        require_segregated(
+            actor,
+            leave["requested_by"],
+            f"{actor} requested leave {leave_id} and cannot decide it; segregation of duties",
+            code="leave_segregation",
+        )
         status = "approved" if approve else "rejected"
         conn.execute(
             "UPDATE leave_records SET status = ?, decided_by = ?, decided_at = ?,"

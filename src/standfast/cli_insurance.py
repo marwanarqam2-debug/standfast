@@ -7,7 +7,6 @@ from standfast.cli_args import (
     Handler,
     bind,
     cli_module,
-    date_or_today,
     id_arg,
     int_arg,
     reason_arg,
@@ -38,8 +37,6 @@ from standfast.insurance_reports import (
     job_cover_check,
     policy_expiry_report,
 )
-from standfast.money import parse_money
-from standfast.validate import parse_date
 
 _POLICY_COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -174,68 +171,58 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("policy", "create"): lambda db, args, actor: create_policy(
-        db,
-        actor=actor(args),
-        kind=args.kind,
-        insurer=args.insurer,
-        policy_number=args.policy_number,
-        cover_limit_cents=parse_money(args.cover_limit, field="cover limit"),
-        excess_cents=parse_money(args.excess, field="excess"),
-        premium_cents=parse_money(args.premium, field="premium"),
-        valid_from=parse_date(args.valid_from, field="valid from"),
-        valid_to=parse_date(args.valid_to, field="valid to"),
-        notes=args.notes,
+    ("policy", "create"): bind(
+        create_policy,
+        required_dates=("valid_from", "valid_to"),
+        money=("cover_limit_cents", "excess_cents", "premium_cents"),
+        rename={
+            "cover_limit_cents": "cover_limit",
+            "excess_cents": "excess",
+            "premium_cents": "premium",
+        },
     ),
     ("policy", "show"): bind(get_policy, today_dates=("as_of",)),
     ("policy", "list"): bind(list_policies, today_dates=("as_of",)),
     ("policy", "cancel"): bind(cancel_policy),
-    ("policy", "renew"): lambda db, args, actor: renew_policy(
-        db,
-        actor=actor(args),
-        policy_id=args.policy_id,
-        valid_from=parse_date(args.valid_from, field="valid from"),
-        valid_to=parse_date(args.valid_to, field="valid to"),
-        premium_cents=(parse_money(args.premium, field="premium") if args.premium else None),
-        cover_limit_cents=(
-            parse_money(args.cover_limit, field="cover limit") if args.cover_limit else None
-        ),
-        excess_cents=parse_money(args.excess, field="excess") if args.excess else None,
+    ("policy", "renew"): bind(
+        renew_policy,
+        required_dates=("valid_from", "valid_to"),
+        optional_money_params=("premium_cents", "cover_limit_cents", "excess_cents"),
+        rename={
+            "premium_cents": "premium",
+            "cover_limit_cents": "cover_limit",
+            "excess_cents": "excess",
+        },
     ),
-    ("claim", "notify"): lambda db, args, actor: notify_claim(
-        db,
-        actor=actor(args),
-        policy_id=args.policy_id,
-        occurred_on=parse_date(args.occurred, field="occurred date"),
-        notified_on=parse_date(args.notified, field="notified date"),
-        description=args.description,
-        amount_claimed_cents=parse_money(args.amount, field="amount claimed"),
-        incident_id=args.incident_id,
-        hire_id=args.hire_id,
-        job_id=args.job_id,
+    ("claim", "notify"): bind(
+        notify_claim,
+        required_dates=("occurred_on", "notified_on"),
+        money=("amount_claimed_cents",),
+        rename={
+            "occurred_on": "occurred",
+            "notified_on": "notified",
+            "amount_claimed_cents": "amount",
+        },
     ),
     ("claim", "show"): bind(get_claim),
     ("claim", "list"): bind(list_claims),
     ("claim", "assess"): bind(assess_claim),
-    ("claim", "settle"): lambda db, args, actor: settle_claim(
-        db,
-        actor=actor(args),
-        claim_id=args.claim_id,
-        settled_on=parse_date(args.settled_on, field="settled date"),
-        amount_settled_cents=parse_money(args.amount, field="amount settled"),
-        excess_applied_cents=(
-            parse_money(args.excess, field="excess applied") if args.excess else None
-        ),
+    ("claim", "settle"): bind(
+        settle_claim,
+        required_dates=("settled_on",),
+        money=("amount_settled_cents",),
+        optional_money_params=("excess_applied_cents",),
+        rename={"amount_settled_cents": "amount", "excess_applied_cents": "excess"},
     ),
     ("claim", "reject"): bind(reject_claim),
     ("claim", "close"): bind(close_claim, required_dates=("closed_on",)),
     ("report", "policy-expiry"): bind(policy_expiry_report, today_dates=("as_of",)),
     ("report", "claims-ratio"): bind(claims_ratio_report),
-    ("report", "cover-check"): lambda db, args, actor: cover_check(
-        db,
-        kind=args.kind,
-        value_cents=parse_money(args.value, field="value"),
-        as_of=date_or_today(args.as_of, "as-of"),
+    ("report", "cover-check"): bind(
+        cover_check,
+        today_dates=("as_of",),
+        money=("value_cents",),
+        rename={"value_cents": "value"},
     ),
     ("report", "hire-cover"): bind(hire_cover_check, today_dates=("as_of",)),
     ("report", "job-cover"): bind(job_cover_check, today_dates=("as_of",)),

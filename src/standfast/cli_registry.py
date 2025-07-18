@@ -45,6 +45,7 @@ from standfast import (
     cli_labour,
     cli_maintenance,
     cli_notifications,
+    cli_onboarding,
     cli_ops,
     cli_optimisation,
     cli_payroll,
@@ -53,6 +54,7 @@ from standfast import (
     cli_portal,
     cli_pricing,
     cli_purchasing,
+    cli_quality_audits,
     cli_quotes,
     cli_report_builder,
     cli_requests,
@@ -137,5 +139,7 @@ CLI_MODULES = (
     cli_disputes,
     cli_weather,
     cli_disposal,
+    cli_quality_audits,
+    cli_onboarding,
     cli_api,
 )

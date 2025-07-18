@@ -50,7 +50,10 @@ segregated resolution and a dunning pause while open, weather
 planning with threshold risk flags and postponement,
 subcontractor framework rates, capacity calendars and an exact
 performance scorecard, asset disposal lots with recorded bids,
-segregated award and journal-linked settlement, and
+segregated award and journal-linked settlement, internal
+quality audits with findings, corrective actions and segregated
+closure, customer onboarding with credit, insurance and survey
+checks gating atomic account creation, and
 export/import/backup/restore,
 all in one local SQLite database.
 
@@ -304,6 +307,8 @@ unhealthy).
 - [Customer disputes](docs/disputes.md)
 - [Weather planning](docs/weather.md)
 - [Asset disposal lots](docs/disposal.md)
+- [Internal quality audits](docs/quality-audits.md)
+- [Customer onboarding](docs/onboarding.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

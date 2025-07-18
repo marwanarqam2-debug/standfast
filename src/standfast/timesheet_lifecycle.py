@@ -15,7 +15,7 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.timesheets import _timesheet_row, monday_of
-from standfast.validate import require_actor, require_status, require_text
+from standfast.validate import require_actor, require_segregated, require_status, require_text
 from standfast.workforce import _crew_row
 
 
@@ -75,12 +75,13 @@ def _decide(
                 " sheets can be decided",
                 code="timesheet_transition_invalid",
             )
-        if actor == sheet["submitted_by"]:
-            raise ConflictError(
-                f"{actor} submitted timesheet {timesheet_id} and cannot"
-                f" {'approve' if approve else 'reject'} it; segregation of duties",
-                code="timesheet_segregation",
-            )
+        require_segregated(
+            actor,
+            sheet["submitted_by"],
+            f"{actor} submitted timesheet {timesheet_id} and cannot"
+            f" {'approve' if approve else 'reject'} it; segregation of duties",
+            code="timesheet_segregation",
+        )
         if approve:
             conn.execute(
                 "UPDATE timesheets SET status = 'approved', approved_by = ?,"

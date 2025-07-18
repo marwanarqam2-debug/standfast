@@ -12,6 +12,8 @@ here plus, when it nests under a parent, one ``NESTED`` entry in
 
 from __future__ import annotations
 
+from standfast.export_registry_late import ENTITY_SPEC_LATE
+
 _ENTITY_SPEC: dict[str, str] = {
     "customers": (
         "id name contact_name email phone address credit_limit_cents status "
@@ -464,23 +466,9 @@ _ENTITY_SPEC: dict[str, str] = {
         "id subcontractor_id work_order_id severity description status "
         "raised_by raised_on resolved_by resolved_on resolution created_at"
     ),
-    "disposal_lots": (
-        "id reference title status reserve_cents opens_on closes_on "
-        "created_by created_at awarded_bid_id awarded_by awarded_on "
-        "proceeds_cents book_value_cents cost_cents accumulated_cents "
-        "gain_loss_cents settled_on settled_by payment_reference "
-        "cancel_reason notes"
-    ),
-    "disposal_lot_items": (
-        "id lot_id asset_id component_id quantity description "
-        "book_value_cents cost_cents accumulated_cents "
-        "allocated_proceeds_cents created_at"
-    ),
-    "disposal_bids": (
-        "id lot_id bidder_name bidder_email amount_cents bid_on status "
-        "recorded_by created_at withdrawn_by withdrawn_reason"
-    ),
 }
+
+_ENTITY_SPEC.update(ENTITY_SPEC_LATE)
 
 # entity -> (table, columns in export order)
 ENTITY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {

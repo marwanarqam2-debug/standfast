@@ -21,10 +21,10 @@ from standfast.cli_args import (
     cli_module,
     id_arg,
     int_arg,
+    tax_rate_from_args,
 )
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, ScaffoldSpec, make_spec
 from standfast.errors import ValidationError
-from standfast.money import parse_money
 from standfast.quote_conversion import conversion_report, convert_quote
 from standfast.quote_design import create_quote_from_design, create_quote_from_saved_design
 from standfast.quote_lifecycle import (
@@ -43,8 +43,6 @@ from standfast.quotes import (
     list_quotes,
     remove_quote_line,
 )
-from standfast.settings import default_tax_rate_basis_points
-from standfast.validate import parse_date
 
 _DESIGN_ARGS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("--facade-length", {"required": True, "help": "facade length in metres"}),
@@ -182,30 +180,20 @@ _QUOTE_COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def _tax_rate(db: Any, args: Any) -> int:
-    return args.tax_rate_bp if args.tax_rate_bp is not None else default_tax_rate_basis_points(db)
-
-
-def _quote_dates(args: Any) -> dict[str, Any]:
-    return {
-        "valid_until": parse_date(args.valid_until, field="valid-until date"),
-        "hire_start_date": parse_date(args.start, field="hire start date"),
-        "hire_end_date": parse_date(args.end, field="hire end date"),
-        "deposit_cents": parse_money(args.deposit, field="deposit"),
-    }
+_QUOTE_BIND: dict[str, Any] = {
+    "required_dates": ("valid_until", "hire_start_date", "hire_end_date"),
+    "money": ("deposit_cents",),
+    "rename": {
+        "hire_start_date": "start",
+        "hire_end_date": "end",
+        "deposit_cents": "deposit",
+    },
+    "db_transforms": {"tax_rate_basis_points": tax_rate_from_args},
+}
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("quote", "create"): lambda db, args, actor: create_quote(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        site_id=args.site_id,
-        **_quote_dates(args),
-        tax_rate_basis_points=_tax_rate(db, args),
-        notes=args.notes,
-        contract_id=args.contract_id,
-    ),
+    ("quote", "create"): bind(create_quote, **_QUOTE_BIND),
     ("quote", "add-line"): bind(
         add_quote_line,
         optional_money_params=("weekly_rate_cents",),
@@ -222,27 +210,21 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         convert_quote, dates=("converted_on",), rename={"converted_on": "date"}
     ),
     ("quote", "expire-sweep"): bind(expire_quotes, dates=("as_of",), rename={"as_of": "date"}),
-    ("quote", "from-design"): lambda db, args, actor: create_quote_from_design(
-        db,
-        actor=actor(args),
-        customer_id=args.customer_id,
-        site_id=args.site_id,
-        spec=_spec(args),
-        **_quote_dates(args),
-        tax_rate_basis_points=_tax_rate(db, args),
-        notes=args.notes,
-        sku_mapping=_sku_mapping(args.sku_map),
+    ("quote", "from-design"): bind(
+        create_quote_from_design,
+        required_dates=_QUOTE_BIND["required_dates"],
+        money=_QUOTE_BIND["money"],
+        rename={**_QUOTE_BIND["rename"], "sku_mapping": "sku_map"},
+        transforms={"sku_mapping": _sku_mapping},
+        db_transforms={**_QUOTE_BIND["db_transforms"], "spec": lambda db, args: _spec(args)},
     ),
-    ("quote", "from-saved-design"): lambda db, args, actor: create_quote_from_saved_design(
-        db,
-        actor=actor(args),
-        design_id=args.design_id,
-        customer_id=args.customer_id,
-        site_id=args.site_id,
-        **_quote_dates(args),
-        tax_rate_basis_points=_tax_rate(db, args),
-        notes=args.notes,
-        sku_mapping=_sku_mapping(args.sku_map),
+    ("quote", "from-saved-design"): bind(
+        create_quote_from_saved_design,
+        required_dates=_QUOTE_BIND["required_dates"],
+        money=_QUOTE_BIND["money"],
+        rename={**_QUOTE_BIND["rename"], "sku_mapping": "sku_map"},
+        db_transforms=_QUOTE_BIND["db_transforms"],
+        transforms={"sku_mapping": _sku_mapping},
     ),
     ("quote", "report"): bind(conversion_report),
     ("metrics", None): bind(collect_metrics, dates=("as_of",)),

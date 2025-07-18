@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from standfast.api import list_methods
 from standfast.api_server import DEFAULT_MAX_BODY_BYTES, load_token, serve_api
-from standfast.cli_args import CommandSpec, Handler, cli_module, int_arg
+from standfast.cli_args import CommandSpec, Handler, bind, cli_module, int_arg
 from standfast.store import Database
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -52,7 +52,7 @@ def _serve(
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("api", "methods"): lambda db, args, actor: list_methods(),
+    ("api", "methods"): bind(list_methods, pass_db=False),
     ("api", "serve"): _serve,
 }
 

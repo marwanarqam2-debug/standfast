@@ -17,7 +17,14 @@ from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.subcontractor_work import work_order_row
-from standfast.validate import choice_or_none, require_actor, require_status, require_text
+from standfast.validate import (
+    choice_or_none,
+    require_actor,
+    require_date_not_before,
+    require_segregated,
+    require_status,
+    require_text,
+)
 
 SUB_INVOICE_STATUSES = ("received", "matched", "disputed", "approved", "paid", "rejected")
 
@@ -192,12 +199,14 @@ def approve_invoice(db: Database, *, actor: str, invoice_id: int) -> Row:
                 " invoice can be approved for payment",
                 code="sub_invoice_state_invalid",
             )
-        if actor == invoice["created_by"]:
-            raise StateError(
-                f"{invoice['reference']} was received by {actor}; payment must be"
-                " approved by someone else",
-                code="sub_invoice_segregation",
-            )
+        require_segregated(
+            actor,
+            invoice["created_by"],
+            f"{invoice['reference']} was received by {actor}; payment must be"
+            " approved by someone else",
+            code="sub_invoice_segregation",
+            error=StateError,
+        )
         conn.execute(
             "UPDATE subcontractor_invoices SET status = 'approved', approved_by = ?,"
             " approved_at = ? WHERE id = ?",
@@ -224,10 +233,12 @@ def pay_invoice(db: Database, *, actor: str, invoice_id: int, paid_on: date) -> 
                 " invoice can be paid",
                 code="sub_invoice_state_invalid",
             )
-        if paid_on.isoformat() < str(invoice["received_on"]):
-            raise ValidationError(
-                "payment cannot predate receipt", code="sub_invoice_dates_invalid"
-            )
+        require_date_not_before(
+            paid_on,
+            invoice["received_on"],
+            "payment cannot predate receipt",
+            code="sub_invoice_dates_invalid",
+        )
         conn.execute(
             "UPDATE subcontractor_invoices SET status = 'paid', paid_on = ? WHERE id = ?",
             (paid_on.isoformat(), invoice_id),

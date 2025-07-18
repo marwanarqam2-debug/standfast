@@ -13,7 +13,7 @@ import re
 
 from standfast.errors import StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import require_actor, require_text
+from standfast.validate import require_actor, require_segregated, require_text
 
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -94,11 +94,13 @@ def unlock_period(db: Database, *, actor: str, period_month: str, reason: str) -
             raise StateError(
                 f"journal period {month} is not locked", code="journal_period_not_locked"
             )
-        if existing["locked_by"] == actor:
-            raise StateError(
-                f"journal period {month} was locked by {actor}; a different actor must unlock it",
-                code="journal_period_unlock_segregation",
-            )
+        require_segregated(
+            actor,
+            existing["locked_by"],
+            f"journal period {month} was locked by {actor}; a different actor must unlock it",
+            code="journal_period_unlock_segregation",
+            error=StateError,
+        )
         conn.execute(
             "UPDATE journal_periods SET status = 'open', locked_by = NULL,"
             " locked_at = NULL, lock_reason = NULL, unlocked_by = ?,"

@@ -32,7 +32,7 @@ from standfast.errors import NotFoundError, StateError, ValidationError
 from standfast.permits import check_safety_context
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
-from standfast.validate import optional_text, require_actor, require_text
+from standfast.validate import optional_text, require_actor, require_segregated, require_text
 
 RAMS_STATUSES = ("draft", "approved", "superseded")
 EXTREME_SCORE = 16
@@ -335,11 +335,13 @@ def approve_risk_assessment(
                 "drafts can be approved",
                 code="rams_transition_invalid",
             )
-        if actor == row["assessor"]:
-            raise StateError(
-                f"{actor} assessed {row['reference']} and cannot approve their own assessment",
-                code="rams_approver_is_assessor",
-            )
+        require_segregated(
+            actor,
+            row["assessor"],
+            f"{actor} assessed {row['reference']} and cannot approve their own assessment",
+            code="rams_approver_is_assessor",
+            error=StateError,
+        )
         if row["hazard_count"] == 0:
             raise StateError(
                 f"risk assessment {row['reference']} has no hazards; an "

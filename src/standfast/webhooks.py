@@ -57,6 +57,12 @@ TEST_EVENT_TYPE = "webhook.test"
 SUBSCRIBABLE_EVENT_TYPES: tuple[str, ...] = tuple(sorted(EVENT_TYPES.values()))
 SUBSCRIPTION_STATUSES = ("active", "paused")
 
+
+def list_event_types() -> list[dict[str, str]]:
+    """Subscribable event types as rows, for CLI/API listing."""
+    return [{"event_type": event_type} for event_type in SUBSCRIBABLE_EVENT_TYPES]
+
+
 _SECRET_REF_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 MAX_URL_LENGTH = 500
 

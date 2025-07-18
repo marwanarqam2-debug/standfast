@@ -92,6 +92,15 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "weather_records": ("active", "superseded"),
     "subcontractor_rates": ("active", "retired"),
     "disposal_lots": ("draft", "open", "awarded", "unsold", "cancelled", "settled"),
+    "quality_audits": ("scheduled", "in_progress", "completed", "closed", "cancelled"),
+    "onboarding_cases": (
+        "open",
+        "in_checks",
+        "approved",
+        "rejected",
+        "activated",
+        "withdrawn",
+    ),
 }
 
 

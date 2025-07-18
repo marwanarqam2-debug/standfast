@@ -29,7 +29,7 @@ from standfast.components import stored_quantity
 from standfast.errors import ConflictError, StateError
 from standfast.stocktake import stocktake_line_rows, stocktake_row
 from standfast.store import Database, Row, fetch_one, fetch_required
-from standfast.validate import require_actor
+from standfast.validate import require_actor, require_segregated
 
 
 def _variance_lines(lines: list[Row]) -> list[Row]:
@@ -125,12 +125,12 @@ def approve_stocktake(db: Database, *, actor: str, stocktake_id: int) -> Row:
                 "approval needs someone who did not count",
                 code="stocktake_approver_counted",
             )
-        if actor == stocktake["submitted_by"]:
-            raise ConflictError(
-                f"{actor} submitted stocktake {stocktake['reference']}; "
-                "approval needs a second person",
-                code="stocktake_approver_submitted",
-            )
+        require_segregated(
+            actor,
+            stocktake["submitted_by"],
+            f"{actor} submitted stocktake {stocktake['reference']}; approval needs a second person",
+            code="stocktake_approver_submitted",
+        )
         for line in lines:
             if line["final_quantity"] is None:
                 raise StateError(

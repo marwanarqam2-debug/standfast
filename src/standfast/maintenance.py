@@ -28,6 +28,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_non_negative_int,
     require_positive_int,
     require_text,
@@ -325,14 +326,13 @@ def record_service(
                 "a kilometre schedule needs --odometer-km with the service",
                 code="odometer_required",
             )
-        if schedule["last_done_on"] is not None and serviced_on.isoformat() < str(
-            schedule["last_done_on"]
-        ):
-            raise ValidationError(
-                f"service date {serviced_on.isoformat()} is before the last recorded "
-                f"service ({schedule['last_done_on']})",
-                code="date_range_invalid",
-            )
+        require_date_not_before(
+            serviced_on,
+            schedule["last_done_on"],
+            f"service date {serviced_on.isoformat()} is before the last recorded "
+            f"service ({schedule['last_done_on']})",
+            code="date_range_invalid",
+        )
         if odometer_km is not None:
             if schedule["last_done_km"] is not None and odometer_km < int(schedule["last_done_km"]):
                 raise ValidationError(

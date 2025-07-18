@@ -20,6 +20,7 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
+    require_date_not_before,
     require_status,
     require_text,
 )
@@ -312,8 +313,12 @@ def _snag_transition(
                 "the person who rectified a snag cannot verify it",
                 code="snag_verify_segregation",
             )
-        if on_date.isoformat() < str(row["raised_on"]):
-            raise ValidationError(f"{action} date is before the snag was raised", code="snag_date")
+        require_date_not_before(
+            on_date,
+            row["raised_on"],
+            f"{action} date is before the snag was raised",
+            code="snag_date",
+        )
         if action == "rectify":
             conn.execute(
                 "UPDATE snags SET status = 'rectified', rectified_by = ?,"

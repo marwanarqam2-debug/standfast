@@ -25,7 +25,6 @@ from standfast.cli_args import (
     text_arg,
 )
 from standfast.job_costing import hire_costing, job_costing, margin_report, set_cost_estimate
-from standfast.money import parse_money
 
 _CATEGORIES = [*REVENUE_CATEGORIES, *COST_CATEGORIES]
 
@@ -122,35 +121,24 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("budget", "create"): bind(create_budget),
     ("budget", "show"): bind(get_budget),
     ("budget", "list"): bind(list_budgets),
-    ("budget", "line"): lambda db, args, actor: set_budget_line(
-        db,
-        actor=actor(args),
-        budget_id=args.budget_id,
-        category=args.category,
-        month=args.month,
-        amount_cents=parse_money(args.amount, field="budget amount"),
-        notes=args.notes,
+    ("budget", "line"): bind(
+        set_budget_line, money=("amount_cents",), rename={"amount_cents": "amount"}
     ),
-    ("budget", "spread"): lambda db, args, actor: spread_annual_line(
-        db,
-        actor=actor(args),
-        budget_id=args.budget_id,
-        category=args.category,
-        total_cents=parse_money(args.total, field="budget total"),
+    ("budget", "spread"): bind(
+        spread_annual_line, money=("total_cents",), rename={"total_cents": "total"}
     ),
     ("budget", "allocate"): bind(set_allocation, rename={"allocation_bp": "bp"}),
     ("budget", "activate"): bind(activate_budget),
     ("budget", "close"): bind(close_budget),
-    ("costing", "estimate"): lambda db, args, actor: set_cost_estimate(
-        db,
-        actor=actor(args),
-        hire_id=args.hire_id,
-        job_id=args.job_id,
-        labour_cents=parse_money(args.labour, field="labour estimate"),
-        transport_cents=parse_money(args.transport, field="transport estimate"),
-        materials_cents=parse_money(args.materials, field="materials estimate"),
-        other_cents=parse_money(args.other, field="other estimate"),
-        notes=args.notes,
+    ("costing", "estimate"): bind(
+        set_cost_estimate,
+        money=("labour_cents", "transport_cents", "materials_cents", "other_cents"),
+        rename={
+            "labour_cents": "labour",
+            "transport_cents": "transport",
+            "materials_cents": "materials",
+            "other_cents": "other",
+        },
     ),
     ("costing", "hire"): bind(hire_costing),
     ("costing", "job"): bind(job_costing),

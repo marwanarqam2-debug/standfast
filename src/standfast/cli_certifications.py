@@ -156,12 +156,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("certification-type", "status"): bind(set_certification_type_status),
     ("certification-requirement", "add"): bind(add_certification_requirement),
     ("certification-requirement", "list"): bind(list_certification_requirements),
-    ("certification-requirement", "remove"): lambda db, args, actor: (
-        remove_certification_requirement(db, actor=actor(args), requirement_id=args.requirement_id)
-    ),
-    ("certification-requirement", "install-standard"): lambda db, args, actor: (
-        install_standard_requirements(db, actor=actor(args))
-    ),
+    ("certification-requirement", "remove"): bind(remove_certification_requirement),
+    ("certification-requirement", "install-standard"): bind(install_standard_requirements),
     ("certification", "grant"): bind(
         grant_certification, dates=("expires_on",), required_dates=("issued_on",)
     ),

@@ -8,7 +8,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from standfast.cli_args import CommandSpec, Handler, add_group, id_arg, make_dispatch, text_arg
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    add_group,
+    bind,
+    id_arg,
+    make_dispatch,
+    text_arg,
+)
 from standfast.errors import DatabaseError, ValidationError
 from standfast.report_builder import (
     create_definition,
@@ -97,28 +105,15 @@ def _update(
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("report-builder", "catalogue"): lambda db, args, actor: report_catalogue(),
+    ("report-builder", "catalogue"): bind(report_catalogue, pass_db=False),
     ("report-builder", "create"): _create,
-    ("report-builder", "list"): lambda db, args, actor: list_definitions(db, status=args.status),
-    ("report-builder", "show"): lambda db, args, actor: get_definition(db, args.definition_id),
+    ("report-builder", "list"): bind(list_definitions),
+    ("report-builder", "show"): bind(get_definition),
     ("report-builder", "update"): _update,
-    ("report-builder", "archive"): lambda db, args, actor: set_definition_status(
-        db, actor=actor(args), definition_id=args.definition_id, status="archived"
-    ),
-    ("report-builder", "restore"): lambda db, args, actor: set_definition_status(
-        db, actor=actor(args), definition_id=args.definition_id, status="active"
-    ),
-    ("report-builder", "history"): lambda db, args, actor: definition_history(
-        db, args.definition_id
-    ),
-    ("report-builder", "run"): lambda db, args, actor: run_definition(
-        db,
-        actor=actor(args),
-        definition_id=args.definition_id,
-        format=args.format,
-        output_path=args.output,
-        overwrite=args.overwrite,
-    ),
+    ("report-builder", "archive"): bind(set_definition_status, consts={"status": "archived"}),
+    ("report-builder", "restore"): bind(set_definition_status, consts={"status": "active"}),
+    ("report-builder", "history"): bind(definition_history),
+    ("report-builder", "run"): bind(run_definition, rename={"output_path": "output"}),
 }
 
 dispatch = make_dispatch(_HANDLERS)

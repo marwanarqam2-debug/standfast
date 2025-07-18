@@ -82,7 +82,7 @@ def _trend(
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("kpi", "definitions"): lambda db, args, actor: list_kpi_definitions(),
+    ("kpi", "definitions"): bind(list_kpi_definitions, pass_db=False),
     ("kpi", "capture"): _capture,
     ("kpi", "capture-all"): _capture,
     ("kpi", "list"): bind(list_snapshots, dates=("from_date", "to_date")),

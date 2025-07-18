@@ -1,6 +1,7 @@
 """Doctor checks for testing, fleet, requests, simulation, audit,
 optimisation, checklists, portal packs, tags, capacity, disputes,
-weather, subcontractor depth and disposal.
+weather, subcontractor depth, disposal, quality audits and
+onboarding.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -214,6 +215,56 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "      != l.proceeds_cents))",
         "every awarded lot's gain, segregation and allocations reconcile",
         "{n} awarded disposal lot(s) whose figures do not reconcile",
+    ),
+    (
+        "quality_audit_closure_coherence",
+        "SELECT COUNT(*) AS n FROM quality_audits a"
+        " WHERE (a.status = 'closed' AND (a.closed_by = a.completed_by"
+        "        OR EXISTS (SELECT 1 FROM quality_audit_findings f"
+        "                   WHERE f.audit_id = a.id"
+        "                   AND f.status IN ('open', 'actioned'))))"
+        " OR (a.scope_kind = 'yard' AND a.yard_id IS NULL)"
+        " OR (a.scope_kind = 'process' AND a.process_name IS NULL)",
+        "every closed audit is segregated with no open findings",
+        "{n} quality audit(s) with incoherent closure or scope",
+    ),
+    (
+        "corrective_action_coherence",
+        "SELECT COUNT(*) AS n FROM quality_corrective_actions ca"
+        " JOIN quality_audit_findings f ON f.id = ca.finding_id"
+        " WHERE (ca.status = 'verified' AND ca.verified_by = ca.completed_by)"
+        " OR (f.status IN ('closed', 'accepted')"
+        "     AND ca.status IN ('open', 'completed'))"
+        " OR (f.severity = 'critical' AND f.status = 'accepted')",
+        "every verified action is segregated and settled findings are whole",
+        "{n} corrective action(s) incoherent with their finding",
+    ),
+    (
+        "onboarding_approval_coherence",
+        "SELECT COUNT(*) AS n FROM onboarding_cases o"
+        " WHERE (o.status IN ('approved', 'activated')"
+        "        AND o.approved_by = o.opened_by)"
+        " OR (o.status = 'rejected' AND o.rejected_by = o.opened_by)"
+        " OR (o.status IN ('approved', 'activated') AND EXISTS ("
+        "     SELECT 1 FROM (SELECT 'credit_check' AS k"
+        "                    UNION SELECT 'insurance_certificate'"
+        "                    UNION SELECT 'site_survey') kinds"
+        "     WHERE COALESCE((SELECT c.outcome FROM onboarding_checks c"
+        "                     WHERE c.case_id = o.id AND c.check_kind = kinds.k"
+        "                     ORDER BY c.id DESC LIMIT 1), 'missing')"
+        "           NOT IN ('pass', 'waived')))",
+        "every approved case is segregated with all checks passing",
+        "{n} onboarding case(s) approved incoherently",
+    ),
+    (
+        "onboarding_activation_coherence",
+        "SELECT COUNT(*) AS n FROM onboarding_cases o"
+        " WHERE (o.status = 'activated' AND o.customer_id IS NULL)"
+        " OR (o.site_id IS NOT NULL AND NOT EXISTS ("
+        "     SELECT 1 FROM sites s WHERE s.id = o.site_id"
+        "     AND s.customer_id = o.customer_id))",
+        "every activated case created its customer and site coherently",
+        "{n} onboarding case(s) with incoherent activation",
     ),
     (
         "disposal_live_items_unique",
