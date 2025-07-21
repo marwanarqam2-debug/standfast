@@ -9,9 +9,11 @@ the method registry and dispatch.
 
 from __future__ import annotations
 
+import inspect
+import types
 from collections.abc import Callable
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Union, get_args, get_origin, get_type_hints
 
 from standfast.errors import ValidationError
 from standfast.validate import parse_date
@@ -184,3 +186,88 @@ def bind_method(
 
     allowed = tuple(name.lstrip("!") for name, _kind in params)
     return (handler, mutating, allowed, summary)
+
+
+def _inferred_kind(annotation: Any, default: Any, *, name: str) -> str:
+    """The bind_method kind one annotated parameter implies."""
+    optional = False
+    if get_origin(annotation) in (Union, types.UnionType):
+        args = [arg for arg in get_args(annotation) if arg is not type(None)]
+        optional = len(args) != len(get_args(annotation))
+        if len(args) != 1:
+            raise AssertionError(f"cannot infer API param kind for {name}: {annotation!r}")
+        annotation = args[0]
+    has_default = default is not inspect.Parameter.empty
+    if annotation is int:
+        if optional:
+            return "opt_int" if not has_default or default is None else f"opt_int_or:{default}"
+        return f"int_or:{default}" if has_default else "req_int"
+    if annotation is str:
+        if optional:
+            return "opt_str"
+        return f"str_or:{default}" if has_default else "req_str"
+    if annotation is bool:
+        if has_default and default is not False:
+            raise AssertionError(f"bool API param {name} must default to False")
+        return "opt_bool"
+    if annotation is date:
+        return "opt_date" if optional or has_default else "req_date"
+    raise AssertionError(f"cannot infer API param kind for {name}: {annotation!r}")
+
+
+def bind_service(
+    fn: Callable[..., Any],
+    summary: str,
+    *,
+    mutating: bool | None = None,
+    rename: dict[str, str] | None = None,
+    exclude: tuple[str, ...] = (),
+) -> tuple[Callable[[Database, Params, str], Any], bool, tuple[str, ...], str]:
+    """Declare a method from the service signature itself.
+
+    The service functions already state everything the registry
+    table used to repeat: parameter names, types, optionality and
+    defaults, whether an actor is required (a mutation), and
+    whether the record id is positional. ``rename`` maps a
+    service parameter to the public param name where they differ
+    (``audit_id`` exposed as ``id``); ``exclude`` leaves a
+    defaulted parameter unexposed. Anything the inference cannot
+    state exactly -- an unannotated parameter, an exotic type --
+    fails at import, never at request time.
+    """
+    hints = get_type_hints(fn)
+    parameters = list(inspect.signature(fn).parameters.values())
+    if not parameters or parameters[0].name != "db":
+        raise AssertionError(f"API service {fn.__name__} must take db first")
+    actor = False
+    declared: list[tuple[str, str]] = []
+    for parameter in parameters[1:]:
+        if parameter.name == "actor":
+            actor = True
+            continue
+        if parameter.name in exclude:
+            if parameter.default is inspect.Parameter.empty:
+                raise AssertionError(f"excluded API param {parameter.name} needs a default")
+            continue
+        if parameter.name not in hints:
+            raise AssertionError(f"API service {fn.__name__} param {parameter.name} unannotated")
+        kind = _inferred_kind(hints[parameter.name], parameter.default, name=parameter.name)
+        public = (rename or {}).get(parameter.name, parameter.name)
+        if public != parameter.name:
+            kind = f"{kind}:{parameter.name}" if ":" not in kind else kind
+            if ":" in kind and not kind.endswith(f":{parameter.name}"):
+                raise AssertionError(
+                    f"renamed API param {parameter.name} with default kind {kind} is ambiguous"
+                )
+        positional = parameter.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        )
+        declared.append((f"!{public}" if positional else public, kind))
+    return bind_method(
+        fn,
+        summary,
+        mutating=actor if mutating is None else mutating,
+        actor=actor,
+        params=tuple(declared),
+    )
