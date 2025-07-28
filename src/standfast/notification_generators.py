@@ -139,6 +139,56 @@ def _result() -> Row:
     }
 
 
+def reminder_items(
+    rows: Any,
+    *,
+    template_code: str,
+    variables: tuple[str | tuple[str, Any], ...],
+    dedupe_key: Callable[[Row], str],
+    entity_type: str | Callable[[Row], str],
+    entity_id: str | Callable[[Row], int | None] | None = "id",
+    due_on: str | Callable[[Row], str | None],
+    customer_id: str | None = None,
+) -> list[Row]:
+    """Declare reminder items from scanned rows, without dict boilerplate.
+
+    Each generator used to hand-build the same item dict per row:
+    template, variables copied (or renamed/computed) from the row,
+    dedupe key, entity, due date. Here ``variables`` names row
+    keys directly, or ``(name, row_key)`` renames and
+    ``(name, callable)`` computations; ``entity_id``/``due_on``
+    are row keys or callables. The item shape the runners consume
+    is unchanged.
+    """
+    items: list[Row] = []
+    for row in rows:
+        values: dict[str, Any] = {}
+        for variable in variables:
+            if isinstance(variable, str):
+                values[variable] = row[variable]
+            else:
+                name, source = variable
+                values[name] = source(row) if callable(source) else row[source]
+        item: Row = {
+            "template_code": template_code,
+            "variables": values,
+            "dedupe_key": dedupe_key(row),
+            "entity_type": entity_type(row) if callable(entity_type) else entity_type,
+            "entity_id": (
+                None
+                if entity_id is None
+                else entity_id(row)
+                if callable(entity_id)
+                else int(row[entity_id])
+            ),
+            "due_on": due_on(row) if callable(due_on) else row[due_on],
+        }
+        if customer_id is not None:
+            item["customer_id"] = int(row[customer_id])
+        items.append(item)
+    return items
+
+
 def run_internal_reminders(
     db: Database,
     *,
