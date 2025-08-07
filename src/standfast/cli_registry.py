@@ -53,6 +53,7 @@ from standfast import (
     cli_planner,
     cli_portal,
     cli_pricing,
+    cli_programmes,
     cli_purchasing,
     cli_quality_audits,
     cli_quotes,
@@ -141,5 +142,6 @@ CLI_MODULES = (
     cli_disposal,
     cli_quality_audits,
     cli_onboarding,
+    cli_programmes,
     cli_api,
 )
