@@ -32,15 +32,22 @@ def test_upgrade_v52_to_current_keeps_data(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == MIGRATIONS[-1][0] == 53
+    assert db.initialise() == MIGRATIONS[-1][0] == 54
     with db.read() as read_conn:
         assert read_conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
         tables = {
             row[0]
             for row in read_conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-    assert {"programmes", "programme_phases", "programme_phase_dependencies"} <= tables
-    assert db.initialise() == 53
+    assert {
+        "programmes",
+        "programme_phases",
+        "programme_phase_dependencies",
+        "waiver_products",
+        "hire_waivers",
+        "waiver_claims",
+    } <= tables
+    assert db.initialise() == 54
 
 
 def _programme(conn: sqlite3.Connection, **overrides: object) -> None:
@@ -94,4 +101,28 @@ def test_programme_checks(db: Database) -> None:
             conn.execute(
                 "INSERT INTO programme_phase_dependencies (phase_id, depends_on_phase_id)"
                 " VALUES (1, 1)"
+            )
+
+
+def test_waiver_checks(db: Database) -> None:
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO waiver_products (code, name, rate_bp, excess_cents,"
+            " created_by, created_at) VALUES ('STD', 'Standard', 500, 10000, 'sam', ?)",
+            (NOW,),
+        )
+        # rate above 100% is refused
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO waiver_products (code, name, rate_bp, created_by,"
+                " created_at) VALUES ('BAD', 'Bad', 10001, 'sam', ?)",
+                (NOW,),
+            )
+        # aggregate cap below per-claim cap is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO waiver_products (code, name, rate_bp, cap_cents,"
+                " aggregate_cap_cents, created_by, created_at)"
+                " VALUES ('BAD2', 'Bad', 100, 5000, 4000, 'sam', ?)",
+                (NOW,),
             )
