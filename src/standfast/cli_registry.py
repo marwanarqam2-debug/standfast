@@ -71,6 +71,7 @@ from standfast import (
     cli_testing,
     cli_training,
     cli_transfers,
+    cli_waivers,
     cli_weather,
     cli_webhooks,
     cli_workshop,
@@ -143,5 +144,6 @@ CLI_MODULES = (
     cli_quality_audits,
     cli_onboarding,
     cli_programmes,
+    cli_waivers,
     cli_api,
 )
