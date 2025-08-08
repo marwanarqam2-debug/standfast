@@ -171,6 +171,7 @@ def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
         disposal_candidates,
         hp_candidates,
         pay_run_candidates,
+        waiver_candidates,
     )
 
     return [
@@ -181,6 +182,7 @@ def derive_candidates(conn: sqlite3.Connection) -> list[Candidate]:
         *depreciation_candidates(conn),
         *pay_run_candidates(conn),
         *disposal_candidates(conn),
+        *waiver_candidates(conn),
     ]
 
 

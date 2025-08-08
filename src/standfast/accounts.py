@@ -36,8 +36,10 @@ STANDARD_ACCOUNTS: tuple[tuple[str, str, str, str, str], ...] = (
     ("4000", "Hire revenue", "revenue", "credit", "hire_revenue"),
     ("4100", "Interest income", "revenue", "credit", "interest_income"),
     ("4200", "Gain/loss on disposal", "revenue", "credit", "disposal_gain_loss"),
+    ("4300", "Damage waiver income", "revenue", "credit", "waiver_income"),
     ("5000", "Depreciation expense", "expense", "debit", "depreciation_expense"),
     ("5100", "Payroll expense", "expense", "debit", "payroll_expense"),
+    ("5200", "Waiver claims expense", "expense", "debit", "waiver_claims_expense"),
 )
 SYSTEM_KEYS = tuple(key for *_, key in STANDARD_ACCOUNTS)
 

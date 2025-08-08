@@ -9,7 +9,7 @@ def test_journal_cli_flow(cli) -> None:
     assert cli("init")[0] == 0
     code, out, _ = cli("journal", "accounts-install", as_json=True)
     assert code == 0
-    assert len(json.loads(out)["installed"]) == 14
+    assert len(json.loads(out)["installed"]) == 16
     code, out, _ = cli(
         "journal",
         "manual",

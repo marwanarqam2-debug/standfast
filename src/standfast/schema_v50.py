@@ -13,6 +13,9 @@ derives from settled lots.
 
 from __future__ import annotations
 
+from standfast.schema_rebuild import rebuild as _rebuild_table
+from standfast.schema_rebuild import table_definition as _table_definition
+from standfast.schema_rebuild import widen as _widen
 from standfast.schema_v35 import MIGRATION_35
 
 _DISPOSAL_TABLES = """
@@ -94,44 +97,9 @@ CREATE INDEX idx_disposal_bids_lot ON disposal_bids(lot_id, status, amount_cents
 """
 
 
-def _table_definition(table: str) -> str:
-    """The v35 CREATE TABLE for ``table``, verbatim.
-
-    The journal tables are rebuilt below with widened CHECK
-    lists. Deriving the new definition from the v35 text keeps
-    one source for the table shape instead of a second copy
-    that can drift from the first.
-    """
-    start = MIGRATION_35.index(f"CREATE TABLE {table} (")
-    end = MIGRATION_35.index(");", start) + 2
-    return MIGRATION_35[start:end]
-
-
-def _widen(definition: str, old: str, new: str) -> str:
-    if old not in definition:
-        raise AssertionError(f"v35 definition no longer contains {old!r}")
-    return definition.replace(old, new, 1)
-
-
-def _rebuild(table: str, definition: str, columns: str, index_sql: str) -> str:
-    # Table/column/index are closed literals from this module.
-    lines = [
-        "PRAGMA legacy_alter_table = ON;",
-        f"ALTER TABLE {table} RENAME TO {table}_pre_v50;",
-        "PRAGMA legacy_alter_table = OFF;",
-        definition,
-        f"INSERT INTO {table} ({columns})",
-        f"    SELECT {columns} FROM {table}_pre_v50;",  # noqa: S608 - closed literals
-        f"DROP TABLE {table}_pre_v50;",
-        index_sql,
-        "",
-    ]
-    return "\n".join(lines)
-
-
 _CHART = _widen(
     _widen(
-        _table_definition("chart_of_accounts"),
+        _table_definition(MIGRATION_35, "chart_of_accounts"),
         "'accumulated_depreciation', 'customer_deposits',",
         "'fixed_assets', 'accumulated_depreciation', 'customer_deposits',",
     ),
@@ -139,7 +107,7 @@ _CHART = _widen(
     "'hire_revenue', 'interest_income', 'disposal_gain_loss',",
 )
 _ENTRIES = _widen(
-    _table_definition("journal_entries"),
+    _table_definition(MIGRATION_35, "journal_entries"),
     "'depreciation', 'pay_run', 'manual'",
     "'depreciation', 'pay_run', 'disposal_lot', 'manual'",
 )
@@ -149,19 +117,21 @@ MIGRATION_50 = (
     + "-- Widen the journal vocabulary for disposal derivation: two new\n"
     + "-- system accounts and a new entry source type. Both tables are\n"
     + "-- rebuilt with data copied across, following the v34 pattern.\n"
-    + _rebuild(
+    + _rebuild_table(
         "chart_of_accounts",
         _CHART,
         "id, code, name, account_type, normal_balance, system_key, status,"
         " created_by, created_at, archived_by, archived_at",
         "CREATE INDEX idx_accounts_type ON chart_of_accounts(account_type, status);",
+        suffix="pre_v50",
     )
-    + _rebuild(
+    + _rebuild_table(
         "journal_entries",
         _ENTRIES,
         "id, reference, entry_date, source_type, source_id, source_key, memo,"
         " total_cents, created_by, created_at",
         "CREATE INDEX idx_journal_date ON journal_entries(entry_date, id);\n"
         "CREATE INDEX idx_journal_source ON journal_entries(source_type, source_id);",
+        suffix="pre_v50",
     )
 )

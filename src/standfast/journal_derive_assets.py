@@ -19,6 +19,11 @@ Hire-purchase posting rules:
 Depreciation: Dr depreciation expense, Cr accumulated
 depreciation, dated the last day of the period month.
 
+Damage waivers: premium Dr accounts receivable, Cr waiver
+income, dated attachment; claim offset Dr waiver claims
+expense, Cr accounts receivable, dated the claim (the offset
+reduces what the customer owes for the damage).
+
 Settled disposal lots: Dr cash (proceeds), Dr accumulated
 depreciation, Cr fixed assets at cost, and the gain/loss to its
 own account (credit for a gain, debit for a loss), dated the
@@ -188,6 +193,42 @@ def disposal_candidates(conn: sqlite3.Connection) -> list[Candidate]:
                     signed_line(fixed_assets, -cost),
                     signed_line(gain_loss_account, -gain_loss),
                 ],
+            )
+        )
+    return candidates
+
+
+def waiver_candidates(conn: sqlite3.Connection) -> list[Candidate]:
+    receivable = system_account_id(conn, "accounts_receivable")
+    income = system_account_id(conn, "waiver_income")
+    expense = system_account_id(conn, "waiver_claims_expense")
+    candidates: list[Candidate] = []
+    for waiver in fetch_all(conn, "SELECT * FROM hire_waivers ORDER BY id"):
+        premium = int(waiver["premium_cents"])
+        candidates.append(
+            Candidate(
+                "waiver_premium",
+                int(waiver["id"]),
+                f"waiver_premium:{waiver['id']}",
+                date.fromisoformat(str(waiver["attached_on"])),
+                f"Damage waiver {waiver['reference']} premium",
+                [signed_line(receivable, premium), signed_line(income, -premium)],
+            )
+        )
+    for claim in fetch_all(
+        conn,
+        "SELECT c.*, w.reference AS waiver_reference FROM waiver_claims c"
+        " JOIN hire_waivers w ON w.id = c.hire_waiver_id ORDER BY c.id",
+    ):
+        offset = int(claim["offset_cents"])
+        candidates.append(
+            Candidate(
+                "waiver_claim",
+                int(claim["id"]),
+                f"waiver_claim:{claim['id']}",
+                date.fromisoformat(str(claim["claim_on"])),
+                f"Damage waiver {claim['waiver_reference']} claim {claim['reference']} offset",
+                [signed_line(expense, offset), signed_line(receivable, -offset)],
             )
         )
     return candidates

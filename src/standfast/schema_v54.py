@@ -8,9 +8,16 @@ rewrite sold cover. Claims record the exact split: damage,
 excess applied, offset the waiver absorbs, and what the customer
 still pays -- the three always sum to the damage, enforced by
 CHECK. One active waiver per hire is a partial unique index.
+The journal vocabulary widens for waiver derivation (two system
+accounts, two entry source types).
 """
 
-MIGRATION_54 = """
+from __future__ import annotations
+
+from standfast.schema_rebuild import rebuild, table_definition, widen
+from standfast.schema_v35 import MIGRATION_35
+
+_WAIVER_TABLES = """
 CREATE TABLE waiver_products (
     id INTEGER PRIMARY KEY,
     code TEXT NOT NULL UNIQUE,
@@ -71,3 +78,47 @@ CREATE TABLE waiver_claims (
 CREATE INDEX idx_hire_waivers_hire ON hire_waivers(hire_id, status);
 CREATE INDEX idx_waiver_claims_waiver ON waiver_claims(hire_waiver_id, claim_on);
 """
+
+# Widen the journal vocabulary for waiver derivation: two new
+# system accounts and two entry source types. The v35 definitions
+# first take migration 50's widenings (fixed assets, disposal),
+# then this migration's, so the rebuilt tables carry every key.
+_CHART = widen(
+    widen(
+        widen(
+            table_definition(MIGRATION_35, "chart_of_accounts"),
+            "'accumulated_depreciation', 'customer_deposits',",
+            "'fixed_assets', 'accumulated_depreciation', 'customer_deposits',",
+        ),
+        "'hire_revenue', 'interest_income',",
+        "'hire_revenue', 'interest_income', 'disposal_gain_loss', 'waiver_income',",
+    ),
+    "'depreciation_expense', 'payroll_expense')",
+    "'depreciation_expense', 'payroll_expense', 'waiver_claims_expense')",
+)
+_ENTRIES = widen(
+    table_definition(MIGRATION_35, "journal_entries"),
+    "'depreciation', 'pay_run', 'manual'",
+    "'depreciation', 'pay_run', 'disposal_lot', 'waiver_premium', 'waiver_claim', 'manual'",
+)
+
+MIGRATION_54 = (
+    _WAIVER_TABLES
+    + rebuild(
+        "chart_of_accounts",
+        _CHART,
+        "id, code, name, account_type, normal_balance, system_key, status,"
+        " created_by, created_at, archived_by, archived_at",
+        "CREATE INDEX idx_accounts_type ON chart_of_accounts(account_type, status);",
+        suffix="pre_v54",
+    )
+    + rebuild(
+        "journal_entries",
+        _ENTRIES,
+        "id, reference, entry_date, source_type, source_id, source_key, memo,"
+        " total_cents, created_by, created_at",
+        "CREATE INDEX idx_journal_date ON journal_entries(entry_date, id);\n"
+        "CREATE INDEX idx_journal_source ON journal_entries(source_type, source_id);",
+        suffix="pre_v54",
+    )
+)

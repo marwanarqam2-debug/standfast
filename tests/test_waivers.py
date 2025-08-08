@@ -196,3 +196,30 @@ def test_income_report_exact(db: Database, actor: str) -> None:
     assert report["totals"]["net_cents"] == -5000
     empty = waiver_income_report(db, date_from=date(2028, 1, 1))
     assert empty["products"][0]["loss_ratio_bp"] is None
+
+
+def test_waiver_journal_derivation(db: Database, actor: str) -> None:
+    from standfast.accounts import install_standard_accounts
+    from standfast.journal import list_entries
+    from standfast.journal_derive import derive_journal
+
+    install_standard_accounts(db, actor=actor)
+    hire_id = _hire_with_value(db, actor)
+    product = _product(db, actor)
+    waiver = attach_waiver(
+        db, actor=actor, hire_id=hire_id, product_id=int(product["id"]), attached_on=START
+    )
+    record_claim(
+        db,
+        actor=actor,
+        waiver_id=int(waiver["id"]),
+        claim_on=date(2027, 1, 10),
+        damage_cents=20000,
+        description="boards split",
+    )
+    result = derive_journal(db, actor=actor)
+    assert result["posted"] == {"waiver_premium": 1, "waiver_claim": 1}
+    entries = list_entries(db)
+    assert [entry["total_cents"] for entry in entries] == [5000, 10000]
+    again = derive_journal(db, actor=actor)
+    assert again["posted_total"] == 0
