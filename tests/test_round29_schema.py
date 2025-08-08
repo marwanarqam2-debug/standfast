@@ -32,7 +32,7 @@ def test_upgrade_v52_to_current_keeps_data(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == MIGRATIONS[-1][0] == 54
+    assert db.initialise() == MIGRATIONS[-1][0] == 55
     with db.read() as read_conn:
         assert read_conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
         tables = {
@@ -46,8 +46,9 @@ def test_upgrade_v52_to_current_keeps_data(tmp_path: Path) -> None:
         "waiver_products",
         "hire_waivers",
         "waiver_claims",
+        "load_checks",
     } <= tables
-    assert db.initialise() == 54
+    assert db.initialise() == 55
 
 
 def _programme(conn: sqlite3.Connection, **overrides: object) -> None:
