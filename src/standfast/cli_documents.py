@@ -31,6 +31,7 @@ from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.handover_pack import handover_pack_document
+from standfast.documents.load_check import load_check_document
 from standfast.documents.operations import (
     cross_hire_note_document,
     delivery_note_document,
@@ -138,6 +139,13 @@ _BUILDERS = (
         disposal_lot_document,
         "issued_on",
         "disposal lot catalogue and sale record",
+    ),
+    (
+        "load-check",
+        "load_check_id",
+        load_check_document,
+        "issued_on",
+        "load check report with assumptions and disclaimer",
     ),
     (
         "handover-pack",

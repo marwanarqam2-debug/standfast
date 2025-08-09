@@ -50,3 +50,19 @@ def test_failing_check_recorded_honestly(db: Database, actor: str) -> None:
 def test_missing_design_refused(db: Database, actor: str) -> None:
     with pytest.raises(NotFoundError):
         _record(db, actor, design_id=99)
+
+
+def test_load_check_document(db: Database, actor: str) -> None:
+    from standfast.documents.core import render_document
+    from standfast.documents.load_check import load_check_document
+
+    check = _record(db, actor)
+    document = load_check_document(db, int(check["id"]))
+    assert document["kind"] == "load_check"
+    text = render_document(document, format="text")
+    assert "LDC-000001" in text
+    assert "9.80665" in text
+    assert "PASS" in text
+    lowered = text.lower()
+    assert "estimating" in lowered
+    assert "assumptions" in lowered

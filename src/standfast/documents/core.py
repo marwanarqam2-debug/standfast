@@ -54,6 +54,7 @@ DOCUMENT_KINDS = (
     "scaffold_tag",
     "dispute",
     "disposal_lot",
+    "load_check",
 )
 
 _NUMBER_PREFIX = {
@@ -80,6 +81,7 @@ _NUMBER_PREFIX = {
     "scaffold_tag": "TAGDOC",
     "dispute": "DSPDOC",
     "disposal_lot": "LOTDOC",
+    "load_check": "LOADDOC",
 }
 
 FORMATS = ("text", "html", "json")
