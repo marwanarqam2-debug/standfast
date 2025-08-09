@@ -1,0 +1,52 @@
+"""Persisted load checks snapshot inputs and derived figures."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from standfast.errors import NotFoundError
+from standfast.load_checks import get_load_check, list_load_checks, record_load_check
+from standfast.store import Database
+
+
+def _record(db: Database, actor: str, **overrides: object) -> dict:
+    values: dict[str, object] = {
+        "title": "Bay 1 legs and ties",
+        "checked_on": date(2027, 1, 4),
+        "total_load_kg": "10000",
+        "leg_count": 10,
+        "ground_bearing_kpa": "100",
+        "tie_duty_class": "medium",
+        "tie_count": 2,
+        "facade_area_m2": "100",
+        "wind_speed_ms": "20",
+        "solidity_bp": 5000,
+    }
+    values.update(overrides)
+    return record_load_check(db, actor=actor, **values)  # type: ignore[arg-type]
+
+
+def test_record_and_read_back(db: Database, actor: str) -> None:
+    check = _record(db, actor)
+    assert check["reference"] == "LDC-000001"
+    assert check["overall_pass"] is True
+    assert check["leg_load_kn"] == "9.80665"
+    assert check["required_spreader_side_mm"] == 350
+    assert "disclaimer" in check
+    assert get_load_check(db, int(check["id"]))["title"] == "Bay 1 legs and ties"
+    assert len(list_load_checks(db, overall_pass=True)) == 1
+    assert list_load_checks(db, overall_pass=False) == []
+
+
+def test_failing_check_recorded_honestly(db: Database, actor: str) -> None:
+    check = _record(db, actor, proposed_spreader_side_mm=300, tie_count=1)
+    assert check["bearing_pass"] is False
+    assert check["tie_pass"] is False
+    assert check["overall_pass"] is False
+
+
+def test_missing_design_refused(db: Database, actor: str) -> None:
+    with pytest.raises(NotFoundError):
+        _record(db, actor, design_id=99)
