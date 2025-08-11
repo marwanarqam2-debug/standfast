@@ -43,6 +43,7 @@ from standfast import (
     cli_kits,
     cli_kpi,
     cli_labour,
+    cli_loads,
     cli_maintenance,
     cli_notifications,
     cli_onboarding,
@@ -145,5 +146,6 @@ CLI_MODULES = (
     cli_onboarding,
     cli_programmes,
     cli_waivers,
+    cli_loads,
     cli_api,
 )
