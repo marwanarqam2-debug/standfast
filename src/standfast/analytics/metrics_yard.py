@@ -1,7 +1,7 @@
 """Metrics sections for testing, fleet, requests, training, simulation,
 optimisation, checklists, portal packs, tags, capacity, disputes,
-weather, subcontractor depth, disposal, quality audits and
-onboarding.
+weather, subcontractor depth, disposal, quality audits,
+onboarding, programmes, waivers and load checks.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -299,6 +299,45 @@ _SPECS: dict[str, SectionSpec] = {
         ),
         params=lambda as_of: ((as_of - timedelta(days=89)).isoformat(),),
     ),
+    "programmes": SectionSpec(
+        "programmes",
+        "SELECT (SELECT COUNT(*) FROM programmes WHERE status = 'active')"
+        "   AS active_programmes,"
+        " (SELECT COUNT(*) FROM programme_phases"
+        "   WHERE status IN ('planned', 'in_progress')"
+        "   AND planned_end_on < ?) AS late_open_phases,"
+        " (SELECT COUNT(*) FROM programme_phases WHERE status = 'in_progress')"
+        "   AS phases_in_progress,"
+        " (SELECT COUNT(*) FROM programme_phase_dependencies) AS dependencies",
+        (
+            "active_programmes",
+            "late_open_phases",
+            "phases_in_progress",
+            "dependencies",
+        ),
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
+    "waivers": SectionSpec(
+        "hire_waivers",
+        "SELECT (SELECT COUNT(*) FROM hire_waivers WHERE status = 'active')"
+        "   AS active_waivers,"
+        " (SELECT COALESCE(SUM(premium_cents), 0) FROM hire_waivers)"
+        "   AS premium_cents,"
+        " (SELECT COUNT(*) FROM waiver_claims) AS claims,"
+        " (SELECT COALESCE(SUM(offset_cents), 0) FROM waiver_claims)"
+        "   AS offset_cents",
+        ("active_waivers", "premium_cents", "claims", "offset_cents"),
+    ),
+    "load_checks": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM load_checks) AS checks,"
+        " (SELECT COUNT(*) FROM load_checks WHERE overall_pass = 0)"
+        "   AS failing_checks,"
+        " (SELECT COUNT(*) FROM load_checks WHERE checked_on >= ?)"
+        "   AS checks_last_90_days",
+        ("checks", "failing_checks", "checks_last_90_days"),
+        params=lambda as_of: ((as_of - timedelta(days=89)).isoformat(),),
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -317,3 +356,6 @@ subcontractor_depth_section = build_section(_SPECS["subcontractor_depth"])
 disposal_section = build_section(_SPECS["disposal"])
 quality_audits_section = build_section(_SPECS["quality_audits"])
 onboarding_section = build_section(_SPECS["onboarding"])
+programmes_section = build_section(_SPECS["programmes"])
+waivers_section = build_section(_SPECS["waivers"])
+load_checks_section = build_section(_SPECS["load_checks"])
