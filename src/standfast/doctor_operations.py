@@ -1,7 +1,7 @@
 """Doctor checks for testing, fleet, requests, simulation, audit,
 optimisation, checklists, portal packs, tags, capacity, disputes,
-weather, subcontractor depth, disposal, quality audits and
-onboarding.
+weather, subcontractor depth, disposal, quality audits,
+onboarding, programmes, waivers and load checks.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -274,5 +274,49 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         " GROUP BY i.asset_id HAVING COUNT(*) > 1)",
         "no asset sits in two live disposal lots",
         "{n} asset(s) lotted in more than one live lot",
+    ),
+    (
+        "programme_phase_coherence",
+        "SELECT COUNT(*) AS n FROM programme_phases ph"
+        " JOIN programmes p ON p.id = ph.programme_id"
+        " LEFT JOIN hires h ON h.id = ph.hire_id"
+        " WHERE ph.planned_end_on !="
+        "       date(ph.planned_start_on, '+' || (ph.duration_days - 1) || ' days')"
+        " OR (p.status = 'completed'"
+        "     AND ph.status IN ('planned', 'in_progress'))"
+        " OR (h.id IS NOT NULL AND h.customer_id != p.customer_id)",
+        "every phase plan reconciles and links match the customer",
+        "{n} programme phase(s) incoherent with plan, programme or hire",
+    ),
+    (
+        "programme_dependency_coherence",
+        "SELECT COUNT(*) AS n FROM programme_phase_dependencies d"
+        " JOIN programme_phases a ON a.id = d.phase_id"
+        " JOIN programme_phases b ON b.id = d.depends_on_phase_id"
+        " WHERE a.programme_id != b.programme_id OR d.lag_days < 0",
+        "every dependency stays inside one programme",
+        "{n} programme dependenc(ies) crossing programmes",
+    ),
+    (
+        "waiver_coherence",
+        "SELECT COUNT(*) AS n FROM hire_waivers w"
+        " WHERE w.premium_cents !="
+        "       (w.hire_value_cents * w.rate_bp + 5000) / 10000"
+        " OR (w.status = 'cancelled' AND EXISTS ("
+        "     SELECT 1 FROM waiver_claims c WHERE c.hire_waiver_id = w.id))"
+        " OR (w.aggregate_cap_cents IS NOT NULL AND ("
+        "     SELECT COALESCE(SUM(c.offset_cents), 0) FROM waiver_claims c"
+        "     WHERE c.hire_waiver_id = w.id) > w.aggregate_cap_cents)",
+        "every waiver premium recomputes and offsets respect caps",
+        "{n} waiver(s) with incoherent premium, claims or aggregate offset",
+    ),
+    (
+        "load_check_coherence",
+        "SELECT COUNT(*) AS n FROM load_checks"
+        " WHERE overall_pass != (bearing_pass AND tie_pass)"
+        " OR tie_pass != (tie_count >= required_ties)"
+        " OR (bearing_pass = 1 AND utilisation_bp > 10000)",
+        "every load check verdict matches its figures",
+        "{n} load check(s) whose verdict contradicts their figures",
     ),
 )
