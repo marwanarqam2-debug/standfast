@@ -43,10 +43,10 @@ def test_render_template_escaping_and_variable_checks() -> None:
 
 def test_templates_install_idempotent(db: Database, actor: str) -> None:
     first = install_default_templates(db, actor=actor)
-    assert len(first["installed"]) == 35
+    assert len(first["installed"]) == 38
     second = install_default_templates(db, actor=actor)
     assert second["installed"] == []
-    assert len(list_templates(db)) == 35
+    assert len(list_templates(db)) == 38
     with pytest.raises(ConflictError):
         create_template(db, actor=actor, code="invoice_issued", body="x")
     create_template(db, actor=actor, code="custom", channel="sms", body="Hi {name}")
