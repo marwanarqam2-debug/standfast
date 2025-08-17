@@ -78,3 +78,12 @@ def test_exotic_type_refused() -> None:
 
     with pytest.raises(AssertionError, match="cannot infer"):
         bind_service(bad, "bad")
+
+
+def test_optional_bool_none_inference(db: Database) -> None:
+    def maybe(db: Database, *, flag: bool | None = None) -> dict:
+        return {"flag": flag}
+
+    handler, _mutating, allowed, _summary = bind_service(maybe, "maybe")
+    assert handler(db, Params({}, allowed), "sam") == {"flag": None}
+    assert handler(db, Params({"flag": False}, allowed), "sam") == {"flag": False}

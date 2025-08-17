@@ -108,6 +108,14 @@ class Params:
             raise _invalid_params(f"param {name} must be a boolean")
         return value
 
+    def optional_bool_or_none(self, name: str) -> bool | None:
+        value = self._value(name)
+        if value is None:
+            return None
+        if not isinstance(value, bool):
+            raise _invalid_params(f"param {name} must be a boolean")
+        return value
+
     def require_date(self, name: str) -> date:
         value = self.require_str(name)
         try:
@@ -164,6 +172,8 @@ def bind_method(
                 value = raw_params.optional_str(clean)
             elif kind_name == "opt_bool":
                 value = raw_params.optional_bool(clean)
+            elif kind_name == "opt_bool_none":
+                value = raw_params.optional_bool_or_none(clean)
             elif kind_name == "req_date":
                 value = raw_params.require_date(clean)
             elif kind_name == "opt_date":
@@ -207,6 +217,8 @@ def _inferred_kind(annotation: Any, default: Any, *, name: str) -> str:
             return "opt_str"
         return f"str_or:{default}" if has_default else "req_str"
     if annotation is bool:
+        if optional:
+            return "opt_bool_none"
         if has_default and default is not False:
             raise AssertionError(f"bool API param {name} must default to False")
         return "opt_bool"
