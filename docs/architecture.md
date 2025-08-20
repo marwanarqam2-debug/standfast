@@ -99,6 +99,15 @@ adding a row is a data change, not a new code path.
   prospect outside the customer register until segregated
   approval, then activation creates customer and first site in
   the case's own transaction.
+- Programmes keep phases, dependencies and actuals in one plan:
+  the dependency graph is acyclic by construction (cycle edges
+  refused at insert), so the critical path is exact calendar
+  arithmetic and slippage forecasts state their rules. Damage
+  waivers snapshot terms and hire value at attach; claim splits
+  are exact and journal derivation posts premium and offset.
+  Load checks snapshot inputs and derived figures as exact
+  decimals and carry the estimating-aid disclaimer on every
+  surface -- they are not structural certification.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:

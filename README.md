@@ -53,7 +53,12 @@ performance scorecard, asset disposal lots with recorded bids,
 segregated award and journal-linked settlement, internal
 quality audits with findings, corrective actions and segregated
 closure, customer onboarding with credit, insurance and survey
-checks gating atomic account creation, and
+checks gating atomic account creation, multi-site programmes
+with dependent phases, exact critical path and slippage
+forecasts, damage waivers priced in basis points of hire value
+with exact claim offsets and journal derivation, design load
+checks for leg bearing, spreader sizing, tie duty and wind
+(estimating aid, not structural certification), and
 export/import/backup/restore,
 all in one local SQLite database.
 
@@ -309,6 +314,9 @@ unhealthy).
 - [Asset disposal lots](docs/disposal.md)
 - [Internal quality audits](docs/quality-audits.md)
 - [Customer onboarding](docs/onboarding.md)
+- [Multi-site programmes](docs/programmes.md)
+- [Damage waivers](docs/waivers.md)
+- [Design load checks](docs/load-checks.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
