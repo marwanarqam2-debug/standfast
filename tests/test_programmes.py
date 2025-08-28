@@ -89,3 +89,25 @@ def test_cancel_is_terminal(db: Database, actor: str) -> None:
     assert cancelled["cancel_reason"] == "customer paused"
     with pytest.raises(StateError):
         complete_programme(db, actor=actor, programme_id=int(programme["id"]), completed_on=TARGET)
+
+
+def test_programme_document(db: Database, actor: str) -> None:
+    from standfast.documents.core import render_document
+    from standfast.documents.programme import programme_document
+    from standfast.programme_phases import add_phase
+
+    programme = _programme(db, actor)
+    add_phase(
+        db,
+        actor=actor,
+        programme_id=int(programme["id"]),
+        name="Erect bay 1",
+        planned_start_on=START,
+        duration_days=5,
+    )
+    document = programme_document(db, int(programme["id"]))
+    assert document["kind"] == "programme"
+    text = render_document(document, format="text")
+    assert "PRG-000001" in text
+    assert "Erect bay 1" in text
+    assert "Critical path" in text

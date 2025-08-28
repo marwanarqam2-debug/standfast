@@ -55,6 +55,7 @@ DOCUMENT_KINDS = (
     "dispute",
     "disposal_lot",
     "load_check",
+    "programme",
 )
 
 _NUMBER_PREFIX = {
@@ -82,6 +83,7 @@ _NUMBER_PREFIX = {
     "dispute": "DSPDOC",
     "disposal_lot": "LOTDOC",
     "load_check": "LOADDOC",
+    "programme": "PRGDOC",
 }
 
 FORMATS = ("text", "html", "json")

@@ -41,6 +41,7 @@ from standfast.documents.operations import (
     transfer_note_document,
 )
 from standfast.documents.payslip import payslip_document
+from standfast.documents.programme import programme_document
 from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
@@ -146,6 +147,13 @@ _BUILDERS = (
         load_check_document,
         "issued_on",
         "load check report with assumptions and disclaimer",
+    ),
+    (
+        "programme",
+        "programme_id",
+        programme_document,
+        "issued_on",
+        "programme summary with phases and critical path",
     ),
     (
         "handover-pack",
