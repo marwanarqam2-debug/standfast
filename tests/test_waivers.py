@@ -223,3 +223,19 @@ def test_waiver_journal_derivation(db: Database, actor: str) -> None:
     assert [entry["total_cents"] for entry in entries] == [5000, 10000]
     again = derive_journal(db, actor=actor)
     assert again["posted_total"] == 0
+
+
+def test_waiver_document(db: Database, actor: str) -> None:
+    from standfast.documents.core import render_document
+    from standfast.documents.waiver import waiver_document
+
+    hire_id = _hire_with_value(db, actor)
+    product = _product(db, actor)
+    waiver = attach_waiver(
+        db, actor=actor, hire_id=hire_id, product_id=int(product["id"]), attached_on=START
+    )
+    document = waiver_document(db, int(waiver["id"]))
+    assert document["kind"] == "waiver"
+    text = render_document(document, format="text")
+    assert "WVR-000001" in text
+    assert "50.00" in text  # premium 5000 cents

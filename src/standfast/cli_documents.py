@@ -45,6 +45,7 @@ from standfast.documents.programme import programme_document
 from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
+from standfast.documents.waiver import waiver_document
 from standfast.store import Database
 
 #: subcommand -> (id argument, builder, date keyword, help text)
@@ -154,6 +155,13 @@ _BUILDERS = (
         programme_document,
         "issued_on",
         "programme summary with phases and critical path",
+    ),
+    (
+        "waiver",
+        "waiver_id",
+        waiver_document,
+        "issued_on",
+        "damage waiver certificate with claims",
     ),
     (
         "handover-pack",
