@@ -13,6 +13,8 @@ from datetime import date
 from decimal import Decimal
 
 from standfast.design import DISCLAIMER
+from standfast.designs import get_design
+from standfast.errors import ValidationError
 from standfast.load_calc import ASSUMPTIONS, run_load_check
 from standfast.references import assign_reference
 from standfast.store import Database, Row, filtered_rows, require_row
@@ -51,7 +53,7 @@ def record_load_check(
     actor: str,
     title: str,
     checked_on: date,
-    total_load_kg: str,
+    total_load_kg: str | None = None,
     leg_count: int,
     ground_bearing_kpa: str,
     tie_duty_class: str,
@@ -66,6 +68,21 @@ def record_load_check(
     """Run and record one load check, snapshotting every figure."""
     actor = require_actor(actor)
     clean_title = require_text(title, field="load check title")
+    if total_load_kg is None:
+        if design_id is None:
+            raise ValidationError(
+                "total load is required when no design supplies it",
+                code="load_check_input_invalid",
+            )
+        design = get_design(db, design_id)
+        result_json = design["result"]
+        total_load_kg = format(
+            (
+                Decimal(str(result_json["total_weight_kg"]))
+                + Decimal(str(result_json["imposed_load_kg"]))
+            ).normalize(),
+            "f",
+        )
     result = run_load_check(
         total_load_kg=total_load_kg,
         leg_count=leg_count,

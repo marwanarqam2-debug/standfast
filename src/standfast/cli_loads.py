@@ -23,7 +23,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             text_arg("--title", required=True),
             ("--checked-on", {"required": True, "help": "ISO date"}),
-            ("--total-load-kg", _NUMBER),
+            ("--total-load-kg", {"help": "exact decimal; omit to derive from --design-id"}),
             int_arg("--leg-count", required=True),
             ("--ground-bearing-kpa", _NUMBER),
             ("--tie-duty-class", {"choices": list(TIE_DUTY_CLASSES), "required": True}),

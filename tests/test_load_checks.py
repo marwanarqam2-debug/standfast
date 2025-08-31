@@ -66,3 +66,23 @@ def test_load_check_document(db: Database, actor: str) -> None:
     lowered = text.lower()
     assert "estimating" in lowered
     assert "assumptions" in lowered
+
+
+def test_total_load_derived_from_saved_design(db: Database, actor: str) -> None:
+    from decimal import Decimal
+
+    from standfast.designs import save_design
+
+    design = save_design(
+        db,
+        actor=actor,
+        name="Bay facade",
+        kind="facade",
+        spec={"facade_length_m": "10", "height_m": "6"},
+    )
+    expected = Decimal(str(design["result"]["total_weight_kg"])) + Decimal(
+        str(design["result"]["imposed_load_kg"])
+    )
+    check = _record(db, actor, total_load_kg=None, design_id=int(design["id"]))
+    assert Decimal(str(check["total_load_kg"])) == expected
+    assert check["design_reference"] == design["reference"]
