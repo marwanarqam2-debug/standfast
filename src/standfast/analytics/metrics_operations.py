@@ -4,12 +4,13 @@ Split from :mod:`standfast.analytics.metrics` at the operations
 seam; the shared status-table registry and section helpers live
 here so both modules build sections the same way. Each section is
 one spec row -- a status table for the by-status counts, one
-aggregate query, and the integer fields it yields -- so adding a
+aggregate query whose aliases name the integer fields -- so adding a
 section is adding a row, not another near-identical function.
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -128,7 +129,6 @@ def _section(counts: dict[str, int], **extra: Any) -> Row:
 class _SectionSpec:
     status_table: str | None
     query: str
-    int_fields: tuple[str, ...]
     params: Callable[[date], tuple[Any, ...]] = field(default=lambda as_of: ())
     raw_fields: tuple[str, ...] = ()
     status_column: str = "status"
@@ -173,13 +173,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "   AND d.status IN ('planned', 'loaded')"
         "   AND NOT EXISTS (SELECT 1 FROM route_stops s"
         "     WHERE s.delivery_id = d.id)) AS unrouted_today",
-        (
-            "routes_today",
-            "planned_distance_metres",
-            "fuel_cost_cents",
-            "fuel_litres_millilitres",
-            "unrouted_today",
-        ),
         params=lambda as_of: (as_of.isoformat(), as_of.isoformat()),
     ),
     "sites": _SectionSpec(
@@ -196,14 +189,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COUNT(*) FROM toolbox_talks) AS toolbox_talks,"
         " (SELECT COALESCE(SUM(lost_minutes), 0) FROM weather_delays)"
         "   AS weather_lost_minutes",
-        (
-            "inductions_valid",
-            "inductions_expired",
-            "access_overdue",
-            "access_lost",
-            "toolbox_talks",
-            "weather_lost_minutes",
-        ),
         params=lambda as_of: (as_of.isoformat(),) * 4,
     ),
     "budgets": _SectionSpec(
@@ -223,12 +208,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "   AND bl.category NOT IN ('hire_revenue', 'transport_revenue', 'other_revenue'))"
         "   AS active_cost_budget_month_cents,"
         " (SELECT COUNT(*) FROM job_cost_estimates) AS cost_estimates",
-        (
-            "active_covering_month",
-            "active_revenue_budget_month_cents",
-            "active_cost_budget_month_cents",
-            "cost_estimates",
-        ),
         params=lambda as_of: (as_of.isoformat()[:7],) * 4,
     ),
     "tenders": _SectionSpec(
@@ -245,13 +224,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " COALESCE(SUM(CASE WHEN status = 'lost' THEN estimated_value_cents"
         "   ELSE 0 END), 0) AS lost_value_cents"
         " FROM tenders",
-        (
-            "open_value_cents",
-            "open_weighted_value_cents",
-            "open_overdue",
-            "won_value_cents",
-            "lost_value_cents",
-        ),
         params=lambda as_of: (as_of.isoformat(),),
         derive=_tender_extra,
     ),
@@ -265,7 +237,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COUNT(*) FROM kits k WHERE k.status = 'active'"
         "   AND NOT EXISTS (SELECT 1 FROM kit_items ki WHERE ki.kit_id = k.id))"
         "   AS active_empty_kits",
-        ("kit_items", "hire_kits_applied", "quote_kits_applied", "active_empty_kits"),
     ),
     "tagged": _SectionSpec(
         "tagged_units",
@@ -276,7 +247,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "          OR h.expected_end_date < ?)) AS missing_units,"
         " (SELECT COUNT(*) FROM tagged_units"
         "   WHERE serial IS NOT NULL AND status != 'retired') AS serialised_units",
-        ("scan_events", "missing_units", "serialised_units"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
     "credit": _SectionSpec(
@@ -284,7 +254,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "SELECT (SELECT COUNT(*) FROM credit_score_snapshots) AS snapshots,"
         " (SELECT COUNT(DISTINCT customer_id) FROM credit_score_snapshots)"
         "   AS customers_scored",
-        ("snapshots", "customers_scored"),
         derive=_credit_extra,
     ),
     "hire_purchase": _SectionSpec(
@@ -296,7 +265,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COALESCE(SUM(l.quantity), 0) FROM hp_lines l"
         "   JOIN hp_agreements a ON a.id = l.agreement_id"
         "   WHERE a.status IN ('active', 'defaulted')) AS units_committed",
-        ("arrears_cents", "units_committed"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
     "environment": _SectionSpec(
@@ -308,7 +276,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COALESCE(SUM(weight_grams), 0) FROM waste_consignments"
         "   WHERE status = 'recorded'"
         "   AND destination_type IN ('recycling', 'reuse')) AS diverted_weight_grams",
-        ("active_streams", "total_weight_grams", "diverted_weight_grams"),
     ),
     "gate": _SectionSpec(
         "gate_movements",
@@ -316,7 +283,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "   AS on_site,"
         " (SELECT COUNT(*) FROM gate_movements"
         "   WHERE substr(entered_at, 1, 10) = ?) AS movements_today",
-        ("on_site", "movements_today"),
         params=lambda as_of: (as_of.isoformat(),),
         status_column="kind",
         base_key="by_kind",
@@ -326,7 +292,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "SELECT (SELECT COUNT(*) FROM intake_batches) AS batches,"
         " (SELECT COUNT(*) FROM intake_orders WHERE status = 'pending'"
         "   AND substr(created_at, 1, 10) < date(?, '-7 days')) AS pending_over_7_days",
-        ("batches", "pending_over_7_days"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
     "kpi": _SectionSpec(
@@ -334,13 +299,11 @@ _SPECS: dict[str, _SectionSpec] = {
         "SELECT (SELECT COUNT(*) FROM kpi_snapshots) AS snapshots,"
         " (SELECT MAX(as_of) FROM kpi_snapshots) AS latest_as_of,"
         " (SELECT COUNT(*) FROM kpi_thresholds) AS thresholds",
-        ("snapshots", "thresholds"),
         raw_fields=("latest_as_of",),
     ),
     "reports": _SectionSpec(
         "report_definitions",
         "SELECT (SELECT COUNT(*) FROM audit_log WHERE action = 'report.run') AS runs",
-        ("runs",),
     ),
     "webhooks": _SectionSpec(
         "webhook_events",
@@ -349,7 +312,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COUNT(*) FROM webhook_events WHERE status = 'queued'"
         "   AND next_attempt_at <= ?) AS due_events,"
         " (SELECT COUNT(*) FROM webhook_attempts) AS attempts",
-        ("active_subscriptions", "due_events", "attempts"),
         params=lambda as_of: (as_of.isoformat() + "T23:59:59+00:00",),
     ),
     "compliance": _SectionSpec(
@@ -363,7 +325,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "   WHERE status = 'open' AND source_type = 'derived') AS derived_open,"
         " (SELECT MIN(due_on) FROM compliance_obligations"
         "   WHERE status = 'open') AS next_due_on",
-        ("overdue", "due_soon", "derived_open"),
         params=lambda as_of: (as_of.isoformat(),) * 3,
         raw_fields=("next_due_on",),
     ),
@@ -375,7 +336,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COALESCE(SUM(total_cents), 0) FROM journal_entries)"
         "   AS journal_total_cents,"
         " (SELECT MAX(entry_date) FROM journal_entries) AS latest_entry_date",
-        ("active_accounts", "journal_entries", "journal_total_cents"),
         raw_fields=("latest_entry_date",),
     ),
     "payroll": _SectionSpec(
@@ -390,12 +350,6 @@ _SPECS: dict[str, _SectionSpec] = {
         " (SELECT COUNT(*) FROM timesheets t WHERE t.status = 'approved'"
         "   AND NOT EXISTS (SELECT 1 FROM pay_run_timesheets prt"
         "     WHERE prt.timesheet_id = t.id)) AS approved_unpaid_timesheets",
-        (
-            "active_deduction_rules",
-            "unpaid_net_cents",
-            "paid_net_year_cents",
-            "approved_unpaid_timesheets",
-        ),
         params=lambda as_of: (as_of.isoformat(),),
     ),
     "erection": _SectionSpec(
@@ -412,7 +366,6 @@ _SPECS: dict[str, _SectionSpec] = {
         "   AS outstanding_hold_points,"
         " (SELECT COUNT(*) FROM erection_steps WHERE status = 'completed')"
         "   AS completed_steps",
-        ("overdue_steps", "outstanding_hold_points", "completed_steps"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
 }
@@ -436,8 +389,12 @@ def build_section(spec: _SectionSpec) -> Callable[[sqlite3.Connection, date], Ro
             result[spec.base_key] = counts
             if spec.base_key == "by_status":
                 result["total"] = sum(counts.values())
-        for field_name in spec.int_fields:
-            result[field_name] = int(row[field_name])
+        # Integer fields are the query aliases, in order, minus raw
+        # fields: the spec used to repeat the alias list beside the
+        # query, where the two could drift.
+        for field_name in re.findall(r"\bAS (\w+)", spec.query):
+            if field_name not in spec.raw_fields:
+                result[field_name] = int(row[field_name])
         for field_name in spec.raw_fields:
             result[field_name] = row[field_name]
         if spec.derive is not None:
