@@ -302,3 +302,41 @@ def slippage_report(db: Database, *, as_of: date) -> Row:
             }
         )
     return {"as_of": as_of.isoformat(), "programmes": rows}
+
+
+def programme_timeline(db: Database, *, as_of: date) -> Row:
+    """Live phases grouped by site, with lateness stated per phase."""
+    with db.read() as conn:
+        phases = fetch_all(
+            conn,
+            "SELECT ph.*, p.reference AS programme_reference,"
+            " p.title AS programme_title, c.name AS customer_name,"
+            " s.name AS site_name FROM programme_phases ph"
+            " JOIN programmes p ON p.id = ph.programme_id"
+            " JOIN customers c ON c.id = p.customer_id"
+            " LEFT JOIN sites s ON s.id = ph.site_id"
+            " WHERE p.status IN ('draft', 'active')"
+            " AND ph.status IN ('planned', 'in_progress')"
+            " ORDER BY ph.planned_start_on, ph.id",
+        )
+    sites: dict[str, list[Row]] = {}
+    for phase in phases:
+        planned_end = date.fromisoformat(str(phase["planned_end_on"]))
+        entry = {
+            "phase_id": int(phase["id"]),
+            "phase_name": phase["name"],
+            "programme_reference": phase["programme_reference"],
+            "programme_title": phase["programme_title"],
+            "customer_name": phase["customer_name"],
+            "planned_start_on": phase["planned_start_on"],
+            "planned_end_on": phase["planned_end_on"],
+            "status": phase["status"],
+            "days_late": max((as_of - planned_end).days, 0),
+        }
+        sites.setdefault(str(phase["site_name"] or "No site"), []).append(entry)
+    return {
+        "as_of": as_of.isoformat(),
+        "sites": [
+            {"site_name": name, "phases": entries} for name, entries in sorted(sites.items())
+        ],
+    }

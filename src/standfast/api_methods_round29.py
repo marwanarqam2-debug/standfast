@@ -21,6 +21,7 @@ from standfast.programme_phases import (
 from standfast.programme_schedule import (
     add_dependency,
     critical_path,
+    programme_timeline,
     remove_dependency,
     slippage_report,
 )
@@ -77,6 +78,7 @@ ROUND29_METHODS: MethodTable = {
         critical_path, "critical path and float", rename={"programme_id": "id"}
     ),
     "programme.slippage": m(slippage_report, "forecast finish vs target"),
+    "programme.timeline": m(programme_timeline, "live phases by site"),
     "waiver.product_create": m(create_product, "create a waiver product"),
     "waiver.product_list": m(list_products, "list waiver products"),
     "waiver.product_archive": m(

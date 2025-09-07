@@ -25,6 +25,7 @@ from standfast.programme_phases import (
 from standfast.programme_schedule import (
     add_dependency,
     critical_path,
+    programme_timeline,
     remove_dependency,
     slippage_report,
 )
@@ -123,6 +124,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (id_arg("programme_id"),),
     ),
     ("slippage", "forecast finish vs target for live programmes", (as_of_arg(),)),
+    ("timeline", "live phases grouped by site", (as_of_arg(),)),
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
@@ -143,11 +145,14 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("programme", "undepend"): bind(remove_dependency),
     ("programme", "critical-path"): bind(critical_path),
     ("programme", "slippage"): bind(slippage_report, today_dates=("as_of",)),
+    ("programme", "timeline"): bind(programme_timeline, today_dates=("as_of",)),
+    ("report", "programme-timeline"): bind(programme_timeline, today_dates=("as_of",)),
     ("report", "programme-slippage"): bind(slippage_report, today_dates=("as_of",)),
 }
 
 _REPORTS: tuple[CommandSpec, ...] = (
     ("programme-slippage", "programme forecast finish vs target", (as_of_arg(),)),
+    ("programme-timeline", "live programme phases by site", (as_of_arg(),)),
 )
 
 register, register_reports, dispatch = cli_module(

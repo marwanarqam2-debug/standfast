@@ -113,3 +113,15 @@ def test_empty_programme_forecast_is_none(db: Database, actor: str) -> None:
     path = critical_path(db, int(report["programmes"][0]["programme_id"]))
     assert path["earliest_finish_on"] is None
     assert path["critical_phase_ids"] == []
+
+
+def test_programme_timeline_groups_by_site(db: Database, actor: str) -> None:
+    from standfast.programme_schedule import programme_timeline
+
+    programme_id = _programme(db, actor)
+    _phase(db, actor, programme_id, "Erect", 5)
+    timeline = programme_timeline(db, as_of=date(2027, 1, 20))
+    assert timeline["sites"][0]["site_name"] == "No site"
+    phase = timeline["sites"][0]["phases"][0]
+    assert phase["phase_name"] == "Erect"
+    assert phase["days_late"] == 12
