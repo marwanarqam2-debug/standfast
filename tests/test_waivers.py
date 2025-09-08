@@ -239,3 +239,26 @@ def test_waiver_document(db: Database, actor: str) -> None:
     text = render_document(document, format="text")
     assert "WVR-000001" in text
     assert "50.00" in text  # premium 5000 cents
+
+
+def test_waiver_exposure_report(db: Database, actor: str) -> None:
+    from standfast.waiver_claims import waiver_exposure_report
+
+    hire_id = _hire_with_value(db, actor)
+    product = _product(db, actor)
+    waiver = attach_waiver(
+        db, actor=actor, hire_id=hire_id, product_id=int(product["id"]), attached_on=START
+    )
+    record_claim(
+        db,
+        actor=actor,
+        waiver_id=int(waiver["id"]),
+        claim_on=date(2027, 1, 10),
+        damage_cents=20000,
+        description="boards split",
+    )
+    report = waiver_exposure_report(db)
+    row = report["customers"][0]
+    assert row["active_waivers"] == 1
+    assert row["capped_remaining_cents"] == 30000
+    assert row["remaining_cents"] == 30000

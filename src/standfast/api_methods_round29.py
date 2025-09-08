@@ -33,7 +33,7 @@ from standfast.programmes import (
     get_programme,
     list_programmes,
 )
-from standfast.waiver_claims import record_claim, waiver_income_report
+from standfast.waiver_claims import record_claim, waiver_exposure_report, waiver_income_report
 from standfast.waivers import (
     archive_product,
     attach_waiver,
@@ -90,6 +90,7 @@ ROUND29_METHODS: MethodTable = {
     "waiver.claim": m(record_claim, "record a damage claim", rename={"waiver_id": "id"}),
     "waiver.cancel": m(cancel_waiver, "cancel unclaimed cover", rename={"waiver_id": "id"}),
     "waiver.income": m(waiver_income_report, "premiums, offsets and net"),
+    "waiver.exposure": m(waiver_exposure_report, "remaining cover by customer"),
     "load_check.record": m(record_load_check, "run and record a load check"),
     "load_check.list": m(list_load_checks, "list load checks"),
     "load_check.get": m(get_load_check, "one load check", rename={"load_check_id": "id"}),

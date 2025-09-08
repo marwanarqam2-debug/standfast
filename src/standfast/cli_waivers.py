@@ -12,7 +12,7 @@ from standfast.cli_args import (
     reason_arg,
     text_arg,
 )
-from standfast.waiver_claims import record_claim, waiver_income_report
+from standfast.waiver_claims import record_claim, waiver_exposure_report, waiver_income_report
 from standfast.waivers import (
     PRODUCT_STATUSES,
     WAIVER_STATUSES,
@@ -78,6 +78,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "cancel cover with no claims",
         (id_arg("waiver_id"), ("--cancelled-on", _DATE), reason_arg()),
     ),
+    ("exposure", "remaining aggregate cover by customer", ()),
     (
         "income",
         "waiver premiums, offsets and net by product",
@@ -111,11 +112,14 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         rename={"damage_cents": "damage"},
     ),
     ("waiver", "cancel"): bind(cancel_waiver, required_dates=("cancelled_on",)),
+    ("waiver", "exposure"): bind(waiver_exposure_report),
     ("waiver", "income"): bind(waiver_income_report, dates=("date_from", "date_to")),
+    ("report", "waiver-exposure"): bind(waiver_exposure_report),
     ("report", "waiver-income"): bind(waiver_income_report, dates=("date_from", "date_to")),
 }
 
 _REPORTS: tuple[CommandSpec, ...] = (
+    ("waiver-exposure", "remaining aggregate waiver cover by customer", ()),
     (
         "waiver-income",
         "waiver premiums, offsets and net by product",

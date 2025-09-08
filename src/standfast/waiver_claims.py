@@ -209,3 +209,42 @@ def waiver_income_report(
             ),
         },
     }
+
+
+def waiver_exposure_report(db: Database) -> Row:
+    """Remaining aggregate cover on active waivers, by customer.
+
+    Uncapped waivers are counted separately and their remaining
+    cover is ``None`` in aggregate -- summing capped remainder
+    with uncapped cover would state a finite number for an
+    open-ended exposure.
+    """
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT c.id AS customer_id, c.name AS customer_name,"
+            " COUNT(*) AS active_waivers,"
+            " SUM(CASE WHEN w.aggregate_cap_cents IS NULL THEN 1 ELSE 0 END)"
+            "   AS uncapped_waivers,"
+            " COALESCE(SUM(w.aggregate_cap_cents), 0) AS aggregate_cap_cents,"
+            " COALESCE(SUM((SELECT COALESCE(SUM(cl.offset_cents), 0)"
+            "   FROM waiver_claims cl WHERE cl.hire_waiver_id = w.id)), 0)"
+            "   AS offset_cents"
+            " FROM hire_waivers w JOIN hires h ON h.id = w.hire_id"
+            " JOIN customers c ON c.id = h.customer_id"
+            " WHERE w.status = 'active' GROUP BY c.id ORDER BY c.name",
+        )
+    customers: list[Row] = []
+    for row in rows:
+        capped_remaining = int(row["aggregate_cap_cents"]) - int(row["offset_cents"])
+        customers.append(
+            {
+                "customer_id": int(row["customer_id"]),
+                "customer_name": row["customer_name"],
+                "active_waivers": int(row["active_waivers"]),
+                "uncapped_waivers": int(row["uncapped_waivers"]),
+                "capped_remaining_cents": capped_remaining,
+                "remaining_cents": (None if int(row["uncapped_waivers"]) else capped_remaining),
+            }
+        )
+    return {"customers": customers}
