@@ -1128,8 +1128,9 @@ See [quality-audits.md](quality-audits.md) and
 | `programme phase-start ID --actual-start-on DATE` / `phase-complete ID --actual-end-on DATE` / `phase-cancel ID --reason TEXT` | Phase actuals |
 | `programme phase-link-hire ID --hire-id ID` / `phase-link-job ID --job-id ID` | Link executing hire/job, coherence-checked |
 | `programme depend ID --depends-on-phase-id ID [--lag-days N]` / `undepend ID --depends-on-phase-id ID` | Dependencies; cycles refused |
-| `programme critical-path ID` / `slippage [--as-of DATE]` | Float and critical phases; forecast vs target |
-| `report programme-slippage [--as-of DATE]` | Programme slippage report |
+| `programme critical-path ID` / `slippage [--as-of DATE]` / `timeline [--as-of DATE]` | Float and critical phases; forecast vs target; phases by site |
+| `report programme-slippage [--as-of DATE]` / `programme-timeline [--as-of DATE]` | Programme slippage and timeline reports |
+| `document programme ID` | Programme summary document |
 | `waiver product-create --code CODE --name TEXT --rate-bp N [--excess AMOUNT] [--cap AMOUNT] [--aggregate-cap AMOUNT]` | Waiver product, bp of hire value |
 | `waiver product-list [--status STATUS]` / `product-archive ID` | Products |
 | `waiver attach --hire-id ID --product-id ID --attached-on DATE` | Attach cover, terms snapshot |
@@ -1137,8 +1138,11 @@ See [quality-audits.md](quality-audits.md) and
 | `waiver claim ID --claim-on DATE --damage AMOUNT --description TEXT` | Exact excess/offset/customer split |
 | `waiver cancel ID --cancelled-on DATE --reason TEXT` | Cancel unclaimed cover |
 | `waiver income [--date-from DATE] [--date-to DATE]` / `report waiver-income` | Premiums, offsets, net, loss ratio |
+| `waiver exposure` / `report waiver-exposure` | Remaining aggregate cover by customer |
+| `document waiver ID` | Waiver certificate document |
 | `load-check record --title TEXT --checked-on DATE --total-load-kg N --leg-count N --ground-bearing-kpa N --tie-duty-class light\|medium\|heavy --tie-count N --facade-area-m2 N --wind-speed-ms N --solidity-bp N [--design-id ID] [--proposed-spreader-side-mm N]` | Record a load check (estimating aid) |
-| `load-check list [--design-id ID] [--overall-pass]` / `show ID` | Load checks with assumptions |
+| `load-check list [--design-id ID] [--overall-pass]` / `show ID` / `summary [--as-of DATE]` | Load checks; 90-day pass position |
+| `report load-checks [--as-of DATE]` | Load check summary report |
 | `document load-check ID` | Load check report document |
 | `notify programme-reminders [--as-of DATE]` / `waiver-reminders [--as-of DATE]` / `load-check-reminders [--as-of DATE]` | Queue late-phase, exhausted-waiver and failed-check reminders (idempotent) |
 

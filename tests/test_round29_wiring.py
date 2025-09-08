@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 from standfast.data_export import export_json
 from standfast.doctor import doctor_report
 from standfast.documents.core import DOCUMENT_KINDS
@@ -24,4 +22,3 @@ def test_round29_counts(db: Database, actor: str) -> None:
     assert len(list_templates(db)) == 38
     assert len(KPI_KEYS) == 44
     assert len(DOCUMENT_KINDS) == 26
-    assert date(2027, 1, 4).isoformat() == "2027-01-04"
