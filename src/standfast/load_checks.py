@@ -9,13 +9,15 @@ with every record, not buried in documentation.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from fractions import Fraction
 
 from standfast.design import DISCLAIMER
 from standfast.designs import get_design
 from standfast.errors import ValidationError
 from standfast.load_calc import ASSUMPTIONS, run_load_check
+from standfast.money import round_half_up
 from standfast.references import assign_reference
 from standfast.store import Database, Row, filtered_rows, require_row
 from standfast.validate import optional_text, require_actor, require_text
@@ -189,11 +191,6 @@ def load_check_summary(db: Database, *, as_of: date) -> Row:
     Pass rate is basis points half-up, ``None`` when no checks
     were recorded in the window -- never a fake zero or hundred.
     """
-    from datetime import timedelta
-    from fractions import Fraction
-
-    from standfast.money import round_half_up
-
     since = (as_of - timedelta(days=89)).isoformat()
     with db.read() as conn:
         row = require_row(
