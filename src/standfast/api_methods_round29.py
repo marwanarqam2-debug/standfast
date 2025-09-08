@@ -8,7 +8,12 @@ signatures via ``bind_service``.
 from __future__ import annotations
 
 from standfast.api_params import MethodTable, bind_service
-from standfast.load_checks import get_load_check, list_load_checks, record_load_check
+from standfast.load_checks import (
+    get_load_check,
+    list_load_checks,
+    load_check_summary,
+    record_load_check,
+)
 from standfast.programme_phases import (
     add_phase,
     cancel_phase,
@@ -94,4 +99,5 @@ ROUND29_METHODS: MethodTable = {
     "load_check.record": m(record_load_check, "run and record a load check"),
     "load_check.list": m(list_load_checks, "list load checks"),
     "load_check.get": m(get_load_check, "one load check", rename={"load_check_id": "id"}),
+    "load_check.summary": m(load_check_summary, "pass/fail position"),
 }

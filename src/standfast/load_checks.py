@@ -181,3 +181,42 @@ def list_load_checks(
 def get_load_check(db: Database, load_check_id: int) -> Row:
     with db.read() as conn:
         return load_check_row(conn, load_check_id)
+
+
+def load_check_summary(db: Database, *, as_of: date) -> Row:
+    """Pass/fail position over the last 90 days, exact counts.
+
+    Pass rate is basis points half-up, ``None`` when no checks
+    were recorded in the window -- never a fake zero or hundred.
+    """
+    from datetime import timedelta
+    from fractions import Fraction
+
+    from standfast.money import round_half_up
+
+    since = (as_of - timedelta(days=89)).isoformat()
+    with db.read() as conn:
+        row = require_row(
+            conn,
+            "SELECT COUNT(*) AS checks,"
+            " COALESCE(SUM(overall_pass), 0) AS passing,"
+            " COALESCE(SUM(bearing_pass), 0) AS bearing_passing,"
+            " COALESCE(SUM(tie_pass), 0) AS tie_passing"
+            " FROM load_checks WHERE checked_on BETWEEN ? AND ?",
+            (since, as_of.isoformat()),
+            "load check summary vanished",
+            code="load_check_not_found",
+        )
+    checks = int(row["checks"])
+    passing = int(row["passing"])
+    return {
+        "as_of": as_of.isoformat(),
+        "window_days": 90,
+        "checks": checks,
+        "passing": passing,
+        "failing": checks - passing,
+        "bearing_passing": int(row["bearing_passing"]),
+        "tie_passing": int(row["tie_passing"]),
+        "pass_rate_bp": (round_half_up(Fraction(passing * 10000, checks)) if checks else None),
+        "disclaimer": DISCLAIMER,
+    }

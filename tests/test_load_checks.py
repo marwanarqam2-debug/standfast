@@ -86,3 +86,17 @@ def test_total_load_derived_from_saved_design(db: Database, actor: str) -> None:
     check = _record(db, actor, total_load_kg=None, design_id=int(design["id"]))
     assert Decimal(str(check["total_load_kg"])) == expected
     assert check["design_reference"] == design["reference"]
+
+
+def test_load_check_summary(db: Database, actor: str) -> None:
+    from standfast.load_checks import load_check_summary
+
+    empty = load_check_summary(db, as_of=date(2027, 1, 20))
+    assert empty["checks"] == 0
+    assert empty["pass_rate_bp"] is None
+    _record(db, actor)
+    _record(db, actor, tie_count=1)
+    summary = load_check_summary(db, as_of=date(2027, 1, 20))
+    assert summary["checks"] == 2
+    assert summary["passing"] == 1
+    assert summary["pass_rate_bp"] == 5000
