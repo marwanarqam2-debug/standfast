@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.money import format_money
-from standfast.notification_generators import run_internal_reminders
+from standfast.notification_generators import reminder_items, run_internal_reminders
 from standfast.store import Database, Row, fetch_all
 
 DISPUTE_AGEING_STAGES_DAYS = (14, 30)
@@ -32,22 +32,19 @@ def run_tag_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " JOIN hires h ON h.id = t.hire_id"
             " WHERE t.status = 'active' AND t.current_kind = 'red' ORDER BY t.id",
         )
-    items: list[Row] = [
-        {
-            "template_code": "tag_red",
-            "variables": {
-                "tag_reference": row["reference"],
-                "tag_label": row["label"],
-                "hire_reference": row["hire_reference"],
-                "reason": row["current_reason"],
-            },
-            "dedupe_key": f"tag:red:{row['id']}:{_week_key(as_of)}",
-            "entity_type": "scaffold_tag",
-            "entity_id": int(row["id"]),
-            "due_on": as_of.isoformat(),
-        }
-        for row in red
-    ]
+    items = reminder_items(
+        red,
+        template_code="tag_red",
+        variables=(
+            ("tag_reference", "reference"),
+            ("tag_label", "label"),
+            "hire_reference",
+            ("reason", "current_reason"),
+        ),
+        dedupe_key=lambda row: f"tag:red:{row['id']}:{_week_key(as_of)}",
+        entity_type="scaffold_tag",
+        due_on=lambda row: as_of.isoformat(),
+    )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
@@ -62,21 +59,14 @@ def run_capacity_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " WHERE p.status = 'draft' GROUP BY p.id"
             " HAVING SUM(l.overflow_units) > 0 ORDER BY p.id",
         )
-    items: list[Row] = [
-        {
-            "template_code": "capacity_overflow",
-            "variables": {
-                "plan_reference": row["reference"],
-                "plan_name": row["name"],
-                "overflow_units": row["overflow_units"],
-            },
-            "dedupe_key": f"capacity:overflow:{row['id']}:{_week_key(as_of)}",
-            "entity_type": "capacity_plan",
-            "entity_id": int(row["id"]),
-            "due_on": as_of.isoformat(),
-        }
-        for row in plans
-    ]
+    items = reminder_items(
+        plans,
+        template_code="capacity_overflow",
+        variables=(("plan_reference", "reference"), ("plan_name", "name"), "overflow_units"),
+        dedupe_key=lambda row: f"capacity:overflow:{row['id']}:{_week_key(as_of)}",
+        entity_type="capacity_plan",
+        due_on=lambda row: as_of.isoformat(),
+    )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
@@ -98,20 +88,18 @@ def run_dispute_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         for stage in DISPUTE_AGEING_STAGES_DAYS:
             if age < stage:
                 continue
-            items.append(
-                {
-                    "template_code": "dispute_ageing",
-                    "variables": {
-                        "dispute_reference": row["reference"],
-                        "customer_name": row["customer_name"],
-                        "amount": format_money(int(row["amount_cents"])),
-                        "opened_on": row["opened_on"],
-                        "age_days": age,
-                    },
-                    "dedupe_key": f"dispute:ageing:{row['id']}:{stage}",
-                    "entity_type": "dispute",
-                    "entity_id": int(row["id"]),
-                    "due_on": as_of.isoformat(),
-                }
+            items += reminder_items(
+                [{**row, "age_days": age, "stage": stage}],
+                template_code="dispute_ageing",
+                variables=(
+                    ("dispute_reference", "reference"),
+                    "customer_name",
+                    ("amount", lambda r: format_money(int(r["amount_cents"]))),
+                    "opened_on",
+                    "age_days",
+                ),
+                dedupe_key=lambda r: f"dispute:ageing:{r['id']}:{r['stage']}",
+                entity_type="dispute",
+                due_on=lambda r: as_of.isoformat(),
             )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)

@@ -9,7 +9,7 @@ from standfast.store import Database
 
 
 def test_audit_simulation_kpis(db: Database, actor: str) -> None:
-    assert len(KPI_KEYS) == 41
+    assert len(KPI_KEYS) == 44
     for key in ("segregation_findings", "dormant_actors_90d", "simulation_runs_30d"):
         assert key in KPI_KEYS
     snapshot = capture_snapshot(db, actor=actor, as_of=date(2026, 3, 2))

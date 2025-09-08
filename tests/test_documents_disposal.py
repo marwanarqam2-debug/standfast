@@ -15,7 +15,7 @@ from standfast.store import Database
 
 def test_disposal_document(db: Database, actor: str) -> None:
     assert "disposal_lot" in DOCUMENT_KINDS
-    assert len(DOCUMENT_KINDS) == 23
+    assert len(DOCUMENT_KINDS) == 26
     lot = create_lot(db, actor=actor, title="Surplus <forklift>", reserve_cents=80_000)
     add_asset_item(db, actor=actor, lot_id=int(lot["id"]), asset_id=_asset(db, actor))
     open_lot(

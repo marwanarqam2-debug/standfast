@@ -1,7 +1,7 @@
 """Metrics sections for testing, fleet, requests, training, simulation,
 optimisation, checklists, portal packs, tags, capacity, disputes,
-weather, subcontractor depth, disposal, quality audits and
-onboarding.
+weather, subcontractor depth, disposal, quality audits,
+onboarding, programmes, waivers and load checks.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -26,13 +26,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS units_quarantined,"
         " (SELECT COUNT(*) FROM component_tests WHERE tested_on >= ?)"
         "   AS tests_last_30_days",
-        (
-            "batch_tests",
-            "units_tested",
-            "units_failed",
-            "units_quarantined",
-            "tests_last_30_days",
-        ),
         params=lambda as_of: ((as_of - timedelta(days=29)).isoformat(),),
     ),
     "fleet": SectionSpec(
@@ -50,14 +43,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AND expires_on >= ? AND expires_on <= ?) AS licences_expiring_90_days,"
         " (SELECT COUNT(*) FROM vehicle_inspections WHERE inspected_on >= ?)"
         "   AS inspections_last_7_days",
-        (
-            "open_defects",
-            "open_critical_defects",
-            "vehicles_out_of_service",
-            "licences_active",
-            "licences_expiring_90_days",
-            "inspections_last_7_days",
-        ),
         params=lambda as_of: (
             as_of.isoformat(),
             (as_of + timedelta(days=90)).isoformat(),
@@ -80,7 +65,6 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COUNT(*) FROM service_requests"
         "   WHERE status IN ('new', 'triaged', 'scheduled')"
         "   AND priority = 'urgent') AS open_urgent",
-        ("open_requests", "sla_breached_open", "sla_met", "sla_missed", "open_urgent"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
     "training": SectionSpec(
@@ -91,7 +75,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AND starts_on >= ?) AS upcoming_sessions,"
         " (SELECT COUNT(*) FROM training_bookings WHERE status = 'waitlisted')"
         "   AS waitlisted",
-        ("active_courses", "upcoming_sessions", "waitlisted"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
     "simulation": SectionSpec(
@@ -102,7 +85,6 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COUNT(*) FROM simulation_purchases) AS purchase_lines,"
         " (SELECT COALESCE(SUM(quantity * unit_cost_cents), 0)"
         "   FROM simulation_purchases) AS planned_purchase_cents",
-        ("runs", "runs_last_30_days", "purchase_lines", "planned_purchase_cents"),
         params=lambda as_of: ((as_of - timedelta(days=29)).isoformat(),),
     ),
     "optimisation": SectionSpec(
@@ -115,7 +97,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   WHERE status = 'draft') AS draft_capital_cents,"
         " (SELECT COUNT(*) FROM optimisation_lines WHERE reorder_quantity > 0"
         "   AND purchase_order_id IS NULL) AS unapplied_reorder_lines",
-        ("draft_runs", "applied_runs", "draft_capital_cents", "unapplied_reorder_lines"),
     ),
     "checklists": SectionSpec(
         "checklist_inspections",
@@ -127,7 +108,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AND result = 'fail' AND completed_on >= ?) AS failed_last_30_days,"
         " (SELECT COUNT(*) FROM checklist_templates WHERE status = 'active')"
         "   AS active_templates",
-        ("in_progress", "completed_last_30_days", "failed_last_30_days", "active_templates"),
         params=lambda as_of: (
             (as_of - timedelta(days=29)).isoformat(),
             (as_of - timedelta(days=29)).isoformat(),
@@ -143,7 +123,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AND current_kind = 'amber') AS amber_tags,"
         " (SELECT COUNT(*) FROM scaffold_tag_history WHERE assessed_on >= ?)"
         "   AS assessments_last_7_days",
-        ("active_tags", "red_tags", "amber_tags", "assessments_last_7_days"),
         params=lambda as_of: ((as_of - timedelta(days=6)).isoformat(),),
     ),
     "capacity": SectionSpec(
@@ -155,7 +134,6 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COALESCE(SUM(l.overflow_units), 0) FROM capacity_plan_lines l"
         "   JOIN capacity_plans p ON p.id = l.plan_id WHERE p.status = 'draft')"
         "   AS draft_overflow_units",
-        ("draft_plans", "applied_plans", "draft_overflow_units"),
     ),
     "disputes": SectionSpec(
         "disputes",
@@ -168,7 +146,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS open_over_30_days,"
         " (SELECT COUNT(*) FROM disputes WHERE resolved_on >= ?)"
         "   AS resolved_last_30_days",
-        ("open_disputes", "open_amount_cents", "open_over_30_days", "resolved_last_30_days"),
         params=lambda as_of: (
             (as_of - timedelta(days=30)).isoformat(),
             (as_of - timedelta(days=29)).isoformat(),
@@ -182,7 +159,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AND next_due_on <= ?) AS packs_due,"
         " (SELECT COUNT(*) FROM portal_pack_generations"
         "   WHERE generated_on >= ?) AS generated_last_30_days",
-        ("active_packs", "packs_due", "generated_last_30_days"),
         params=lambda as_of: (
             as_of.isoformat(),
             (as_of - timedelta(days=29)).isoformat(),
@@ -202,12 +178,6 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COALESCE(MAX(wind_kmh), 0) FROM weather_records"
         "   WHERE kind = 'forecast' AND status = 'active'"
         "   AND valid_date BETWEEN ? AND ?) AS max_forecast_wind_next_7_days",
-        (
-            "forecasts_next_7_days",
-            "observations_last_30_days",
-            "storm_records_last_30_days",
-            "max_forecast_wind_next_7_days",
-        ),
         params=lambda as_of: (
             as_of.isoformat(),
             (as_of + timedelta(days=6)).isoformat(),
@@ -227,12 +197,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS open_defects,"
         " (SELECT COUNT(*) FROM subcontractor_defects WHERE status = 'open'"
         "   AND severity = 'critical') AS open_critical_defects",
-        (
-            "active_framework_rates",
-            "crews_stated_next_14_days",
-            "open_defects",
-            "open_critical_defects",
-        ),
         params=lambda as_of: (
             as_of.isoformat(),
             (as_of + timedelta(days=13)).isoformat(),
@@ -249,12 +213,6 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COALESCE(SUM(gain_loss_cents), 0) FROM disposal_lots"
         "   WHERE status = 'settled' AND settled_on >= ?)"
         "   AS settled_gain_loss_last_365_days",
-        (
-            "open_lots",
-            "active_bids",
-            "awaiting_settlement_cents",
-            "settled_gain_loss_last_365_days",
-        ),
         params=lambda as_of: ((as_of - timedelta(days=364)).isoformat(),),
     ),
     "quality_audits": SectionSpec(
@@ -269,12 +227,6 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS overdue_actions,"
         " (SELECT COUNT(*) FROM quality_audits WHERE status = 'closed'"
         "   AND closed_on >= ?) AS audits_closed_last_90_days",
-        (
-            "open_findings",
-            "open_critical_findings",
-            "overdue_actions",
-            "audits_closed_last_90_days",
-        ),
         params=lambda as_of: (
             as_of.isoformat(),
             (as_of - timedelta(days=89)).isoformat(),
@@ -291,12 +243,37 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS activations_last_90_days,"
         " (SELECT COUNT(*) FROM onboarding_checks"
         "   WHERE outcome = 'fail') AS failed_checks",
-        (
-            "live_cases",
-            "approved_awaiting_activation",
-            "activations_last_90_days",
-            "failed_checks",
-        ),
+        params=lambda as_of: ((as_of - timedelta(days=89)).isoformat(),),
+    ),
+    "programmes": SectionSpec(
+        "programmes",
+        "SELECT (SELECT COUNT(*) FROM programmes WHERE status = 'active')"
+        "   AS active_programmes,"
+        " (SELECT COUNT(*) FROM programme_phases"
+        "   WHERE status IN ('planned', 'in_progress')"
+        "   AND planned_end_on < ?) AS late_open_phases,"
+        " (SELECT COUNT(*) FROM programme_phases WHERE status = 'in_progress')"
+        "   AS phases_in_progress,"
+        " (SELECT COUNT(*) FROM programme_phase_dependencies) AS dependencies",
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
+    "waivers": SectionSpec(
+        "hire_waivers",
+        "SELECT (SELECT COUNT(*) FROM hire_waivers WHERE status = 'active')"
+        "   AS active_waivers,"
+        " (SELECT COALESCE(SUM(premium_cents), 0) FROM hire_waivers)"
+        "   AS premium_cents,"
+        " (SELECT COUNT(*) FROM waiver_claims) AS claims,"
+        " (SELECT COALESCE(SUM(offset_cents), 0) FROM waiver_claims)"
+        "   AS offset_cents",
+    ),
+    "load_checks": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM load_checks) AS checks,"
+        " (SELECT COUNT(*) FROM load_checks WHERE overall_pass = 0)"
+        "   AS failing_checks,"
+        " (SELECT COUNT(*) FROM load_checks WHERE checked_on >= ?)"
+        "   AS checks_last_90_days",
         params=lambda as_of: ((as_of - timedelta(days=89)).isoformat(),),
     ),
 }
@@ -317,3 +294,6 @@ subcontractor_depth_section = build_section(_SPECS["subcontractor_depth"])
 disposal_section = build_section(_SPECS["disposal"])
 quality_audits_section = build_section(_SPECS["quality_audits"])
 onboarding_section = build_section(_SPECS["onboarding"])
+programmes_section = build_section(_SPECS["programmes"])
+waivers_section = build_section(_SPECS["waivers"])
+load_checks_section = build_section(_SPECS["load_checks"])

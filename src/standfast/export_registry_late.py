@@ -1,4 +1,4 @@
-"""Late export entities: disposal, quality audits, onboarding.
+"""Late export entities: disposal, quality, onboarding, round 29.
 
 Split from :mod:`standfast.export_registry` at the size cap;
 the registry there merges this spec unchanged, in order.
@@ -49,5 +49,38 @@ ENTITY_SPEC_LATE: dict[str, str] = {
     ),
     "onboarding_checks": (
         "id case_id check_kind outcome detail evidence_ref checked_by checked_on created_at"
+    ),
+    "programmes": (
+        "id reference customer_id title status starts_on target_end_on "
+        "completed_on cancel_reason notes created_by created_at"
+    ),
+    "programme_phases": (
+        "id programme_id name site_id planned_start_on duration_days "
+        "planned_end_on actual_start_on actual_end_on status hire_id job_id "
+        "notes created_by created_at"
+    ),
+    "programme_phase_dependencies": "phase_id depends_on_phase_id lag_days",
+    "waiver_products": (
+        "id code name rate_bp excess_cents cap_cents aggregate_cap_cents "
+        "status notes created_by created_at"
+    ),
+    "hire_waivers": (
+        "id reference hire_id product_id rate_bp excess_cents cap_cents "
+        "aggregate_cap_cents hire_value_cents premium_cents status "
+        "attached_by attached_on cancelled_by cancelled_on cancel_reason created_at"
+    ),
+    "waiver_claims": (
+        "id reference hire_waiver_id claim_on damage_cents "
+        "excess_applied_cents offset_cents customer_pays_cents description "
+        "recorded_by created_at"
+    ),
+    "load_checks": (
+        "id reference title design_id total_load_kg leg_count "
+        "ground_bearing_kpa proposed_spreader_side_mm tie_duty_class "
+        "tie_count facade_area_m2 wind_speed_ms solidity_bp leg_load_kg "
+        "leg_load_kn required_spreader_area_m2 required_spreader_side_mm "
+        "bearing_pressure_kpa utilisation_bp bearing_pass wind_pressure_pa "
+        "wind_force_kn tie_allowable_kn required_ties tie_pass overall_pass "
+        "checked_by checked_on notes created_at"
     ),
 }

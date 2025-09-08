@@ -134,5 +134,5 @@ def test_customer_tier_report_and_metrics(db: Database, actor: str) -> None:
     metrics = collect_metrics(db, as_of=date(2026, 1, 5))
     assert metrics["pricing"]["total"] == 1
     assert metrics["pricing"]["customers_on_list"] == 1
-    assert metrics["notifications"]["active_templates"] == 35
+    assert metrics["notifications"]["active_templates"] == 38
     assert metrics["notifications"]["by_status"]["queued"] == 0

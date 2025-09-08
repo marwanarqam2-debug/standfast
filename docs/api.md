@@ -85,6 +85,14 @@ is no generic table access.
 | `disposal.list` / `disposal.get` / `disposal.report` | no | disposal lots and proceeds/gain |
 | `disposal.create` / `disposal.open` / `disposal.bid` | yes | lot lifecycle and bids |
 | `disposal.award` / `disposal.settle` | yes | segregated award; settlement |
+| `quality_audit.*` | mixed | audits, findings, corrective actions, summary |
+| `onboarding.*` | mixed | cases, checks, segregated approval, activation |
+| `programme.create` / `phase_add` / `depend` | yes | programmes, phases, dependencies |
+| `programme.list` / `get` / `critical_path` / `slippage` / `timeline` | no | plan, float and forecast reads |
+| `waiver.product_create` / `attach` / `claim` | yes | waiver products, cover, claims |
+| `waiver.list` / `get` / `income` / `exposure` | no | cover, income and exposure reads |
+| `load_check.record` | yes | run and record a load check |
+| `load_check.list` / `get` / `summary` | no | recorded checks and pass position |
 
 Mutating methods go through the same domain services as the CLI,
 so validation, credit checks, audit rows and webhook events behave

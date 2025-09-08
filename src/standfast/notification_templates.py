@@ -265,6 +265,30 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "{company_name}",
     ),
     _email(
+        "programme_phase_late",
+        "Programme {programme_reference} phase late: {phase_name}",
+        "Phase {phase_name} of programme {programme_reference} was "
+        "planned to finish {planned_end_on} and is {days_late} day(s) "
+        "late. Reschedule it, start it, or record the slippage."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "waiver_aggregate_exhausted",
+        "Waiver {waiver_reference} aggregate cover exhausted",
+        "Waiver {waiver_reference} on hire {hire_reference} has "
+        "offset {offset_total} against an aggregate cap of "
+        "{aggregate_cap}. Further damage is the customer's in full."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "load_check_failed",
+        "Load check {check_reference} failed: {title}",
+        "Load check {check_reference} ({title}) recorded on "
+        "{checked_on} did not pass. Review the bearing and tie "
+        "figures before erection. Estimating aid only -- not "
+        "structural certification.\n\n{company_name}",
+    ),
+    _email(
         "checklist_stale",
         "Checklist {checklist_reference} still in progress",
         "Checklist {checklist_reference} for hire {hire_reference} was "

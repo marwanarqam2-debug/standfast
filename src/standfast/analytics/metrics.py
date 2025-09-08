@@ -58,9 +58,11 @@ from standfast.analytics.metrics_yard import (
     disposal_section,
     disputes_section,
     fleet_section,
+    load_checks_section,
     onboarding_section,
     optimisation_section,
     portal_section,
+    programmes_section,
     quality_audits_section,
     requests_section,
     scaffold_tags_section,
@@ -68,6 +70,7 @@ from standfast.analytics.metrics_yard import (
     subcontractor_depth_section,
     testing_section,
     training_section,
+    waivers_section,
     weather_section,
 )
 from standfast.audit_analytics import audit_summary
@@ -247,13 +250,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         " (SELECT COUNT(*) FROM customers WHERE discount_basis_points > 0)"
         "   AS customers_discounted,"
         " (SELECT COUNT(*) FROM price_change_history) AS rate_changes",
-        (
-            "items",
-            "duration_discounts",
-            "customers_on_list",
-            "customers_discounted",
-            "rate_changes",
-        ),
     ),
     "notifications": SectionSpec(
         "notifications",
@@ -261,7 +257,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         "   AS active_templates,"
         " (SELECT COUNT(*) FROM customers WHERE notifications_opt_out = 1)"
         "   AS customers_opted_out",
-        ("active_templates", "customers_opted_out"),
     ),
     "labour": SectionSpec(
         "timesheets",
@@ -275,12 +270,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         " (SELECT COALESCE(SUM(e.minutes), 0) FROM timesheet_entries e"
         "   JOIN timesheets t ON t.id = e.timesheet_id"
         "   WHERE t.status IN ('approved', 'paid')) AS approved_minutes",
-        (
-            "members_with_rate",
-            "members_on_leave_today",
-            "approved_minutes",
-            "approved_cost_cents",
-        ),
         params=lambda as_of: (as_of.isoformat(), as_of.isoformat()),
     ),
     "transfers": SectionSpec(
@@ -291,7 +280,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         " FROM transfer_order_lines l"
         " JOIN transfer_orders o ON o.id = l.transfer_order_id"
         " WHERE o.status IN ('dispatched', 'part_received', 'received')",
-        ("in_transit_units", "variance_units"),
     ),
     "contracts": SectionSpec(
         "contracts",
@@ -303,12 +291,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         "   WHERE status = 'accrued') AS rebate_accrued_cents,"
         " (SELECT COALESCE(SUM(rebate_cents), 0) FROM contract_rebate_accruals"
         "   WHERE status = 'credited') AS rebate_credited_cents",
-        (
-            "expired_active",
-            "committed_min_spend_cents",
-            "rebate_accrued_cents",
-            "rebate_credited_cents",
-        ),
         params=lambda as_of: (as_of.isoformat(),),
         derive=lambda conn, row, counts: {
             "call_offs": _section(_by_status(conn, "call_off_orders"))
@@ -320,7 +302,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         " COALESCE((SELECT SUM(amount_cents) FROM depreciation_entries), 0)"
         "   AS accumulated_cents"
         " FROM assets WHERE status = 'in_service'",
-        ("cost_cents", "accumulated_cents"),
         derive=lambda conn, row, counts: {
             "book_value_cents": int(row["cost_cents"]) - int(row["accumulated_cents"])
         },
@@ -329,7 +310,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         "designs",
         "SELECT (SELECT COUNT(*) FROM quotes WHERE design_id IS NOT NULL) AS quoted,"
         " (SELECT COUNT(*) FROM hires WHERE design_id IS NOT NULL) AS hired",
-        ("quoted", "hired"),
         derive=lambda conn, row, counts: {
             "by_kind": {
                 str(kind_row["kind"]): int(kind_row["n"])
@@ -352,12 +332,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         "   WHERE status IN ('notified', 'assessed')) AS open_claimed_cents,"
         " (SELECT COALESCE(SUM(amount_settled_cents), 0) FROM insurance_claims"
         "   WHERE status IN ('settled', 'closed')) AS settled_cents",
-        (
-            "policies_in_force",
-            "kinds_lapsed",
-            "open_claimed_cents",
-            "settled_cents",
-        ),
         params=lambda as_of: (as_of.isoformat(),) * 5,
         derive=lambda conn, row, counts: {"claims_by_status": _by_status(conn, "insurance_claims")},
     ),
@@ -373,12 +347,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         "   WHERE status = 'approved') AS approved_unpaid_cents,"
         " (SELECT COALESCE(SUM(amount_cents), 0) FROM subcontractor_invoices"
         "   WHERE status = 'disputed') AS disputed_cents",
-        (
-            "insurance_not_current",
-            "open_committed_cents",
-            "approved_unpaid_cents",
-            "disputed_cents",
-        ),
         params=lambda as_of: (as_of.isoformat(),),
         derive=lambda conn, row, counts: {
             "work_orders_by_status": _by_status(conn, "subcontractor_work_orders"),
@@ -394,7 +362,6 @@ _SECTIONS: dict[str, SectionSpec] = {
         "   ELSE 0 END), 0) AS units_overdue"
         " FROM cross_hire_orders"
         " WHERE status IN ('part_received', 'received', 'part_returned')",
-        ("units_on_hand", "units_overdue"),
         params=lambda as_of: (as_of.isoformat(),),
     ),
 }
@@ -456,6 +423,9 @@ _SECTION_BUILDERS = (
     ("disposal", disposal_section),
     ("quality_audits", quality_audits_section),
     ("onboarding", onboarding_section),
+    ("programmes", programmes_section),
+    ("waivers", waivers_section),
+    ("load_checks", load_checks_section),
 )
 
 

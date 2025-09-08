@@ -49,6 +49,11 @@ from standfast.notification_round28 import (
     run_corrective_action_reminders,
     run_onboarding_reminders,
 )
+from standfast.notification_round29 import (
+    run_load_check_reminders,
+    run_programme_reminders,
+    run_waiver_reminders,
+)
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -157,6 +162,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (_AS_OF,),
     ),
     ("onboarding-reminders", "queue stale onboarding-case reminders (idempotent)", (_AS_OF,)),
+    ("programme-reminders", "queue late programme-phase reminders (idempotent)", (_AS_OF,)),
+    ("waiver-reminders", "queue exhausted-waiver reminders (idempotent)", (_AS_OF,)),
+    ("load-check-reminders", "queue failed load-check reminders (idempotent)", (_AS_OF,)),
     (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
@@ -236,6 +244,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         run_corrective_action_reminders, today_dates=("as_of",)
     ),
     ("notify", "onboarding-reminders"): bind(run_onboarding_reminders, today_dates=("as_of",)),
+    ("notify", "programme-reminders"): bind(run_programme_reminders, today_dates=("as_of",)),
+    ("notify", "waiver-reminders"): bind(run_waiver_reminders, today_dates=("as_of",)),
+    ("notify", "load-check-reminders"): bind(run_load_check_reminders, today_dates=("as_of",)),
     ("notify", "hp-reminders"): bind(run_hp_reminders, today_dates=("as_of",)),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     ("notify", "preferences"): bind(

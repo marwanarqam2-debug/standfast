@@ -264,6 +264,24 @@ KPIS: tuple[Kpi, ...] = (
         "awarded disposal proceeds not yet settled",
         "disposal.awaiting_settlement_cents",
     ),
+    _plain_kpi(
+        "active_programmes",
+        "programmes",
+        "multi-site programmes currently active",
+        "programmes.active_programmes",
+    ),
+    _plain_kpi(
+        "late_open_phases",
+        "phases",
+        "open programme phases past planned end",
+        "programmes.late_open_phases",
+    ),
+    _ratio_kpi(
+        "waiver_loss_ratio_bp",
+        "waiver claim offsets over premiums written",
+        "waivers.offset_cents",
+        "waivers.premium_cents",
+    ),
     _ratio_kpi(
         "request_sla_attainment_bp",
         "SLA-met over decided service requests",

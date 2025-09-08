@@ -31,6 +31,7 @@ from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.handover_pack import handover_pack_document
+from standfast.documents.load_check import load_check_document
 from standfast.documents.operations import (
     cross_hire_note_document,
     delivery_note_document,
@@ -40,9 +41,11 @@ from standfast.documents.operations import (
     transfer_note_document,
 )
 from standfast.documents.payslip import payslip_document
+from standfast.documents.programme import programme_document
 from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
+from standfast.documents.waiver import waiver_document
 from standfast.store import Database
 
 #: subcommand -> (id argument, builder, date keyword, help text)
@@ -138,6 +141,27 @@ _BUILDERS = (
         disposal_lot_document,
         "issued_on",
         "disposal lot catalogue and sale record",
+    ),
+    (
+        "load-check",
+        "load_check_id",
+        load_check_document,
+        "issued_on",
+        "load check report with assumptions and disclaimer",
+    ),
+    (
+        "programme",
+        "programme_id",
+        programme_document,
+        "issued_on",
+        "programme summary with phases and critical path",
+    ),
+    (
+        "waiver",
+        "waiver_id",
+        waiver_document,
+        "issued_on",
+        "damage waiver certificate with claims",
     ),
     (
         "handover-pack",

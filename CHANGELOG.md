@@ -6,6 +6,47 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.29.0] - 2023-12-27
+
+### Added
+
+- Multi-site programmes (migration 53): programmes for one
+  customer with phases across that customer's sites, phase
+  dependencies with lag days (cycles refused), an exact
+  critical-path calculation (earliest/latest starts, float,
+  slack to target; empty programmes report `null`), hire and
+  job links checked for customer/site coherence, and
+  slippage and per-site timeline reports. See
+  docs/programmes.md.
+- Damage waivers (migration 54): waiver products priced in
+  basis points of hire value with excess and per-claim and
+  aggregate caps, cover attached to a hire with terms
+  snapshotted, claims split exactly between excess, waiver
+  offset and customer, cash-basis income and exposure
+  reports, and journal derivation for premiums and offsets
+  (standard accounts 14 -> 16; the migration also widens the
+  journal system-key and source-type vocabularies). See
+  docs/waivers.md.
+- Design load checks (migration 55): leg load against ground
+  bearing with exact spreader sizing, tie duty classes and a
+  labelled wind-load estimate, recorded as snapshots with
+  their assumptions and the estimating-aid disclaimer. Tie
+  allowables are stated estimating assumptions, not taken
+  from any standard. See docs/load-checks.md.
+- Wiring: schema 52 -> 55, export entities 132 -> 139,
+  doctor checks 73 -> 77, notification templates 35 -> 38,
+  KPIs 41 -> 44, document kinds 23 -> 26, metrics sections
+  and API methods for all three subsystems.
+
+### Changed
+
+- API method registry now infers parameters from service
+  signatures (`bind_service`), notification reminder items
+  are built declaratively (`reminder_items`), metrics integer
+  fields derive from query aliases, and table-rebuild helpers
+  are shared (`schema_rebuild`, migration 50 unchanged
+  byte for byte). Registry output verified identical.
+
 ## [0.28.0] - 2023-12-26
 
 ### Added

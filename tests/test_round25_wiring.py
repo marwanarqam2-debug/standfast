@@ -50,7 +50,7 @@ def seed(db: Database, actor: str) -> None:
 def test_export_includes_round25(db: Database, actor: str) -> None:
     seed(db, actor)
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 132
+    assert len(envelope["counts"]) == 139
     assert envelope["counts"]["optimisation_runs"] == 1
     assert envelope["counts"]["optimisation_lines"] >= 1
     assert envelope["counts"]["checklist_templates"] == 1
@@ -69,7 +69,7 @@ def test_export_includes_round25(db: Database, actor: str) -> None:
 def test_doctor_round25_checks(db: Database, actor: str) -> None:
     seed(db, actor)
     report = doctor_report(db)
-    assert len(report["checks"]) == 73
+    assert len(report["checks"]) == 77
     codes = {check["name"] for check in report["checks"]}
     assert {
         "optimisation_line_arithmetic",
@@ -92,7 +92,7 @@ def test_metrics_round25_sections(db: Database, actor: str) -> None:
 def test_notifications_round25(db: Database, actor: str) -> None:
     seed(db, actor)
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 35
+    assert len(list_templates(db)) == 38
     # No company email: due packs count as skipped, never queued.
     result = run_portal_reminders(db, actor=actor, as_of=date(2027, 1, 2))
     assert result["queued"] == 0

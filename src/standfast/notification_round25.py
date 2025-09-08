@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from standfast.notification_generators import run_internal_reminders
+from standfast.notification_generators import reminder_items, run_internal_reminders
 from standfast.portal_packs import due_packs
 from standfast.store import Database, Row, fetch_all
 
@@ -18,22 +18,19 @@ STALE_CHECKLIST_DAYS = 7
 
 
 def run_portal_reminders(db: Database, *, actor: str, as_of: date) -> Row:
-    items: list[Row] = [
-        {
-            "template_code": "portal_pack_due",
-            "variables": {
-                "pack_reference": pack["reference"],
-                "pack_name": pack["name"],
-                "customer_name": pack["customer_name"],
-                "next_due_on": pack["next_due_on"],
-            },
-            "dedupe_key": f"portal:due:{pack['id']}:{pack['next_due_on']}",
-            "entity_type": "portal_pack",
-            "entity_id": int(pack["id"]),
-            "due_on": as_of.isoformat(),
-        }
-        for pack in due_packs(db, as_of=as_of)
-    ]
+    items = reminder_items(
+        due_packs(db, as_of=as_of),
+        template_code="portal_pack_due",
+        variables=(
+            ("pack_reference", "reference"),
+            ("pack_name", "name"),
+            "customer_name",
+            "next_due_on",
+        ),
+        dedupe_key=lambda row: f"portal:due:{row['id']}:{row['next_due_on']}",
+        entity_type="portal_pack",
+        due_on=lambda row: as_of.isoformat(),
+    )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
@@ -51,20 +48,17 @@ def run_checklist_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         )
     week = as_of.isocalendar()
     week_key = f"{week.year}-W{week.week:02d}"
-    items: list[Row] = [
-        {
-            "template_code": "checklist_stale",
-            "variables": {
-                "checklist_reference": row["reference"],
-                "hire_reference": row["hire_reference"],
-                "inspector": row["inspector"],
-                "started_on": row["started_on"],
-            },
-            "dedupe_key": f"checklist:stale:{row['id']}:{week_key}",
-            "entity_type": "checklist_inspection",
-            "entity_id": int(row["id"]),
-            "due_on": as_of.isoformat(),
-        }
-        for row in stale
-    ]
+    items = reminder_items(
+        stale,
+        template_code="checklist_stale",
+        variables=(
+            ("checklist_reference", "reference"),
+            "hire_reference",
+            "inspector",
+            "started_on",
+        ),
+        dedupe_key=lambda row: f"checklist:stale:{row['id']}:{week_key}",
+        entity_type="checklist_inspection",
+        due_on=lambda row: as_of.isoformat(),
+    )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
