@@ -9,6 +9,7 @@ answered, 1 negative/partial answer, 2 unusable input or environment.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import sys
@@ -27,18 +28,38 @@ DEFAULT_DB = "standfast.db"
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """The command parser, built once per environment-default pair.
+
+    Registering every command group costs a third of a second, and
+    ``main`` runs per invocation -- in the exhaustive help test that
+    was 936 rebuilds for 936 leaf commands, minutes of pure parser
+    construction. The tree only depends on the two environment
+    defaults, so it is cached on exactly those: change
+    ``STANDFAST_DB`` or ``STANDFAST_ACTOR`` and the next call builds
+    a parser with the new defaults. ``argparse`` parsers are safe to
+    reuse across ``parse_args`` calls (each call gets a fresh
+    namespace); nothing here mutates the parser after building it.
+    """
+    return _build_parser(
+        os.environ.get("STANDFAST_DB", DEFAULT_DB),
+        os.environ.get("STANDFAST_ACTOR"),
+    )
+
+
+@functools.lru_cache(maxsize=8)
+def _build_parser(db_default: str, actor_default: str | None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="standfast",
         description="Scaffolding hire and erection operations.",
     )
     parser.add_argument(
         "--db",
-        default=os.environ.get("STANDFAST_DB", DEFAULT_DB),
+        default=db_default,
         help="database path (default: %(default)s)",
     )
     parser.add_argument(
         "--actor",
-        default=os.environ.get("STANDFAST_ACTOR"),
+        default=actor_default,
         help="who is making changes; required for mutations",
     )
     parser.add_argument("--json", action="store_true", help="machine-readable JSON output")
