@@ -116,4 +116,4 @@ def test_metrics_round28_sections(db: Database, actor: str) -> None:
     assert metrics["quality_audits"]["open_findings"] == 0
     assert metrics["onboarding"]["by_status"]["open"] == 1
     assert metrics["onboarding"]["live_cases"] == 1
-    assert metrics["schema_version"] == 55
+    assert metrics["schema_version"] == 56
