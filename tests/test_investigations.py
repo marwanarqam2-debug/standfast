@@ -10,9 +10,12 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.incidents import get_incident, record_incident, set_incident_status
 from standfast.investigations import (
     add_evidence,
+    cancel_investigation,
+    conclude_investigation,
     get_investigation,
     list_investigations,
     open_investigation,
+    sign_off_investigation,
 )
 from standfast.store import Database
 
@@ -155,3 +158,114 @@ def test_list_filters_and_overdue(db: Database, actor: str) -> None:
     assert len(list_investigations(db, incident_id=incident_id)) == 1
     with pytest.raises(ValidationError):
         list_investigations(db, status="pending")
+
+
+def _evidence(db: Database, actor: str, investigation_id: int) -> None:
+    add_evidence(
+        db,
+        actor=actor,
+        investigation_id=investigation_id,
+        kind="statement",
+        description="Scaffolder statement",
+        collected_by="lee",
+        collected_on=date(2026, 12, 21),
+    )
+
+
+def test_conclude_requires_evidence_and_category(db: Database, actor: str) -> None:
+    incident_id = _incident(db, actor)
+    investigation_id = _open(db, actor, incident_id)
+    with pytest.raises(StateError) as excinfo:
+        conclude_investigation(
+            db,
+            actor="lee",
+            investigation_id=investigation_id,
+            root_cause_category="procedure",
+            root_cause_detail="Toe boards not fitted",
+            findings_summary="Lift 3 lacked toe boards",
+            concluded_on=date(2026, 12, 28),
+        )
+    assert excinfo.value.code == "investigation_no_evidence"
+    _evidence(db, actor, investigation_id)
+    with pytest.raises(ValidationError):
+        conclude_investigation(
+            db,
+            actor="lee",
+            investigation_id=investigation_id,
+            root_cause_category="bad_luck",
+            root_cause_detail="Toe boards not fitted",
+            findings_summary="Lift 3 lacked toe boards",
+            concluded_on=date(2026, 12, 28),
+        )
+    concluded = conclude_investigation(
+        db,
+        actor="lee",
+        investigation_id=investigation_id,
+        root_cause_category="procedure",
+        root_cause_detail="Toe boards not fitted",
+        findings_summary="Lift 3 lacked toe boards",
+        concluded_on=date(2026, 12, 28),
+    )
+    assert concluded["status"] == "concluded"
+    # evidence log is closed once concluded
+    with pytest.raises(StateError):
+        _evidence(db, actor, investigation_id)
+
+
+def test_signoff_segregated_and_writes_root_cause(db: Database, actor: str) -> None:
+    incident_id = _incident(db, actor)
+    investigation_id = _open(db, actor, incident_id)
+    _evidence(db, actor, investigation_id)
+    conclude_investigation(
+        db,
+        actor="lee",
+        investigation_id=investigation_id,
+        root_cause_category="procedure",
+        root_cause_detail="Toe boards not fitted",
+        findings_summary="Lift 3 lacked toe boards",
+        concluded_on=date(2026, 12, 28),
+    )
+    with pytest.raises(ConflictError) as excinfo:
+        sign_off_investigation(
+            db, actor="lee", investigation_id=investigation_id, signed_off_on=date(2026, 12, 29)
+        )
+    assert excinfo.value.code == "investigation_signoff_segregation"
+    signed = sign_off_investigation(
+        db, actor="pat", investigation_id=investigation_id, signed_off_on=date(2026, 12, 29)
+    )
+    assert signed["status"] == "signed_off"
+    incident = get_incident(db, incident_id)
+    assert incident["root_cause"] == "procedure: Toe boards not fitted"
+    # incident can now close through its normal gate
+    closed = set_incident_status(
+        db,
+        actor=actor,
+        incident_id=incident_id,
+        status="closed",
+        root_cause=str(incident["root_cause"]),
+        closed_on=date(2026, 12, 30),
+    )
+    assert closed["status"] == "closed"
+
+
+def test_cancel_frees_incident_for_new_investigation(db: Database, actor: str) -> None:
+    incident_id = _incident(db, actor)
+    investigation_id = _open(db, actor, incident_id)
+    cancelled = cancel_investigation(
+        db,
+        actor=actor,
+        investigation_id=investigation_id,
+        reason="Lead investigator reassigned",
+        cancelled_on=date(2026, 12, 22),
+    )
+    assert cancelled["status"] == "cancelled"
+    replacement = _open(db, actor, incident_id)
+    assert replacement != investigation_id
+    with pytest.raises(StateError):
+        cancel_investigation(
+            db,
+            actor=actor,
+            investigation_id=investigation_id,
+            reason="Again",
+            cancelled_on=date(2026, 12, 23),
+        )

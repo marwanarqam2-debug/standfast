@@ -36,6 +36,7 @@ from standfast.validate import (
     require_actor,
     require_choice,
     require_date_not_before,
+    require_segregated,
     require_status,
     require_text,
 )
@@ -279,3 +280,201 @@ def add_evidence(
             f"evidence {evidence_id} does not exist",
             code="evidence_not_found",
         )
+
+
+def conclude_investigation(
+    db: Database,
+    *,
+    actor: str,
+    investigation_id: int,
+    root_cause_category: str,
+    root_cause_detail: str,
+    findings_summary: str,
+    concluded_on: date,
+) -> Row:
+    """Record findings and root cause; evidence must exist first."""
+    actor = require_actor(actor)
+    clean_category = require_choice(
+        root_cause_category, ROOT_CAUSE_CATEGORIES, field="root cause category"
+    )
+    clean_detail = require_text(root_cause_detail, field="root cause detail", max_length=1000)
+    clean_findings = require_text(findings_summary, field="findings summary", max_length=2000)
+    with db.transaction() as conn:
+        investigation = investigation_row(conn, investigation_id)
+        require_status(
+            investigation,
+            ("open",),
+            f"investigation {investigation['reference']} is"
+            f" {investigation['status']} and cannot be concluded",
+            code="investigation_not_open",
+        )
+        if int(investigation["evidence_count"]) == 0:
+            raise StateError(
+                f"investigation {investigation['reference']} has no evidence;"
+                " conclusions need an evidence log behind them",
+                code="investigation_no_evidence",
+            )
+        require_date_not_before(
+            concluded_on,
+            investigation["opened_on"],
+            f"concluded {concluded_on.isoformat()} before opened {investigation['opened_on']}",
+            code="investigation_concluded_before_opened",
+        )
+        conn.execute(
+            "UPDATE incident_investigations SET status = 'concluded',"
+            " root_cause_category = ?, root_cause_detail = ?,"
+            " findings_summary = ?, concluded_by = ?, concluded_on = ?"
+            " WHERE id = ?",
+            (
+                clean_category,
+                clean_detail,
+                clean_findings,
+                actor,
+                concluded_on.isoformat(),
+                investigation_id,
+            ),
+        )
+        db.audit(
+            conn,
+            actor,
+            "investigation.conclude",
+            "incident_investigation",
+            investigation_id,
+            {
+                "reference": investigation["reference"],
+                "root_cause_category": clean_category,
+                "evidence_count": int(investigation["evidence_count"]),
+            },
+        )
+        return investigation_row(conn, investigation_id)
+
+
+def sign_off_investigation(
+    db: Database,
+    *,
+    actor: str,
+    investigation_id: int,
+    signed_off_on: date,
+    signoff_notes: str | None = None,
+) -> Row:
+    """Segregated sign-off; undecided recommendations block it.
+
+    The signer is neither the lead investigator nor whoever
+    concluded. On sign-off the incident gains the root cause if
+    it has none yet (never overwritten), so it can close through
+    its normal gate.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        investigation = investigation_row(conn, investigation_id)
+        require_status(
+            investigation,
+            ("concluded",),
+            f"investigation {investigation['reference']} is"
+            f" {investigation['status']}; only a concluded investigation"
+            " can be signed off",
+            code="investigation_not_concluded",
+        )
+        require_segregated(
+            actor,
+            investigation["lead_investigator"],
+            "the lead investigator cannot sign off their own investigation",
+            code="investigation_signoff_segregation",
+        )
+        require_segregated(
+            actor,
+            investigation["concluded_by"],
+            "whoever concluded the investigation cannot sign it off",
+            code="investigation_signoff_segregation",
+        )
+        if int(investigation["open_recommendation_count"]) > 0:
+            raise StateError(
+                f"investigation {investigation['reference']} still has"
+                f" {investigation['open_recommendation_count']} undecided"
+                " recommendation(s); action or reject each before sign-off",
+                code="investigation_open_recommendations",
+            )
+        require_date_not_before(
+            signed_off_on,
+            investigation["concluded_on"],
+            f"signed off {signed_off_on.isoformat()} before concluded"
+            f" {investigation['concluded_on']}",
+            code="investigation_signoff_before_concluded",
+        )
+        conn.execute(
+            "UPDATE incident_investigations SET status = 'signed_off',"
+            " signed_off_by = ?, signed_off_on = ?, signoff_notes = ?"
+            " WHERE id = ?",
+            (
+                actor,
+                signed_off_on.isoformat(),
+                optional_text(signoff_notes, field="signoff notes"),
+                investigation_id,
+            ),
+        )
+        incident = incident_row(conn, int(investigation["incident_id"]))
+        root_cause_written = False
+        if not incident["root_cause"]:
+            conn.execute(
+                "UPDATE incidents SET root_cause = ? WHERE id = ?",
+                (
+                    f"{investigation['root_cause_category']}: {investigation['root_cause_detail']}",
+                    int(investigation["incident_id"]),
+                ),
+            )
+            root_cause_written = True
+        db.audit(
+            conn,
+            actor,
+            "investigation.sign_off",
+            "incident_investigation",
+            investigation_id,
+            {
+                "reference": investigation["reference"],
+                "incident_reference": investigation["incident_reference"],
+                "incident_root_cause_written": root_cause_written,
+            },
+        )
+        return investigation_row(conn, investigation_id)
+
+
+def cancel_investigation(
+    db: Database,
+    *,
+    actor: str,
+    investigation_id: int,
+    reason: str,
+    cancelled_on: date,
+) -> Row:
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="cancel reason")
+    with db.transaction() as conn:
+        investigation = investigation_row(conn, investigation_id)
+        require_status(
+            investigation,
+            LIVE_STATUSES,
+            f"investigation {investigation['reference']} is"
+            f" {investigation['status']} and cannot be cancelled",
+            code="investigation_not_live",
+        )
+        require_date_not_before(
+            cancelled_on,
+            investigation["opened_on"],
+            f"cancelled {cancelled_on.isoformat()} before opened {investigation['opened_on']}",
+            code="investigation_cancelled_before_opened",
+        )
+        conn.execute(
+            "UPDATE incident_investigations SET status = 'cancelled',"
+            " cancelled_by = ?, cancelled_on = ?, cancel_reason = ?"
+            " WHERE id = ?",
+            (actor, cancelled_on.isoformat(), clean_reason, investigation_id),
+        )
+        db.audit(
+            conn,
+            actor,
+            "investigation.cancel",
+            "incident_investigation",
+            investigation_id,
+            {"reference": investigation["reference"], "reason": clean_reason},
+        )
+        return investigation_row(conn, investigation_id)
