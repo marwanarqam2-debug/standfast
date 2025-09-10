@@ -35,6 +35,7 @@ _TABLES = frozenset(
         "hires",
         "hp_agreements",
         "incidents",
+        "incident_investigations",
         "insurance_claims",
         "insurance_policies",
         "intake_batches",
