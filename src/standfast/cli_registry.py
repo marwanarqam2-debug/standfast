@@ -38,6 +38,7 @@ from standfast import (
     cli_incidents,
     cli_insurance,
     cli_intake,
+    cli_investigations,
     cli_invoicing,
     cli_journal,
     cli_kits,
@@ -147,5 +148,6 @@ CLI_MODULES = (
     cli_programmes,
     cli_waivers,
     cli_loads,
+    cli_investigations,
     cli_api,
 )
