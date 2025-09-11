@@ -10,11 +10,15 @@ from standfast.errors import ConflictError, NotFoundError, StateError, Validatio
 from standfast.incidents import get_incident, record_incident, set_incident_status
 from standfast.investigations import (
     add_evidence,
+    add_recommendation,
     cancel_investigation,
     conclude_investigation,
+    convert_recommendation,
     get_investigation,
     list_investigations,
+    list_recommendations,
     open_investigation,
+    reject_recommendation,
     sign_off_investigation,
 )
 from standfast.store import Database
@@ -269,3 +273,100 @@ def test_cancel_frees_incident_for_new_investigation(db: Database, actor: str) -
             reason="Again",
             cancelled_on=date(2026, 12, 23),
         )
+
+
+def test_recommendations_become_corrective_actions(db: Database, actor: str) -> None:
+    incident_id = _incident(db, actor)
+    investigation_id = _open(db, actor, incident_id)
+    recommendation = add_recommendation(
+        db,
+        actor="lee",
+        investigation_id=investigation_id,
+        description="Fit toe boards on every lift before access",
+        owner="pat",
+        due_on=date(2027, 1, 10),
+        priority="high",
+    )
+    assert recommendation["status"] == "open"
+    converted = convert_recommendation(
+        db, actor="lee", recommendation_id=int(recommendation["id"]), actioned_on=date(2026, 12, 28)
+    )
+    assert converted["status"] == "actioned"
+    assert converted["corrective_action_status"] == "open"
+    incident = get_incident(db, incident_id)
+    assert len(incident["actions"]) == 1
+    assert incident["actions"][0]["owner"] == "pat"
+    with pytest.raises(StateError):
+        convert_recommendation(
+            db,
+            actor="lee",
+            recommendation_id=int(recommendation["id"]),
+            actioned_on=date(2026, 12, 29),
+        )
+
+
+def test_signoff_blocked_by_undecided_recommendation(db: Database, actor: str) -> None:
+    incident_id = _incident(db, actor)
+    investigation_id = _open(db, actor, incident_id)
+    _evidence(db, actor, investigation_id)
+    recommendation = add_recommendation(
+        db,
+        actor="lee",
+        investigation_id=investigation_id,
+        description="Toolbox talk on toe boards",
+        owner="pat",
+        due_on=date(2027, 1, 10),
+    )
+    conclude_investigation(
+        db,
+        actor="lee",
+        investigation_id=investigation_id,
+        root_cause_category="training",
+        root_cause_detail="Crew not briefed",
+        findings_summary="No toolbox talk record",
+        concluded_on=date(2026, 12, 28),
+    )
+    with pytest.raises(StateError) as excinfo:
+        sign_off_investigation(
+            db, actor="pat", investigation_id=investigation_id, signed_off_on=date(2026, 12, 29)
+        )
+    assert excinfo.value.code == "investigation_open_recommendations"
+    rejected = reject_recommendation(
+        db,
+        actor="pat",
+        recommendation_id=int(recommendation["id"]),
+        reason="Covered by existing weekly talk",
+        rejected_on=date(2026, 12, 29),
+    )
+    assert rejected["status"] == "rejected"
+    signed = sign_off_investigation(
+        db, actor="pat", investigation_id=investigation_id, signed_off_on=date(2026, 12, 30)
+    )
+    assert signed["status"] == "signed_off"
+    assert list_recommendations(db, status="rejected")[0]["reject_reason"]
+
+
+def test_recommendation_refusals(db: Database, actor: str) -> None:
+    incident_id = _incident(db, actor)
+    investigation_id = _open(db, actor, incident_id)
+    with pytest.raises(ValidationError):
+        add_recommendation(
+            db,
+            actor="lee",
+            investigation_id=investigation_id,
+            description="Too early",
+            owner="pat",
+            due_on=date(2026, 12, 19),
+        )
+    with pytest.raises(ValidationError):
+        add_recommendation(
+            db,
+            actor="lee",
+            investigation_id=investigation_id,
+            description="Bad priority",
+            owner="pat",
+            due_on=date(2027, 1, 10),
+            priority="urgent",
+        )
+    rows = list_recommendations(db, as_of=date(2027, 2, 1))
+    assert rows == []
