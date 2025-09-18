@@ -24,6 +24,12 @@ from standfast.cli_args import (
     int_arg,
     text_arg,
 )
+from standfast.hire_profitability import (
+    customer_profitability,
+    hire_profitability,
+    loss_making_hires,
+    margin_distribution,
+)
 from standfast.job_costing import hire_costing, job_costing, margin_report, set_cost_estimate
 
 _CATEGORIES = [*REVENUE_CATEGORIES, *COST_CATEGORIES]
@@ -99,6 +105,30 @@ _COSTING_COMMANDS: tuple[CommandSpec, ...] = (
     ),
     ("hire", "estimated vs actual cost and margin for a hire", (id_arg("hire_id"),)),
     ("job", "estimated vs actual cost for a job", (id_arg("job_id"),)),
+    (
+        "profitability",
+        "full cost stack and margin for a hire",
+        (id_arg("hire_id"),),
+    ),
+    (
+        "margin-distribution",
+        "margin bp distribution over hires by start date",
+        (("--date-from", {"help": "ISO date"}), ("--date-to", {"help": "ISO date"})),
+    ),
+    (
+        "loss-making",
+        "loss-making hires worst first, largest element named",
+        (
+            int_arg("--limit", default=50),
+            ("--date-from", {"help": "ISO date"}),
+            ("--date-to", {"help": "ISO date"}),
+        ),
+    ),
+    (
+        "customer-profitability",
+        "per-customer hire profitability roll-up",
+        (("--date-from", {"help": "ISO date"}), ("--date-to", {"help": "ISO date"})),
+    ),
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
@@ -114,6 +144,25 @@ _REPORTS: tuple[CommandSpec, ...] = (
         (id_arg("budget_id"),),
     ),
     ("costing-margin", "hire margins, worst first", (int_arg("--limit", default=50),)),
+    (
+        "margin-distribution",
+        "margin bp distribution over hires by start date",
+        (("--date-from", {"help": "ISO date"}), ("--date-to", {"help": "ISO date"})),
+    ),
+    (
+        "loss-making-hires",
+        "loss-making hires worst first, largest element named",
+        (
+            int_arg("--limit", default=50),
+            ("--date-from", {"help": "ISO date"}),
+            ("--date-to", {"help": "ISO date"}),
+        ),
+    ),
+    (
+        "customer-profitability",
+        "per-customer hire profitability roll-up",
+        (("--date-from", {"help": "ISO date"}), ("--date-to", {"help": "ISO date"})),
+    ),
 )
 
 
@@ -142,10 +191,21 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("costing", "hire"): bind(hire_costing),
     ("costing", "job"): bind(job_costing),
+    ("costing", "profitability"): bind(hire_profitability),
+    ("costing", "margin-distribution"): bind(margin_distribution, dates=("date_from", "date_to")),
+    ("costing", "loss-making"): bind(loss_making_hires, dates=("date_from", "date_to")),
+    ("costing", "customer-profitability"): bind(
+        customer_profitability, dates=("date_from", "date_to")
+    ),
     ("report", "budget-variance"): bind(variance_report),
     ("report", "budget-forecast"): bind(forecast_report, today_dates=("as_of",)),
     ("report", "budget-allocations"): bind(allocation_report),
     ("report", "costing-margin"): bind(margin_report),
+    ("report", "margin-distribution"): bind(margin_distribution, dates=("date_from", "date_to")),
+    ("report", "loss-making-hires"): bind(loss_making_hires, dates=("date_from", "date_to")),
+    ("report", "customer-profitability"): bind(
+        customer_profitability, dates=("date_from", "date_to")
+    ),
 }
 
 
