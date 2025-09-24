@@ -8,7 +8,7 @@ from standfast.store import Database
 
 def test_round29_entities_export(db: Database, actor: str) -> None:
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 139
+    assert len(envelope["counts"]) == 142
     for entity in (
         "programmes",
         "programme_phases",
