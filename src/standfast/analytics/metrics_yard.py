@@ -1,7 +1,7 @@
 """Metrics sections for testing, fleet, requests, training, simulation,
 optimisation, checklists, portal packs, tags, capacity, disputes,
 weather, subcontractor depth, disposal, quality audits,
-onboarding, programmes, waivers and load checks.
+onboarding, programmes, waivers, load checks and investigations.
 
 Split from :mod:`standfast.analytics.metrics_operations` at the
 yard-operations seam so neither module grows past the size cap;
@@ -267,6 +267,23 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COALESCE(SUM(offset_cents), 0) FROM waiver_claims)"
         "   AS offset_cents",
     ),
+    "investigations": SectionSpec(
+        "incident_investigations",
+        "SELECT (SELECT COUNT(*) FROM incident_investigations"
+        "   WHERE status IN ('open', 'concluded')) AS live_investigations,"
+        " (SELECT COUNT(*) FROM incident_investigations"
+        "   WHERE status IN ('open', 'concluded') AND due_on < ?)"
+        "   AS overdue_investigations,"
+        " (SELECT COUNT(*) FROM incident_investigations"
+        "   WHERE status = 'signed_off') AS signed_off,"
+        " (SELECT COUNT(*) FROM incident_investigations"
+        "   WHERE status IN ('concluded', 'signed_off'))"
+        "   AS concluded_or_signed_off,"
+        " (SELECT COUNT(*) FROM investigation_recommendations"
+        "   WHERE status = 'open') AS open_recommendations,"
+        " (SELECT COUNT(*) FROM investigation_evidence) AS evidence_items",
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
     "load_checks": SectionSpec(
         None,
         "SELECT (SELECT COUNT(*) FROM load_checks) AS checks,"
@@ -297,3 +314,4 @@ onboarding_section = build_section(_SPECS["onboarding"])
 programmes_section = build_section(_SPECS["programmes"])
 waivers_section = build_section(_SPECS["waivers"])
 load_checks_section = build_section(_SPECS["load_checks"])
+investigations_section = build_section(_SPECS["investigations"])

@@ -16,7 +16,7 @@ DAY = date(2026, 12, 25)
 
 
 def test_round23_kpis_capture(db: Database, actor: str) -> None:
-    assert len(KPI_KEYS) == 44
+    assert len(KPI_KEYS) == 46
     create_component(
         db,
         actor=actor,

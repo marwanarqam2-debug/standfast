@@ -282,6 +282,18 @@ KPIS: tuple[Kpi, ...] = (
         "waivers.offset_cents",
         "waivers.premium_cents",
     ),
+    _plain_kpi(
+        "overdue_investigations",
+        "investigations",
+        "live incident investigations past their due date",
+        "investigations.overdue_investigations",
+    ),
+    _ratio_kpi(
+        "investigation_signoff_rate_bp",
+        "signed-off over concluded-or-signed-off investigations",
+        "investigations.signed_off",
+        "investigations.concluded_or_signed_off",
+    ),
     _ratio_kpi(
         "request_sla_attainment_bp",
         "SLA-met over decided service requests",

@@ -58,6 +58,7 @@ from standfast.analytics.metrics_yard import (
     disposal_section,
     disputes_section,
     fleet_section,
+    investigations_section,
     load_checks_section,
     onboarding_section,
     optimisation_section,
@@ -426,6 +427,7 @@ _SECTION_BUILDERS = (
     ("programmes", programmes_section),
     ("waivers", waivers_section),
     ("load_checks", load_checks_section),
+    ("investigations", investigations_section),
 )
 
 
