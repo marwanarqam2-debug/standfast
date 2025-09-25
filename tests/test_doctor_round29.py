@@ -1,4 +1,4 @@
-"""Doctor checks for programmes, waivers and load checks (77)."""
+"""Doctor checks for programmes, waivers and load checks (80)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from standfast.store import Database
 
 def test_doctor_round29_checks_present_and_green(db: Database) -> None:
     report = doctor_report(db)
-    assert len(report["checks"]) == 77
+    assert len(report["checks"]) == 80
     names = {check["name"] for check in report["checks"]}
     assert {
         "programme_phase_coherence",
