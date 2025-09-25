@@ -289,6 +289,23 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "structural certification.\n\n{company_name}",
     ),
     _email(
+        "investigation_overdue",
+        "Investigation {investigation_reference} overdue: {title}",
+        "Investigation {investigation_reference} ({title}) into incident "
+        "{incident_reference}, led by {lead_investigator}, was due "
+        "{due_on} and is {days_overdue} day(s) overdue. Conclude it, "
+        "sign it off, or record why it slips.\n\n{company_name}",
+    ),
+    _email(
+        "recommendation_undecided",
+        "Recommendation undecided: investigation {investigation_reference}",
+        "A {priority} recommendation from investigation "
+        "{investigation_reference} owned by {owner} was due {due_on} "
+        "and is {days_overdue} day(s) overdue: {description}. Action "
+        "it into a corrective action or reject it with a reason."
+        "\n\n{company_name}",
+    ),
+    _email(
         "checklist_stale",
         "Checklist {checklist_reference} still in progress",
         "Checklist {checklist_reference} for hire {hire_reference} was "
