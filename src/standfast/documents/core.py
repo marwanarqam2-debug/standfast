@@ -57,6 +57,7 @@ DOCUMENT_KINDS = (
     "load_check",
     "programme",
     "waiver",
+    "investigation",
 )
 
 _NUMBER_PREFIX = {
@@ -86,6 +87,7 @@ _NUMBER_PREFIX = {
     "load_check": "LOADDOC",
     "programme": "PRGDOC",
     "waiver": "WVRDOC",
+    "investigation": "INVGDOC",
 }
 
 FORMATS = ("text", "html", "json")

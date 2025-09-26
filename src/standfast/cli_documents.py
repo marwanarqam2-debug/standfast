@@ -31,6 +31,7 @@ from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.handover_pack import handover_pack_document
+from standfast.documents.investigation import investigation_document
 from standfast.documents.load_check import load_check_document
 from standfast.documents.operations import (
     cross_hire_note_document,
@@ -162,6 +163,13 @@ _BUILDERS = (
         waiver_document,
         "issued_on",
         "damage waiver certificate with claims",
+    ),
+    (
+        "investigation",
+        "investigation_id",
+        investigation_document,
+        "issued_on",
+        "investigation report with evidence and recommendations",
     ),
     (
         "handover-pack",
