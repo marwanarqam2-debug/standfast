@@ -14,6 +14,7 @@ from standfast.api_methods_round26 import ROUND26_METHODS
 from standfast.api_methods_round27 import ROUND27_METHODS
 from standfast.api_methods_round28 import ROUND28_METHODS
 from standfast.api_methods_round29 import ROUND29_METHODS
+from standfast.api_methods_round30 import ROUND30_METHODS
 from standfast.api_params import MethodTable, bind_service
 from standfast.audit_analytics import (
     actor_activity,
@@ -99,4 +100,5 @@ METHODS: MethodTable = {
     **ROUND27_METHODS,
     **ROUND28_METHODS,
     **ROUND29_METHODS,
+    **ROUND30_METHODS,
 }
