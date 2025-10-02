@@ -2,44 +2,50 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.board import day_board, week_board
-from standfast.cli_args import Handler, bind, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, bind, cli_module, int_arg
 from standfast.planner import find_slot, suggest_crews
 
 _KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
+_DATE = {"required": True, "help": "ISO YYYY-MM-DD"}
 
+_PLANNER_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "slot",
+        "earliest workable window, or why none",
+        (
+            ("--kind", {"required": True, "choices": _KINDS}),
+            int_arg("--duration-minutes", required=True),
+            ("--from", {"dest": "window_from", **_DATE}),
+            ("--to", {"dest": "window_to", **_DATE}),
+            int_arg("--crew-id"),
+            int_arg("--crew-size", default=1),
+            int_arg("--vehicle-id"),
+            ("--day-start", {"default": "07:00", "help": "HH:MM"}),
+            ("--day-end", {"default": "17:00", "help": "HH:MM"}),
+        ),
+    ),
+    (
+        "suggest-crews",
+        "crews that could take a job then",
+        (
+            ("--kind", {"required": True, "choices": _KINDS}),
+            ("--date", _DATE),
+            ("--start", {"required": True, "help": "HH:MM"}),
+            ("--end", {"required": True, "help": "HH:MM"}),
+            int_arg("--min-members", default=1),
+        ),
+    ),
+)
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    planner = sub.add_parser(
-        "planner", help="find slots and crews that pass every diary check"
-    ).add_subparsers(dest="subcommand", required=True)
-    slot = planner.add_parser("slot", help="earliest workable window, or why none")
-    slot.add_argument("--kind", required=True, choices=_KINDS)
-    slot.add_argument("--duration-minutes", type=int, required=True)
-    slot.add_argument("--from", dest="window_from", required=True, help="ISO YYYY-MM-DD")
-    slot.add_argument("--to", dest="window_to", required=True, help="ISO YYYY-MM-DD")
-    slot.add_argument("--crew-id", type=int)
-    slot.add_argument("--crew-size", type=int, default=1)
-    slot.add_argument("--vehicle-id", type=int)
-    slot.add_argument("--day-start", default="07:00", help="HH:MM")
-    slot.add_argument("--day-end", default="17:00", help="HH:MM")
-    suggest = planner.add_parser("suggest-crews", help="crews that could take a job then")
-    suggest.add_argument("--kind", required=True, choices=_KINDS)
-    suggest.add_argument("--date", required=True, help="ISO YYYY-MM-DD")
-    suggest.add_argument("--start", required=True, help="HH:MM")
-    suggest.add_argument("--end", required=True, help="HH:MM")
-    suggest.add_argument("--min-members", type=int, default=1)
-
-    board = sub.add_parser("board", help="day and week boards").add_subparsers(
-        dest="subcommand", required=True
-    )
-    day = board.add_parser("day", help="one date: jobs, deliveries, due items, away")
-    day.add_argument("--date", help="ISO YYYY-MM-DD (default: today)")
-    week = board.add_parser("week", help="seven day boards from a Monday")
-    week.add_argument("--week-start", required=True, help="Monday, ISO YYYY-MM-DD")
-
+_BOARD_COMMANDS: tuple[CommandSpec, ...] = (
+    ("day", "one date: jobs, deliveries, due items, away", (("--date", {"help": "ISO date"}),)),
+    (
+        "week",
+        "seven day boards from a Monday",
+        (("--week-start", {"required": True, "help": "Monday, ISO date"}),),
+    ),
+)
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("planner", "slot"): bind(find_slot, required_dates=("window_from", "window_to")),
@@ -52,4 +58,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("board", "week"): bind(week_board, required_dates=("week_start",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(
+        ("planner", "find slots and crews that pass every diary check", _PLANNER_COMMANDS),
+        ("board", "day and week boards", _BOARD_COMMANDS),
+    ),
+    reports=(),
+    handlers=_HANDLERS,
+)

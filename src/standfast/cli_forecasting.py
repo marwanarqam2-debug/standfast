@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from standfast.cli_args import Handler, bind, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, as_of_arg, bind, cli_module, int_arg
 from standfast.forecast_reports import (
     backtest,
     forecast_summary,
@@ -13,43 +11,42 @@ from standfast.forecast_reports import (
 )
 from standfast.forecasting import demand_history, forecast_component
 
+_HORIZON = (
+    as_of_arg(),
+    int_arg("--horizon-weeks", default=8),
+    int_arg("--history-weeks", default=26),
+    int_arg("--window-weeks", default=8),
+)
 
-def _horizon_args(cmd: argparse.ArgumentParser) -> None:
-    cmd.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    cmd.add_argument("--horizon-weeks", type=int, default=8)
-    cmd.add_argument("--history-weeks", type=int, default=26)
-    cmd.add_argument("--window-weeks", type=int, default=8)
+_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "history",
+        "weekly units-out history for a component",
+        (("sku", {}), as_of_arg(), int_arg("--weeks", default=26)),
+    ),
+    ("component", "forecast units-out for a component", (("sku", {}), *_HORIZON)),
+    (
+        "backtest",
+        "holdout accuracy for a component",
+        (
+            ("sku", {}),
+            as_of_arg(),
+            int_arg("--holdout-weeks", default=8),
+            int_arg("--history-weeks", default=34),
+            int_arg("--window-weeks", default=8),
+        ),
+    ),
+)
 
-
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    forecast = sub.add_parser("forecast", help="demand forecasting").add_subparsers(
-        dest="subcommand", required=True
-    )
-    history = forecast.add_parser("history", help="weekly units-out history for a component")
-    history.add_argument("sku")
-    history.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    history.add_argument("--weeks", type=int, default=26)
-    component = forecast.add_parser("component", help="forecast units-out for a component")
-    component.add_argument("sku")
-    _horizon_args(component)
-    back = forecast.add_parser("backtest", help="holdout accuracy for a component")
-    back.add_argument("sku")
-    back.add_argument("--as-of", help="ISO YYYY-MM-DD (default: today)")
-    back.add_argument("--holdout-weeks", type=int, default=8)
-    back.add_argument("--history-weeks", type=int, default=34)
-    back.add_argument("--window-weeks", type=int, default=8)
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    risk = report.add_parser("stock-out-risk", help="forecast peak vs fleet, by component")
-    _horizon_args(risk)
-    summary = report.add_parser("forecast-summary", help="catalogue forecast by category")
-    _horizon_args(summary)
-    purchases = report.add_parser(
-        "purchase-recommendations", help="sized orders where forecast or reorder point bites"
-    )
-    _horizon_args(purchases)
-
+_REPORTS: tuple[CommandSpec, ...] = (
+    ("stock-out-risk", "forecast peak vs fleet, by component", _HORIZON),
+    ("forecast-summary", "catalogue forecast by category", _HORIZON),
+    (
+        "purchase-recommendations",
+        "sized orders where forecast or reorder point bites",
+        _HORIZON,
+    ),
+)
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("forecast", "history"): bind(demand_history, today_dates=("as_of",)),
@@ -69,4 +66,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         purchase_recommendations, today_dates=("as_of",), rename={"window": "window_weeks"}
     ),
 }
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(("forecast", "demand forecasting", _COMMANDS),),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)
