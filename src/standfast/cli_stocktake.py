@@ -8,11 +8,9 @@ run by different people with different actor names.
 
 from __future__ import annotations
 
-import argparse
-from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED
+from standfast.cli_args import CommandSpec, Handler, bind, cli_module, id_arg, int_arg, text_arg
 from standfast.money import parse_money
 from standfast.stocktake import (
     STOCKTAKE_STATUSES,
@@ -29,118 +27,80 @@ from standfast.stocktake_lifecycle import (
     record_recount,
     submit_stocktake,
 )
-from standfast.store import Database
 from standfast.yard_stock import CONDITION_POOLS
 
+_ID = id_arg("stocktake_id")
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    stocktake = sub.add_parser(
-        "stocktake", help="count yard stock against the system"
-    ).add_subparsers(dest="subcommand", required=True)
-    create = stocktake.add_parser(
-        "create", help="open a stocktake (one location, one yard, or every yard)"
-    )
-    create.add_argument("--yard-id", type=int, help="count a whole yard")
-    create.add_argument("--location-id", type=int, help="count one location")
-    create.add_argument(
-        "--blind", action="store_true", help="hide expected quantities on the count sheet"
-    )
-    create.add_argument(
-        "--recount-threshold-units",
-        type=int,
-        default=10,
-        help="variance units at or beyond which a recount is required (0 = any variance)",
-    )
-    create.add_argument(
-        "--recount-threshold-value",
-        help="variance value at replacement cost that requires a recount, e.g. 250.00",
-    )
-    create.add_argument("--notes")
-    listing = stocktake.add_parser("list", help="list stocktakes")
-    listing.add_argument("--status", choices=list(STOCKTAKE_STATUSES))
-    show = stocktake.add_parser("show", help="one stocktake with lines and variances")
-    show.add_argument("stocktake_id", type=int)
-    sheet = stocktake.add_parser("sheet", help="the count sheet (blind counts hide expected)")
-    sheet.add_argument("stocktake_id", type=int)
-    count = stocktake.add_parser("count", help="record a counted quantity (actor = counter)")
-    count.add_argument("stocktake_id", type=int)
-    count.add_argument("--sku", required=True)
-    count.add_argument("--location-id", type=int, required=True)
-    count.add_argument("--quantity", type=int, required=True)
-    count.add_argument("--pool", choices=list(CONDITION_POOLS), default="serviceable")
-    submit = stocktake.add_parser(
-        "submit", help="submit for review; large variances flag for recount"
-    )
-    submit.add_argument("stocktake_id", type=int)
-    recounts = stocktake.add_parser("recounts", help="lines awaiting a recount")
-    recounts.add_argument("stocktake_id", type=int)
-    recount = stocktake.add_parser("recount", help="recount one flagged line (second counter)")
-    recount.add_argument("stocktake_id", type=int)
-    recount.add_argument("line_id", type=int)
-    recount.add_argument("--quantity", type=int, required=True)
-    variance = stocktake.add_parser("variance", help="variance report valued at replacement cost")
-    variance.add_argument("stocktake_id", type=int)
-    approve = stocktake.add_parser(
-        "approve", help="approve and apply adjustments (approver must not have counted)"
-    )
-    approve.add_argument("stocktake_id", type=int)
-    cancel = stocktake.add_parser("cancel", help="cancel a live stocktake with a reason")
-    cancel.add_argument("stocktake_id", type=int)
-    cancel.add_argument("--reason", required=True)
+_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "create",
+        "open a stocktake (one location, one yard, or every yard)",
+        (
+            int_arg("--yard-id"),
+            int_arg("--location-id"),
+            ("--blind", {"action": "store_true", "help": "hide expected quantities"}),
+            int_arg("--recount-threshold-units", default=10),
+            ("--recount-threshold-value", {"help": "variance value, e.g. 250.00"}),
+            text_arg("--notes"),
+        ),
+    ),
+    ("list", "list stocktakes", (("--status", {"choices": list(STOCKTAKE_STATUSES)}),)),
+    ("show", "one stocktake with lines and variances", (_ID,)),
+    ("sheet", "the count sheet (blind counts hide expected)", (_ID,)),
+    (
+        "count",
+        "record a counted quantity (actor = counter)",
+        (
+            _ID,
+            text_arg("--sku", required=True),
+            int_arg("--location-id", required=True),
+            int_arg("--quantity", required=True),
+            ("--pool", {"choices": list(CONDITION_POOLS), "default": "serviceable"}),
+        ),
+    ),
+    ("submit", "submit for review; large variances flag for recount", (_ID,)),
+    ("recounts", "lines awaiting a recount", (_ID,)),
+    (
+        "recount",
+        "recount one flagged line (second counter)",
+        (_ID, id_arg("line_id"), int_arg("--quantity", required=True)),
+    ),
+    ("variance", "variance report valued at replacement cost", (_ID,)),
+    ("approve", "approve and apply adjustments (approver must not have counted)", (_ID,)),
+    (
+        "cancel",
+        "cancel a live stocktake with a reason",
+        (_ID, text_arg("--reason", required=True)),
+    ),
+)
 
 
-def dispatch(db: Database, args: argparse.Namespace, actor: Callable[[Any], str]) -> Any:
-    if args.command != "stocktake":
-        return NOT_HANDLED
-    if args.subcommand == "create":
-        return create_stocktake(
-            db,
-            actor=actor(args),
-            yard_id=args.yard_id,
-            location_id=args.location_id,
-            blind_count=args.blind,
-            recount_threshold_units=args.recount_threshold_units,
-            recount_threshold_value_cents=(
-                parse_money(args.recount_threshold_value, field="recount threshold value")
-                if args.recount_threshold_value is not None
-                else 0
-            ),
-            notes=args.notes,
-        )
-    if args.subcommand == "list":
-        return list_stocktakes(db, status=args.status)
-    if args.subcommand == "show":
-        return get_stocktake(db, args.stocktake_id)
-    if args.subcommand == "sheet":
-        return count_sheet(db, args.stocktake_id)
-    if args.subcommand == "count":
-        return record_count(
-            db,
-            actor=actor(args),
-            stocktake_id=args.stocktake_id,
-            sku=args.sku,
-            location_id=args.location_id,
-            quantity=args.quantity,
-            pool=args.pool,
-        )
-    if args.subcommand == "submit":
-        return submit_stocktake(db, actor=actor(args), stocktake_id=args.stocktake_id)
-    if args.subcommand == "recounts":
-        return pending_recounts(db, args.stocktake_id)
-    if args.subcommand == "recount":
-        return record_recount(
-            db,
-            actor=actor(args),
-            stocktake_id=args.stocktake_id,
-            line_id=args.line_id,
-            quantity=args.quantity,
-        )
-    if args.subcommand == "variance":
-        return variance_report(db, args.stocktake_id)
-    if args.subcommand == "approve":
-        return approve_stocktake(db, actor=actor(args), stocktake_id=args.stocktake_id)
-    if args.subcommand == "cancel":
-        return cancel_stocktake(
-            db, actor=actor(args), stocktake_id=args.stocktake_id, reason=args.reason
-        )
-    return NOT_HANDLED
+def _threshold_cents(_db: Any, args: Any) -> int:
+    if args.recount_threshold_value is None:
+        return 0
+    return parse_money(args.recount_threshold_value, field="recount threshold value")
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    ("stocktake", "create"): bind(
+        create_stocktake,
+        rename={"blind_count": "blind"},
+        db_transforms={"recount_threshold_value_cents": _threshold_cents},
+    ),
+    ("stocktake", "list"): bind(list_stocktakes),
+    ("stocktake", "show"): bind(get_stocktake),
+    ("stocktake", "sheet"): bind(count_sheet),
+    ("stocktake", "count"): bind(record_count),
+    ("stocktake", "submit"): bind(submit_stocktake),
+    ("stocktake", "recounts"): bind(pending_recounts),
+    ("stocktake", "recount"): bind(record_recount),
+    ("stocktake", "variance"): bind(variance_report),
+    ("stocktake", "approve"): bind(approve_stocktake),
+    ("stocktake", "cancel"): bind(cancel_stocktake),
+}
+
+register, register_reports, dispatch = cli_module(
+    groups=(("stocktake", "count yard stock against the system", _COMMANDS),),
+    reports=(),
+    handlers=_HANDLERS,
+)
