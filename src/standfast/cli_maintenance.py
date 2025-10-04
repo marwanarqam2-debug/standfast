@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.analytics.maintenance import maintenance_due
-from standfast.cli_args import Handler, bind, make_dispatch
+from standfast.cli_args import (
+    CommandSpec,
+    Handler,
+    as_of_arg,
+    bind,
+    cli_module,
+    id_arg,
+    int_arg,
+    text_arg,
+)
 from standfast.maintenance import (
     create_maintenance_schedule,
     get_maintenance_schedule,
@@ -15,52 +22,66 @@ from standfast.maintenance import (
     set_maintenance_schedule_status,
 )
 
+_ID = id_arg("schedule_id")
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    schedule = sub.add_parser(
-        "maintenance", help="vehicle and equipment maintenance"
-    ).add_subparsers(dest="subcommand", required=True)
-    add = schedule.add_parser("add", help="add a service schedule")
-    add.add_argument("--service", required=True, help="service kind, e.g. mot")
-    add.add_argument("--vehicle-id", type=int)
-    add.add_argument("--equipment", help="equipment name, e.g. 'Forklift FL-2'")
-    add.add_argument("--yard-id", type=int)
-    add.add_argument(
-        "--safety-critical",
-        action="store_true",
-        help="overdue safety-critical vehicle services block job/delivery planning",
-    )
-    add.add_argument("--interval-days", type=int)
-    add.add_argument("--interval-km", type=int)
-    add.add_argument("--last-done", help="last service date, ISO YYYY-MM-DD")
-    add.add_argument("--last-done-km", type=int)
-    add.add_argument("--next-due", help="next due date (default: last done + interval)")
-    add.add_argument("--next-due-km", type=int)
-    add.add_argument("--notes")
-    listing = schedule.add_parser("list", help="list maintenance schedules")
-    listing.add_argument("--status", choices=["active", "inactive"])
-    listing.add_argument("--vehicle-id", type=int)
-    listing.add_argument("--safety-critical", action="store_true")
-    show = schedule.add_parser("show", help="show a schedule with its service records")
-    show.add_argument("schedule_id", type=int)
-    status = schedule.add_parser("status", help="activate or deactivate a schedule")
-    status.add_argument("schedule_id", type=int)
-    status.add_argument("status", choices=["active", "inactive"])
-    service = schedule.add_parser("service", help="record a completed service")
-    service.add_argument("schedule_id", type=int)
-    service.add_argument("--date", required=True, help="serviced date, ISO YYYY-MM-DD")
-    service.add_argument("--performed-by", required=True)
-    service.add_argument("--odometer-km", type=int)
-    service.add_argument("--cost", default="0", help="decimal amount")
-    service.add_argument("--notes")
-    records = schedule.add_parser("records", help="service records for a schedule")
-    records.add_argument("schedule_id", type=int)
-    due = schedule.add_parser("due", help="overdue and soon-due services")
-    due.add_argument("--as-of", help="ISO date (default: today)")
-    due.add_argument("--within-days", type=int, default=30)
-    due.add_argument("--within-km", type=int, default=1000)
-    due.add_argument("--all", action="store_true", help="include healthy schedules")
-
+_COMMANDS: tuple[CommandSpec, ...] = (
+    (
+        "add",
+        "add a service schedule",
+        (
+            text_arg("--service", required=True),
+            int_arg("--vehicle-id"),
+            text_arg("--equipment"),
+            int_arg("--yard-id"),
+            ("--safety-critical", {"action": "store_true"}),
+            int_arg("--interval-days"),
+            int_arg("--interval-km"),
+            ("--last-done", {"help": "last service date, ISO date"}),
+            int_arg("--last-done-km"),
+            ("--next-due", {"help": "next due date"}),
+            int_arg("--next-due-km"),
+            text_arg("--notes"),
+        ),
+    ),
+    (
+        "list",
+        "list maintenance schedules",
+        (
+            ("--status", {"choices": ["active", "inactive"]}),
+            int_arg("--vehicle-id"),
+            ("--safety-critical", {"action": "store_true"}),
+        ),
+    ),
+    ("show", "show a schedule with its service records", (_ID,)),
+    (
+        "status",
+        "activate or deactivate a schedule",
+        (_ID, ("status", {"choices": ["active", "inactive"]})),
+    ),
+    (
+        "service",
+        "record a completed service",
+        (
+            _ID,
+            ("--date", {"required": True, "help": "serviced date, ISO date"}),
+            text_arg("--performed-by", required=True),
+            int_arg("--odometer-km"),
+            ("--cost", {"default": "0", "help": "decimal amount"}),
+            text_arg("--notes"),
+        ),
+    ),
+    ("records", "service records for a schedule", (_ID,)),
+    (
+        "due",
+        "overdue and soon-due services",
+        (
+            as_of_arg(),
+            int_arg("--within-days", default=30),
+            int_arg("--within-km", default=1000),
+            ("--all", {"action": "store_true", "help": "include healthy schedules"}),
+        ),
+    ),
+)
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("maintenance", "add"): bind(
@@ -89,4 +110,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("maintenance", "due"): bind(maintenance_due, dates=("as_of",), rename={"include_all": "all"}),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(("maintenance", "vehicle and equipment maintenance", _COMMANDS),),
+    reports=(),
+    handlers=_HANDLERS,
+)
