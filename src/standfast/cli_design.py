@@ -9,11 +9,10 @@ actor like every other write. The disclaimer rides in every result.
 
 from __future__ import annotations
 
-import argparse
 import json
 from typing import Any
 
-from standfast.cli_args import Handler, bind, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, bind, cli_module, id_arg, int_arg, text_arg
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, make_spec
 from standfast.design_kinds import compute_design, design_kinds
 from standfast.designs import (
@@ -131,7 +130,7 @@ _KIND_FLAGS: dict[str, tuple[str, list[tuple[str, str, bool, type, Any, list[str
 _SUBCOMMAND_KIND = {subcommand: kind for kind, (subcommand, _) in _KIND_FLAGS.items()}
 
 
-def _spec_from_args(kind: str, args: argparse.Namespace) -> dict[str, Any]:
+def _spec_from_args(kind: str, args: Any) -> dict[str, Any]:
     _, flags = _KIND_FLAGS[kind]
     return {
         dest: getattr(args, dest)
@@ -152,47 +151,65 @@ def _spec_json(raw: str) -> dict[str, Any]:
     return parsed
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    design = sub.add_parser(
-        "design", help="scaffold design take-offs and saved designs (estimating aid)"
-    ).add_subparsers(dest="subcommand", required=True)
-    design.add_parser("kinds", help="list design kinds and their spec fields")
+def _kind_commands() -> tuple[CommandSpec, ...]:
+    commands: list[CommandSpec] = [("kinds", "list design kinds and their spec fields", ())]
     for kind, (subcommand, flags) in _KIND_FLAGS.items():
-        cmd = design.add_parser(subcommand, help=f"{kind} take-off from dimensions")
-        for flag, dest, required, flag_type, default, choices in flags:
-            cmd.add_argument(
-                flag,
-                dest=dest,
-                required=required,
-                type=flag_type,
-                default=default,
-                choices=choices,
-                help=f"{dest.replace('_', ' ')}",
+        commands.append(
+            (
+                subcommand,
+                f"{kind} take-off from dimensions",
+                tuple(
+                    (
+                        flag,
+                        {
+                            "dest": dest,
+                            "required": required,
+                            "type": flag_type,
+                            "default": default,
+                            "choices": choices,
+                            "help": dest.replace("_", " "),
+                        },
+                    )
+                    for flag, dest, required, flag_type, default, choices in flags
+                ),
             )
-    save = design.add_parser("save", help="compute and save a design")
-    save.add_argument("--name", required=True)
-    save.add_argument("--kind", required=True, choices=sorted(_KIND_FLAGS))
-    save.add_argument("--spec-json", required=True, help="spec fields as a JSON object")
-    save.add_argument("--customer-id", type=int)
-    save.add_argument("--site-id", type=int)
-    save.add_argument("--notes")
-    listing = design.add_parser("list", help="list saved designs")
-    listing.add_argument("--status", choices=["draft", "final", "superseded"])
-    listing.add_argument("--kind", choices=sorted(_KIND_FLAGS))
-    listing.add_argument("--customer-id", type=int)
-    show = design.add_parser("show", help="show a saved design with spec and result")
-    show.add_argument("design_id", type=int)
-    revise = design.add_parser("revise", help="revise a draft design (supersedes it)")
-    revise.add_argument("design_id", type=int)
-    revise.add_argument("--spec-json", required=True)
-    revise.add_argument("--name")
-    finalise = design.add_parser("finalise", help="lock a draft design as final")
-    finalise.add_argument("design_id", type=int)
-    compare = design.add_parser("compare", help="diff two saved designs")
-    compare.add_argument("left_id", type=int)
-    compare.add_argument("right_id", type=int)
-    trace = design.add_parser("trace", help="design -> quotes -> hires traceability")
-    trace.add_argument("design_id", type=int)
+        )
+    return tuple(commands)
+
+
+_COMMANDS: tuple[CommandSpec, ...] = (
+    *_kind_commands(),
+    (
+        "save",
+        "compute and save a design",
+        (
+            text_arg("--name", required=True),
+            ("--kind", {"required": True, "choices": sorted(_KIND_FLAGS)}),
+            ("--spec-json", {"required": True, "help": "spec fields as a JSON object"}),
+            int_arg("--customer-id"),
+            int_arg("--site-id"),
+            text_arg("--notes"),
+        ),
+    ),
+    (
+        "list",
+        "list saved designs",
+        (
+            ("--status", {"choices": ["draft", "final", "superseded"]}),
+            ("--kind", {"choices": sorted(_KIND_FLAGS)}),
+            int_arg("--customer-id"),
+        ),
+    ),
+    ("show", "show a saved design with spec and result", (id_arg("design_id"),)),
+    (
+        "revise",
+        "revise a draft design (supersedes it)",
+        (id_arg("design_id"), ("--spec-json", {"required": True}), text_arg("--name")),
+    ),
+    ("finalise", "lock a draft design as final", (id_arg("design_id"),)),
+    ("compare", "diff two saved designs", (id_arg("left_id"), id_arg("right_id"))),
+    ("trace", "design -> quotes -> hires traceability", (id_arg("design_id"),)),
+)
 
 
 def _takeoff(subcommand: str) -> Handler:
@@ -225,4 +242,14 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("design", "trace"): bind(design_traceability),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(
+        (
+            "design",
+            "scaffold design take-offs and saved designs (estimating aid)",
+            _COMMANDS,
+        ),
+    ),
+    reports=(),
+    handlers=_HANDLERS,
+)
