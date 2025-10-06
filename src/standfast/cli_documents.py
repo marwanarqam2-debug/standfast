@@ -9,11 +9,9 @@ instead -- see docs/documents.md.
 
 from __future__ import annotations
 
-import argparse
-from collections.abc import Callable
 from typing import Any
 
-from standfast.cli_args import NOT_HANDLED, optional_date
+from standfast.cli_args import CommandSpec, Handler, cli_module, id_arg, int_arg, optional_date
 from standfast.documents.builders import (
     framework_contract_document,
     hire_contract_document,
@@ -47,7 +45,6 @@ from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
 from standfast.documents.waiver import waiver_document
-from standfast.store import Database
 
 #: subcommand -> (id argument, builder, date keyword, help text)
 _BUILDERS = (
@@ -181,54 +178,27 @@ _BUILDERS = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    document = sub.add_parser("document", help="generated documents").add_subparsers(
-        dest="subcommand", required=True
-    )
-    for name, id_name, _builder, _date_kwarg, help_text in _BUILDERS:
-        parser = document.add_parser(name, help=help_text)
-        parser.add_argument(id_name, type=int)
-        _document_arguments(parser)
-    handover = document.add_parser("handover", help="handover certificate from an inspection")
-    handover.add_argument("--inspection-id", type=int)
-    handover.add_argument("--hire-id", type=int, help="use the hire's latest inspection")
-    _document_arguments(handover)
+_DOCUMENT_ARGS = (
+    ("--format", {"choices": ["text", "html"], "default": "text"}),
+    ("--output", {"help": "save to this file (0600, numbered, audited)"}),
+    ("--overwrite", {"action": "store_true"}),
+    ("--date", {"help": "issue date, ISO YYYY-MM-DD (default: today)"}),
+)
+
+_COMMANDS: tuple[CommandSpec, ...] = (
+    *(
+        (name, help_text, (id_arg(id_name), *_DOCUMENT_ARGS))
+        for name, id_name, _builder, _date_kwarg, help_text in _BUILDERS
+    ),
+    (
+        "handover",
+        "handover certificate from an inspection",
+        (int_arg("--inspection-id"), int_arg("--hire-id"), *_DOCUMENT_ARGS),
+    ),
+)
 
 
-def _document_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--format",
-        choices=["text", "html"],
-        default="text",
-        help="rendering format (default: text; --json prints the structure)",
-    )
-    parser.add_argument("--output", help="save to this file (0600, numbered, audited)")
-    parser.add_argument("--overwrite", action="store_true", help="replace an existing output file")
-    parser.add_argument("--date", help="issue date, ISO YYYY-MM-DD (default: today)")
-
-
-def dispatch(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Any:
-    if args.command != "document":
-        return NOT_HANDLED
-    issued_on = optional_date(args.date, "issue date")
-    builders = {
-        name: (builder, id_name, date_kwarg)
-        for name, id_name, builder, date_kwarg, _help in _BUILDERS
-    }
-    if args.subcommand not in builders and args.subcommand != "handover":
-        return NOT_HANDLED
-    if args.subcommand == "handover":
-        document = handover_certificate_document(
-            db,
-            inspection_id=args.inspection_id,
-            hire_id=args.hire_id,
-            issued_on=issued_on,
-        )
-    else:
-        builder, id_name, date_kwarg = builders[args.subcommand]
-        document = builder(db, getattr(args, id_name), **{date_kwarg: issued_on})
+def _finish(db: Any, args: Any, actor: Any, document: Any) -> Any:
     if args.output:
         return save_document(
             db,
@@ -241,3 +211,37 @@ def dispatch(
     if args.json:
         return document
     return render_document(document, format=args.format)
+
+
+def _builder_handler(builder: Any, id_name: str, date_kwarg: str) -> Handler:
+    def run(db: Any, args: Any, actor: Any) -> Any:
+        issued_on = optional_date(args.date, "issue date")
+        document = builder(db, getattr(args, id_name), **{date_kwarg: issued_on})
+        return _finish(db, args, actor, document)
+
+    return run
+
+
+def _handover(db: Any, args: Any, actor: Any) -> Any:
+    document = handover_certificate_document(
+        db,
+        inspection_id=args.inspection_id,
+        hire_id=args.hire_id,
+        issued_on=optional_date(args.date, "issue date"),
+    )
+    return _finish(db, args, actor, document)
+
+
+_HANDLERS: dict[tuple[str, str | None], Handler] = {
+    **{
+        ("document", name): _builder_handler(builder, id_name, date_kwarg)
+        for name, id_name, builder, date_kwarg, _help in _BUILDERS
+    },
+    ("document", "handover"): _handover,
+}
+
+register, register_reports, dispatch = cli_module(
+    groups=(("document", "generated documents", _COMMANDS),),
+    reports=(),
+    handlers=_HANDLERS,
+)
