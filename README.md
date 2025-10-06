@@ -317,6 +317,8 @@ unhealthy).
 - [Multi-site programmes](docs/programmes.md)
 - [Damage waivers](docs/waivers.md)
 - [Design load checks](docs/load-checks.md)
+- [Incident investigations](docs/investigations.md)
+- [Hire profitability](docs/profitability.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
