@@ -1153,12 +1153,12 @@ See [programmes.md](programmes.md), [waivers.md](waivers.md) and
 
 | Command | Purpose |
 |---|---|
-| `investigation open --incident-id ID --lead TEXT --opened-on DATE [--target-on DATE]` | Open the one live investigation for an incident |
+| `investigation open --incident-id ID --title TEXT --lead-investigator TEXT --opened-on DATE --due-on DATE` | Open the one live investigation for an incident |
 | `investigation list [--status STATUS] [--incident-id ID]` / `show ID` | Investigations; one with evidence and recommendations |
-| `investigation evidence ID --kind KIND --title TEXT --captured-on DATE [--reference-path PATH]` | Append evidence (open investigations only) |
-| `investigation conclude ID --concluded-on DATE --root-cause-category CATEGORY --root-cause-detail TEXT --findings TEXT` | Conclude; needs evidence |
-| `investigation recommend ID --title TEXT [--priority P] [--due-on DATE]` / `recommendations ID` | Recommendations |
-| `investigation action ID` / `reject ID --reason TEXT` | Convert to a corrective action, or reject with reason |
+| `investigation evidence ID --kind KIND --description TEXT --collected-by TEXT --collected-on DATE [--reference-path PATH]` | Append evidence (open investigations only) |
+| `investigation conclude ID --concluded-on DATE --root-cause-category CATEGORY --root-cause-detail TEXT --findings-summary TEXT` | Conclude; needs evidence |
+| `investigation recommend ID --description TEXT --owner TEXT --due-on DATE [--priority P]` / `recommendations [--status STATUS] [--owner TEXT]` | Recommendations |
+| `investigation action RECOMMENDATION_ID --actioned-on DATE` / `reject RECOMMENDATION_ID --reason TEXT --rejected-on DATE` | Convert to a corrective action, or reject with reason |
 | `investigation sign-off ID --signed-off-on DATE` / `cancel ID --cancelled-on DATE --reason TEXT` | Segregated sign-off; cancel while open |
 | `investigation summary` / `root-causes` / `ageing` | Summary, category shares, ageing |
 | `report investigations` / `root-causes` / `investigation-ageing` | The same as reports |

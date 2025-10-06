@@ -14,6 +14,12 @@ from standfast.hire_profitability import (
     loss_making_hires,
     margin_distribution,
 )
+from standfast.investigation_actions import (
+    add_recommendation,
+    convert_recommendation,
+    list_recommendations,
+    reject_recommendation,
+)
 from standfast.investigation_reports import (
     investigation_ageing,
     investigation_summary,
@@ -21,15 +27,11 @@ from standfast.investigation_reports import (
 )
 from standfast.investigations import (
     add_evidence,
-    add_recommendation,
     cancel_investigation,
     conclude_investigation,
-    convert_recommendation,
     get_investigation,
     list_investigations,
-    list_recommendations,
     open_investigation,
-    reject_recommendation,
     sign_off_investigation,
 )
 

@@ -8,17 +8,19 @@ import pytest
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.incidents import get_incident, record_incident, set_incident_status
+from standfast.investigation_actions import (
+    add_recommendation,
+    convert_recommendation,
+    list_recommendations,
+    reject_recommendation,
+)
 from standfast.investigations import (
     add_evidence,
-    add_recommendation,
     cancel_investigation,
     conclude_investigation,
-    convert_recommendation,
     get_investigation,
     list_investigations,
-    list_recommendations,
     open_investigation,
-    reject_recommendation,
     sign_off_investigation,
 )
 from standfast.store import Database

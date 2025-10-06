@@ -5,6 +5,9 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.incidents import record_incident
+from standfast.investigation_actions import (
+    add_recommendation,
+)
 from standfast.investigation_reports import (
     investigation_ageing,
     investigation_summary,
@@ -12,7 +15,6 @@ from standfast.investigation_reports import (
 )
 from standfast.investigations import (
     add_evidence,
-    add_recommendation,
     conclude_investigation,
     open_investigation,
     sign_off_investigation,

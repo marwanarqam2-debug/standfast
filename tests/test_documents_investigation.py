@@ -7,9 +7,11 @@ from datetime import date
 from standfast.documents.core import DOCUMENT_KINDS, render_document
 from standfast.documents.investigation import investigation_document
 from standfast.incidents import record_incident
+from standfast.investigation_actions import (
+    add_recommendation,
+)
 from standfast.investigations import (
     add_evidence,
-    add_recommendation,
     conclude_investigation,
     open_investigation,
 )

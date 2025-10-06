@@ -6,7 +6,8 @@ from datetime import date
 
 from standfast.data_export import export_json
 from standfast.incidents import record_incident
-from standfast.investigations import add_evidence, add_recommendation, open_investigation
+from standfast.investigation_actions import add_recommendation
+from standfast.investigations import add_evidence, open_investigation
 from standfast.store import Database
 
 

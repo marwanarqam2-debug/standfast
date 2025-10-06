@@ -13,6 +13,14 @@ from standfast.cli_args import (
     reason_arg,
     text_arg,
 )
+from standfast.investigation_actions import (
+    RECOMMENDATION_PRIORITIES,
+    RECOMMENDATION_STATUSES,
+    add_recommendation,
+    convert_recommendation,
+    list_recommendations,
+    reject_recommendation,
+)
 from standfast.investigation_reports import (
     investigation_ageing,
     investigation_summary,
@@ -21,19 +29,13 @@ from standfast.investigation_reports import (
 from standfast.investigations import (
     EVIDENCE_KINDS,
     INVESTIGATION_STATUSES,
-    RECOMMENDATION_PRIORITIES,
-    RECOMMENDATION_STATUSES,
     ROOT_CAUSE_CATEGORIES,
     add_evidence,
-    add_recommendation,
     cancel_investigation,
     conclude_investigation,
-    convert_recommendation,
     get_investigation,
     list_investigations,
-    list_recommendations,
     open_investigation,
-    reject_recommendation,
     sign_off_investigation,
 )
 

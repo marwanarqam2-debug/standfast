@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.incidents import record_incident
-from standfast.investigations import add_recommendation, open_investigation
+from standfast.investigation_actions import add_recommendation
+from standfast.investigations import open_investigation
 from standfast.notification_round30 import run_investigation_reminders
 from standfast.notification_templates import install_default_templates, list_templates
 from standfast.settings import set_setting

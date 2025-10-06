@@ -11,13 +11,15 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction
 
+from standfast.investigation_actions import (
+    RECOMMENDATION_STATUSES,
+    list_recommendations,
+)
 from standfast.investigations import (
     INVESTIGATION_STATUSES,
     LIVE_STATUSES,
-    RECOMMENDATION_STATUSES,
     ROOT_CAUSE_CATEGORIES,
     list_investigations,
-    list_recommendations,
 )
 from standfast.money import round_half_up
 from standfast.store import Database, Row, fetch_all, fetch_required

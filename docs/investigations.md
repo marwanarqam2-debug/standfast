@@ -15,29 +15,34 @@ open ──conclude──▶ concluded ──sign-off──▶ signed_off
   └──cancel──▶ cancelled
 ```
 
-- **Open** (`investigation open --incident-id ID --lead TEXT
-  --opened-on DATE [--target-on DATE]`): one live investigation per
+- **Open** (`investigation open --incident-id ID --title TEXT
+  --lead-investigator TEXT --opened-on DATE --due-on DATE`): one
+  live investigation per
   incident; opening moves an open incident to `investigating` in the
   same transaction. A closed incident cannot be investigated, and an
   investigation cannot predate its incident.
-- **Evidence** (`investigation evidence ID --kind KIND --title TEXT
-  --captured-on DATE [--reference-path PATH]`): append-only. Kinds
+- **Evidence** (`investigation evidence ID --kind KIND
+  --description TEXT --collected-by TEXT --collected-on DATE
+  [--reference-path PATH]`): append-only. Kinds
   are `photo`, `document`, `statement`, `measurement`, `record`,
   `other`. Only the reference path is stored — Standfast does not
   copy or host evidence files. Evidence cannot predate the incident
   and can only be added while the investigation is open.
 - **Conclude** (`investigation conclude ID --concluded-on DATE
   --root-cause-category CATEGORY --root-cause-detail TEXT
-  --findings TEXT`): requires at least one evidence item. Categories
+  --findings-summary TEXT`): requires at least one evidence item. Categories
   are a closed list: `equipment`, `procedure`, `training`,
   `supervision`, `environment`, `human_factors`, `design`,
   `maintenance`, `other`.
-- **Recommendations** (`investigation recommend ID --title TEXT
-  [--priority low|medium|high|critical] [--due-on DATE]`): each one
-  is either converted (`investigation action ID`) into a corrective
+- **Recommendations** (`investigation recommend ID --description
+  TEXT --owner TEXT --due-on DATE [--priority
+  low|medium|high|critical]`): each one is either converted
+  (`investigation action RECOMMENDATION_ID --actioned-on DATE`)
+  into a corrective
   action on the incident — where the existing overdue reporting and
   incident-closure gate see it — or rejected with a reason
-  (`investigation reject ID --reason TEXT`).
+  (`investigation reject RECOMMENDATION_ID --reason TEXT
+  --rejected-on DATE`).
 - **Sign-off** (`investigation sign-off ID --signed-off-on DATE`):
   segregated. The signer must be neither the lead nor the concluder
   (enforced in the service and in the schema), and every
@@ -68,5 +73,5 @@ open ──conclude──▶ concluded ──sign-off──▶ signed_off
   (evidence table, findings, recommendations) as text, HTML or JSON,
   numbered on save like every other document.
 
-Overdue means live with a target date before the as-of date; it is
+Overdue means live with a due date before the as-of date; it is
 derived, never stored.
