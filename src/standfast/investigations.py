@@ -31,6 +31,7 @@ from standfast.incidents import incident_row
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
+    annotate_due,
     choice_or_none,
     optional_text,
     require_actor,
@@ -209,11 +210,7 @@ def list_investigations(
                 lead_investigator,
             ),
         )
-    for row in rows:
-        due = date.fromisoformat(str(row["due_on"]))
-        row["overdue"] = row["status"] in LIVE_STATUSES and due < when
-        row["days_overdue"] = (when - due).days if row["overdue"] else 0
-    return rows
+    return annotate_due(rows, when, live_statuses=LIVE_STATUSES)
 
 
 def add_evidence(

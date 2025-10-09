@@ -32,6 +32,7 @@ from standfast.errors import NotFoundError, ValidationError
 from standfast.job_costing import actual_elements, hire_revenue
 from standfast.money import round_half_up
 from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.validate import iso_or_none, optional_range_params, require_optional_range
 
 DEPRECIATION_METHOD = (
     "depreciation entries for assets linked to hire components, "
@@ -164,11 +165,7 @@ def hire_profitability(db: Database, hire_id: int) -> Row:
 
 
 def _all_profitability(db: Database, *, date_from: date | None, date_to: date | None) -> list[Row]:
-    if date_from is not None and date_to is not None and date_to < date_from:
-        raise ValidationError(
-            f"date-to ({date_to.isoformat()}) is before date-from ({date_from.isoformat()})",
-            code="date_range_invalid",
-        )
+    require_optional_range(date_from, date_to)
     with db.read() as conn:
         hires = fetch_all(
             conn,
@@ -176,12 +173,7 @@ def _all_profitability(db: Database, *, date_from: date | None, date_to: date | 
             " AND (? IS NULL OR h.start_date >= ?)"
             " AND (? IS NULL OR h.start_date <= ?)"
             " ORDER BY h.id",
-            (
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
-            ),
+            optional_range_params(date_from, date_to),
         )
         return [_profitability(conn, hire) for hire in hires]
 
@@ -224,8 +216,8 @@ def margin_distribution(
             else round_half_up(Fraction(margins[middle - 1] + margins[middle], 2))
         )
     return {
-        "date_from": date_from.isoformat() if date_from else None,
-        "date_to": date_to.isoformat() if date_to else None,
+        "date_from": iso_or_none(date_from),
+        "date_to": iso_or_none(date_to),
         "hire_count": len(rows),
         "no_revenue_count": sum(1 for row in rows if row["margin_bp"] is None),
         "loss_making_count": sum(1 for row in rows if row["loss_making"]),
@@ -296,8 +288,8 @@ def customer_profitability(
             else None
         )
     return {
-        "date_from": date_from.isoformat() if date_from else None,
-        "date_to": date_to.isoformat() if date_to else None,
+        "date_from": iso_or_none(date_from),
+        "date_to": iso_or_none(date_to),
         "customers": customers,
         "customer_count": len(customers),
         "total_margin_cents": sum(int(row["margin_cents"]) for row in customers),

@@ -32,6 +32,7 @@ from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.transport_charges import Tariff, calculate_charge, format_distance_km
 from standfast.validate import (
+    iso_or_none,
     optional_text,
     parse_time,
     require_actor,
@@ -454,10 +455,10 @@ def list_deliveries(
                 vehicle_id,
                 driver_member_id,
                 driver_member_id,
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
+                iso_or_none(date_from),
+                iso_or_none(date_from),
+                iso_or_none(date_to),
+                iso_or_none(date_to),
             ),
         )
     for row in rows:

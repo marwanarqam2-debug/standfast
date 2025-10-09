@@ -9,7 +9,9 @@ value.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import date
+from typing import Any
 
 from standfast.errors import ConflictError, StateError, ValidationError
 
@@ -84,12 +86,59 @@ def parse_date(text: str, *, field: str = "date") -> date:
         ) from None
 
 
+def iso_or_none(value: date | None) -> str | None:
+    """ISO text for an optional date, ``None`` when absent."""
+    return value.isoformat() if value else None
+
+
+def optional_range_params(
+    date_from: date | None, date_to: date | None
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Bound parameters for ``(? IS NULL OR col >= ?)`` range filters.
+
+    Each bound appears twice -- once for the null check, once for
+    the comparison -- so callers splice this tuple into their
+    parameter list instead of repeating the isoformat dance.
+    """
+    start = iso_or_none(date_from)
+    end = iso_or_none(date_to)
+    return (start, start, end, end)
+
+
 def require_date_range(start: date, end: date, *, start_field: str, end_field: str) -> None:
     if end < start:
         raise ValidationError(
             f"{end_field} ({end.isoformat()}) is before {start_field} ({start.isoformat()})",
             code="date_range_invalid",
         )
+
+
+def require_optional_range(date_from: date | None, date_to: date | None) -> None:
+    """Refuse an inverted optional report range; either end may be open."""
+    if date_from is not None and date_to is not None and date_to < date_from:
+        raise ValidationError(
+            f"date-to ({date_to.isoformat()}) is before date-from ({date_from.isoformat()})",
+            code="date_range_invalid",
+        )
+
+
+def annotate_due(
+    rows: list[dict[str, Any]],
+    when: date,
+    *,
+    live_statuses: Iterable[str],
+) -> list[dict[str, Any]]:
+    """Stamp derived ``overdue``/``days_overdue`` from each row's due date.
+
+    Overdue is always derived, never stored: a row is overdue when
+    its status is still live and its ``due_on`` is before ``when``.
+    """
+    live = tuple(live_statuses)
+    for row in rows:
+        due = date.fromisoformat(str(row["due_on"]))
+        row["overdue"] = row["status"] in live and due < when
+        row["days_overdue"] = (when - due).days if row["overdue"] else 0
+    return rows
 
 
 def require_choice(value: str, choices: tuple[str, ...], *, field: str) -> str:

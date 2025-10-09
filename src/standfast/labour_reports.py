@@ -17,7 +17,12 @@ from standfast.errors import ValidationError
 from standfast.files import write_private_file
 from standfast.store import Database, Row, fetch_all
 from standfast.timesheets import ENTRY_KINDS, monday_of
-from standfast.validate import require_actor, require_choice
+from standfast.validate import (
+    iso_or_none,
+    optional_range_params,
+    require_actor,
+    require_choice,
+)
 
 COSTED_STATUSES = ("approved", "paid")
 
@@ -68,12 +73,7 @@ def labour_cost_report(
             " AND (? IS NULL OR e.entry_date >= ?)"
             " AND (? IS NULL OR e.entry_date <= ?)"
             f" GROUP BY {group_sql} ORDER BY cost_cents DESC, label",
-            (
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
-            ),
+            optional_range_params(date_from, date_to),
         )
     for row in rows:
         row["minutes"] = int(row["minutes"])
@@ -81,8 +81,8 @@ def labour_cost_report(
         row["entries"] = int(row["entries"])
     return {
         "group_by": clean_group,
-        "date_from": date_from.isoformat() if date_from else None,
-        "date_to": date_to.isoformat() if date_to else None,
+        "date_from": iso_or_none(date_from),
+        "date_to": iso_or_none(date_to),
         "rows": rows,
         "total_minutes": sum(row["minutes"] for row in rows),
         "total_cost_cents": sum(row["cost_cents"] for row in rows),

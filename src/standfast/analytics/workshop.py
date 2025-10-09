@@ -11,6 +11,7 @@ from datetime import date
 
 from standfast.analytics.common import median, require_range
 from standfast.store import Database, Row, fetch_all
+from standfast.validate import iso_or_none, optional_range_params
 from standfast.workshop import PRIORITY_RANK
 
 
@@ -73,12 +74,7 @@ def turnaround_report(
             " AND (? IS NULL OR ro.completed_on >= ?)"
             " AND (? IS NULL OR ro.completed_on <= ?)"
             " ORDER BY c.sku, ro.outcome, turnaround_days",
-            (
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
-            ),
+            optional_range_params(date_from, date_to),
         )
 
     def group(selected: list[Row]) -> Row:
@@ -95,8 +91,8 @@ def turnaround_report(
             if selected:
                 by_component.append({"sku": sku, "outcome": outcome, **group(selected)})
     return {
-        "date_from": date_from.isoformat() if date_from else None,
-        "date_to": date_to.isoformat() if date_to else None,
+        "date_from": iso_or_none(date_from),
+        "date_to": iso_or_none(date_to),
         "repaired": group([row for row in rows if row["outcome"] == "repaired"]),
         "scrapped": group([row for row in rows if row["outcome"] == "scrapped"]),
         "by_component": by_component,

@@ -18,6 +18,7 @@ from standfast.incidents import incident_row
 from standfast.investigations import LIVE_STATUSES, investigation_row
 from standfast.store import Database, Row, fetch_all, require_row
 from standfast.validate import (
+    annotate_due,
     choice_or_none,
     require_actor,
     require_choice,
@@ -231,8 +232,4 @@ def list_recommendations(
             " ORDER BY r.due_on, r.id",
             (clean_status, clean_status, owner, owner),
         )
-    for row in rows:
-        due = date.fromisoformat(str(row["due_on"]))
-        row["overdue"] = row["status"] == "open" and due < when
-        row["days_overdue"] = (when - due).days if row["overdue"] else 0
-    return rows
+    return annotate_due(rows, when, live_statuses=("open",))

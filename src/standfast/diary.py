@@ -10,10 +10,13 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from standfast.errors import ValidationError
 from standfast.jobs import JOB_KINDS, JOB_SELECT, JOB_STATUSES, _job_row
 from standfast.store import Database, Row, fetch_all
-from standfast.validate import require_choice
+from standfast.validate import (
+    iso_or_none,
+    require_choice,
+    require_optional_range,
+)
 
 
 def get_job(db: Database, job_id: int) -> Row:
@@ -36,16 +39,12 @@ def list_jobs(
         status = require_choice(status, JOB_STATUSES, field="job status")
     if kind is not None:
         kind = require_choice(kind, JOB_KINDS, field="job kind")
-    if date_from is not None and date_to is not None and date_to < date_from:
-        raise ValidationError(
-            f"date-to ({date_to.isoformat()}) is before date-from ({date_from.isoformat()})",
-            code="date_range_invalid",
-        )
+    require_optional_range(date_from, date_to)
     # Fixed fragments selected by which filters are present; values
     # are always bound parameters.
     filters: list[tuple[str, Any]] = [
-        ("j.scheduled_date >= ?", date_from.isoformat() if date_from else None),
-        ("j.scheduled_date <= ?", date_to.isoformat() if date_to else None),
+        ("j.scheduled_date >= ?", iso_or_none(date_from)),
+        ("j.scheduled_date <= ?", iso_or_none(date_to)),
         ("j.crew_id = ?", crew_id),
         ("j.vehicle_id = ?", vehicle_id),
         ("j.status = ?", status),

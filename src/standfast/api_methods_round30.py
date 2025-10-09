@@ -1,8 +1,9 @@
-"""Round-30 JSON-RPC methods: investigations, hire profitability.
+"""API methods for investigations and hire profitability.
 
-Split from :mod:`standfast.api_methods`; the registry there
-merges this table unchanged. Declarations bind from service
-signatures via ``bind_service``.
+Investigation lifecycle and recommendation methods plus the
+profitability reports, bound from service signatures like every
+other method table; merged into the registry in
+:mod:`standfast.api_methods`.
 """
 
 from __future__ import annotations
