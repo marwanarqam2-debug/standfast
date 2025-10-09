@@ -10,7 +10,7 @@ from standfast.weather import record_weather
 
 
 def test_round27_kpis(db: Database, actor: str) -> None:
-    assert len(KPI_KEYS) == 44
+    assert len(KPI_KEYS) == 46
     record_weather(
         db,
         actor=actor,

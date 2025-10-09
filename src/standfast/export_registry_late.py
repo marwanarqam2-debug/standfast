@@ -1,4 +1,4 @@
-"""Late export entities: disposal, quality, onboarding, round 29.
+"""Late export entities: disposal, quality, onboarding, rounds 29-30.
 
 Split from :mod:`standfast.export_registry` at the size cap;
 the registry there merges this spec unchanged, in order.
@@ -82,5 +82,20 @@ ENTITY_SPEC_LATE: dict[str, str] = {
         "bearing_pressure_kpa utilisation_bp bearing_pass wind_pressure_pa "
         "wind_force_kn tie_allowable_kn required_ties tie_pass overall_pass "
         "checked_by checked_on notes created_at"
+    ),
+    "incident_investigations": (
+        "id reference incident_id title status lead_investigator opened_by "
+        "opened_on due_on root_cause_category root_cause_detail "
+        "findings_summary concluded_by concluded_on signed_off_by "
+        "signed_off_on signoff_notes cancelled_by cancelled_on "
+        "cancel_reason notes created_at"
+    ),
+    "investigation_evidence": (
+        "id investigation_id kind description reference_path collected_by collected_on created_at"
+    ),
+    "investigation_recommendations": (
+        "id investigation_id description priority owner due_on status "
+        "corrective_action_id actioned_by actioned_on rejected_by "
+        "rejected_on reject_reason created_by created_at"
     ),
 }

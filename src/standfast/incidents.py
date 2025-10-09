@@ -27,10 +27,13 @@ from standfast.permits import check_safety_context
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
+    annotate_due,
+    iso_or_none,
     optional_text,
     require_actor,
     require_choice,
     require_non_negative_int,
+    require_optional_range,
     require_text,
 )
 
@@ -176,11 +179,7 @@ def list_incidents(
         severity = require_choice(severity, INCIDENT_SEVERITIES, field="severity")
     if status is not None:
         status = require_choice(status, INCIDENT_STATUSES, field="incident status")
-    if date_from is not None and date_to is not None and date_to < date_from:
-        raise ValidationError(
-            f"date-to ({date_to.isoformat()}) is before date-from ({date_from.isoformat()})",
-            code="date_range_invalid",
-        )
+    require_optional_range(date_from, date_to)
     with db.read() as conn:
         rows = fetch_all(
             conn,
@@ -203,10 +202,10 @@ def list_incidents(
                 site_id,
                 job_id,
                 job_id,
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
+                iso_or_none(date_from),
+                iso_or_none(date_from),
+                iso_or_none(date_to),
+                iso_or_none(date_to),
             ),
         )
         return [incident_row(conn, int(row["id"])) for row in rows]
@@ -429,11 +428,7 @@ def list_corrective_actions(
             " ORDER BY a.due_on, a.id",
             (incident_id, incident_id, owner, owner, status, status),
         )
-    for row in rows:
-        due = date.fromisoformat(str(row["due_on"]))
-        row["overdue"] = row["status"] == "open" and due < when
-        row["days_overdue"] = (when - due).days if row["overdue"] else 0
-    return rows
+    return annotate_due(rows, when, live_statuses=("open",))
 
 
 def overdue_corrective_actions(db: Database, *, as_of: date | None = None) -> list[Row]:

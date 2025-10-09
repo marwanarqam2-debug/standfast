@@ -1148,3 +1148,25 @@ See [quality-audits.md](quality-audits.md) and
 
 See [programmes.md](programmes.md), [waivers.md](waivers.md) and
 [load-checks.md](load-checks.md).
+
+## Investigations and hire profitability
+
+| Command | Purpose |
+|---|---|
+| `investigation open --incident-id ID --title TEXT --lead-investigator TEXT --opened-on DATE --due-on DATE` | Open the one live investigation for an incident |
+| `investigation list [--status STATUS] [--incident-id ID]` / `show ID` | Investigations; one with evidence and recommendations |
+| `investigation evidence ID --kind KIND --description TEXT --collected-by TEXT --collected-on DATE [--reference-path PATH]` | Append evidence (open investigations only) |
+| `investigation conclude ID --concluded-on DATE --root-cause-category CATEGORY --root-cause-detail TEXT --findings-summary TEXT` | Conclude; needs evidence |
+| `investigation recommend ID --description TEXT --owner TEXT --due-on DATE [--priority P]` / `recommendations [--status STATUS] [--owner TEXT]` | Recommendations |
+| `investigation action RECOMMENDATION_ID --actioned-on DATE` / `reject RECOMMENDATION_ID --reason TEXT --rejected-on DATE` | Convert to a corrective action, or reject with reason |
+| `investigation sign-off ID --signed-off-on DATE` / `cancel ID --cancelled-on DATE --reason TEXT` | Segregated sign-off; cancel while open |
+| `investigation summary` / `root-causes` / `ageing` | Summary, category shares, ageing |
+| `report investigations` / `root-causes` / `investigation-ageing` | The same as reports |
+| `document investigation ID` | Investigation report document |
+| `notify investigation-reminders [--as-of DATE]` | Queue overdue/undecided reminders (idempotent) |
+| `costing profitability ID` | Full cost stack and margin for one hire |
+| `costing margin-distribution` / `loss-making` / `customer-profitability` | Portfolio margin reports |
+| `report margin-distribution` / `loss-making-hires` / `customer-profitability` | The same as reports |
+
+See [investigations.md](investigations.md) and
+[profitability.md](profitability.md).

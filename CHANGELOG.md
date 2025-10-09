@@ -6,6 +6,42 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.30.0] - 2023-12-27
+
+### Added
+
+- Incident investigations (migration 56): one live investigation
+  per incident with an append-only evidence log, conclusion
+  requiring evidence and a root cause from a closed category
+  list, recommendations converted to corrective actions or
+  rejected with a reason, and sign-off segregated from lead and
+  concluder (enforced in service and schema) that writes the
+  root cause onto the incident only when none is recorded.
+  Summary, root-cause share and ageing reports, overdue
+  reminders, an investigation report document, and API methods.
+  See docs/investigations.md.
+- Hire profitability: full cost stack per hire (labour,
+  transport, cross-hire, subcontract, damage, waiver net of
+  premiums, and a stated-method depreciation share for assets
+  linked to hire components), margin in cents and basis points
+  (`null` at zero revenue), margin distribution, loss-making
+  hires worst first, and customer profitability roll-up. See
+  docs/profitability.md.
+
+### Changed
+
+- The CLI parser is cached per environment defaults, so repeated
+  in-process invocations (the exhaustive help test above all) no
+  longer rebuild ~900 subparsers per command: all leaf helps
+  together now take under a second instead of minutes.
+- Pricing, stocktake, settings, backup/data, system, cross-hire,
+  planner, forecasting, maintenance, analytics, design and
+  document CLI registration moved onto declarative command
+  specs; behaviour is unchanged.
+- Notification template catalogue split into a data module;
+  investigation recommendations split from the lifecycle
+  module; shared optional date-range and overdue helpers.
+
 ## [0.29.0] - 2023-12-27
 
 ### Added

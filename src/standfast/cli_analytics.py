@@ -8,7 +8,6 @@ docs/reporting.md; this module only parses and passes through.
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Callable
 from typing import Any
 
@@ -30,48 +29,32 @@ from standfast.analytics.utilisation import (
     hire_utilisation_series,
     vehicle_utilisation,
 )
-from standfast.cli_args import Handler, bind, make_dispatch
+from standfast.cli_args import CommandSpec, Handler, bind, cli_module, int_arg
 
-_RANGE_REPORTS = (
-    ("revenue-monthly", "issued revenue per month"),
-    ("revenue-categories", "line revenue by component category"),
-    ("cash-collection", "invoiced vs collected vs outstanding per month"),
-    ("utilisation-series", "units out per day"),
-    ("fleet-utilisation", "per-component and per-category utilisation"),
-    ("profitability", "component revenue versus repair cost"),
-    ("quote-funnel", "quote outcomes by sent month"),
-    ("overdue-trends", "overdue hires/invoices at each month end"),
+_RANGE = (
+    ("--from", {"dest": "date_from", "help": "ISO date (default: 1 Jan this year)"}),
+    ("--to", {"dest": "date_to", "help": "ISO date (default: today)"}),
 )
+_MINUTES = int_arg("--minutes-per-day", default=480)
 
-
-def _range_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--from", dest="date_from", help="ISO date (default: 1 Jan this year)")
-    parser.add_argument("--to", dest="date_to", help="ISO date (default: today)")
-
-
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    del sub  # analytics live under `report`, registered below
-
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    for name, help_text in _RANGE_REPORTS:
-        _range_arguments(report.add_parser(name, help=help_text))
-    customers = report.add_parser("revenue-customers", help="revenue per customer, largest first")
-    _range_arguments(customers)
-    customers.add_argument("--limit", type=int, help="keep only the top N customers")
-    for name, help_text in (
-        ("crew-utilisation", "booked diary minutes per crew"),
-        ("vehicle-utilisation", "booked minutes per vehicle"),
-    ):
-        parser = report.add_parser(name, help=help_text)
-        _range_arguments(parser)
-        parser.add_argument(
-            "--minutes-per-day",
-            type=int,
-            default=480,
-            help="capacity minutes per weekday (default: 480)",
-        )
-    report.add_parser("stock-value", help="stock at replacement cost by pool/location")
+_REPORTS: tuple[CommandSpec, ...] = (
+    ("revenue-monthly", "issued revenue per month", _RANGE),
+    ("revenue-categories", "line revenue by component category", _RANGE),
+    ("cash-collection", "invoiced vs collected vs outstanding per month", _RANGE),
+    ("utilisation-series", "units out per day", _RANGE),
+    ("fleet-utilisation", "per-component and per-category utilisation", _RANGE),
+    ("profitability", "component revenue versus repair cost", _RANGE),
+    ("quote-funnel", "quote outcomes by sent month", _RANGE),
+    ("overdue-trends", "overdue hires/invoices at each month end", _RANGE),
+    (
+        "revenue-customers",
+        "revenue per customer, largest first",
+        (*_RANGE, int_arg("--limit")),
+    ),
+    ("crew-utilisation", "booked diary minutes per crew", (*_RANGE, _MINUTES)),
+    ("vehicle-utilisation", "booked minutes per vehicle", (*_RANGE, _MINUTES)),
+    ("stock-value", "stock at replacement cost by pool/location", ()),
+)
 
 
 def _ranged(fn: Callable[..., Any]) -> Handler:
@@ -94,4 +77,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "vehicle-utilisation"): _ranged(vehicle_utilisation),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(),
+    reports=_REPORTS,
+    handlers=_HANDLERS,
+)

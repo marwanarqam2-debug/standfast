@@ -146,7 +146,7 @@ def _sum(conn: sqlite3.Connection, sql: str, params: tuple[object, ...]) -> int:
     return int(row["cents"] or 0)
 
 
-def _actual_elements(
+def actual_elements(
     conn: sqlite3.Connection, *, hire_id: int | None, job_id: int | None
 ) -> dict[str, int]:
     if hire_id is not None:
@@ -252,39 +252,46 @@ def _compare(estimate: Row | None, actual: dict[str, int]) -> Row:
     }
 
 
+def hire_revenue(conn: sqlite3.Connection, hire: Row) -> tuple[int, str]:
+    """(revenue cents, basis) for one hire row, as labelled above.
+
+    Shared with hire profitability so both reports price a hire the
+    same way; two revenue definitions would drift.
+    """
+    hire_id = int(hire["id"])
+    invoice = fetch_one(
+        conn,
+        "SELECT id, subtotal_cents FROM invoices WHERE hire_id = ? AND status = 'issued'"
+        " ORDER BY id DESC LIMIT 1",
+        (hire_id,),
+    )
+    if invoice is not None:
+        credits = _sum(
+            conn,
+            "SELECT SUM(amount_cents) AS cents FROM credit_notes WHERE invoice_id = ?",
+            (int(invoice["id"]),),
+        )
+        return int(invoice["subtotal_cents"]) - credits, "invoice"
+    end = date.fromisoformat(str(hire["actual_end_date"] or hire["expected_end_date"]))
+    weeks = chargeable_weeks(date.fromisoformat(str(hire["start_date"])), end)
+    revenue = (
+        _sum(
+            conn,
+            "SELECT SUM(quantity * weekly_rate_cents) AS cents FROM hire_lines WHERE hire_id = ?",
+            (hire_id,),
+        )
+        * weeks
+    )
+    return revenue, "hire_lines_estimate"
+
+
 def hire_costing(db: Database, hire_id: int) -> Row:
     with db.read() as conn:
         hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
         if hire is None:
             raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-        invoice = fetch_one(
-            conn,
-            "SELECT id, subtotal_cents FROM invoices WHERE hire_id = ? AND status = 'issued'"
-            " ORDER BY id DESC LIMIT 1",
-            (hire_id,),
-        )
-        if invoice is not None:
-            credits = _sum(
-                conn,
-                "SELECT SUM(amount_cents) AS cents FROM credit_notes WHERE invoice_id = ?",
-                (int(invoice["id"]),),
-            )
-            revenue = int(invoice["subtotal_cents"]) - credits
-            basis = "invoice"
-        else:
-            end = date.fromisoformat(str(hire["actual_end_date"] or hire["expected_end_date"]))
-            weeks = chargeable_weeks(date.fromisoformat(str(hire["start_date"])), end)
-            revenue = (
-                _sum(
-                    conn,
-                    "SELECT SUM(quantity * weekly_rate_cents) AS cents FROM hire_lines"
-                    " WHERE hire_id = ?",
-                    (hire_id,),
-                )
-                * weeks
-            )
-            basis = "hire_lines_estimate"
-        actual = _actual_elements(conn, hire_id=hire_id, job_id=None)
+        revenue, basis = hire_revenue(conn, hire)
+        actual = actual_elements(conn, hire_id=hire_id, job_id=None)
         comparison = _compare(_estimate_for(conn, "hire_id", hire_id), actual)
     margin = revenue - comparison["actual_total_cents"]
     return {
@@ -304,7 +311,7 @@ def job_costing(db: Database, job_id: int) -> Row:
         job = fetch_one(conn, "SELECT * FROM jobs WHERE id = ?", (job_id,))
         if job is None:
             raise NotFoundError(f"job {job_id} does not exist", code="job_not_found")
-        actual = _actual_elements(conn, hire_id=None, job_id=job_id)
+        actual = actual_elements(conn, hire_id=None, job_id=job_id)
         comparison = _compare(_estimate_for(conn, "job_id", job_id), actual)
     return {
         "job_id": job_id,

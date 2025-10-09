@@ -17,7 +17,14 @@ from standfast.errors import StateError
 from standfast.money import round_half_up
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, require_row
-from standfast.validate import require_actor, require_positive_int, require_status, require_text
+from standfast.validate import (
+    iso_or_none,
+    optional_range_params,
+    require_actor,
+    require_positive_int,
+    require_status,
+    require_text,
+)
 from standfast.waivers import waiver_row
 
 
@@ -141,12 +148,7 @@ def waiver_income_report(
             " FROM hire_waivers"
             " WHERE (? IS NULL OR attached_on >= ?) AND (? IS NULL OR attached_on <= ?)"
             " GROUP BY product_id",
-            (
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
-            ),
+            optional_range_params(date_from, date_to),
         )
         offsets = fetch_all(
             conn,
@@ -157,12 +159,7 @@ def waiver_income_report(
             " FROM waiver_claims c JOIN hire_waivers w ON w.id = c.hire_waiver_id"
             " WHERE (? IS NULL OR c.claim_on >= ?) AND (? IS NULL OR c.claim_on <= ?)"
             " GROUP BY w.product_id",
-            (
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
-            ),
+            optional_range_params(date_from, date_to),
         )
     premium_by_product = {int(row["product_id"]): row for row in premiums}
     offset_by_product = {int(row["product_id"]): row for row in offsets}
@@ -195,8 +192,8 @@ def waiver_income_report(
             }
         )
     return {
-        "date_from": date_from.isoformat() if date_from else None,
-        "date_to": date_to.isoformat() if date_to else None,
+        "date_from": iso_or_none(date_from),
+        "date_to": iso_or_none(date_to),
         "basis": "premiums by attach date, offsets by claim date (cash basis)",
         "products": rows,
         "totals": {

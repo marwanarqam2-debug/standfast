@@ -1,7 +1,7 @@
 """Doctor checks for testing, fleet, requests, simulation, audit,
 optimisation, checklists, portal packs, tags, capacity, disputes,
 weather, subcontractor depth, disposal, quality audits,
-onboarding, programmes, waivers and load checks.
+onboarding, programmes, waivers, load checks and investigations.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -318,5 +318,39 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         " OR (bearing_pass = 1 AND utilisation_bp > 10000)",
         "every load check verdict matches its figures",
         "{n} load check(s) whose verdict contradicts their figures",
+    ),
+    (
+        "investigation_lifecycle_coherence",
+        "SELECT COUNT(*) AS n FROM incident_investigations v"
+        " JOIN incidents i ON i.id = v.incident_id"
+        " WHERE v.opened_on < i.occurred_on"
+        " OR (v.status IN ('concluded', 'signed_off') AND NOT EXISTS ("
+        "     SELECT 1 FROM investigation_evidence e"
+        "     WHERE e.investigation_id = v.id))"
+        " OR (v.status = 'signed_off' AND EXISTS ("
+        "     SELECT 1 FROM investigation_recommendations r"
+        "     WHERE r.investigation_id = v.id AND r.status = 'open'))",
+        "every concluded investigation has evidence and no undecided recommendations at sign-off",
+        "{n} investigation(s) incoherent with incident, evidence or sign-off",
+    ),
+    (
+        "investigation_recommendation_links",
+        "SELECT COUNT(*) AS n FROM investigation_recommendations r"
+        " JOIN incident_investigations v ON v.id = r.investigation_id"
+        " LEFT JOIN corrective_actions a ON a.id = r.corrective_action_id"
+        " WHERE (r.status = 'actioned' AND (a.id IS NULL"
+        "        OR a.incident_id != v.incident_id))"
+        " OR (r.status != 'actioned' AND r.corrective_action_id IS NOT NULL)",
+        "every actioned recommendation links an action on its incident",
+        "{n} recommendation(s) with incoherent corrective-action links",
+    ),
+    (
+        "investigation_one_live_per_incident",
+        "SELECT COUNT(*) AS n FROM (SELECT incident_id"
+        " FROM incident_investigations"
+        " WHERE status IN ('open', 'concluded')"
+        " GROUP BY incident_id HAVING COUNT(*) > 1)",
+        "no incident has two live investigations",
+        "{n} incident(s) with more than one live investigation",
     ),
 )

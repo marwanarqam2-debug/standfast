@@ -163,10 +163,10 @@ def test_hire_variation_cli(cli) -> None:
 
 def test_notify_cli_flow(cli) -> None:
     code, out, _ = cli("notify", "install-defaults", as_json=True)
-    assert code == 0 and len(json.loads(out)["installed"]) == 38
+    assert code == 0 and len(json.loads(out)["installed"]) == 40
     assert cli("notify", "install-defaults")[0] == 0
     code, out, _ = cli("notify", "templates", as_json=True)
-    assert len(json.loads(out)) == 38
+    assert len(json.loads(out)) == 40
     # Invoice, issue, queue, render, mark sent.
     assert cli("invoice", "create", "--customer-id", "1", "--payment-terms-days", "0")[0] == 0
     assert (

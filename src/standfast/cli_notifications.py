@@ -54,6 +54,7 @@ from standfast.notification_round29 import (
     run_programme_reminders,
     run_waiver_reminders,
 )
+from standfast.notification_round30 import run_investigation_reminders
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -166,6 +167,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ("waiver-reminders", "queue exhausted-waiver reminders (idempotent)", (_AS_OF,)),
     ("load-check-reminders", "queue failed load-check reminders (idempotent)", (_AS_OF,)),
     (
+        "investigation-reminders",
+        "queue overdue investigation/recommendation reminders (idempotent)",
+        (_AS_OF,),
+    ),
+    (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
         (_AS_OF,),
@@ -247,6 +253,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "programme-reminders"): bind(run_programme_reminders, today_dates=("as_of",)),
     ("notify", "waiver-reminders"): bind(run_waiver_reminders, today_dates=("as_of",)),
     ("notify", "load-check-reminders"): bind(run_load_check_reminders, today_dates=("as_of",)),
+    ("notify", "investigation-reminders"): bind(
+        run_investigation_reminders, today_dates=("as_of",)
+    ),
     ("notify", "hp-reminders"): bind(run_hp_reminders, today_dates=("as_of",)),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     ("notify", "preferences"): bind(

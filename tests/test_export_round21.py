@@ -19,7 +19,7 @@ def test_export_compliance_obligations(db: Database, actor: str) -> None:
         due_on=date(2027, 1, 1),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 139
+    assert len(envelope["counts"]) == 142
     rows = envelope["entities"]["compliance_obligations"]
     assert rows[0]["title"] == "Plant cover"
     assert rows[0]["source_type"] == "manual"

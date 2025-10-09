@@ -18,7 +18,11 @@ from standfast.accounts import account_row
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
-from standfast.validate import require_actor, require_text
+from standfast.validate import (
+    iso_or_none,
+    require_actor,
+    require_text,
+)
 
 SOURCE_TYPES = (
     "invoice",
@@ -168,8 +172,8 @@ def list_entries(
         "SELECT * FROM journal_entries",
         filters={
             "source_type = ?": source_type,
-            "entry_date >= ?": date_from.isoformat() if date_from else None,
-            "entry_date <= ?": date_to.isoformat() if date_to else None,
+            "entry_date >= ?": iso_or_none(date_from),
+            "entry_date <= ?": iso_or_none(date_to),
         },
         suffix=" ORDER BY entry_date, id",
     )

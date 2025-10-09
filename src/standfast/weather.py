@@ -24,7 +24,13 @@ from standfast.errors import NotFoundError, ValidationError
 from standfast.references import assign_reference
 from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
-from standfast.validate import optional_text, require_actor, require_choice, require_text
+from standfast.validate import (
+    iso_or_none,
+    optional_text,
+    require_actor,
+    require_choice,
+    require_text,
+)
 
 WEATHER_KINDS = ("observation", "forecast")
 WEATHER_CONDITIONS = ("clear", "cloud", "rain", "snow", "fog", "frost", "heat", "storm")
@@ -207,8 +213,8 @@ def list_weather(
             "w.kind = ?": kind,
             "w.status = ?": status,
             "w.site_id = ?": site_id,
-            "w.valid_date >= ?": date_from.isoformat() if date_from else None,
-            "w.valid_date <= ?": date_to.isoformat() if date_to else None,
+            "w.valid_date >= ?": iso_or_none(date_from),
+            "w.valid_date <= ?": iso_or_none(date_to),
         },
         suffix=" ORDER BY w.valid_date, w.kind, w.id",
     )

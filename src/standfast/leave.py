@@ -18,6 +18,7 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
 from standfast.validate import (
+    iso_or_none,
     optional_text,
     parse_time,
     require_actor,
@@ -221,10 +222,10 @@ def list_leave(
                 member_id,
                 status,
                 status,
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
-                date_to.isoformat() if date_to else None,
-                date_to.isoformat() if date_to else None,
+                iso_or_none(date_from),
+                iso_or_none(date_from),
+                iso_or_none(date_to),
+                iso_or_none(date_to),
             ),
         )
 
@@ -363,8 +364,8 @@ def list_exceptions(
             (
                 member_id,
                 member_id,
-                date_from.isoformat() if date_from else None,
-                date_from.isoformat() if date_from else None,
+                iso_or_none(date_from),
+                iso_or_none(date_from),
             ),
         )
 
