@@ -1,0 +1,136 @@
+"""Migrations 57-59: approvals, data quality, rostering."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from standfast.migrations import MIGRATIONS
+from standfast.store import Database
+
+NOW = "2026-12-27T00:00:00+00:00"
+
+
+def _upgrade(tmp_path: Path, upto: int) -> Database:
+    path = tmp_path / "yard.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    for version, script in MIGRATIONS:
+        if version > upto:
+            break
+        conn.executescript(script)
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (version, NOW),
+        )
+    conn.execute("INSERT INTO customers (name, created_at) VALUES ('Acme', ?)", (NOW,))
+    conn.commit()
+    conn.close()
+    return Database(path)
+
+
+def _tables(db: Database) -> set[str]:
+    with db.read() as conn:
+        return {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+
+
+def test_upgrade_v56_to_current_keeps_data(tmp_path: Path) -> None:
+    db = _upgrade(tmp_path, 56)
+    assert db.initialise() == MIGRATIONS[-1][0]
+    with db.read() as conn:
+        assert conn.execute("SELECT name FROM customers").fetchone()[0] == "Acme"
+    assert {
+        "approval_chains",
+        "approval_steps",
+        "approval_delegations",
+    } <= _tables(db)
+    assert db.initialise() == MIGRATIONS[-1][0]
+
+
+def _chain(conn: sqlite3.Connection, **overrides: object) -> None:
+    values: dict[str, object] = {
+        "reference": "APR-000001",
+        "subject_kind": "credit_limit",
+        "subject_id": 1,
+        "subject_reference": "Acme",
+        "title": "Raise credit limit",
+        "amount_cents": 500_000,
+        "requested_by": "sam",
+        "requested_on": "2026-12-27",
+        "expires_on": "2027-01-10",
+        "created_at": NOW,
+    }
+    values.update(overrides)
+    columns = ", ".join(values)
+    marks = ", ".join("?" for _ in values)
+    conn.execute(
+        f"INSERT INTO approval_chains ({columns}) VALUES ({marks})",  # noqa: S608
+        tuple(values.values()),
+    )
+
+
+def test_approval_chain_checks(db: Database) -> None:
+    with db.transaction() as conn:
+        _chain(conn)
+        # a second pending chain for the same subject is refused
+        with pytest.raises(sqlite3.IntegrityError):
+            _chain(conn, reference="APR-000002")
+        # a discount chain without basis points is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            _chain(
+                conn,
+                reference="APR-000003",
+                subject_kind="price_discount",
+                subject_id=2,
+                amount_cents=None,
+            )
+        # expiry before the request is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            _chain(
+                conn,
+                reference="APR-000004",
+                subject_id=3,
+                expires_on="2026-12-01",
+            )
+        # cancelled without a reason is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE approval_chains SET status = 'cancelled' WHERE id = 1")
+
+
+def test_approval_step_and_delegation_checks(db: Database) -> None:
+    with db.transaction() as conn:
+        _chain(conn)
+        # a step needs exactly one of role / named approver
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO approval_steps (chain_id, step_number, created_at) VALUES (1, 1, ?)",
+                (NOW,),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO approval_steps (chain_id, step_number, required_role,"
+                " named_approver, created_at) VALUES (1, 1, 'manager', 'jo', ?)",
+                (NOW,),
+            )
+        conn.execute(
+            "INSERT INTO approval_steps (chain_id, step_number, required_role, created_at)"
+            " VALUES (1, 1, 'manager', ?)",
+            (NOW,),
+        )
+        # decided without a decider is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE approval_steps SET status = 'approved' WHERE id = 1")
+        # delegation to oneself is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO approval_delegations (delegator, delegate, starts_on,"
+                " ends_on, reason, created_by, created_at)"
+                " VALUES ('jo', 'jo', '2026-12-27', '2027-01-03', 'leave', 'jo', ?)",
+                (NOW,),
+            )
