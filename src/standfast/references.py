@@ -16,6 +16,7 @@ from standfast.errors import ValidationError
 
 _TABLES = frozenset(
     {
+        "approval_chains",
         "assets",
         "budgets",
         "capacity_plans",
