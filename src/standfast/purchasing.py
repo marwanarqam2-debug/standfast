@@ -16,6 +16,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
+from standfast.approval_apply import require_po_approval
 from standfast.billing import tax_cents
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
@@ -327,6 +328,7 @@ def send_purchase_order(
                 code="purchase_order_empty",
             )
         require_active_supplier(conn, int(order["supplier_id"]))
+        require_po_approval(conn, order)
         if expected_on is None:
             lead_row = fetch_one(
                 conn,
