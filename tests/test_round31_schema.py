@@ -134,3 +134,34 @@ def test_approval_step_and_delegation_checks(db: Database) -> None:
                 " VALUES ('jo', 'jo', '2026-12-27', '2027-01-03', 'leave', 'jo', ?)",
                 (NOW,),
             )
+
+
+def test_data_quality_tables_and_checks(db: Database) -> None:
+    assert {
+        "data_quality_rules",
+        "data_quality_runs",
+        "data_quality_violations",
+    } <= _tables(db)
+    with db.transaction() as conn:
+        # a stale-draft rule without a threshold is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO data_quality_rules (reference, code, name, check_kind,"
+                " created_by, created_at) VALUES ('DQR-000001', 'stale', 'Stale',"
+                " 'stale_draft_hire', 'sam', ?)",
+                (NOW,),
+            )
+        conn.execute(
+            "INSERT INTO data_quality_rules (reference, code, name, check_kind,"
+            " threshold_days, created_by, created_at) VALUES ('DQR-000001', 'stale',"
+            " 'Stale', 'stale_draft_hire', 30, 'sam', ?)",
+            (NOW,),
+        )
+        # rule codes are unique
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO data_quality_rules (reference, code, name, check_kind,"
+                " created_by, created_at) VALUES ('DQR-000002', 'stale', 'Again',"
+                " 'customer_missing_email', 'sam', ?)",
+                (NOW,),
+            )
