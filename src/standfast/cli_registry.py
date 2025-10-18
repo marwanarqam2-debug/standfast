@@ -24,6 +24,7 @@ from standfast import (
     cli_credit,
     cli_cross_hire,
     cli_data,
+    cli_data_quality,
     cli_deliveries,
     cli_design,
     cli_dispatch,
@@ -151,5 +152,6 @@ CLI_MODULES = (
     cli_loads,
     cli_investigations,
     cli_approvals,
+    cli_data_quality,
     cli_api,
 )
