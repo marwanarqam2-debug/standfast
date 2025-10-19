@@ -165,3 +165,47 @@ def test_data_quality_tables_and_checks(db: Database) -> None:
                 " 'customer_missing_email', 'sam', ?)",
                 (NOW,),
             )
+
+
+def test_roster_tables_and_checks(db: Database) -> None:
+    assert {"roster_periods", "shift_patterns", "roster_assignments"} <= _tables(db)
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO roster_periods (reference, name, starts_on, ends_on,"
+            " created_by, created_at) VALUES ('ROS-000001', 'Week 1',"
+            " '2027-01-04', '2027-01-10', 'sam', ?)",
+            (NOW,),
+        )
+        # publishing by the creator is incoherent in the schema
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE roster_periods SET status = 'published',"
+                " published_by = 'sam', published_on = '2027-01-03' WHERE id = 1"
+            )
+        # a shift ending before it starts is incoherent
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO shift_patterns (code, name, start_time, end_time,"
+                " created_by, created_at) VALUES ('NIGHT', 'Night', '22:00',"
+                " '06:00', 'sam', ?)",
+                (NOW,),
+            )
+        # a rest assignment carrying a pattern is incoherent
+        conn.execute("INSERT INTO crews (name, created_at) VALUES ('Crew A', ?)", (NOW,))
+        conn.execute(
+            "INSERT INTO crew_members (crew_id, name, created_at) VALUES (1, 'Jo', ?)",
+            (NOW,),
+        )
+        conn.execute(
+            "INSERT INTO shift_patterns (code, name, start_time, end_time,"
+            " created_by, created_at) VALUES ('DAY', 'Day', '07:00', '17:00',"
+            " 'sam', ?)",
+            (NOW,),
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO roster_assignments (period_id, member_id, pattern_id,"
+                " work_date, kind, created_by, created_at)"
+                " VALUES (1, 1, 1, '2027-01-04', 'rest', 'sam', ?)",
+                (NOW,),
+            )

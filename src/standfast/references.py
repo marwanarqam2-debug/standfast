@@ -60,6 +60,7 @@ _TABLES = frozenset(
         "quotes",
         "repair_orders",
         "risk_assessments",
+        "roster_periods",
         "route_plans",
         "scaffold_tags",
         "service_requests",
