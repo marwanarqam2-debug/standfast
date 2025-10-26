@@ -10,7 +10,7 @@ from tests.test_subcontractor_depth import seed
 from standfast.catalogue import create_customer
 from standfast.disposal import add_asset_item, create_lot, open_lot
 from standfast.jobs import schedule_job
-from standfast.notification_round27 import (
+from standfast.notification_operations import (
     run_capacity_overcommit_reminders,
     run_disposal_reminders,
     run_weather_reminders,

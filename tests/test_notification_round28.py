@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.notification_round28 import (
+from standfast.notification_operations import (
     run_corrective_action_reminders,
     run_onboarding_reminders,
 )

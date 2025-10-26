@@ -14,9 +14,11 @@ from standfast.disputes import open_dispute
 from standfast.doctor import doctor_report
 from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
 from standfast.invoicing import add_invoice_line, create_invoice, issue_invoice
-from standfast.notification_round26 import (
-    run_capacity_reminders,
+from standfast.notification_commercial import (
     run_dispute_reminders,
+)
+from standfast.notification_operations import (
+    run_capacity_reminders,
     run_tag_reminders,
 )
 from standfast.notification_templates import install_default_templates, list_templates

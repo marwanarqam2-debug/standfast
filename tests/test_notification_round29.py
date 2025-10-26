@@ -6,7 +6,7 @@ from datetime import date
 
 from standfast.catalogue import create_customer
 from standfast.load_checks import record_load_check
-from standfast.notification_round29 import (
+from standfast.notification_operations import (
     run_load_check_reminders,
     run_programme_reminders,
 )

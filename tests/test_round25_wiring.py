@@ -11,7 +11,10 @@ from standfast.catalogue import create_component, create_customer
 from standfast.checklists import install_standard_template
 from standfast.data_export import export_json
 from standfast.doctor import doctor_report
-from standfast.notification_round25 import run_checklist_reminders, run_portal_reminders
+from standfast.notification_operations import (
+    run_checklist_reminders,
+    run_portal_reminders,
+)
 from standfast.notification_templates import install_default_templates, list_templates
 from standfast.optimisation import run_optimisation
 from standfast.portal_packs import create_pack, generate_pack

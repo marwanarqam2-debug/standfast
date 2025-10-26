@@ -139,6 +139,12 @@ def _result() -> Row:
     }
 
 
+def week_key(as_of: date) -> str:
+    """ISO week label for weekly reminder dedupe keys."""
+    week = as_of.isocalendar()
+    return f"{week.year}-W{week.week:02d}"
+
+
 def reminder_items(
     rows: Any,
     *,
