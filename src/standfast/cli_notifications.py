@@ -39,10 +39,12 @@ from standfast.notification_generators import (
     run_tender_reminders,
 )
 from standfast.notification_operations import (
+    run_approval_reminders,
     run_capacity_overcommit_reminders,
     run_capacity_reminders,
     run_checklist_reminders,
     run_corrective_action_reminders,
+    run_data_quality_reminders,
     run_disposal_reminders,
     run_investigation_reminders,
     run_load_check_reminders,
@@ -168,6 +170,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "queue overdue investigation/recommendation reminders (idempotent)",
         (_AS_OF,),
     ),
+    ("approval-reminders", "queue expiring approval-chain reminders (idempotent)", (_AS_OF,)),
+    (
+        "data-quality-reminders",
+        "queue latest data-quality run reminders (idempotent)",
+        (_AS_OF,),
+    ),
     (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
@@ -233,6 +241,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "ops-reminders"): bind(run_ops_reminders, today_dates=("as_of",)),
     ("notify", "credit-reminders"): bind(run_credit_reminders, today_dates=("as_of",)),
     ("notify", "audit-reminders"): bind(run_audit_reminders, today_dates=("as_of",)),
+    ("notify", "approval-reminders"): bind(run_approval_reminders, today_dates=("as_of",)),
+    ("notify", "data-quality-reminders"): bind(run_data_quality_reminders, today_dates=("as_of",)),
     ("notify", "portal-reminders"): bind(run_portal_reminders, today_dates=("as_of",)),
     ("notify", "checklist-reminders"): bind(run_checklist_reminders, today_dates=("as_of",)),
     ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),

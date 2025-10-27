@@ -335,3 +335,66 @@ def run_investigation_reminders(db: Database, *, actor: str, as_of: date) -> Row
         due_on="due_on",
     )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+
+
+def run_approval_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Pending chains expiring within two days (or already past)."""
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT id, reference, title, subject_kind, subject_reference,"
+            " requested_by, expires_on,"
+            " CAST(julianday(expires_on) - julianday(?) AS INTEGER)"
+            "   AS days_to_expiry"
+            " FROM approval_chains WHERE status = 'pending'"
+            " AND expires_on <= date(?, '+2 days')"
+            " ORDER BY expires_on, id",
+            (as_of.isoformat(), as_of.isoformat()),
+        )
+    items = reminder_items(
+        rows,
+        template_code="approval_expiring",
+        variables=(
+            ("chain_reference", "reference"),
+            "title",
+            "subject_kind",
+            "subject_reference",
+            "requested_by",
+            "expires_on",
+            "days_to_expiry",
+        ),
+        dedupe_key=lambda row: f"approval:expiring:{row['id']}:{week_key(as_of)}",
+        entity_type="approval_chain",
+        due_on="expires_on",
+    )
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+
+
+def run_data_quality_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """The latest run, once, when it found error/critical violations."""
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT * FROM data_quality_runs"
+            " WHERE critical_count + error_count > 0 AND run_on <= ?"
+            " ORDER BY run_on DESC, id DESC LIMIT 1",
+            (as_of.isoformat(),),
+        )
+    items = reminder_items(
+        rows,
+        template_code="data_quality_violations",
+        variables=(
+            ("run_reference", "reference"),
+            "run_on",
+            "rules_evaluated",
+            "violation_count",
+            "critical_count",
+            "error_count",
+            "warning_count",
+            "info_count",
+        ),
+        dedupe_key=lambda row: f"data-quality:run:{row['id']}",
+        entity_type="data_quality_run",
+        due_on="run_on",
+    )
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
