@@ -1,4 +1,5 @@
-"""Late export entities: disposal, quality, onboarding, rounds 29-30.
+"""Late export entities: disposal, quality, onboarding, approvals,
+ data quality and rostering.
 
 Split from :mod:`standfast.export_registry` at the size cap;
 the registry there merges this spec unchanged, in order.
@@ -97,5 +98,42 @@ ENTITY_SPEC_LATE: dict[str, str] = {
         "id investigation_id description priority owner due_on status "
         "corrective_action_id actioned_by actioned_on rejected_by "
         "rejected_on reject_reason created_by created_at"
+    ),
+    "approval_chains": (
+        "id reference subject_kind subject_id subject_reference title "
+        "amount_cents amount_bp status requested_by requested_on expires_on "
+        "decided_on applied_by applied_on cancelled_by cancelled_on "
+        "cancel_reason notes created_at"
+    ),
+    "approval_steps": (
+        "id chain_id step_number required_role named_approver status "
+        "decided_by decided_on decided_as_role delegated_from "
+        "decision_notes created_at"
+    ),
+    "approval_delegations": (
+        "id delegator delegate subject_kind starts_on ends_on reason "
+        "created_by revoked_by revoked_on revoke_reason created_at"
+    ),
+    "data_quality_rules": (
+        "id reference code name check_kind severity threshold_days enabled "
+        "description created_by created_at"
+    ),
+    "data_quality_runs": (
+        "id reference run_on actor rules_evaluated violation_count "
+        "critical_count error_count warning_count info_count created_at"
+    ),
+    "data_quality_violations": (
+        "id run_id rule_id entity_kind entity_id entity_reference severity "
+        "detail observed_value created_at"
+    ),
+    "roster_periods": (
+        "id reference name starts_on ends_on status created_by "
+        "published_by published_on archived_by archived_on notes created_at"
+    ),
+    "shift_patterns": (
+        "id code name start_time end_time break_minutes status created_by created_at"
+    ),
+    "roster_assignments": (
+        "id period_id member_id pattern_id work_date kind notes created_by created_at"
     ),
 }

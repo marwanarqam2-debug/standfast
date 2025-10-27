@@ -41,4 +41,4 @@ def test_export_webhooks_and_training(db: Database, actor: str) -> None:
     assert exported_course["code"] == "WAH-REF"
     assert exported_course["sessions"][0]["bookings"][0]["member_id"] == jo
     # 79 entities before this round, six added.
-    assert len(envelope["counts"]) == 142
+    assert len(envelope["counts"]) == 151

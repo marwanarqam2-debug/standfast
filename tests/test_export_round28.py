@@ -52,7 +52,7 @@ def test_export_includes_round28(db: Database, actor: str) -> None:
         checked_on=D("2026-12-27"),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 142
+    assert len(envelope["counts"]) == 151
     assert envelope["counts"]["quality_audits"] == 1
     assert envelope["counts"]["quality_audit_findings"] == 1
     assert envelope["counts"]["quality_corrective_actions"] == 1
