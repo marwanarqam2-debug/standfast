@@ -53,8 +53,10 @@ from standfast.analytics.metrics_operations import (
     webhooks_section,
 )
 from standfast.analytics.metrics_yard import (
+    approvals_section,
     capacity_section,
     checklists_section,
+    data_quality_section,
     disposal_section,
     disputes_section,
     fleet_section,
@@ -66,6 +68,7 @@ from standfast.analytics.metrics_yard import (
     programmes_section,
     quality_audits_section,
     requests_section,
+    roster_section,
     scaffold_tags_section,
     simulation_section,
     subcontractor_depth_section,
@@ -428,6 +431,9 @@ _SECTION_BUILDERS = (
     ("waivers", waivers_section),
     ("load_checks", load_checks_section),
     ("investigations", investigations_section),
+    ("approvals", approvals_section),
+    ("data_quality", data_quality_section),
+    ("roster", roster_section),
 )
 
 

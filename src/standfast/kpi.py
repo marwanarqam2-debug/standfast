@@ -300,7 +300,26 @@ KPIS: tuple[Kpi, ...] = (
         "requests.sla_met",
         ("requests.sla_met", "requests.sla_missed", "requests.sla_breached_open"),
     ),
+    _plain_kpi(
+        "pending_approvals_past_expiry",
+        "chains",
+        "pending approval chains past their expiry date",
+        "approvals.pending_past_expiry",
+    ),
+    _plain_kpi(
+        "latest_data_quality_violations",
+        "violations",
+        "violations in the latest data-quality run",
+        "data_quality.latest_run_violations",
+    ),
+    _plain_kpi(
+        "published_roster_periods",
+        "periods",
+        "published crew roster periods",
+        "roster.published_periods",
+    ),
 )
+
 
 KPI_KEYS: tuple[str, ...] = tuple(kpi.key for kpi in KPIS)
 _BY_KEY = {kpi.key: kpi for kpi in KPIS}
