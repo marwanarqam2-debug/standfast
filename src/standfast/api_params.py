@@ -100,6 +100,14 @@ class Params:
             return None
         return self.require_str(name)
 
+    def require_str_list(self, name: str) -> list[str]:
+        value = self._value(name)
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) and item.strip() for item in value
+        ):
+            raise _invalid_params(f"param {name} must be a list of non-blank strings")
+        return list(value)
+
     def optional_bool(self, name: str) -> bool:
         value = self._value(name)
         if value is None:
@@ -170,6 +178,8 @@ def bind_method(
                 value = raw_params.require_str(clean)
             elif kind_name == "opt_str":
                 value = raw_params.optional_str(clean)
+            elif kind_name == "req_str_list":
+                value = raw_params.require_str_list(clean)
             elif kind_name == "opt_bool":
                 value = raw_params.optional_bool(clean)
             elif kind_name == "opt_bool_none":
@@ -216,6 +226,10 @@ def _inferred_kind(annotation: Any, default: Any, *, name: str) -> str:
         if optional:
             return "opt_str"
         return f"str_or:{default}" if has_default else "req_str"
+    if annotation == list[str]:
+        if optional or has_default:
+            raise AssertionError(f"list[str] API param {name} must be required")
+        return "req_str_list"
     if annotation is bool:
         if optional:
             return "opt_bool_none"

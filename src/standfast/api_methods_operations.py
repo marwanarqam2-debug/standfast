@@ -7,6 +7,21 @@ merged into the registry in :mod:`standfast.api_methods`.
 from __future__ import annotations
 
 from standfast.api_params import MethodTable, bind_service
+from standfast.approval_apply import apply_chain
+from standfast.approval_delegations import (
+    create_delegation,
+    list_delegations,
+    revoke_delegation,
+)
+from standfast.approval_reports import approval_ageing, approval_summary, pending_by_approver
+from standfast.approvals import (
+    cancel_chain,
+    create_chain,
+    decide_step,
+    expire_chains,
+    get_chain,
+    list_chains,
+)
 from standfast.capacity import (
     apply_rebalance,
     create_plan,
@@ -17,6 +32,20 @@ from standfast.capacity import (
 )
 from standfast.checklist_reports import trend_by_item
 from standfast.checklists import get_checklist, list_checklists, list_templates
+from standfast.data_quality import (
+    create_rule,
+    install_standard_rules,
+    list_rules,
+    run_rules,
+    set_rule_enabled,
+)
+from standfast.data_quality import get_run as get_data_quality_run
+from standfast.data_quality import list_runs as list_data_quality_runs
+from standfast.data_quality_reports import (
+    data_quality_summary,
+    data_quality_trend,
+    persistent_violations,
+)
 from standfast.disposal import (
     create_lot,
     get_lot,
@@ -110,6 +139,20 @@ from standfast.quality_audits import (
     schedule_audit,
     start_audit,
 )
+from standfast.roster import (
+    apply_rotation,
+    archive_period,
+    assign_day,
+    create_pattern,
+    create_period,
+    get_period,
+    list_patterns,
+    list_periods,
+    publish_period,
+    remove_assignment,
+    retire_pattern,
+)
+from standfast.roster_reports import roster_conflicts, roster_fairness, validate_period
 from standfast.scaffold_tags import (
     create_tag,
     get_tag,
@@ -293,4 +336,57 @@ OPERATIONS_METHODS: MethodTable = {
     "investigation.summary": m(investigation_summary, "investigation position"),
     "investigation.root_causes": m(root_cause_report, "root-cause shares"),
     "investigation.ageing": m(investigation_ageing, "live and undecided ageing"),
+    "approval.create": m(create_chain, "open an approval chain"),
+    "approval.list": m(list_chains, "approval chains"),
+    "approval.get": m(get_chain, "one chain with steps", rename={"chain_id": "id"}),
+    "approval.decide": m(decide_step, "decide the current step", rename={"chain_id": "id"}),
+    "approval.apply": m(apply_chain, "apply an approved chain once", rename={"chain_id": "id"}),
+    "approval.cancel": m(
+        cancel_chain, "requester cancels a pending chain", rename={"chain_id": "id"}
+    ),
+    "approval.expire": m(expire_chains, "expire lapsed pending chains"),
+    "approval.delegate": m(create_delegation, "delegate approval authority"),
+    "approval.delegations": m(list_delegations, "approval delegations"),
+    "approval.revoke_delegation": m(
+        revoke_delegation, "revoke a delegation", rename={"delegation_id": "id"}
+    ),
+    "approval.summary": m(approval_summary, "approval position"),
+    "approval.queue": m(pending_by_approver, "pending steps by approver"),
+    "approval.ageing": m(approval_ageing, "pending chains by expiry bucket"),
+    "data_quality.rule_create": m(create_rule, "create a data-quality rule"),
+    "data_quality.install_standard": m(
+        install_standard_rules, "install the standard rule catalogue"
+    ),
+    "data_quality.rules": m(list_rules, "data-quality rules"),
+    "data_quality.rule_enable": m(
+        set_rule_enabled, "enable or disable a rule", rename={"rule_id": "id"}
+    ),
+    "data_quality.run": m(run_rules, "run enabled rules and store violations"),
+    "data_quality.runs": m(list_data_quality_runs, "stored data-quality runs"),
+    "data_quality.get_run": m(
+        get_data_quality_run, "one run with violations", rename={"run_id": "id"}
+    ),
+    "data_quality.summary": m(data_quality_summary, "data-quality position"),
+    "data_quality.trend": m(data_quality_trend, "violation trend over runs"),
+    "data_quality.persistent": m(persistent_violations, "entities flagged in every recent run"),
+    "roster.pattern_create": m(create_pattern, "create a shift pattern"),
+    "roster.patterns": m(list_patterns, "shift patterns"),
+    "roster.pattern_retire": m(
+        retire_pattern, "retire a shift pattern", rename={"pattern_id": "id"}
+    ),
+    "roster.period_create": m(create_period, "create a roster period"),
+    "roster.periods": m(list_periods, "roster periods"),
+    "roster.get": m(get_period, "one period with assignments", rename={"period_id": "id"}),
+    "roster.assign": m(assign_day, "assign a member-day"),
+    "roster.unassign": m(remove_assignment, "remove an assignment", rename={"assignment_id": "id"}),
+    "roster.rotation": m(apply_rotation, "apply a work/rest rotation"),
+    "roster.validate": m(validate_period, "rest-rule validation", rename={"period_id": "id"}),
+    "roster.conflicts": m(
+        roster_conflicts, "roster versus jobs and leave", rename={"period_id": "id"}
+    ),
+    "roster.fairness": m(
+        roster_fairness, "hours distribution fairness", rename={"period_id": "id"}
+    ),
+    "roster.publish": m(publish_period, "segregated publish", rename={"period_id": "id"}),
+    "roster.archive": m(archive_period, "archive a published period", rename={"period_id": "id"}),
 }
