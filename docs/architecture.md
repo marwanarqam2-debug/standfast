@@ -108,6 +108,16 @@ adding a row is a data change, not a new code path.
   Load checks snapshot inputs and derived figures as exact
   decimals and carry the estimating-aid disclaimer on every
   surface -- they are not structural certification.
+- Approval chains snapshot the amount or basis points being
+  approved and decide steps strictly in order under segregation;
+  applying a chain writes through the ordinary customer fields
+  exactly once, and the purchase-order send gate reads the latest
+  approved chain inside the send transaction. Data-quality rules
+  name checks from a closed catalogue (never arbitrary SQL); a
+  run stores its violations with severity snapshots in one
+  transaction. Roster periods publish segregated and immutable,
+  rest-rule validation reads settings inside its transaction,
+  and fairness shares are exact fractions, null when empty.
 - Migrations are append-only and contiguity-checked. A database newer
   than the code is refused with a typed error.
 - Invoice status is derived, not stored beyond draft/issued/void:
