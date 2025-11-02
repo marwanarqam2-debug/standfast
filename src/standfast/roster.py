@@ -24,6 +24,8 @@ from standfast.roster_patterns import (
     pattern_row,
     retire_pattern,
 )
+from standfast.roster_validation import validate_assignments
+from standfast.settings import setting_values
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import (
     choice_or_none,
@@ -416,13 +418,11 @@ def archive_period(db: Database, *, actor: str, period_id: int, archived_on: dat
 def publish_period(db: Database, *, actor: str, period_id: int, published_on: date) -> Row:
     """Publish a draft period; segregated and rest-rule checked.
 
-    The violation check lives in :mod:`standfast.roster_reports`
-    and is imported here to keep the report queries with the
-    other reports; the check and the publish share one
-    transaction through the nested-join rule.
+    Segregation, emptiness, rest-rule validation (settings read
+    in this transaction) and the status update share one
+    transaction, so the roster that was checked is the roster
+    that was published.
     """
-    from standfast.roster_reports import validate_period
-
     actor = require_actor(actor)
     with db.transaction() as conn:
         period = _draft_period(conn, period_id, "be published")
@@ -437,16 +437,22 @@ def publish_period(db: Database, *, actor: str, period_id: int, published_on: da
                 f"roster period {period['reference']} has no assignments to publish",
                 code="roster_period_empty",
             )
-    report = validate_period(db, period_id)
-    if report["violations"]:
-        kinds = sorted({str(v["kind"]) for v in report["violations"]})
-        raise StateError(
-            f"roster period has {len(report['violations'])} rest-rule violation(s)"
-            f" ({', '.join(kinds)}); fix them before publishing",
-            code="roster_rest_violations",
+        rules = setting_values(
+            conn,
+            (
+                "roster.max_consecutive_days",
+                "roster.min_rest_days_per_week",
+                "labour.weekly_cap_minutes",
+            ),
         )
-    with db.transaction() as conn:
-        period = _draft_period(conn, period_id, "be published")
+        report = validate_assignments(period, rules)
+        if report["violations"]:
+            kinds = sorted({str(v["kind"]) for v in report["violations"]})
+            raise StateError(
+                f"roster period has {len(report['violations'])} rest-rule violation(s)"
+                f" ({', '.join(kinds)}); fix them before publishing",
+                code="roster_rest_violations",
+            )
         conn.execute(
             "UPDATE roster_periods SET status = 'published', published_by = ?,"
             " published_on = ? WHERE id = ?",
