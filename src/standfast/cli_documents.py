@@ -28,6 +28,7 @@ from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
+from standfast.documents.governance import approval_document
 from standfast.documents.handover_pack import handover_pack_document
 from standfast.documents.investigation import investigation_document
 from standfast.documents.load_check import load_check_document
@@ -167,6 +168,13 @@ _BUILDERS = (
         investigation_document,
         "issued_on",
         "investigation report with evidence and recommendations",
+    ),
+    (
+        "approval",
+        "chain_id",
+        approval_document,
+        "issued_on",
+        "approval chain with ordered step decisions",
     ),
     (
         "handover-pack",
