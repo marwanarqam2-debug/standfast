@@ -19,22 +19,16 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
-from standfast.disputes import open_dispute_invoice_ids
-from standfast.errors import NotFoundError, StateError
-from standfast.money import format_money
 from standfast.notifications import (
     queue_notification,
     recipient_for,
 )
 from standfast.settings import company_profile
-from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
-from standfast.validate import require_actor, require_non_negative_int
-
-DUNNING_STAGES_DAYS = (7, 14, 30)
+from standfast.store import Database, Row, fetch_all
+from standfast.validate import require_actor
 
 
 def _queue_for_customer(
@@ -293,197 +287,15 @@ def run_customer_reminders(
     return result
 
 
-def queue_invoice_issued(db: Database, *, actor: str, invoice_id: int) -> Row:
-    """Queue the issued-invoice message for one issued invoice."""
-    actor = require_actor(actor)
-    company = str(company_profile(db)["name"])
-    result = _result()
-    with db.transaction() as conn:
-        invoice = fetch_one(
-            conn,
-            "SELECT i.*, c.name AS customer_name FROM invoices i"
-            " JOIN customers c ON c.id = i.customer_id WHERE i.id = ?",
-            (invoice_id,),
-        )
-        if invoice is None:
-            raise NotFoundError(f"invoice {invoice_id} does not exist", code="invoice_not_found")
-        if invoice["status"] != "issued":
-            raise StateError(
-                f"invoice {invoice['reference']} is {invoice['status']}; "
-                "only issued invoices notify",
-                code="invoice_not_issued",
-            )
-        customer = fetch_required(
-            conn, "SELECT * FROM customers WHERE id = ?", (invoice["customer_id"],)
-        )
-        _queue_for_customer(
-            conn,
-            db,
-            actor=actor,
-            customer=customer,
-            template_code="invoice_issued",
-            variables={
-                "invoice_reference": invoice["reference"],
-                "company_name": company,
-                "customer_name": customer["name"],
-                "total": format_money(int(invoice["total_cents"])),
-                "due_on": invoice["due_on"],
-            },
-            dedupe_key=f"invoice:{invoice_id}:issued",
-            entity_type="invoice",
-            entity_id=invoice_id,
-            due_on=str(invoice["due_on"]),
-            result=result,
-        )
-    return result
-
-
-def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
-    """Queue overdue reminders at the 7/14/30-day stages."""
-    with db.read() as conn:
-        disputed = open_dispute_invoice_ids(conn)
-        invoices = fetch_all(
-            conn,
-            "SELECT i.*, c.name AS customer_name,"
-            " i.total_cents"
-            " - COALESCE((SELECT SUM(p.amount_cents) FROM payments p"
-            "             WHERE p.invoice_id = i.id), 0)"
-            " - COALESCE((SELECT SUM(cn.amount_cents) FROM credit_notes cn"
-            "             WHERE cn.invoice_id = i.id), 0) AS balance_cents"
-            " FROM invoices i JOIN customers c ON c.id = i.customer_id"
-            " WHERE i.status = 'issued' AND i.due_on < ? ORDER BY i.due_on, i.id",
-            (as_of.isoformat(),),
-        )
-    items: list[Row] = []
-    paused_disputed = 0
-    for invoice in invoices:
-        balance = int(invoice["balance_cents"])
-        if balance <= 0:
-            continue
-        if int(invoice["id"]) in disputed:
-            paused_disputed += 1
-            continue
-        days_overdue = (as_of - date.fromisoformat(str(invoice["due_on"]))).days
-        for stage in DUNNING_STAGES_DAYS:
-            if days_overdue < stage:
-                continue
-            items.append(
-                {
-                    "customer_id": int(invoice["customer_id"]),
-                    "template_code": "invoice_overdue",
-                    "variables": {
-                        "invoice_reference": invoice["reference"],
-                        "due_on": invoice["due_on"],
-                        "balance": format_money(balance),
-                    },
-                    "dedupe_key": f"invoice:{invoice['id']}:overdue:{stage}",
-                    "entity_type": "invoice",
-                    "entity_id": int(invoice["id"]),
-                    "due_on": str(invoice["due_on"]),
-                }
-            )
-    return run_customer_reminders(
-        db,
-        actor=actor,
-        as_of=as_of,
-        items=items,
-        extra={"stages_days": list(DUNNING_STAGES_DAYS), "paused_disputed": paused_disputed},
-    )
-
-
-@dataclass(frozen=True)
-class _DueSpec:
-    """One customer-facing due reminder: query, template, dedupe."""
-
-    template_code: str
-    entity_type: str
-    id_field: str
-    query: str
-    params: Callable[[date, str], tuple[Any, ...]]
-    variables: Callable[[Row], dict[str, Any]]
-    dedupe_key: Callable[[Row], str]
-    due_field: str
-
-
-_DUE_SPECS: tuple[_DueSpec, ...] = (
-    _DueSpec(
-        "inspection_due",
-        "hire",
-        "hire_id",
-        "SELECT h.id AS hire_id, h.reference, h.customer_id,"
-        " COALESCE(latest.next_due_date, h.start_date) AS next_due_date"
-        " FROM hires h"
-        " LEFT JOIN (SELECT hire_id, MAX(next_due_date) AS next_due_date"
-        "            FROM inspections GROUP BY hire_id) latest"
-        "   ON latest.hire_id = h.id"
-        " WHERE h.status = 'on_hire'"
-        " AND COALESCE(latest.next_due_date, h.start_date) <= ?"
-        " ORDER BY next_due_date, h.id",
-        lambda as_of, horizon: (horizon,),
-        lambda row: {"hire_reference": row["reference"], "next_due_date": row["next_due_date"]},
-        lambda row: f"hire:{row['hire_id']}:inspection:{row['next_due_date']}",
-        "next_due_date",
-    ),
-    _DueSpec(
-        "quote_expiring",
-        "quote",
-        "id",
-        "SELECT * FROM quotes WHERE status = 'sent'"
-        " AND valid_until >= ? AND valid_until <= ? ORDER BY valid_until, id",
-        lambda as_of, horizon: (as_of.isoformat(), horizon),
-        lambda row: {"quote_reference": row["reference"], "valid_until": row["valid_until"]},
-        lambda row: f"quote:{row['id']}:expiring:{row['valid_until']}",
-        "valid_until",
-    ),
-    _DueSpec(
-        "delivery_scheduled",
-        "delivery",
-        "id",
-        "SELECT d.*, h.customer_id FROM deliveries d"
-        " JOIN hires h ON h.id = d.hire_id"
-        " WHERE d.status = 'planned' AND d.scheduled_date >= ?"
-        " AND d.scheduled_date <= ? ORDER BY d.scheduled_date, d.id",
-        lambda as_of, horizon: (as_of.isoformat(), horizon),
-        lambda row: {
-            "kind": row["kind"],
-            "delivery_reference": row["reference"],
-            "scheduled_date": row["scheduled_date"],
-            "window_start": row["window_start"],
-            "window_end": row["window_end"],
-        },
-        lambda row: f"delivery:{row['id']}:scheduled:{row['scheduled_date']}",
-        "scheduled_date",
-    ),
-)
-
-
-def run_due_reminders(db: Database, *, actor: str, as_of: date, within_days: int = 7) -> Row:
-    """Queue inspection-due, quote-expiring and delivery reminders."""
-    require_non_negative_int(within_days, field="within days")
-    horizon = (as_of + timedelta(days=within_days)).isoformat()
-    items: list[Row] = []
-    with db.read() as conn:
-        for spec in _DUE_SPECS:
-            for row in fetch_all(conn, spec.query, spec.params(as_of, horizon)):
-                items.append(
-                    {
-                        "customer_id": int(row["customer_id"]),
-                        "template_code": spec.template_code,
-                        "variables": spec.variables(row),
-                        "dedupe_key": spec.dedupe_key(row),
-                        "entity_type": spec.entity_type,
-                        "entity_id": int(row[spec.id_field]),
-                        "due_on": str(row[spec.due_field]),
-                    }
-                )
-    return run_customer_reminders(
-        db, actor=actor, as_of=as_of, items=items, extra={"within_days": within_days}
-    )
-
-
 # Expiry generators live in notification_expiry; re-exported here so
 # existing imports keep working.
 from standfast.notification_credit import run_credit_reminders  # noqa: E402
+from standfast.notification_due import (  # noqa: E402
+    DUNNING_STAGES_DAYS,
+    queue_invoice_issued,
+    run_due_reminders,
+    run_dunning,
+)
 from standfast.notification_expiry import (  # noqa: E402
     run_contract_reminders,
     run_policy_reminders,
@@ -493,8 +305,12 @@ from standfast.notification_hp import run_hp_reminders  # noqa: E402
 from standfast.notification_ops import run_ops_reminders  # noqa: E402
 
 __all__ = [
+    "DUNNING_STAGES_DAYS",
+    "queue_invoice_issued",
     "run_contract_reminders",
     "run_credit_reminders",
+    "run_due_reminders",
+    "run_dunning",
     "run_hp_reminders",
     "run_ops_reminders",
     "run_policy_reminders",
