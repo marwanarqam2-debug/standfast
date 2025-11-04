@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.approvals import get_chain
+from standfast.data_quality import get_run
 from standfast.documents.core import new_document, table_section
 from standfast.money import format_money
 from standfast.store import Database, Row
@@ -55,5 +56,49 @@ def approval_document(db: Database, chain_id: int, *, issued_on: date | None = N
         notes=[
             "Steps are decided strictly in order; the requester never"
             " decides and no actor decides two steps."
+        ],
+    )
+
+
+def data_quality_document(db: Database, run_id: int, *, issued_on: date | None = None) -> Row:
+    run = get_run(db, run_id)
+    meta = [
+        ("Run", str(run["reference"])),
+        ("Run on", f"{run['run_on']} by {run['actor']}"),
+        ("Rules evaluated", str(run["rules_evaluated"])),
+        ("Violations", str(run["violation_count"])),
+        ("Critical", str(run["critical_count"])),
+        ("Error", str(run["error_count"])),
+        ("Warning", str(run["warning_count"])),
+        ("Info", str(run["info_count"])),
+    ]
+    violation_rows = [
+        [
+            str(item["severity"]),
+            str(item["rule_code"]),
+            f"{item['entity_kind']} {item['entity_reference']}",
+            str(item["detail"]),
+            str(item["observed_value"] or ""),
+        ]
+        for item in run["violations"]
+    ]
+    return new_document(
+        db,
+        kind="data_quality",
+        title=f"Data quality run {run['reference']}",
+        reference=str(run["reference"]),
+        party_name=str(run["actor"]),
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            table_section(
+                "Violations",
+                ["Severity", "Rule", "Entity", "Detail", "Observed"],
+                violation_rows,
+            )
+        ],
+        notes=[
+            "Violations are stored snapshots from the run; fixing a"
+            " record does not rewrite this report."
         ],
     )

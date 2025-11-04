@@ -28,7 +28,7 @@ from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
-from standfast.documents.governance import approval_document
+from standfast.documents.governance import approval_document, data_quality_document
 from standfast.documents.handover_pack import handover_pack_document
 from standfast.documents.investigation import investigation_document
 from standfast.documents.load_check import load_check_document
@@ -175,6 +175,13 @@ _BUILDERS = (
         approval_document,
         "issued_on",
         "approval chain with ordered step decisions",
+    ),
+    (
+        "data-quality",
+        "run_id",
+        data_quality_document,
+        "issued_on",
+        "data-quality run with stored violations",
     ),
     (
         "handover-pack",
