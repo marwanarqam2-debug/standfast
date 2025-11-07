@@ -60,6 +60,7 @@ DOCUMENT_KINDS = (
     "investigation",
     "approval",
     "data_quality",
+    "roster",
 )
 
 _NUMBER_PREFIX = {
@@ -92,6 +93,7 @@ _NUMBER_PREFIX = {
     "investigation": "INVGDOC",
     "approval": "APRDOC",
     "data_quality": "DQDOC",
+    "roster": "ROSDOC",
 }
 
 FORMATS = ("text", "html", "json")

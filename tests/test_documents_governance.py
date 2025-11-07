@@ -12,7 +12,7 @@ from standfast.store import Database
 
 
 def test_approval_document(db: Database, actor: str) -> None:
-    assert len(DOCUMENT_KINDS) == 29
+    assert len(DOCUMENT_KINDS) == 30
     customer = create_customer(db, actor=actor, name="Acme")
     chain = create_chain(
         db,
@@ -44,7 +44,7 @@ def test_data_quality_document(db: Database, actor: str) -> None:
     from standfast.data_quality import create_rule, run_rules
     from standfast.documents.governance import data_quality_document
 
-    assert len(DOCUMENT_KINDS) == 29
+    assert len(DOCUMENT_KINDS) == 30
     create_customer(db, actor=actor, name="No Email Ltd")
     create_rule(
         db,
@@ -59,3 +59,20 @@ def test_data_quality_document(db: Database, actor: str) -> None:
     assert document["kind"] == "data_quality"
     text = render_document(document, format="text")
     assert "customer-email" in text
+
+
+def test_roster_document(db: Database, actor: str) -> None:
+    from standfast.documents.governance import roster_document
+    from standfast.roster import create_period
+
+    assert len(DOCUMENT_KINDS) == 30
+    period = create_period(
+        db,
+        actor=actor,
+        name="Week 1",
+        starts_on=date(2027, 1, 4),
+        ends_on=date(2027, 1, 10),
+    )
+    document = roster_document(db, int(period["id"]))
+    assert document["kind"] == "roster"
+    assert "Week 1" in render_document(document, format="text")

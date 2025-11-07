@@ -8,6 +8,7 @@ from standfast.approvals import get_chain
 from standfast.data_quality import get_run
 from standfast.documents.core import new_document, table_section
 from standfast.money import format_money
+from standfast.roster import get_period
 from standfast.store import Database, Row
 
 
@@ -100,5 +101,48 @@ def data_quality_document(db: Database, run_id: int, *, issued_on: date | None =
         notes=[
             "Violations are stored snapshots from the run; fixing a"
             " record does not rewrite this report."
+        ],
+    )
+
+
+def roster_document(db: Database, period_id: int, *, issued_on: date | None = None) -> Row:
+    period = get_period(db, period_id)
+    meta = [
+        ("Period", str(period["reference"])),
+        ("Name", str(period["name"])),
+        ("Dates", f"{period['starts_on']} to {period['ends_on']}"),
+        ("Status", str(period["status"])),
+        ("Created by", str(period["created_by"])),
+    ]
+    if period["published_by"]:
+        meta.append(("Published", f"{period['published_on']} by {period['published_by']}"))
+    assignment_rows = [
+        [
+            str(item["work_date"]),
+            str(item["member_name"]),
+            str(item["kind"]),
+            str(item["pattern_code"] or ""),
+            str(item["working_minutes"]),
+        ]
+        for item in period["assignments"]
+    ]
+    return new_document(
+        db,
+        kind="roster",
+        title=f"Roster {period['reference']}: {period['name']}",
+        reference=str(period["reference"]),
+        party_name=str(period["created_by"]),
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            table_section(
+                "Assignments",
+                ["Date", "Member", "Kind", "Pattern", "Working minutes"],
+                assignment_rows,
+            )
+        ],
+        notes=[
+            "A published roster was rest-rule checked and segregated"
+            " from its creator at publish time."
         ],
     )

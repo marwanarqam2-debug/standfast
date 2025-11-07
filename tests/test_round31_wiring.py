@@ -1,5 +1,5 @@
 """Round-31 wiring: schema 59, export 151, doctor 84, templates 42,
-KPIs 49, settings 32, document kinds 27."""
+KPIs 49, settings 32, document kinds 30."""
 
 from __future__ import annotations
 
@@ -23,4 +23,4 @@ def test_round31_counts(db: Database, actor: str) -> None:
     assert len(list_templates(db)) == 42
     assert len(KPI_KEYS) == 49
     assert len(list_settings(db)) == 32
-    assert len(DOCUMENT_KINDS) == 29
+    assert len(DOCUMENT_KINDS) == 30
