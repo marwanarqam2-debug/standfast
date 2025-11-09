@@ -1196,6 +1196,7 @@ See [investigations.md](investigations.md) and
 | `roster validate ID` / `conflicts ID` / `fairness ID` | Rest rules; jobs and leave; hours distribution |
 | `roster publish ID --published-on DATE` / `archive ID --archived-on DATE` | Segregated publish; archive |
 | `report roster-fairness ID` / `roster-conflicts ID` | The same as reports |
+| `document approval ID` / `data-quality ID` / `roster ID` | Approval chain, data-quality run and roster period documents |
 
 See [approvals.md](approvals.md), [data-quality.md](data-quality.md)
 and [roster.md](roster.md).
