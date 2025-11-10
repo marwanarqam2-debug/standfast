@@ -85,3 +85,19 @@ def test_approval_steps_nested(db: Database, actor: str) -> None:
     assert len(chains[0]["steps"]) == 2
     assert "approval_steps" not in envelope["entities"]
     assert envelope["counts"]["approval_steps"] == 2
+
+
+def test_data_quality_violations_nested(db: Database, actor: str) -> None:
+    create_customer(db, actor=actor, name="No Email Ltd")
+    create_rule(
+        db,
+        actor=actor,
+        code="customer-email",
+        name="Email",
+        check_kind="customer_missing_email",
+    )
+    run_rules(db, actor=actor, run_on=date(2026, 12, 27))
+    envelope = export_json(db, actor=actor)
+    runs = envelope["entities"]["data_quality_runs"]
+    assert len(runs[0]["violations"]) == 1
+    assert "data_quality_violations" not in envelope["entities"]
