@@ -107,3 +107,18 @@ def test_approval_and_data_quality_via_api(db: Database, actor: str) -> None:
     )
     assert status == 200, envelope
     assert envelope["result"]["status"] == "draft"
+
+
+def test_approval_create_rejects_bad_steps_param(db: Database, actor: str) -> None:
+    customer = create_customer(db, actor=actor, name="Acme")
+    base = {
+        "subject_kind": "credit_limit",
+        "subject_id": int(customer["id"]),
+        "title": "Raise limit",
+        "requested_on": "2026-12-27",
+        "expires_on": "2027-01-10",
+        "amount_cents": 500_000,
+    }
+    for steps in ("role:manager", [1], ["  "], []):
+        status, envelope = rpc(db, "approval.create", {**base, "steps": steps}, actor=actor)
+        assert status != 200, (steps, envelope)
