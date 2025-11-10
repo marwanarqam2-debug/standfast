@@ -24,7 +24,7 @@ def member_days(assignments: list[Row]) -> dict[int, dict[str, Row]]:
     return by_member
 
 
-def validate_assignments(period: Row, rules: dict[str, object]) -> Row:
+def validate_assignments(period: Row, rules: Row) -> Row:
     max_consecutive = int(rules["max_consecutive_days"])
     min_rest = int(rules["min_rest_days_per_week"])
     weekly_cap = int(rules["weekly_cap_minutes"])
