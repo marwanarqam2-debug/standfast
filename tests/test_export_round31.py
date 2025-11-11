@@ -101,3 +101,17 @@ def test_data_quality_violations_nested(db: Database, actor: str) -> None:
     runs = envelope["entities"]["data_quality_runs"]
     assert len(runs[0]["violations"]) == 1
     assert "data_quality_violations" not in envelope["entities"]
+
+
+def test_roster_assignments_nested(db: Database, actor: str) -> None:
+    create_period(
+        db,
+        actor=actor,
+        name="Week 1",
+        starts_on=date(2027, 1, 4),
+        ends_on=date(2027, 1, 10),
+    )
+    envelope = export_json(db, actor=actor)
+    periods = envelope["entities"]["roster_periods"]
+    assert periods[0]["assignments"] == []
+    assert "roster_assignments" not in envelope["entities"]
