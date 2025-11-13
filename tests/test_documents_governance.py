@@ -76,3 +76,51 @@ def test_roster_document(db: Database, actor: str) -> None:
     document = roster_document(db, int(period["id"]))
     assert document["kind"] == "roster"
     assert "Week 1" in render_document(document, format="text")
+
+
+def test_governance_documents_via_cli(cli) -> None:
+    assert cli("init")[0] == 0
+    assert cli("customer", "add", "--name", "Acme", "--credit-limit", "1000")[0] == 0
+    code, out, err = cli(
+        "approval",
+        "create",
+        "--subject-kind",
+        "credit_limit",
+        "--subject-id",
+        "1",
+        "--title",
+        "Raise",
+        "--step",
+        "role:manager",
+        "--requested-on",
+        "2026-12-27",
+        "--expires-on",
+        "2027-01-10",
+        "--amount-cents",
+        "5000",
+    )
+    assert code == 0, err
+    code, out, err = cli("document", "approval", "1")
+    assert code == 0, err
+    assert "Raise" in out
+    assert cli("data-quality", "install-standard")[0] == 0
+    cli("data-quality", "run", "--run-on", "2026-12-27")
+    code, out, err = cli("document", "data-quality", "1")
+    assert code == 0, err
+    assert "Data quality run" in out
+    code, _, err = cli(
+        "roster",
+        "period-create",
+        "--name",
+        "Week 1",
+        "--starts-on",
+        "2027-01-04",
+        "--ends-on",
+        "2027-01-10",
+    )
+    assert code == 0, err
+    code, out, err = cli("document", "roster", "1")
+    assert code == 0, err
+    assert "Week 1" in out
+    code, _, _ = cli("document", "approval", "999")
+    assert code == 1
