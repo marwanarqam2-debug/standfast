@@ -303,3 +303,56 @@ def test_pattern_validation_and_retire(db: Database, actor: str) -> None:
     assert list_patterns(db, status="active") == []
     with pytest.raises(NotFoundError):
         retire_pattern(db, actor=actor, pattern_id=999)
+
+
+def test_period_edges_and_archive(db: Database, actor: str) -> None:
+    from datetime import timedelta
+
+    from standfast.errors import NotFoundError
+    from standfast.roster import archive_period, list_periods
+
+    with pytest.raises(ValidationError):
+        create_period(
+            db, actor=actor, name="Too long", starts_on=MON, ends_on=MON + timedelta(days=92)
+        )
+    with pytest.raises(NotFoundError):
+        get_period(db, 999)
+    period = create_period(db, actor=actor, name="Week 1", starts_on=MON, ends_on=SUN)
+    assert [p["reference"] for p in list_periods(db, status="draft")] == [period["reference"]]
+    archived = archive_period(
+        db, actor=actor, period_id=int(period["id"]), archived_on=date(2027, 1, 11)
+    )
+    assert archived["status"] == "archived"
+    with pytest.raises(StateError):
+        archive_period(db, actor=actor, period_id=int(period["id"]), archived_on=date(2027, 1, 12))
+
+
+def test_assignment_edges(db: Database, actor: str) -> None:
+    from standfast.errors import NotFoundError
+
+    period_id, member_id, pattern_id = _setup(db, actor)
+    with pytest.raises(ValidationError):
+        assign_day(db, actor=actor, period_id=period_id, member_id=member_id, work_date=MON)
+    with pytest.raises(ValidationError):
+        assign_day(
+            db,
+            actor=actor,
+            period_id=period_id,
+            member_id=member_id,
+            work_date=MON,
+            pattern_id=pattern_id,
+            rest=True,
+        )
+    with pytest.raises(NotFoundError):
+        remove_assignment(db, actor=actor, assignment_id=999)
+    with pytest.raises(ValidationError):
+        apply_rotation(
+            db,
+            actor=actor,
+            period_id=period_id,
+            member_id=member_id,
+            pattern_id=pattern_id,
+            starts_on=MON,
+            work_days=0,
+            rest_days=1,
+        )
