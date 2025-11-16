@@ -251,3 +251,55 @@ def test_fairness_exact_shares(db: Database, actor: str) -> None:
     assert by_name["Jo"]["deviation_from_mean_bp"] == 2500
     assert by_name["Kim"]["deviation_from_mean_bp"] == -2500
     assert fairness["range_working_minutes"] == 2 * 540
+
+
+def test_pattern_validation_and_retire(db: Database, actor: str) -> None:
+    import pytest
+
+    from standfast.errors import ConflictError, NotFoundError, ValidationError
+    from standfast.roster_patterns import list_patterns, retire_pattern
+
+    with pytest.raises(ValidationError):
+        create_pattern(
+            db, actor=actor, code="bad code!", name="Bad", start_time="07:00", end_time="17:00"
+        )
+    with pytest.raises(ValidationError):
+        create_pattern(
+            db,
+            actor=actor,
+            code="NEG",
+            name="Neg",
+            start_time="07:00",
+            end_time="17:00",
+            break_minutes=-1,
+        )
+    with pytest.raises(ValidationError):
+        create_pattern(
+            db,
+            actor=actor,
+            code="ALLBREAK",
+            name="All break",
+            start_time="07:00",
+            end_time="08:00",
+            break_minutes=60,
+        )
+    pattern = create_pattern(
+        db,
+        actor=actor,
+        code="DAY",
+        name="Day",
+        start_time="07:00",
+        end_time="17:00",
+        break_minutes=30,
+    )
+    assert pattern["working_minutes"] == 570
+    with pytest.raises(ConflictError):
+        create_pattern(
+            db, actor=actor, code="day", name="Again", start_time="07:00", end_time="17:00"
+        )
+    assert [p["code"] for p in list_patterns(db, status="active")] == ["DAY"]
+    retired = retire_pattern(db, actor=actor, pattern_id=int(pattern["id"]))
+    assert retired["status"] == "retired"
+    assert list_patterns(db, status="active") == []
+    with pytest.raises(NotFoundError):
+        retire_pattern(db, actor=actor, pattern_id=999)
