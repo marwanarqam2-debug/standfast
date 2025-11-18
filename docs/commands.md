@@ -1170,3 +1170,33 @@ See [programmes.md](programmes.md), [waivers.md](waivers.md) and
 
 See [investigations.md](investigations.md) and
 [profitability.md](profitability.md).
+
+## Approvals, data quality and rostering
+
+| Command | Purpose |
+|---|---|
+| `approval create --subject-kind KIND --subject-id ID --title TEXT --step role:manager [--step named:jo] --requested-on DATE --expires-on DATE [--amount-cents AMOUNT] [--amount-bp BP]` | Open a chain over a purchase order, discount or credit limit |
+| `approval list [--status STATUS] [--subject-kind KIND] [--requested-by TEXT] [--as-of DATE]` / `show ID` | Chains with expiry flags; one with its steps |
+| `approval decide ID --decision approve|reject --decided-on DATE [--as-role ROLE]` | Decide the current step, segregated and in order |
+| `approval apply ID --applied-on DATE` / `cancel ID --reason TEXT --cancelled-on DATE` / `expire [--as-of DATE]` | Apply once; requester cancels; sweep lapsed chains |
+| `approval delegate --delegator TEXT --delegate TEXT --starts-on DATE --ends-on DATE [--subject-kind KIND]` / `delegations` / `revoke-delegation ID --reason TEXT --revoked-on DATE` | Dated, scoped delegation |
+| `approval summary` / `queue` / `ageing` | Position and rate; who acts next; expiry buckets |
+| `report approvals` / `approval-queue` / `approval-ageing` | The same as reports |
+| `notify approval-reminders [--as-of DATE]` | Queue expiring-chain reminders (idempotent) |
+| `data-quality rule-create --code CODE --name TEXT --check-kind KIND [--severity S] [--threshold-days N]` / `install-standard` | Create a rule; install the standard catalogue |
+| `data-quality rules [--enabled] [--check-kind KIND]` / `rule-enable ID` / `rule-disable ID` | Rules; enable or disable (history kept) |
+| `data-quality run --run-on DATE` / `runs [--limit N]` / `show-run ID` | Run enabled rules (exit 1 on error/critical); stored runs |
+| `data-quality summary` / `trend [--limit N]` / `persistent [--runs N]` | Latest run; trend; entities flagged every run |
+| `report data-quality` / `data-quality-trend` | The same as reports |
+| `notify data-quality-reminders [--as-of DATE]` | Queue latest-run reminders (idempotent) |
+| `roster pattern-create --code CODE --name TEXT --start-time HH:MM --end-time HH:MM [--break-minutes N]` / `patterns` / `pattern-retire ID` | Shift patterns |
+| `roster period-create --name TEXT --starts-on DATE --ends-on DATE` / `periods` / `show ID` | Roster periods (max 92 days) |
+| `roster assign ID --member-id ID --work-date DATE (--pattern-id ID | --rest)` / `unassign ASSIGNMENT_ID` | One assignment per member-day |
+| `roster rotation ID --member-id ID --pattern-id ID --starts-on DATE --work-days N --rest-days N [--cycles N]` | Fill a work/rest cycle atomically |
+| `roster validate ID` / `conflicts ID` / `fairness ID` | Rest rules; jobs and leave; hours distribution |
+| `roster publish ID --published-on DATE` / `archive ID --archived-on DATE` | Segregated publish; archive |
+| `report roster-fairness ID` / `roster-conflicts ID` | The same as reports |
+| `document approval ID` / `data-quality ID` / `roster ID` | Approval chain, data-quality run and roster period documents |
+
+See [approvals.md](approvals.md), [data-quality.md](data-quality.md)
+and [roster.md](roster.md).

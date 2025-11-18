@@ -11,6 +11,7 @@ from __future__ import annotations
 from standfast import (
     cli_analytics,
     cli_api,
+    cli_approvals,
     cli_assets,
     cli_backup,
     cli_budgets,
@@ -23,6 +24,7 @@ from standfast import (
     cli_credit,
     cli_cross_hire,
     cli_data,
+    cli_data_quality,
     cli_deliveries,
     cli_design,
     cli_dispatch,
@@ -61,6 +63,7 @@ from standfast import (
     cli_quotes,
     cli_report_builder,
     cli_requests,
+    cli_roster,
     cli_settings,
     cli_simulation,
     cli_sites,
@@ -149,5 +152,8 @@ CLI_MODULES = (
     cli_waivers,
     cli_loads,
     cli_investigations,
+    cli_approvals,
+    cli_data_quality,
+    cli_roster,
     cli_api,
 )

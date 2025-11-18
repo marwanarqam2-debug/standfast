@@ -6,6 +6,41 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.31.0] - 2023-12-27
+
+### Added
+
+- Approval workflows (migration 57): ordered segregated chains
+  over purchase orders, price discounts and credit limits, with
+  amount snapshots, expiry, dated scoped delegation, exactly-once
+  apply, and an opt-in purchase-order send gate
+  (`approvals.po_threshold_cents`). Summary, queue and ageing
+  reports, expiring reminders, an approval document, and API
+  methods. See docs/approvals.md.
+- Data-quality rules (migration 58): opt-in rules over a closed
+  twelve-kind check catalogue with severities, a standard
+  nine-rule catalogue, stored runs and violations, trend and
+  persistent-violation reports, reminders, a run document, and
+  API methods. Runs exit 1 on error/critical violations. See
+  docs/data-quality.md.
+- Crew rostering (migration 59): shift patterns, draft ->
+  published -> archived periods with segregated publish,
+  one assignment per member-day, atomic rotations, rest-rule
+  validation from settings, roster-versus-jobs/leave conflicts,
+  exact fairness distribution, a roster document, and API
+  methods. See docs/roster.md.
+
+### Changed
+
+- API, notification-generator and export registries are grouped
+  by domain (operations/commercial) instead of by round; export
+  entity columns are unchanged, order now groups operations
+  before commercial. Approval steps, data-quality violations and
+  roster assignments nest under their parents in JSON export.
+- Roster validation is a pure core shared by publish (inside its
+  transaction) and the validation report; shift patterns and
+  due-date notification generators moved to their own modules.
+
 ## [0.30.0] - 2023-12-27
 
 ### Added

@@ -19,7 +19,7 @@ from standfast.store import Database
 
 def test_defaults_without_overrides(db: Database) -> None:
     rows = list_settings(db)
-    assert len(rows) == 29
+    assert len(rows) == 32
     assert all(row["source"] == "default" for row in rows)
     assert setting_value(db, "defaults.tax_rate_basis_points") == 0
     assert setting_value(db, "defaults.transport_base_cents") == 5000
@@ -114,3 +114,22 @@ def test_labour_limits_settings_drive_timesheets(db: Database) -> None:
         minutes=480,
     )
     assert sheet["minutes_by_kind"] == {"standard": 420, "overtime": 60}
+
+
+def test_round31_setting_bounds(db: Database, actor: str) -> None:
+    import pytest
+
+    from standfast.errors import ValidationError
+    from standfast.settings import get_setting, set_setting
+
+    assert get_setting(db, "approvals.po_threshold_cents")["value"] == 0
+    assert get_setting(db, "roster.max_consecutive_days")["value"] == 6
+    assert get_setting(db, "roster.min_rest_days_per_week")["value"] == 1
+    set_setting(db, actor=actor, key="roster.max_consecutive_days", value=14)
+    assert get_setting(db, "roster.max_consecutive_days")["value"] == 14
+    with pytest.raises(ValidationError):
+        set_setting(db, actor=actor, key="roster.max_consecutive_days", value=15)
+    with pytest.raises(ValidationError):
+        set_setting(db, actor=actor, key="roster.min_rest_days_per_week", value=4)
+    with pytest.raises(ValidationError):
+        set_setting(db, actor=actor, key="approvals.po_threshold_cents", value=-1)

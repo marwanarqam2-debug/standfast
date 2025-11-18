@@ -303,4 +303,23 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Complete or abandon it so the inspection record is whole."
         "\n\n{company_name}",
     ),
+    _email(
+        "approval_expiring",
+        "Approval {chain_reference} expiring: {title}",
+        "Approval chain {chain_reference} ({title}) for {subject_kind} "
+        "{subject_reference}, requested by {requested_by}, expires "
+        "{expires_on} ({days_to_expiry} day(s) left) and is still "
+        "pending. Decide it or let it lapse deliberately."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "data_quality_violations",
+        "Data quality run {run_reference}: {violation_count} violation(s)",
+        "Data quality run {run_reference} on {run_on} evaluated "
+        "{rules_evaluated} rule(s) and found {violation_count} "
+        "violation(s): {critical_count} critical, {error_count} error, "
+        "{warning_count} warning, {info_count} info. Review the "
+        "stored violations and fix the records, not the rules."
+        "\n\n{company_name}",
+    ),
 )

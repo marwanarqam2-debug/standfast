@@ -14,9 +14,11 @@ from standfast.disputes import open_dispute
 from standfast.doctor import doctor_report
 from standfast.hires import add_line, create_hire, dispatch_hire, reserve_hire
 from standfast.invoicing import add_invoice_line, create_invoice, issue_invoice
-from standfast.notification_round26 import (
-    run_capacity_reminders,
+from standfast.notification_commercial import (
     run_dispute_reminders,
+)
+from standfast.notification_operations import (
+    run_capacity_reminders,
     run_tag_reminders,
 )
 from standfast.notification_templates import install_default_templates, list_templates
@@ -70,7 +72,7 @@ def seed(db: Database, actor: str) -> None:
 def test_export_includes_round26(db: Database, actor: str) -> None:
     seed(db, actor)
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 142
+    assert len(envelope["counts"]) == 151
     for entity in (
         "scaffold_tags",
         "scaffold_tag_history",
@@ -91,7 +93,7 @@ def test_export_includes_round26(db: Database, actor: str) -> None:
 def test_doctor_round26_checks(db: Database, actor: str) -> None:
     seed(db, actor)
     report = doctor_report(db)
-    assert len(report["checks"]) == 80
+    assert len(report["checks"]) == 84
     codes = {check["name"] for check in report["checks"]}
     assert {
         "scaffold_tag_history_current",
@@ -114,7 +116,7 @@ def test_metrics_round26_sections(db: Database, actor: str) -> None:
 def test_notifications_round26(db: Database, actor: str) -> None:
     seed(db, actor)
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 40
+    assert len(list_templates(db)) == 42
     set_setting(db, actor=actor, key="company.email", value="ops@example.invalid")
     tags = run_tag_reminders(db, actor=actor, as_of=DAY)
     assert tags["queued"] == 1

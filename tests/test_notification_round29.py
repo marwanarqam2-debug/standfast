@@ -6,7 +6,7 @@ from datetime import date
 
 from standfast.catalogue import create_customer
 from standfast.load_checks import record_load_check
-from standfast.notification_round29 import (
+from standfast.notification_operations import (
     run_load_check_reminders,
     run_programme_reminders,
 )
@@ -27,7 +27,7 @@ def _prepare(db: Database, actor: str) -> None:
 def test_templates_installed(db: Database, actor: str) -> None:
     _prepare(db, actor)
     codes = {t["code"] for t in list_templates(db)}
-    assert len(codes) == 40
+    assert len(codes) == 42
     assert {
         "programme_phase_late",
         "waiver_aggregate_exhausted",

@@ -23,6 +23,10 @@ from standfast.cli_args import (
 )
 from standfast.errors import ValidationError
 from standfast.notification_audit import run_audit_reminders
+from standfast.notification_commercial import (
+    run_dispute_reminders,
+    run_waiver_reminders,
+)
 from standfast.notification_generators import (
     queue_invoice_issued,
     run_contract_reminders,
@@ -34,27 +38,22 @@ from standfast.notification_generators import (
     run_policy_reminders,
     run_tender_reminders,
 )
-from standfast.notification_round25 import run_checklist_reminders, run_portal_reminders
-from standfast.notification_round26 import (
-    run_capacity_reminders,
-    run_dispute_reminders,
-    run_tag_reminders,
-)
-from standfast.notification_round27 import (
+from standfast.notification_operations import (
+    run_approval_reminders,
     run_capacity_overcommit_reminders,
+    run_capacity_reminders,
+    run_checklist_reminders,
+    run_corrective_action_reminders,
+    run_data_quality_reminders,
     run_disposal_reminders,
+    run_investigation_reminders,
+    run_load_check_reminders,
+    run_onboarding_reminders,
+    run_portal_reminders,
+    run_programme_reminders,
+    run_tag_reminders,
     run_weather_reminders,
 )
-from standfast.notification_round28 import (
-    run_corrective_action_reminders,
-    run_onboarding_reminders,
-)
-from standfast.notification_round29 import (
-    run_load_check_reminders,
-    run_programme_reminders,
-    run_waiver_reminders,
-)
-from standfast.notification_round30 import run_investigation_reminders
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -171,6 +170,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "queue overdue investigation/recommendation reminders (idempotent)",
         (_AS_OF,),
     ),
+    ("approval-reminders", "queue expiring approval-chain reminders (idempotent)", (_AS_OF,)),
+    (
+        "data-quality-reminders",
+        "queue latest data-quality run reminders (idempotent)",
+        (_AS_OF,),
+    ),
     (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
@@ -236,6 +241,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "ops-reminders"): bind(run_ops_reminders, today_dates=("as_of",)),
     ("notify", "credit-reminders"): bind(run_credit_reminders, today_dates=("as_of",)),
     ("notify", "audit-reminders"): bind(run_audit_reminders, today_dates=("as_of",)),
+    ("notify", "approval-reminders"): bind(run_approval_reminders, today_dates=("as_of",)),
+    ("notify", "data-quality-reminders"): bind(run_data_quality_reminders, today_dates=("as_of",)),
     ("notify", "portal-reminders"): bind(run_portal_reminders, today_dates=("as_of",)),
     ("notify", "checklist-reminders"): bind(run_checklist_reminders, today_dates=("as_of",)),
     ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),

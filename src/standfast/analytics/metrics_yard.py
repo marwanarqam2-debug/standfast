@@ -293,6 +293,52 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS checks_last_90_days",
         params=lambda as_of: ((as_of - timedelta(days=89)).isoformat(),),
     ),
+    "approvals": SectionSpec(
+        "approval_chains",
+        "SELECT (SELECT COUNT(*) FROM approval_chains WHERE status = 'pending')"
+        "   AS pending_chains,"
+        " (SELECT COUNT(*) FROM approval_chains WHERE status = 'pending'"
+        "   AND expires_on < ?) AS pending_past_expiry,"
+        " (SELECT COUNT(*) FROM approval_chains WHERE status = 'approved')"
+        "   AS approved_chains,"
+        " (SELECT COUNT(*) FROM approval_chains WHERE status = 'approved'"
+        "   AND applied_on IS NULL) AS approved_unapplied,"
+        " (SELECT COUNT(*) FROM approval_chains WHERE status = 'rejected')"
+        "   AS rejected_chains,"
+        " (SELECT COUNT(*) FROM approval_delegations"
+        "   WHERE revoked_on IS NULL AND starts_on <= ? AND ends_on >= ?)"
+        "   AS live_delegations",
+        params=lambda as_of: (
+            as_of.isoformat(),
+            as_of.isoformat(),
+            as_of.isoformat(),
+        ),
+    ),
+    "data_quality": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM data_quality_rules WHERE enabled = 1)"
+        "   AS enabled_rules,"
+        " (SELECT COUNT(*) FROM data_quality_runs) AS runs,"
+        " COALESCE((SELECT violation_count FROM data_quality_runs"
+        "   ORDER BY run_on DESC, id DESC LIMIT 1), 0)"
+        "   AS latest_run_violations,"
+        " COALESCE((SELECT critical_count + error_count"
+        "   FROM data_quality_runs ORDER BY run_on DESC, id DESC LIMIT 1), 0)"
+        "   AS latest_run_serious_violations",
+    ),
+    "roster": SectionSpec(
+        "roster_periods",
+        "SELECT (SELECT COUNT(*) FROM roster_periods WHERE status = 'published')"
+        "   AS published_periods,"
+        " (SELECT COUNT(*) FROM roster_periods WHERE status = 'draft')"
+        "   AS draft_periods,"
+        " (SELECT COUNT(*) FROM roster_assignments WHERE kind = 'work')"
+        "   AS work_assignments,"
+        " (SELECT COUNT(*) FROM roster_assignments WHERE kind = 'rest')"
+        "   AS rest_assignments,"
+        " (SELECT COUNT(*) FROM shift_patterns WHERE status = 'active')"
+        "   AS active_patterns",
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -315,3 +361,7 @@ programmes_section = build_section(_SPECS["programmes"])
 waivers_section = build_section(_SPECS["waivers"])
 load_checks_section = build_section(_SPECS["load_checks"])
 investigations_section = build_section(_SPECS["investigations"])
+
+approvals_section = build_section(_SPECS["approvals"])
+data_quality_section = build_section(_SPECS["data_quality"])
+roster_section = build_section(_SPECS["roster"])

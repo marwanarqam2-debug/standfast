@@ -7,7 +7,9 @@ from datetime import date
 from standfast.incidents import record_incident
 from standfast.investigation_actions import add_recommendation
 from standfast.investigations import open_investigation
-from standfast.notification_round30 import run_investigation_reminders
+from standfast.notification_operations import (
+    run_investigation_reminders,
+)
 from standfast.notification_templates import install_default_templates, list_templates
 from standfast.settings import set_setting
 from standfast.store import Database
@@ -23,7 +25,7 @@ def _prepare(db: Database, actor: str) -> None:
 def test_templates_installed(db: Database, actor: str) -> None:
     _prepare(db, actor)
     codes = {t["code"] for t in list_templates(db)}
-    assert len(codes) == 40
+    assert len(codes) == 42
     assert {"investigation_overdue", "recommendation_undecided"} <= codes
 
 

@@ -58,6 +58,9 @@ DOCUMENT_KINDS = (
     "programme",
     "waiver",
     "investigation",
+    "approval",
+    "data_quality",
+    "roster",
 )
 
 _NUMBER_PREFIX = {
@@ -88,6 +91,9 @@ _NUMBER_PREFIX = {
     "programme": "PRGDOC",
     "waiver": "WVRDOC",
     "investigation": "INVGDOC",
+    "approval": "APRDOC",
+    "data_quality": "DQDOC",
+    "roster": "ROSDOC",
 }
 
 FORMATS = ("text", "html", "json")

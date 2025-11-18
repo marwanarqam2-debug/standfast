@@ -49,7 +49,7 @@ def test_export_investigations(db: Database, actor: str) -> None:
         due_on=date(2027, 1, 10),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 142
+    assert len(envelope["counts"]) == 151
     assert "audit_log" not in envelope["counts"]
     assert envelope["counts"]["incident_investigations"] == 1
     assert envelope["counts"]["investigation_evidence"] == 1

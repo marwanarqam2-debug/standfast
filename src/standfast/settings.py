@@ -189,6 +189,24 @@ SETTINGS: tuple[Setting, ...] = (
         "delivery attempts before a webhook event dead-letters",
         (1, 10),
     ),
+    _cents(
+        "approvals.po_threshold_cents",
+        0,
+        "purchase orders at or above this total need an approved chain"
+        " before sending (0 disables the gate)",
+    ),
+    _int(
+        "roster.max_consecutive_days",
+        6,
+        "most rostered work days in a row before a rest day is required",
+        (1, 14),
+    ),
+    _int(
+        "roster.min_rest_days_per_week",
+        1,
+        "rest days required in any rolling seven rostered days",
+        (0, 3),
+    ),
 )
 
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
@@ -380,20 +398,34 @@ def default_transport_tariff(db: Database) -> Tariff:
     ).validated()
 
 
-def labour_limits(conn: sqlite3.Connection) -> Row:
-    """Effective labour limits inside an existing transaction."""
+def setting_values(conn: sqlite3.Connection, keys: tuple[str, ...]) -> Row:
+    """Effective values for ``keys`` inside an existing transaction.
+
+    Keyed by the part after the final dot, so callers read
+    ``values["weekly_cap_minutes"]`` rather than repeating the
+    full registry key at every use.
+    """
     stored = _stored(conn)
     values: Row = {}
-    for key in (
-        "labour.overtime_threshold_minutes",
-        "labour.daily_cap_minutes",
-        "labour.weekly_cap_minutes",
-    ):
-        setting = _BY_KEY[key]
+    for key in keys:
+        setting = _definition(key)
         row = stored.get(key)
         values[key.rsplit(".", 1)[1]] = (
             _parse_stored(setting, str(row["value"])) if row is not None else setting.default
         )
+    return values
+
+
+def labour_limits(conn: sqlite3.Connection) -> Row:
+    """Effective labour limits inside an existing transaction."""
+    values = setting_values(
+        conn,
+        (
+            "labour.overtime_threshold_minutes",
+            "labour.daily_cap_minutes",
+            "labour.weekly_cap_minutes",
+        ),
+    )
     if int(values["daily_cap_minutes"]) < int(values["overtime_threshold_minutes"]):
         raise DatabaseError(
             "labour.daily_cap_minutes is below labour.overtime_threshold_minutes",

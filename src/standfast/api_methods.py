@@ -9,12 +9,8 @@ with real logic belongs in the service, not here. Split from
 from __future__ import annotations
 
 from standfast.analytics.metrics import collect_metrics
-from standfast.api_methods_round25 import ROUND25_METHODS
-from standfast.api_methods_round26 import ROUND26_METHODS
-from standfast.api_methods_round27 import ROUND27_METHODS
-from standfast.api_methods_round28 import ROUND28_METHODS
-from standfast.api_methods_round29 import ROUND29_METHODS
-from standfast.api_methods_round30 import ROUND30_METHODS
+from standfast.api_methods_commercial import COMMERCIAL_METHODS
+from standfast.api_methods_operations import OPERATIONS_METHODS
 from standfast.api_params import MethodTable, bind_service
 from standfast.audit_analytics import (
     actor_activity,
@@ -95,10 +91,6 @@ METHODS: MethodTable = {
     "audit.segregation": m(segregation_report, "same actor on both sides of a segregated pair"),
     "audit.dormant": m(dormant_report, "actors, customers and components gone quiet"),
     "training.matrix": m(training_matrix, "member x required-card training matrix"),
-    **ROUND25_METHODS,
-    **ROUND26_METHODS,
-    **ROUND27_METHODS,
-    **ROUND28_METHODS,
-    **ROUND29_METHODS,
-    **ROUND30_METHODS,
+    **OPERATIONS_METHODS,
+    **COMMERCIAL_METHODS,
 }

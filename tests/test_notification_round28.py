@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.notification_round28 import (
+from standfast.notification_operations import (
     run_corrective_action_reminders,
     run_onboarding_reminders,
 )
@@ -26,7 +26,7 @@ def _prepare(db: Database, actor: str) -> None:
 def test_templates_installed(db: Database, actor: str) -> None:
     _prepare(db, actor)
     codes = {t["code"] for t in list_templates(db)}
-    assert len(codes) == 40
+    assert len(codes) == 42
     assert {"corrective_action_overdue", "onboarding_stale"} <= codes
 
 

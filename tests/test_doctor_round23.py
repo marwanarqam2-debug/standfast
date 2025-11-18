@@ -50,7 +50,7 @@ def test_doctor_testing_checks_clean_then_dirty(db: Database, actor: str) -> Non
         regime_id=regime["id"],
     )
     report = doctor_report(db)
-    assert len(report["checks"]) == 80
+    assert len(report["checks"]) == 84
     assert _problems(db) == set()
     with db.transaction() as conn:
         conn.execute("UPDATE component_tests SET kind = 'load'")

@@ -1,7 +1,8 @@
 """Doctor checks for testing, fleet, requests, simulation, audit,
 optimisation, checklists, portal packs, tags, capacity, disputes,
 weather, subcontractor depth, disposal, quality audits,
-onboarding, programmes, waivers, load checks and investigations.
+onboarding, programmes, waivers, load checks, investigations,
+approvals, data quality and rostering.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -352,5 +353,51 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         " GROUP BY incident_id HAVING COUNT(*) > 1)",
         "no incident has two live investigations",
         "{n} incident(s) with more than one live investigation",
+    ),
+    (
+        "approval_chain_coherence",
+        "SELECT COUNT(*) AS n FROM approval_chains c WHERE"
+        " (c.status = 'approved' AND EXISTS (SELECT 1 FROM approval_steps s"
+        "   WHERE s.chain_id = c.id AND s.status != 'approved'))"
+        " OR (c.status = 'rejected' AND NOT EXISTS (SELECT 1 FROM approval_steps s"
+        "   WHERE s.chain_id = c.id AND s.status = 'rejected'))"
+        " OR (c.status = 'pending' AND NOT EXISTS (SELECT 1 FROM approval_steps s"
+        "   WHERE s.chain_id = c.id AND s.status = 'pending'))"
+        " OR EXISTS (SELECT 1 FROM approval_steps s WHERE s.chain_id = c.id"
+        "   AND s.decided_by = c.requested_by)",
+        "every approval chain status matches its steps and segregation",
+        "{n} approval chain(s) incoherent with their steps or requester",
+    ),
+    (
+        "approval_delegation_overlap",
+        "SELECT COUNT(*) AS n FROM approval_delegations a"
+        " JOIN approval_delegations b ON b.delegator = a.delegator AND b.id > a.id"
+        " WHERE a.revoked_on IS NULL AND b.revoked_on IS NULL"
+        " AND a.starts_on <= b.ends_on AND b.starts_on <= a.ends_on"
+        " AND (a.subject_kind IS NULL OR b.subject_kind IS NULL"
+        "      OR a.subject_kind = b.subject_kind)",
+        "no delegator has overlapping live delegations",
+        "{n} overlapping live approval delegation pair(s)",
+    ),
+    (
+        "data_quality_run_counts",
+        "SELECT COUNT(*) AS n FROM data_quality_runs r WHERE"
+        " r.violation_count != (SELECT COUNT(*) FROM data_quality_violations v"
+        "   WHERE v.run_id = r.id)"
+        " OR r.critical_count != (SELECT COUNT(*) FROM data_quality_violations v"
+        "   WHERE v.run_id = r.id AND v.severity = 'critical')"
+        " OR r.error_count != (SELECT COUNT(*) FROM data_quality_violations v"
+        "   WHERE v.run_id = r.id AND v.severity = 'error')",
+        "every data-quality run count matches its stored violations",
+        "{n} data-quality run(s) whose counts disagree with violations",
+    ),
+    (
+        "roster_coherence",
+        "SELECT COUNT(*) AS n FROM roster_assignments a"
+        " JOIN roster_periods p ON p.id = a.period_id"
+        " WHERE a.work_date < p.starts_on OR a.work_date > p.ends_on"
+        " OR (a.kind = 'work') != (a.pattern_id IS NOT NULL)",
+        "every roster assignment falls inside its period",
+        "{n} roster assignment(s) outside their period or kind-incoherent",
     ),
 )

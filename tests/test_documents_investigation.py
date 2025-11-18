@@ -19,7 +19,7 @@ from standfast.store import Database
 
 
 def test_investigation_document(db: Database, actor: str) -> None:
-    assert len(DOCUMENT_KINDS) == 27
+    assert len(DOCUMENT_KINDS) == 30
     incident = record_incident(
         db,
         actor=actor,
