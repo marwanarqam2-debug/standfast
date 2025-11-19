@@ -1,7 +1,8 @@
 """The availability view builder must not rewrite history.
 
 Migrations 19, 26 and 38 shipped with literal copies of the view;
-they now build it from :mod:`standfast.schema_views`. The shipped
+they now build it from :mod:`standfast.schema_views`, and migration
+34 derives its designs rebuild from migration 16. The shipped
 SQL is pinned by hash so the consolidation can never silently
 change what an existing database already applied.
 """
@@ -14,7 +15,9 @@ from standfast.migrations import MIGRATIONS
 from standfast.schema_views import availability_view
 
 _SHIPPED = {
+    16: "3fad0157d06249209aab3ac569f71a2cecaf4b9bb8e23420376be5ae2a9245ee",
     19: "6d27490f6f3c0dcf4cd85023c22f8d23a489ac3890560c0fb0d01064805dea6a",
+    34: "c1fbe5556c9cfee7c96a0b66b536774be4f97556af349a2764b880dfd0982f8b",
     26: "f17e0ee5a8ce694e2911b4424bdd25bab9d30f25aadae157777388c8dca94792",
     38: "df9f5eadfc76c76f4986f84e82aecc24ac4bd17a725ef0deb129bf1a525311c0",
 }
