@@ -17,6 +17,7 @@ from standfast.pricing import (
     _record_history,
     apply_discount_bp,
     get_price_list,
+    insert_price_list,
 )
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
@@ -218,19 +219,15 @@ def clone_price_list(db: Database, *, actor: str, price_list_id: int, name: str)
             raise ConflictError(
                 f"price list {clean_name!r} already exists", code="price_list_exists"
             )
-        cursor = conn.execute(
-            "INSERT INTO price_lists (name, valid_from, valid_to, notes, created_by,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                clean_name,
-                source["valid_from"],
-                source["valid_to"],
-                source["notes"],
-                actor,
-                db.now_iso(),
-            ),
+        clone_id = insert_price_list(
+            conn,
+            db,
+            actor=actor,
+            name=clean_name,
+            valid_from=source["valid_from"],
+            valid_to=source["valid_to"],
+            notes=source["notes"],
         )
-        clone_id = int(cursor.lastrowid or 0)
         items = fetch_all(
             conn,
             "SELECT * FROM price_list_items WHERE price_list_id = ? ORDER BY component_id",
