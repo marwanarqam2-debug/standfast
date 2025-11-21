@@ -268,6 +268,37 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
         db.audit(conn, actor, "hire.line_remove", "hire", hire_id, {"sku": clean_sku})
 
 
+def check_hire_credit(conn: sqlite3.Connection, hire: Row, *, end: date) -> None:
+    """Refuse when hire value plus unpaid invoices exceed the limit.
+
+    One home for the rule reservation and extension both enforce:
+    the hire is quoted to ``end`` at its snapshotted line rates,
+    and what the customer already owes on issued invoices counts
+    against the same limit. A zero limit means no limit configured.
+    """
+    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
+    credit_limit = int(customer["credit_limit_cents"])
+    if credit_limit <= 0:
+        return
+    lines = _lines(conn, int(hire["id"]))
+    if not lines:
+        return
+    quote = quote_hire(
+        [(str(x["sku"]), int(x["quantity"]), int(x["weekly_rate_cents"])) for x in lines],
+        start=date.fromisoformat(str(hire["start_date"])),
+        end=end,
+        deposit_cents=int(hire["deposit_cents"]),
+    )
+    outstanding = outstanding_balance_cents(conn, int(hire["customer_id"]))
+    if quote.hire_total_cents + outstanding > credit_limit:
+        raise ConflictError(
+            f"hire value {quote.hire_total_cents} cents plus unpaid invoice "
+            f"balance {outstanding} cents exceeds customer credit "
+            f"limit {credit_limit} cents",
+            code="credit_limit_exceeded",
+        )
+
+
 def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
     """Commit stock for a draft hire, checking every line atomically.
 
@@ -304,22 +335,7 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                     f"available, {line['quantity']} requested on {hire['reference']}",
                     code="insufficient_stock",
                 )
-        credit_limit = int(customer["credit_limit_cents"])
-        if credit_limit > 0:
-            quote = quote_hire(
-                [(str(x["sku"]), int(x["quantity"]), int(x["weekly_rate_cents"])) for x in lines],
-                start=date.fromisoformat(str(hire["start_date"])),
-                end=date.fromisoformat(str(hire["expected_end_date"])),
-                deposit_cents=int(hire["deposit_cents"]),
-            )
-            outstanding = outstanding_balance_cents(conn, int(hire["customer_id"]))
-            if quote.hire_total_cents + outstanding > credit_limit:
-                raise ConflictError(
-                    f"hire value {quote.hire_total_cents} cents plus unpaid invoice "
-                    f"balance {outstanding} cents exceeds customer credit "
-                    f"limit {credit_limit} cents",
-                    code="credit_limit_exceeded",
-                )
+        check_hire_credit(conn, hire, end=date.fromisoformat(str(hire["expected_end_date"])))
         advisory = credit_advisory(
             conn,
             int(hire["customer_id"]),
