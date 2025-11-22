@@ -17,7 +17,7 @@ from datetime import date
 from standfast.billing import chargeable_weeks
 from standfast.contracts import contract_price_list_id
 from standfast.errors import ConflictError, NotFoundError, StateError
-from standfast.hires import _hire_row, _lines, add_line, get_hire
+from standfast.hires import _lines, add_line, get_hire, hire_row
 from standfast.kits import kit_items, require_active_kit
 from standfast.pricing import apply_discount_bp
 from standfast.pricing_resolve import resolve_rate
@@ -55,7 +55,7 @@ def apply_kit_to_hire(
     actor = require_actor(actor)
     require_positive_int(kit_quantity, field="kit quantity")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         kit = require_active_kit(conn, kit_id)
         items = kit_items(conn, kit_id)
         start = date.fromisoformat(str(hire["start_date"]))
@@ -181,7 +181,7 @@ def kit_return_completeness(db: Database, hire_id: int) -> Row:
     applications is vacuously complete with zero expected units.
     """
     with db.read() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         applications = hire_kit_applications(conn, hire_id)
         expected: dict[str, Row] = {}
         for application in applications:
@@ -322,7 +322,7 @@ def remove_kit_from_hire(db: Database, *, actor: str, hire_id: int, application_
     """
     actor = require_actor(actor)
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         if hire["status"] != "draft":
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; kit applications "

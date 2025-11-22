@@ -22,6 +22,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.hires import hire_row
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
@@ -77,9 +78,7 @@ def check_safety_context(
             )
     hire = None
     if hire_id is not None:
-        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-        if hire is None:
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        hire = hire_row(conn, hire_id)
     if site_id is not None:
         site = fetch_one(conn, "SELECT * FROM sites WHERE id = ?", (site_id,))
         if site is None:

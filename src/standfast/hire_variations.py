@@ -28,7 +28,7 @@ from datetime import date
 
 from standfast.billing import chargeable_weeks
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.hires import _hire_row, _lines, check_hire_credit, get_hire
+from standfast.hires import _lines, check_hire_credit, get_hire, hire_row
 from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor, require_sku, require_status, require_text
 
@@ -39,7 +39,7 @@ def extend_hire(
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="reason")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved", "on_hire"),
@@ -86,7 +86,7 @@ def vary_line_quantity(
     if quantity < 0:
         raise ValidationError("quantity must not be negative", code="int_negative")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved"),
@@ -194,7 +194,7 @@ def early_offhire_credit(db: Database, *, hire_id: int, actual_end: date) -> Row
 def variation_history(db: Database, *, hire_id: int) -> list[Row]:
     """Audit rows for extensions and line variations on one hire."""
     with db.read() as conn:
-        _hire_row(conn, hire_id)
+        hire_row(conn, hire_id)
         rows = conn.execute(
             "SELECT id, actor, action, detail, created_at FROM audit_log"
             " WHERE entity_type = 'hire' AND entity_id = ?"

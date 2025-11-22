@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.errors import NotFoundError, ValidationError
+from standfast.hires import hire_row
 from standfast.insurance import POLICY_KINDS, list_policies, policy_state
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_choice, require_non_negative_int
@@ -85,9 +86,7 @@ def cover_check(db: Database, *, kind: str, value_cents: int, as_of: date) -> Ro
 
 def _hire_kit_value(db: Database, hire_id: int) -> tuple[Row, int]:
     with db.read() as conn:
-        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-        if hire is None:
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        hire = hire_row(conn, hire_id)
         row = fetch_one(
             conn,
             "SELECT COALESCE(SUM((hl.quantity - hl.returned_quantity"
