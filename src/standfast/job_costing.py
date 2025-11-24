@@ -32,6 +32,7 @@ from fractions import Fraction
 
 from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, ValidationError
+from standfast.hires import hire_row
 from standfast.money import require_non_negative_cents, round_half_up
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor
@@ -64,11 +65,8 @@ def set_cost_estimate(
     ):
         require_non_negative_cents(value, field=field)
     with db.transaction() as conn:
-        if (
-            hire_id is not None
-            and fetch_one(conn, "SELECT id FROM hires WHERE id = ?", (hire_id,)) is None
-        ):
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        if hire_id is not None:
+            hire_row(conn, hire_id)
         if (
             job_id is not None
             and fetch_one(conn, "SELECT id FROM jobs WHERE id = ?", (job_id,)) is None
@@ -287,9 +285,7 @@ def hire_revenue(conn: sqlite3.Connection, hire: Row) -> tuple[int, str]:
 
 def hire_costing(db: Database, hire_id: int) -> Row:
     with db.read() as conn:
-        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-        if hire is None:
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        hire = hire_row(conn, hire_id)
         revenue, basis = hire_revenue(conn, hire)
         actual = actual_elements(conn, hire_id=hire_id, job_id=None)
         comparison = _compare(_estimate_for(conn, "hire_id", hire_id), actual)

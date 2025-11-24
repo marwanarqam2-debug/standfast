@@ -12,6 +12,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.hires import hire_row
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
@@ -72,11 +73,8 @@ def issue_work_order(
             and fetch_one(conn, "SELECT id FROM jobs WHERE id = ?", (job_id,)) is None
         ):
             raise NotFoundError(f"job {job_id} does not exist", code="job_not_found")
-        if (
-            hire_id is not None
-            and fetch_one(conn, "SELECT id FROM hires WHERE id = ?", (hire_id,)) is None
-        ):
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        if hire_id is not None:
+            hire_row(conn, hire_id)
         cursor = conn.execute(
             "INSERT INTO subcontractor_work_orders (reference, subcontractor_id, job_id,"
             " hire_id, description, agreed_price_cents, scheduled_date, issued_by,"

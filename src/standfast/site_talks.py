@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.errors import NotFoundError, ValidationError
+from standfast.hires import hire_row
 from standfast.site_ops import _require_member, _require_site
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor, require_choice, require_text
@@ -139,9 +140,7 @@ def add_diary_entry(
     with db.transaction() as conn:
         _require_site(conn, site_id)
         if hire_id is not None:
-            hire = fetch_one(conn, "SELECT id, site_id FROM hires WHERE id = ?", (hire_id,))
-            if hire is None:
-                raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+            hire = hire_row(conn, hire_id)
             if hire["site_id"] is not None and int(hire["site_id"]) != site_id:
                 raise ValidationError(
                     "hire belongs to a different site", code="diary_hire_site_mismatch"

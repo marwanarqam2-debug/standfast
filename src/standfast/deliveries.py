@@ -27,6 +27,7 @@ from datetime import date
 from standfast.delivery_conflicts import check_delivery_conflicts
 from standfast.delivery_driver import check_driver
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.hires import hire_row
 from standfast.jobs import check_crew_vehicle
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -134,9 +135,7 @@ def _hire_for_delivery(conn: sqlite3.Connection, kind: str, hire_id: int | None)
         return None
     if hire_id is None:
         raise ValidationError(f"a {kind} needs a hire (--hire-id)", code="delivery_hire_required")
-    hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-    if hire is None:
-        raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+    hire = hire_row(conn, hire_id)
     allowed = ("reserved", "on_hire") if kind == "delivery" else ("on_hire",)
     require_status(
         hire,
