@@ -307,4 +307,8 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
     "roster_assignments": (
         "id period_id member_id pattern_id work_date kind notes created_by created_at"
     ),
+    "component_lifecycle_events": (
+        "id component_id kind quantity occurred_on unit_cost_cents supplier_name "
+        "notes created_by created_at"
+    ),
 }

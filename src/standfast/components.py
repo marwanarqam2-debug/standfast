@@ -77,6 +77,7 @@ def create_component(
     weight_grams: int = 0,
     volume_litres: int = 0,
     reorder_point: int = 0,
+    expected_life_years: int = 0,
     description: str | None = None,
 ) -> Row:
     actor = require_actor(actor)
@@ -93,6 +94,11 @@ def create_component(
     require_non_negative_int(weight_grams, field="weight")
     require_non_negative_int(volume_litres, field="volume")
     require_non_negative_int(reorder_point, field="reorder point")
+    if not 0 <= expected_life_years <= 100:
+        raise ValidationError(
+            f"expected life must be 0-100 years: {expected_life_years}",
+            code="expected_life_invalid",
+        )
     with db.transaction() as conn:
         existing = fetch_one(conn, "SELECT id FROM components WHERE sku = ?", (clean_sku,))
         if existing is not None:
@@ -100,7 +106,8 @@ def create_component(
         cursor = conn.execute(
             "INSERT INTO components (sku, name, category, description, stock_total,"
             " weekly_hire_rate_cents, replacement_cost_cents, weight_grams, volume_litres,"
-            " reorder_point, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " reorder_point, expected_life_years, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 clean_sku,
                 clean_name,
@@ -112,6 +119,7 @@ def create_component(
                 weight_grams,
                 volume_litres,
                 reorder_point,
+                expected_life_years,
                 db.now_iso(),
             ),
         )
@@ -314,6 +322,7 @@ def update_component(
     weight_grams: int | None = None,
     volume_litres: int | None = None,
     reorder_point: int | None = None,
+    expected_life_years: int | None = None,
 ) -> Row:
     """Update catalogue fields; omitted fields keep their values.
 
@@ -350,6 +359,13 @@ def update_component(
         updates["volume_litres"] = require_non_negative_int(volume_litres, field="volume")
     if reorder_point is not None:
         updates["reorder_point"] = require_non_negative_int(reorder_point, field="reorder point")
+    if expected_life_years is not None:
+        if not 0 <= expected_life_years <= 100:
+            raise ValidationError(
+                f"expected life must be 0-100 years: {expected_life_years}",
+                code="expected_life_invalid",
+            )
+        updates["expected_life_years"] = expected_life_years
     if not updates:
         raise ValidationError("nothing to update", code="component_update_empty")
     with db.transaction() as conn:

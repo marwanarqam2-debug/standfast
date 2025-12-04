@@ -79,6 +79,7 @@ FIELD_SPECS: dict[str, tuple[Field, ...]] = {
         Field("volume_litres", "int", default=0),
         Field("status", "choice", default="active", choices=COMPONENT_STATUSES),
         Field("reorder_point", "int", default=0),
+        Field("expected_life_years", "int", default=0),
     ),
     "suppliers": (
         Field("name", "text", required=True),
