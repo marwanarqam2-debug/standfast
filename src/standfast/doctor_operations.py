@@ -2,7 +2,7 @@
 optimisation, checklists, portal packs, tags, capacity, disputes,
 weather, subcontractor depth, disposal, quality audits,
 onboarding, programmes, waivers, load checks, investigations,
-approvals, data quality and rostering.
+approvals, data quality, rostering and component lifecycle.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -399,5 +399,22 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         " OR (a.kind = 'work') != (a.pattern_id IS NOT NULL)",
         "every roster assignment falls inside its period",
         "{n} roster assignment(s) outside their period or kind-incoherent",
+    ),
+    (
+        "lifecycle_coherence",
+        "SELECT COUNT(*) AS n FROM components c WHERE"
+        " (SELECT COALESCE(SUM(CASE WHEN kind = 'retired' THEN quantity END), 0)"
+        "    FROM component_lifecycle_events e WHERE e.component_id = c.id)"
+        "  > MAX("
+        "    (SELECT COALESCE(SUM(CASE WHEN kind = 'acquired' THEN quantity END), 0)"
+        "       FROM component_lifecycle_events e WHERE e.component_id = c.id),"
+        "    (SELECT COALESCE(SUM(CASE WHEN kind = 'commissioned' THEN quantity END), 0)"
+        "       FROM component_lifecycle_events e WHERE e.component_id = c.id))"
+        " OR EXISTS (SELECT 1 FROM component_lifecycle_events a"
+        "   JOIN component_lifecycle_events b"
+        "     ON b.component_id = a.component_id AND b.id > a.id"
+        "   WHERE a.component_id = c.id AND b.occurred_on < a.occurred_on)",
+        "every lifecycle record is coherent and chronological",
+        "{n} component line(s) with incoherent lifecycle history",
     ),
 )
