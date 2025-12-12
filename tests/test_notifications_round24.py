@@ -33,7 +33,7 @@ def setup(db: Database, actor: str) -> None:
 def test_audit_reminders_queue_once_per_month(db: Database, actor: str) -> None:
     assert len(list_templates(db)) == 0
     setup(db, actor)
-    assert len(list_templates(db)) == 42
+    assert len(list_templates(db)) == 43
     first = run_audit_reminders(db, actor=actor, as_of=DAY)
     assert first["queued"] == 2
     second = run_audit_reminders(db, actor=actor, as_of=DAY)

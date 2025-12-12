@@ -26,7 +26,7 @@ def _prepare(db: Database, actor: str) -> None:
 def test_templates_installed(db: Database, actor: str) -> None:
     _prepare(db, actor)
     codes = {t["code"] for t in list_templates(db)}
-    assert len(codes) == 42
+    assert len(codes) == 43
     assert {"corrective_action_overdue", "onboarding_stale"} <= codes
 
 

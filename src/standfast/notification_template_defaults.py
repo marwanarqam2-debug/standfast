@@ -322,4 +322,14 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "stored violations and fix the records, not the rules."
         "\n\n{company_name}",
     ),
+    _email(
+        "lifecycle_replacement_due",
+        "Replacement due: {sku} ({life_status})",
+        "Component line {sku} ({name}) is {life_status}: in service "
+        "since {in_service_since}, expected life {expected_life_years} "
+        "year(s), end of expected life {end_of_expected_life}, "
+        "{in_service_quantity} unit(s) in service. Plan replacement "
+        "capital or record why the line runs on."
+        "\n\n{company_name}",
+    ),
 )

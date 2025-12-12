@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from standfast.lifecycle_reports import age_profile
 from standfast.money import format_money
 from standfast.notification_generators import reminder_items, run_internal_reminders, week_key
 from standfast.onboarding import onboarding_summary
@@ -396,5 +397,33 @@ def run_data_quality_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         dedupe_key=lambda row: f"data-quality:run:{row['id']}",
         entity_type="data_quality_run",
         due_on="run_on",
+    )
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+
+
+def run_lifecycle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Lines past expected life or due within the configured window."""
+    profile = age_profile(db, as_of=as_of)
+    rows = [
+        row
+        for row in profile["components"]
+        if row["life_status"] in ("past_expected_life", "due_within_window")
+    ]
+    items = reminder_items(
+        rows,
+        template_code="lifecycle_replacement_due",
+        variables=(
+            "sku",
+            "name",
+            "life_status",
+            "in_service_since",
+            "expected_life_years",
+            "end_of_expected_life",
+            "in_service_quantity",
+        ),
+        dedupe_key=lambda row: f"lifecycle:due:{row['component_id']}:{week_key(as_of)}",
+        entity_type="component",
+        entity_id="component_id",
+        due_on="end_of_expected_life",
     )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
