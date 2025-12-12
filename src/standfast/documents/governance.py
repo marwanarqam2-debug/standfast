@@ -1,4 +1,4 @@
-"""Governance documents: approval chains, data-quality runs, rosters."""
+"""Governance documents: approvals, data quality, rosters, lifecycle."""
 
 from __future__ import annotations
 
@@ -7,9 +7,11 @@ from datetime import date
 from standfast.approvals import get_chain
 from standfast.data_quality import get_run
 from standfast.documents.core import new_document, table_section
+from standfast.errors import NotFoundError
+from standfast.lifecycle import component_lifecycle
 from standfast.money import format_money
 from standfast.roster import get_period
-from standfast.store import Database, Row
+from standfast.store import Database, Row, fetch_one
 
 
 def approval_document(db: Database, chain_id: int, *, issued_on: date | None = None) -> Row:
@@ -144,5 +146,58 @@ def roster_document(db: Database, period_id: int, *, issued_on: date | None = No
         notes=[
             "A published roster was rest-rule checked and segregated"
             " from its creator at publish time."
+        ],
+    )
+
+
+def lifecycle_document(db: Database, component_id: int, *, issued_on: date | None = None) -> Row:
+    """One component line's lifecycle statement: fleet and events."""
+    with db.read() as conn:
+        row = fetch_one(conn, "SELECT sku FROM components WHERE id = ?", (component_id,))
+    if row is None:
+        raise NotFoundError(f"component {component_id} does not exist", code="component_not_found")
+    record = component_lifecycle(db, str(row["sku"]))
+    meta = [
+        ("Component", f"{record['sku']} {record['name']}"),
+        ("Category", str(record["category"])),
+        ("Status", str(record["status"])),
+        ("Expected life (years)", str(record["expected_life_years"] or "unrecorded")),
+        ("In service since", str(record["in_service_since"] or "unrecorded")),
+        ("In service quantity", str(record["in_service_quantity"])),
+        ("Retired quantity", str(record["retired_quantity"])),
+        ("Replacement cost", format_money(int(record["replacement_cost_cents"]))),
+    ]
+    event_rows = [
+        [
+            str(event["occurred_on"]),
+            str(event["kind"]),
+            str(event["quantity"]),
+            format_money(int(event["unit_cost_cents"]))
+            if event["unit_cost_cents"] is not None
+            else "",
+            str(event["supplier_name"] or ""),
+            str(event["created_by"]),
+        ]
+        for event in record["events"]
+    ]
+    return new_document(
+        db,
+        kind="lifecycle",
+        title=f"Lifecycle statement {record['sku']}: {record['name']}",
+        reference=str(record["sku"]),
+        party_name=str(record["name"]),
+        issued_on=issued_on,
+        meta=meta,
+        sections=[
+            table_section(
+                "Lifecycle events",
+                ["Date", "Kind", "Quantity", "Unit cost", "Supplier", "Recorded by"],
+                event_rows,
+            )
+        ],
+        notes=[
+            "Lifecycle events are the planning record; stock pools are"
+            " the quantity record. The two are reconciled in reports,"
+            " never silently merged."
         ],
     )
