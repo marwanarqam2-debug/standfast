@@ -74,6 +74,18 @@ from standfast.investigations import (
     open_investigation,
     sign_off_investigation,
 )
+from standfast.lifecycle import (
+    component_lifecycle,
+    list_lifecycle_events,
+    record_lifecycle_event,
+    set_expected_life,
+)
+from standfast.lifecycle_reports import (
+    age_profile,
+    lifecycle_summary,
+    remaining_life,
+    replacement_forecast,
+)
 from standfast.load_checks import (
     get_load_check,
     list_load_checks,
@@ -389,4 +401,12 @@ OPERATIONS_METHODS: MethodTable = {
     ),
     "roster.publish": m(publish_period, "segregated publish", rename={"period_id": "id"}),
     "roster.archive": m(archive_period, "archive a published period", rename={"period_id": "id"}),
+    "lifecycle.record": m(record_lifecycle_event, "record a lifecycle event"),
+    "lifecycle.events": m(list_lifecycle_events, "lifecycle events"),
+    "lifecycle.get": m(component_lifecycle, "one line's lifecycle record"),
+    "lifecycle.set_life": m(set_expected_life, "set expected life years"),
+    "lifecycle.age_profile": m(age_profile, "age profile against expected life"),
+    "lifecycle.remaining": m(remaining_life, "remaining life, calendar and wear-adjusted"),
+    "lifecycle.forecast": m(replacement_forecast, "replacement capital forecast"),
+    "lifecycle.summary": m(lifecycle_summary, "lifecycle headline counts"),
 }
