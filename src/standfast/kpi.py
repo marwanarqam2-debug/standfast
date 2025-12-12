@@ -313,6 +313,12 @@ KPIS: tuple[Kpi, ...] = (
         "data_quality.latest_run_violations",
     ),
     _plain_kpi(
+        "components_past_expected_life",
+        "lines",
+        "component lines past their expected life still in service",
+        "lifecycle.past_expected_life",
+    ),
+    _plain_kpi(
         "published_roster_periods",
         "periods",
         "published crew roster periods",

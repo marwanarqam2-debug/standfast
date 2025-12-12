@@ -61,6 +61,7 @@ from standfast.analytics.metrics_yard import (
     disputes_section,
     fleet_section,
     investigations_section,
+    lifecycle_section,
     load_checks_section,
     onboarding_section,
     optimisation_section,
@@ -434,6 +435,7 @@ _SECTION_BUILDERS = (
     ("approvals", approvals_section),
     ("data_quality", data_quality_section),
     ("roster", roster_section),
+    ("lifecycle", lifecycle_section),
 )
 
 
