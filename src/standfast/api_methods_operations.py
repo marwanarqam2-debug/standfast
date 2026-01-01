@@ -32,6 +32,12 @@ from standfast.capacity import (
 )
 from standfast.checklist_reports import trend_by_item
 from standfast.checklists import get_checklist, list_checklists, list_templates
+from standfast.contract_profitability import (
+    contract_cohorts,
+    contract_profitability,
+    contract_profitability_list,
+    renewal_inputs,
+)
 from standfast.data_quality import (
     create_rule,
     install_standard_rules,
@@ -409,4 +415,12 @@ OPERATIONS_METHODS: MethodTable = {
     "lifecycle.remaining": m(remaining_life, "remaining life, calendar and wear-adjusted"),
     "lifecycle.forecast": m(replacement_forecast, "replacement capital forecast"),
     "lifecycle.summary": m(lifecycle_summary, "lifecycle headline counts"),
+    "contract.profitability": m(
+        contract_profitability, "contract margin with accrued rebate", rename={"contract_id": "id"}
+    ),
+    "contract.profitability_list": m(contract_profitability_list, "contract margins, worst first"),
+    "contract.renewal": m(
+        renewal_inputs, "renewal recommendation inputs", rename={"contract_id": "id"}
+    ),
+    "contract.cohorts": m(contract_cohorts, "contract margins by cohort"),
 }
