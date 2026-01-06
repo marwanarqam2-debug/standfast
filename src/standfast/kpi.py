@@ -319,6 +319,12 @@ KPIS: tuple[Kpi, ...] = (
         "lifecycle.past_expected_life",
     ),
     _plain_kpi(
+        "contracts_expiring_within_90_days",
+        "contracts",
+        "active framework contracts ending within 90 days",
+        "contracts.expiring_within_90_days",
+    ),
+    _plain_kpi(
         "published_roster_periods",
         "periods",
         "published crew roster periods",
