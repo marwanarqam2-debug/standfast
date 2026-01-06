@@ -62,6 +62,7 @@ DOCUMENT_KINDS = (
     "data_quality",
     "roster",
     "lifecycle",
+    "contract_profitability",
 )
 
 _NUMBER_PREFIX = {
@@ -96,6 +97,7 @@ _NUMBER_PREFIX = {
     "data_quality": "DQDOC",
     "roster": "ROSDOC",
     "lifecycle": "LIFEDOC",
+    "contract_profitability": "CPDOC",
 }
 
 FORMATS = ("text", "html", "json")

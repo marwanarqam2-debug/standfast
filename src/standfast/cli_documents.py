@@ -30,6 +30,7 @@ from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.governance import (
     approval_document,
+    contract_profitability_document,
     data_quality_document,
     lifecycle_document,
     roster_document,
@@ -201,6 +202,13 @@ _BUILDERS = (
         lifecycle_document,
         "issued_on",
         "component lifecycle statement with events",
+    ),
+    (
+        "contract-profitability",
+        "contract_id",
+        contract_profitability_document,
+        "issued_on",
+        "contract margin statement with renewal inputs",
     ),
     (
         "handover-pack",
