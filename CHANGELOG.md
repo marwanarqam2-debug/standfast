@@ -6,6 +6,39 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.32.0] - 2023-12-27
+
+### Added
+
+- Component lifecycle (migration 60): chronological acquired /
+  commissioned / refurbished / retired events per component line
+  with quantity coherence, expected-life recording, age profile,
+  calendar and wear-adjusted remaining life with stated method,
+  replacement-capital forecast in exact cents, replacement-due
+  reminders, a lifecycle statement document, metrics/KPI, export
+  and import, doctor coherence check, and API methods. Events are
+  the planning record and never move stock pools. See
+  docs/lifecycle.md.
+- Contract profitability: per-contract revenue, shared per-hire
+  cost stack, frozen accrued rebate and margin with allocation
+  stated in every result (unaccrued rebate preview beside the
+  margin, never inside it), worst-first list, cohorts by status /
+  start year / customer, renewal recommendation inputs with
+  reasons and thresholds, a margin statement document, CLI,
+  reports, API methods, contract expiry/hire metrics and KPI, and
+  a doctor check that contract-linked hires, quotes and invoices
+  belong to the contract customer. See docs/profitability.md.
+
+### Changed
+
+- Deduplication: one parameterised availability-view definition
+  for migrations 19/26/38 (hash-pinned byte-identical SQL),
+  migration 34 derives its designs table from migration 16, one
+  credit-limit check, one CSV renderer, one price-list insert,
+  and a public `hire_row` replacing fetch-or-raise copies.
+  Duplication fell from 0.268% to about 0.16% and the ceiling
+  ratcheted from 0.27% to 0.20%.
+
 ## [0.31.0] - 2023-12-27
 
 ### Added
