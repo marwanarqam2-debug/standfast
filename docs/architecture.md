@@ -203,6 +203,20 @@ adding a row is a data change, not a new code path.
   planning, and a collection can record the hire return in the same
   transaction as proof of delivery.
 
+- Component lifecycle events are the planning record and never move
+  stock pools; age, remaining-life and replacement forecasts derive
+  from the chronological event history, with unrecorded lines
+  reported as unrecorded rather than aged by guesswork (see
+  lifecycle.md). Contract profitability reuses the per-hire cost
+  stack and subtracts only frozen rebate accruals inside the
+  window; unaccrued rebate previews sit beside the margin, never
+  inside it (see profitability.md).
+- The availability view has one definition
+  (`schema_views.availability_view`) parameterised by which pools
+  exist at each migration, so migrations 19, 26 and 38 cannot drift
+  apart; hash-pinned tests keep the generated SQL byte-identical
+  to the migrations as originally shipped.
+
 ## Errors and exit codes
 
 Every deliberate failure is a `StandfastError` with a stable `code`.

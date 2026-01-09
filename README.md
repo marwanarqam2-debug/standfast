@@ -322,6 +322,7 @@ unhealthy).
 - [Approval workflows](docs/approvals.md)
 - [Data-quality rules](docs/data-quality.md)
 - [Crew rostering](docs/roster.md)
+- [Component lifecycle](docs/lifecycle.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
