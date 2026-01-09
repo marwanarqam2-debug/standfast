@@ -1,0 +1,40 @@
+"""Round-32 wiring: schema 60, export 152, doctor 86, templates 43,
+KPIs 51, settings 33, document kinds 32."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from standfast.analytics.metrics import collect_metrics
+from standfast.data_export import export_json
+from standfast.doctor import doctor_report
+from standfast.documents.core import DOCUMENT_KINDS
+from standfast.kpi import KPI_KEYS
+from standfast.migrations import MIGRATIONS
+from standfast.notification_templates import install_default_templates, list_templates
+from standfast.settings import list_settings
+from standfast.store import Database
+
+
+def test_round32_counts(db: Database, actor: str) -> None:
+    assert MIGRATIONS[-1][0] == 60
+    envelope = export_json(db, actor=actor)
+    assert len(envelope["counts"]) == 152
+    assert "component_lifecycle_events" in envelope["counts"]
+    assert "audit_log" not in envelope["counts"]
+    assert len(doctor_report(db)["checks"]) == 86
+    install_default_templates(db, actor=actor)
+    assert len(list_templates(db)) == 43
+    assert len(KPI_KEYS) == 51
+    assert "contracts_expiring_within_90_days" in KPI_KEYS
+    assert "components_past_expected_life" in KPI_KEYS
+    assert len(list_settings(db)) == 33
+    assert len(DOCUMENT_KINDS) == 32
+
+
+def test_round32_metrics_sections(db: Database) -> None:
+    metrics = collect_metrics(db, as_of=date(2026, 6, 1))
+    assert metrics["lifecycle"]["events"] == 0
+    assert metrics["contracts"]["expiring_within_90_days"] == 0
+    assert metrics["contracts"]["hires_under_contract"] == 0
+    assert metrics["contracts"]["contracts_with_hires"] == 0
