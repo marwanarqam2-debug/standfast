@@ -125,7 +125,13 @@ def test_scan_condition_moves_pool_counters(db: Database, actor: str) -> None:
     assert retired["status"] == "retired"
     assert get_component(db, "HOIST-1")["stock_total"] == 2
     summary = tagged_summary(db)
-    assert summary["by_status"] == {"retired": 1}
+    assert summary["by_status"] == {
+        "in_yard": 0,
+        "on_hire": 0,
+        "damaged": 0,
+        "lost": 0,
+        "retired": 1,
+    }
     assert summary["reconciles"] is True
     assert stale_tagged_units(db, as_of=date(2027, 1, 1), stale_days=0) == []
 

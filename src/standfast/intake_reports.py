@@ -12,17 +12,13 @@ from datetime import date
 
 from standfast.intake import ORDER_STATUSES
 from standfast.money import basis_points
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, status_counts
 
 
 def intake_summary(db: Database) -> Row:
     """Counts by status and source, with decision rates."""
     with db.read() as conn:
-        by_status = {status: 0 for status in ORDER_STATUSES}
-        for row in fetch_all(
-            conn, "SELECT status, COUNT(*) AS n FROM intake_orders GROUP BY status"
-        ):
-            by_status[str(row["status"])] = int(row["n"])
+        by_status = status_counts(conn, "intake_orders", ORDER_STATUSES)
         by_source = fetch_all(
             conn,
             "SELECT b.source_name,"

@@ -296,3 +296,72 @@ def fetch_required(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = (
     if row is None:
         raise AssertionError(f"expected row missing for query: {sql}")
     return row
+
+
+# Tables whose rows carry a lifecycle ``status`` column that summary
+# reports count. Identifiers are never taken from input: the table
+# and amount column must be named here, in code, or the helper
+# refuses -- the same closed-allowlist rule as references.py.
+_STATUS_COUNT_TABLES = frozenset(
+    {
+        "disputes",
+        "incident_investigations",
+        "intake_orders",
+        "investigation_recommendations",
+        "notifications",
+        "onboarding_cases",
+        "quality_audits",
+        "quality_corrective_actions",
+        "quotes",
+        "tagged_units",
+    }
+)
+_STATUS_AMOUNT_COLUMNS = frozenset({"amount_cents", "total_cents"})
+
+
+def status_counts(
+    conn: sqlite3.Connection, table: str, statuses: tuple[str, ...]
+) -> dict[str, int]:
+    """Row counts per lifecycle status, zero-filled.
+
+    Every summary report used to repeat the same GROUP BY query
+    plus a zero-fill dict; the contract -- every named status
+    present, zero when none -- lives here. A status in the table
+    but not named by the caller is a schema/code mismatch and is
+    surfaced, never silently dropped or folded in.
+    """
+    if table not in _STATUS_COUNT_TABLES:
+        raise AssertionError(f"status_counts table not allowlisted: {table}")
+    counts = {status: 0 for status in statuses}
+    query = f"SELECT status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608 - allowlisted table
+    for row in fetch_all(conn, query):
+        status = str(row["status"])
+        if status not in counts:
+            raise AssertionError(f"{table} holds unnamed status {status!r}")
+        counts[status] = int(row["n"])
+    return counts
+
+
+def status_totals(
+    conn: sqlite3.Connection,
+    table: str,
+    statuses: tuple[str, ...],
+    amount_column: str,
+) -> dict[str, dict[str, int]]:
+    """Count and exact-cent total per lifecycle status, zero-filled."""
+    if table not in _STATUS_COUNT_TABLES:
+        raise AssertionError(f"status_totals table not allowlisted: {table}")
+    if amount_column not in _STATUS_AMOUNT_COLUMNS:
+        raise AssertionError(f"status_totals column not allowlisted: {amount_column}")
+    totals = {status: {"count": 0, "amount_cents": 0} for status in statuses}
+    # Allowlisted table and column only; values stay bound elsewhere.
+    query = (
+        f"SELECT status, COUNT(*) AS n, COALESCE(SUM({amount_column}), 0)"  # noqa: S608
+        f" AS cents FROM {table} GROUP BY status"
+    )
+    for row in fetch_all(conn, query):
+        status = str(row["status"])
+        if status not in totals:
+            raise AssertionError(f"{table} holds unnamed status {status!r}")
+        totals[status] = {"count": int(row["n"]), "amount_cents": int(row["cents"])}
+    return totals

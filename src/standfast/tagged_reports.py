@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.errors import ValidationError
-from standfast.store import Database, Row, fetch_all
+from standfast.store import Database, Row, fetch_all, status_counts
+from standfast.tagged_units import TAGGED_STATUSES
 from standfast.validate import require_non_negative_int
 
 
@@ -61,12 +62,7 @@ def tagged_summary(db: Database) -> Row:
     the scan rules, which is exactly what this report exists to show.
     """
     with db.read() as conn:
-        by_status = {
-            str(row["status"]): int(row["n"])
-            for row in fetch_all(
-                conn, "SELECT status, COUNT(*) AS n FROM tagged_units GROUP BY status"
-            )
-        }
+        by_status = status_counts(conn, "tagged_units", TAGGED_STATUSES)
         components = fetch_all(
             conn,
             "SELECT c.sku, c.stock_total, c.stock_damaged, c.stock_lost,"

@@ -21,7 +21,7 @@ from standfast.catalogue import create_customer, create_site
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import basis_points
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, status_counts
 from standfast.validate import (
     clean_email,
     optional_text,
@@ -417,7 +417,7 @@ def activate_case(db: Database, *, actor: str, case_id: int, activated_on: date)
 def onboarding_summary(db: Database, *, as_of: date) -> Row:
     """Case funnel and check outcomes; rates null at zero."""
     with db.read() as conn:
-        rows = fetch_all(conn, "SELECT status, COUNT(*) AS n FROM onboarding_cases GROUP BY status")
+        by_status = status_counts(conn, "onboarding_cases", CASE_STATUSES)
         checks = fetch_all(
             conn,
             "SELECT check_kind, outcome, COUNT(*) AS n FROM onboarding_checks"
@@ -428,9 +428,6 @@ def onboarding_summary(db: Database, *, as_of: date) -> Row:
             "SELECT id, reference, company_name, opened_on FROM onboarding_cases"
             " WHERE status IN ('open', 'in_checks') ORDER BY opened_on, id",
         )
-    by_status = {status: 0 for status in CASE_STATUSES}
-    for row in rows:
-        by_status[str(row["status"])] = int(row["n"])
     by_check = {kind: {outcome: 0 for outcome in CHECK_OUTCOMES} for kind in CHECK_KINDS}
     for row in checks:
         by_check[str(row["check_kind"])][str(row["outcome"])] = int(row["n"])
