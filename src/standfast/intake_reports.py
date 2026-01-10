@@ -11,13 +11,8 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.intake import ORDER_STATUSES
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_one
-
-
-def _bp(numerator: int, denominator: int) -> int | None:
-    if denominator == 0:
-        return None
-    return (numerator * 10000 * 2 + denominator) // (2 * denominator)
 
 
 def intake_summary(db: Database) -> Row:
@@ -58,9 +53,9 @@ def intake_summary(db: Database) -> Row:
         "orders": received,
         "by_status": by_status,
         "decided": decided,
-        "acceptance_rate_bp": _bp(by_status["accepted"], decided),
-        "invalid_rate_bp": _bp(by_status["invalid"], received),
-        "duplicate_rate_bp": _bp(by_status["duplicate"], received),
+        "acceptance_rate_bp": basis_points(by_status["accepted"], decided),
+        "invalid_rate_bp": basis_points(by_status["invalid"], received),
+        "duplicate_rate_bp": basis_points(by_status["duplicate"], received),
         "by_source": by_source,
     }
 

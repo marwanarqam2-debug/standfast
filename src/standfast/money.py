@@ -65,3 +65,18 @@ def round_half_up(value: Fraction) -> int:
     treated the same way everywhere it appears.
     """
     return (value.numerator * 2 + value.denominator) // (2 * value.denominator)
+
+
+def basis_points(numerator: int, denominator: int) -> int | None:
+    """``numerator / denominator`` in basis points, half-up.
+
+    The one rate rule: 10000 is 100%, halves round up, and a zero
+    (or negative) denominator yields ``None`` -- a rate over no base
+    would be invented, so reports state ``null`` beside the counts.
+    Capacity utilisation is the deliberate exception and floors at
+    its call site, so it never claims a yard or session is full
+    before it is.
+    """
+    if denominator <= 0:
+        return None
+    return round_half_up(Fraction(numerator * 10_000, denominator))

@@ -10,13 +10,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_one
-
-
-def _bp(numerator: int, denominator: int) -> int | None:
-    if denominator == 0:
-        return None
-    return (numerator * 10_000 + denominator // 2) // denominator
 
 
 def approval_summary(db: Database, *, as_of: date | None = None) -> Row:
@@ -60,7 +55,7 @@ def approval_summary(db: Database, *, as_of: date | None = None) -> Row:
         "as_of": when.isoformat(),
         **row,
         "decided": decided,
-        "approval_rate_bp": _bp(int(row["approved"]), decided),
+        "approval_rate_bp": basis_points(int(row["approved"]), decided),
         "approval_rate_denominator": "approved + rejected chains",
         "by_subject_kind": by_kind,
         "delegations_total": int(delegations["total"]),
