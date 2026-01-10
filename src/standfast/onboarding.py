@@ -19,6 +19,7 @@ from datetime import date
 
 from standfast.catalogue import create_customer, create_site
 from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.money import basis_points
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
 from standfast.validate import (
@@ -439,7 +440,7 @@ def onboarding_summary(db: Database, *, as_of: date) -> Row:
         "as_of": as_of.isoformat(),
         "by_status": by_status,
         "checks": by_check,
-        "approval_rate_bp": approved * 10_000 // decided if decided else None,
+        "approval_rate_bp": basis_points(approved, decided),
         "live_cases": [
             {
                 **row,

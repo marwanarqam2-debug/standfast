@@ -56,6 +56,7 @@ def utilisation_bp(projected: int, capacity: int) -> int | None:
     """Floor basis points of capacity; ``None`` when uncapped."""
     if capacity == 0:
         return None
+    # Floors, unlike rates: utilisation never claims full early.
     return projected * 10_000 // capacity
 
 

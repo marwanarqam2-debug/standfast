@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.money import basis_points
 from standfast.quality_audit_findings import overdue_actions
 from standfast.quality_audits import (
     ACTION_STATUSES,
@@ -19,10 +20,6 @@ from standfast.quality_audits import (
     SEVERITIES,
 )
 from standfast.store import Database, Row, fetch_all
-
-
-def _bp(numerator: int, denominator: int) -> int | None:
-    return numerator * 10_000 // denominator if denominator else None
 
 
 def audit_trend(db: Database, *, date_from: date, date_to: date) -> Row:
@@ -124,8 +121,8 @@ def audit_summary(db: Database, *, as_of: date) -> Row:
         "findings_by_severity": by_severity,
         "open_critical_findings": open_critical,
         "actions_by_status": actions,
-        "finding_closure_rate_bp": _bp(settled_findings, total_findings),
-        "action_verification_rate_bp": _bp(
+        "finding_closure_rate_bp": basis_points(settled_findings, total_findings),
+        "action_verification_rate_bp": basis_points(
             actions["verified"], actions["verified"] + actions["completed"] + actions["open"]
         ),
         "overdue_action_count": len(overdue),

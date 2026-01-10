@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.components import CATEGORIES
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_required
 from standfast.testing import applicable_regimes, next_due
 from standfast.validate import choice_or_none, require_sku
@@ -114,9 +115,7 @@ def quarantine_report(db: Database) -> list[Row]:
         row["stock_quarantined"] = int(row["stock_quarantined"])
         row["stock_total"] = int(row["stock_total"])
         row["lifetime_failures"] = int(row["lifetime_failures"])
-        row["quarantined_bp_of_owned"] = (
-            row["stock_quarantined"] * 10000 // row["stock_total"] if row["stock_total"] else None
-        )
+        row["quarantined_bp_of_owned"] = basis_points(row["stock_quarantined"], row["stock_total"])
     return rows
 
 
@@ -139,7 +138,5 @@ def summary_report(db: Database, *, category: str | None = None) -> list[Row]:
     for row in rows:
         for key in ("batches", "units_tested", "units_passed", "units_failed", "components"):
             row[key] = int(row[key])
-        row["pass_rate_bp"] = (
-            row["units_passed"] * 10000 // row["units_tested"] if row["units_tested"] else None
-        )
+        row["pass_rate_bp"] = basis_points(row["units_passed"], row["units_tested"])
     return rows

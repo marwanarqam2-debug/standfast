@@ -23,6 +23,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.invoicing import load_invoice
+from standfast.money import basis_points
 from standfast.payments import issue_credit_note
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
@@ -456,7 +457,7 @@ def dispute_summary(db: Database, *, as_of: date) -> Row:
         + by_status["under_review"]["amount_cents"],
         "upheld_count": upheld,
         "decided_count": decided,
-        "uphold_rate_bp": upheld * 10_000 // decided if decided else None,
+        "uphold_rate_bp": basis_points(upheld, decided),
         "oldest_open": (
             {
                 "reference": oldest[0]["reference"],

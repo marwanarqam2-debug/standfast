@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.money import basis_points
 from standfast.requests import OPEN_STATUSES, REQUEST_KINDS, decorate_request
 from standfast.store import Database, Row, fetch_all
 
@@ -88,7 +89,7 @@ def sla_report(
                 "sla_met": met,
                 "sla_missed": missed,
                 "sla_breached_open": breached,
-                "sla_attainment_bp": (met * 10000 // decided) if decided else None,
+                "sla_attainment_bp": basis_points(met, decided),
             }
         )
     return report
