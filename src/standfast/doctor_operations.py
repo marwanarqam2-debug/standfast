@@ -2,7 +2,8 @@
 optimisation, checklists, portal packs, tags, capacity, disputes,
 weather, subcontractor depth, disposal, quality audits,
 onboarding, programmes, waivers, load checks, investigations,
-approvals, data quality and rostering.
+approvals, data quality, rostering, component lifecycle and
+contract links.
 
 Kept apart from :mod:`standfast.doctor` for the size cap; specs
 use doctor's ``CheckSpec`` shape: name, counting SQL, ok detail,
@@ -399,5 +400,36 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         " OR (a.kind = 'work') != (a.pattern_id IS NOT NULL)",
         "every roster assignment falls inside its period",
         "{n} roster assignment(s) outside their period or kind-incoherent",
+    ),
+    (
+        "lifecycle_coherence",
+        "SELECT COUNT(*) AS n FROM components c WHERE"
+        " (SELECT COALESCE(SUM(CASE WHEN kind = 'retired' THEN quantity END), 0)"
+        "    FROM component_lifecycle_events e WHERE e.component_id = c.id)"
+        "  > MAX("
+        "    (SELECT COALESCE(SUM(CASE WHEN kind = 'acquired' THEN quantity END), 0)"
+        "       FROM component_lifecycle_events e WHERE e.component_id = c.id),"
+        "    (SELECT COALESCE(SUM(CASE WHEN kind = 'commissioned' THEN quantity END), 0)"
+        "       FROM component_lifecycle_events e WHERE e.component_id = c.id))"
+        " OR EXISTS (SELECT 1 FROM component_lifecycle_events a"
+        "   JOIN component_lifecycle_events b"
+        "     ON b.component_id = a.component_id AND b.id > a.id"
+        "   WHERE a.component_id = c.id AND b.occurred_on < a.occurred_on)",
+        "every lifecycle record is coherent and chronological",
+        "{n} component line(s) with incoherent lifecycle history",
+    ),
+    (
+        "contract_link_coherence",
+        "SELECT (SELECT COUNT(*) FROM hires h"
+        "   JOIN contracts c ON c.id = h.contract_id"
+        "   WHERE h.customer_id != c.customer_id)"
+        " + (SELECT COUNT(*) FROM quotes q"
+        "   JOIN contracts c ON c.id = q.contract_id"
+        "   WHERE q.customer_id != c.customer_id)"
+        " + (SELECT COUNT(*) FROM invoices i"
+        "   JOIN contracts c ON c.id = i.contract_id"
+        "   WHERE i.customer_id != c.customer_id) AS n",
+        "every contract-linked hire, quote and invoice belongs to the contract customer",
+        "{n} contract-linked record(s) belonging to another customer",
     ),
 )

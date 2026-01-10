@@ -13,6 +13,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.hires import hire_row
 from standfast.jobs import reschedule_job
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
@@ -210,9 +211,7 @@ def raise_snag(
     if due_on is not None and due_on < raised_on:
         raise ValidationError("snag due date is before it was raised", code="snag_due_date")
     with db.transaction() as conn:
-        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-        if hire is None:
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        hire = hire_row(conn, hire_id)
         if hire["status"] in ("cancelled", "closed"):
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; snags belong to live hires",

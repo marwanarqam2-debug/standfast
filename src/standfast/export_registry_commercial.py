@@ -18,7 +18,7 @@ ENTITY_SPEC_COMMERCIAL: dict[str, str] = {
     "components": (
         "id sku name category description stock_total stock_damaged stock_lost "
         "stock_quarantined weekly_hire_rate_cents replacement_cost_cents "
-        "weight_grams volume_litres status reorder_point created_at"
+        "weight_grams volume_litres status reorder_point expected_life_years created_at"
     ),
     "hires": (
         "id reference customer_id site_id contract_id status start_date "

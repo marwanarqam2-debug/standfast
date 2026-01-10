@@ -58,6 +58,30 @@ def _price_list_row(conn: sqlite3.Connection, price_list_id: int) -> Row:
     )
 
 
+def insert_price_list(
+    conn: sqlite3.Connection,
+    db: Database,
+    *,
+    actor: str,
+    name: str,
+    valid_from: str | None,
+    valid_to: str | None,
+    notes: str | None,
+) -> int:
+    """Insert one price-list row; creation and cloning share the shape.
+
+    The caller has already refused a duplicate name inside the same
+    transaction; this is only the row itself, so the column list
+    cannot drift between the two entry points.
+    """
+    cursor = conn.execute(
+        "INSERT INTO price_lists (name, valid_from, valid_to, notes, created_by,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (name, valid_from, valid_to, notes, actor, db.now_iso()),
+    )
+    return int(cursor.lastrowid or 0)
+
+
 def create_price_list(
     db: Database,
     *,
@@ -78,19 +102,15 @@ def create_price_list(
             raise ConflictError(
                 f"price list {clean_name!r} already exists", code="price_list_exists"
             )
-        cursor = conn.execute(
-            "INSERT INTO price_lists (name, valid_from, valid_to, notes, created_by,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                clean_name,
-                valid_from.isoformat() if valid_from else None,
-                valid_to.isoformat() if valid_to else None,
-                optional_text(notes, field="notes"),
-                actor,
-                db.now_iso(),
-            ),
+        price_list_id = insert_price_list(
+            conn,
+            db,
+            actor=actor,
+            name=clean_name,
+            valid_from=valid_from.isoformat() if valid_from else None,
+            valid_to=valid_to.isoformat() if valid_to else None,
+            notes=optional_text(notes, field="notes"),
         )
-        price_list_id = int(cursor.lastrowid or 0)
         db.audit(
             conn, actor, "price_list.create", "price_list", price_list_id, {"name": clean_name}
         )

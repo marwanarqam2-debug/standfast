@@ -359,6 +359,7 @@ def _create(
         weight_grams=data["weight_grams"],
         volume_litres=data["volume_litres"],
         reorder_point=data["reorder_point"],
+        expected_life_years=data["expected_life_years"],
         description=data.get("description"),
     )
     if data["stock_damaged"] or data["stock_lost"] or data["stock_quarantined"]:

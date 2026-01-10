@@ -622,6 +622,11 @@ See [forecasting.md](forecasting.md).
 | `contract shortfall-invoice ID [--as-of DATE]` | Draft invoice for unmet minimum spend (after term, once) |
 | `report contract-expiry [--within-days N]` | Contracts expiring soon or expired |
 | `report rebate-liability` | Accrued uncredited rebates owed, by contract |
+| `contract profitability ID [--from DATE] [--to DATE]` | Revenue, cost stack, accrued rebate and margin |
+| `contract renewal ID [--as-of DATE]` | Renewal recommendation with reasons and thresholds |
+| `contract profitability-list [--from DATE] [--to DATE]` / `cohorts [--by status|start_year|customer] [--as-of DATE]` | Margins worst first; grouped margins |
+| `report contract-profitability` / `contract-cohorts` | The same as reports |
+| `document contract-profitability ID` | Contract margin statement document |
 | `call-off create --contract-id ID --required-from DATE --required-to DATE --line SKU:QTY ...` | Draft call-off |
 | `call-off add-line ID --sku SKU --quantity N` / `remove-line ID --sku SKU` | Amend a draft call-off (last line stays) |
 | `call-off place ID` / `fulfil ID` / `cancel ID --reason TEXT` / `list` / `show ID` | Fulfil creates a draft hire under the contract |
@@ -1200,3 +1205,19 @@ See [investigations.md](investigations.md) and
 
 See [approvals.md](approvals.md), [data-quality.md](data-quality.md)
 and [roster.md](roster.md).
+
+## Component lifecycle
+
+| Command | Purpose |
+|---|---|
+| `lifecycle record --sku SKU --kind acquired|commissioned|refurbished|retired --quantity N --occurred-on DATE [--unit-cost-cents N] [--supplier-name TEXT]` | Append a chronological fleet event (audited; pools unmoved) |
+| `lifecycle events [--sku SKU] [--kind KIND]` / `show --sku SKU` | Event history; one line's record |
+| `lifecycle set-life --sku SKU --years N` | Expected service life (0 = unrecorded) |
+| `lifecycle age-profile [--as-of DATE]` / `report lifecycle-age` | Lines by life status |
+| `lifecycle remaining --sku SKU [--as-of DATE]` | Calendar and wear-adjusted remaining life |
+| `lifecycle forecast [--as-of DATE] [--years N]` / `report lifecycle-forecast` | Replacement capital by year, exact cents |
+| `lifecycle summary [--as-of DATE]` | Headline counts and capital at risk |
+| `notify lifecycle-reminders [--as-of DATE]` | Queue replacement-due reminders (weekly dedupe) |
+| `document lifecycle COMPONENT_ID` | Lifecycle statement document |
+
+See [lifecycle.md](lifecycle.md).

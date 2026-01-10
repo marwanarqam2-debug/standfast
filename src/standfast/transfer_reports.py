@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 
-from standfast.errors import ConflictError, NotFoundError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.errors import ConflictError
+from standfast.hires import hire_row
+from standfast.store import Database, Row, fetch_all
 from standfast.transfers import create_transfer
 from standfast.validate import require_actor, require_status
 from standfast.yard_stock import allocate_serviceable
@@ -129,9 +130,7 @@ def hire_fulfilment_plan(db: Database, *, hire_id: int) -> Row:
     reserves nothing.
     """
     with db.read() as conn:
-        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-        if hire is None:
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved"),

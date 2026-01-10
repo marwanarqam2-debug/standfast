@@ -13,14 +13,12 @@ version, how many rows. Archived definitions refuse to run.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import sqlite3
 from pathlib import Path
 from typing import Any
 
-from standfast.data_export import guard_formula_cell
+from standfast.data_export import render_rows_csv
 from standfast.errors import StateError, ValidationError
 from standfast.export_registry import ENTITY_COLUMNS
 from standfast.files import write_private_file
@@ -101,20 +99,6 @@ def render_text(columns: list[str], rows: list[Row]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_csv(columns: list[str], rows: list[Row]) -> str:
-    buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(columns)
-    for row in rows:
-        writer.writerow(
-            [
-                "" if row.get(column) is None else guard_formula_cell(row[column])
-                for column in columns
-            ]
-        )
-    return buffer.getvalue()
-
-
 def run_definition(
     db: Database,
     *,
@@ -167,7 +151,7 @@ def run_definition(
             },
         )
     if cleaned == "csv":
-        content = render_csv(columns, rows)
+        content = render_rows_csv(columns, rows)
     elif cleaned == "json":
         content = json.dumps(rows, indent=2, sort_keys=True) + "\n"
     else:

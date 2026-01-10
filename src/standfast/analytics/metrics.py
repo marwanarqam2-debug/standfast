@@ -61,6 +61,7 @@ from standfast.analytics.metrics_yard import (
     disputes_section,
     fleet_section,
     investigations_section,
+    lifecycle_section,
     load_checks_section,
     onboarding_section,
     optimisation_section,
@@ -294,8 +295,16 @@ _SECTIONS: dict[str, SectionSpec] = {
         " (SELECT COALESCE(SUM(rebate_cents), 0) FROM contract_rebate_accruals"
         "   WHERE status = 'accrued') AS rebate_accrued_cents,"
         " (SELECT COALESCE(SUM(rebate_cents), 0) FROM contract_rebate_accruals"
-        "   WHERE status = 'credited') AS rebate_credited_cents",
-        params=lambda as_of: (as_of.isoformat(),),
+        "   WHERE status = 'credited') AS rebate_credited_cents,"
+        " (SELECT COUNT(*) FROM contracts WHERE status = 'active'"
+        "   AND ends_on >= ? AND ends_on <= date(?, '+90 days'))"
+        "   AS expiring_within_90_days,"
+        " (SELECT COUNT(*) FROM hires WHERE contract_id IS NOT NULL"
+        "   AND status NOT IN ('draft', 'cancelled')) AS hires_under_contract,"
+        " (SELECT COUNT(DISTINCT contract_id) FROM hires"
+        "   WHERE contract_id IS NOT NULL"
+        "   AND status NOT IN ('draft', 'cancelled')) AS contracts_with_hires",
+        params=lambda as_of: (as_of.isoformat(),) * 3,
         derive=lambda conn, row, counts: {
             "call_offs": _section(_by_status(conn, "call_off_orders"))
         },
@@ -434,6 +443,7 @@ _SECTION_BUILDERS = (
     ("approvals", approvals_section),
     ("data_quality", data_quality_section),
     ("roster", roster_section),
+    ("lifecycle", lifecycle_section),
 )
 
 

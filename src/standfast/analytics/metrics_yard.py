@@ -326,6 +326,33 @@ _SPECS: dict[str, SectionSpec] = {
         "   FROM data_quality_runs ORDER BY run_on DESC, id DESC LIMIT 1), 0)"
         "   AS latest_run_serious_violations",
     ),
+    "lifecycle": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM component_lifecycle_events) AS events,"
+        " (SELECT COUNT(DISTINCT component_id) FROM component_lifecycle_events)"
+        "   AS lines_with_history,"
+        " (SELECT COUNT(*) FROM components WHERE expected_life_years > 0)"
+        "   AS lines_with_expected_life,"
+        " (SELECT COUNT(*) FROM components c WHERE c.expected_life_years > 0"
+        "   AND EXISTS (SELECT 1 FROM component_lifecycle_events e"
+        "     WHERE e.component_id = c.id"
+        "     AND e.kind IN ('acquired', 'commissioned'))"
+        "   AND date((SELECT MIN(e.occurred_on) FROM component_lifecycle_events e"
+        "     WHERE e.component_id = c.id"
+        "     AND e.kind IN ('acquired', 'commissioned')),"
+        "     '+' || c.expected_life_years || ' years') < ?"
+        "   AND MAX("
+        "     (SELECT COALESCE(SUM(CASE WHEN kind = 'acquired' THEN quantity END), 0)"
+        "        FROM component_lifecycle_events e WHERE e.component_id = c.id),"
+        "     (SELECT COALESCE(SUM(CASE WHEN kind = 'commissioned' THEN quantity END), 0)"
+        "        FROM component_lifecycle_events e WHERE e.component_id = c.id))"
+        "   > (SELECT COALESCE(SUM(CASE WHEN kind = 'retired' THEN quantity END), 0)"
+        "        FROM component_lifecycle_events e WHERE e.component_id = c.id))"
+        "   AS past_expected_life,"
+        " (SELECT COALESCE(SUM(quantity), 0) FROM component_lifecycle_events"
+        "   WHERE kind = 'retired') AS retired_quantity",
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
     "roster": SectionSpec(
         "roster_periods",
         "SELECT (SELECT COUNT(*) FROM roster_periods WHERE status = 'published')"
@@ -365,3 +392,4 @@ investigations_section = build_section(_SPECS["investigations"])
 approvals_section = build_section(_SPECS["approvals"])
 data_quality_section = build_section(_SPECS["data_quality"])
 roster_section = build_section(_SPECS["roster"])
+lifecycle_section = build_section(_SPECS["lifecycle"])

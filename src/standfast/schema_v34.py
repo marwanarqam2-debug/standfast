@@ -19,7 +19,10 @@ rename rewriting hires/quotes foreign keys to the old table name.
 
 from __future__ import annotations
 
-MIGRATION_34 = """
+from standfast.schema_rebuild import table_definition, widen
+from standfast.schema_v16 import MIGRATION_16
+
+_OBLIGATIONS = """
 CREATE TABLE compliance_obligations (
     id INTEGER PRIMARY KEY,
     reference TEXT NOT NULL UNIQUE,
@@ -60,31 +63,9 @@ CREATE INDEX idx_compliance_parent ON compliance_obligations(parent_obligation_i
 PRAGMA legacy_alter_table = ON;
 ALTER TABLE designs RENAME TO designs_pre_v34;
 PRAGMA legacy_alter_table = OFF;
-CREATE TABLE designs (
-    id INTEGER PRIMARY KEY,
-    reference TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
-    kind TEXT NOT NULL
-        CHECK (kind IN ('facade', 'birdcage', 'stair_tower',
-                        'loading_bay', 'cantilever', 'chimney_saddle',
-                        'temporary_roof', 'propping')),
-    spec_json TEXT NOT NULL,
-    result_json TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'draft'
-        CHECK (status IN ('draft', 'final', 'superseded')),
-    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
-    parent_design_id INTEGER REFERENCES designs(id),
-    customer_id INTEGER REFERENCES customers(id),
-    site_id INTEGER REFERENCES sites(id),
-    notes TEXT,
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    finalised_by TEXT,
-    finalised_at TEXT,
-    CHECK ((status = 'final') = (finalised_at IS NOT NULL)),
-    CHECK (parent_design_id IS NULL OR revision > 1)
-);
-INSERT INTO designs (id, reference, name, kind, spec_json, result_json,
+"""
+
+_DESIGNS_REBUILD_TAIL = """INSERT INTO designs (id, reference, name, kind, spec_json, result_json,
                      status, revision, parent_design_id, customer_id,
                      site_id, notes, created_by, created_at,
                      finalised_by, finalised_at)
@@ -98,3 +79,18 @@ CREATE INDEX idx_designs_status ON designs(status, kind);
 CREATE INDEX idx_designs_parent ON designs(parent_design_id);
 CREATE INDEX idx_designs_customer ON designs(customer_id);
 """
+
+# The designs definition is migration 16's, widened -- one source
+# for the table shape, byte-identical to the shipped SQL (pinned
+# by hash in tests/test_schema_views.py).
+MIGRATION_34 = (
+    _OBLIGATIONS
+    + widen(
+        table_definition(MIGRATION_16, "designs"),
+        "'loading_bay', 'cantilever', 'chimney_saddle'))",
+        "'loading_bay', 'cantilever', 'chimney_saddle',\n"
+        "                        'temporary_roof', 'propping'))",
+    )
+    + "\n"
+    + _DESIGNS_REBUILD_TAIL
+)

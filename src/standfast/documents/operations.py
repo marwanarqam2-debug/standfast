@@ -15,6 +15,7 @@ from standfast.delivery_note import delivery_note
 from standfast.documents.builders import _party, _site_line
 from standfast.documents.core import lines_section, new_document, table_section
 from standfast.errors import NotFoundError, StateError
+from standfast.hires import hire_row
 from standfast.money import format_money
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.subcontractor_work import get_work_order
@@ -132,9 +133,7 @@ def handover_certificate_document(
                     code="inspection_not_found",
                 )
         elif hire_id is not None:
-            hire = fetch_one(conn, "SELECT id FROM hires WHERE id = ?", (hire_id,))
-            if hire is None:
-                raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+            hire_row(conn, hire_id)
             inspection = fetch_one(
                 conn,
                 "SELECT i.*, h.reference AS hire_reference, h.customer_id, h.site_id,"

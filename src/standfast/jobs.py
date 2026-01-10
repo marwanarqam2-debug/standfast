@@ -49,6 +49,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.hires import hire_row
 from standfast.job_checks import check_crew_vehicle, check_diary_conflicts
 from standfast.permits import check_job_permit
 from standfast.references import assign_reference
@@ -134,9 +135,7 @@ def _check_hire_for_kind(conn: sqlite3.Connection, kind: str, hire_id: int | Non
                 f"a {kind} job needs a hire (--hire-id)", code="job_hire_required"
             )
         return None
-    hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-    if hire is None:
-        raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+    hire = hire_row(conn, hire_id)
     if hire["status"] not in HIRE_STATES_FOR_KIND[kind]:
         allowed = ", ".join(HIRE_STATES_FOR_KIND[kind])
         raise StateError(

@@ -117,7 +117,8 @@ def _depreciation_share(conn: sqlite3.Connection, hire: Row) -> int:
     return round_half_up(total)
 
 
-def _profitability(conn: sqlite3.Connection, hire: Row) -> Row:
+def profitability_row(conn: sqlite3.Connection, hire: Row) -> Row:
+    """One hire's full cost stack; shared with contract profitability."""
     hire_id = int(hire["id"])
     revenue, basis = hire_revenue(conn, hire)
     actual = actual_elements(conn, hire_id=hire_id, job_id=None)
@@ -161,7 +162,7 @@ def hire_profitability(db: Database, hire_id: int) -> Row:
         hire = fetch_one(conn, _HIRE_SELECT + " WHERE h.id = ?", (hire_id,))
         if hire is None:
             raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
-        return _profitability(conn, hire)
+        return profitability_row(conn, hire)
 
 
 def _all_profitability(db: Database, *, date_from: date | None, date_to: date | None) -> list[Row]:
@@ -175,7 +176,7 @@ def _all_profitability(db: Database, *, date_from: date | None, date_to: date | 
             " ORDER BY h.id",
             optional_range_params(date_from, date_to),
         )
-        return [_profitability(conn, hire) for hire in hires]
+        return [profitability_row(conn, hire) for hire in hires]
 
 
 def margin_distribution(

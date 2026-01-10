@@ -9,7 +9,7 @@ from datetime import date
 
 from standfast.billing import damage_charge, loss_charge
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.hires import _hire_row, _lines
+from standfast.hires import _lines, hire_row
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import require_actor, require_sku
 
@@ -38,7 +38,7 @@ def return_items(
     if returned + damaged + lost == 0:
         raise ValidationError("a return must account for at least one unit", code="return_empty")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         if hire["status"] != "on_hire":
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; returns need an on-hire hire",

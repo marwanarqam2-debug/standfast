@@ -24,39 +24,13 @@ audited operations -- never silent edits:
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import date
 
-from standfast.billing import chargeable_weeks, quote_hire
+from standfast.billing import chargeable_weeks
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.hires import _hire_row, _lines, get_hire
-from standfast.receivables import outstanding_balance_cents
+from standfast.hires import _lines, check_hire_credit, get_hire, hire_row
 from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor, require_sku, require_status, require_text
-
-
-def _credit_check(conn: sqlite3.Connection, hire: Row, *, end: date) -> None:
-    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
-    credit_limit = int(customer["credit_limit_cents"])
-    if credit_limit <= 0:
-        return
-    lines = _lines(conn, int(hire["id"]))
-    if not lines:
-        return
-    quote = quote_hire(
-        [(str(x["sku"]), int(x["quantity"]), int(x["weekly_rate_cents"])) for x in lines],
-        start=date.fromisoformat(str(hire["start_date"])),
-        end=end,
-        deposit_cents=int(hire["deposit_cents"]),
-    )
-    outstanding = outstanding_balance_cents(conn, int(hire["customer_id"]))
-    if quote.hire_total_cents + outstanding > credit_limit:
-        raise ConflictError(
-            f"hire value {quote.hire_total_cents} cents plus unpaid invoice "
-            f"balance {outstanding} cents exceeds customer credit "
-            f"limit {credit_limit} cents",
-            code="credit_limit_exceeded",
-        )
 
 
 def extend_hire(
@@ -65,7 +39,7 @@ def extend_hire(
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="reason")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved", "on_hire"),
@@ -81,7 +55,7 @@ def extend_hire(
                 code="hire_extension_not_later",
             )
         if hire["status"] in ("reserved", "on_hire"):
-            _credit_check(conn, hire, end=new_expected_end)
+            check_hire_credit(conn, hire, end=new_expected_end)
         conn.execute(
             "UPDATE hires SET expected_end_date = ? WHERE id = ?",
             (new_expected_end.isoformat(), hire_id),
@@ -112,7 +86,7 @@ def vary_line_quantity(
     if quantity < 0:
         raise ValidationError("quantity must not be negative", code="int_negative")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved"),
@@ -158,7 +132,7 @@ def vary_line_quantity(
         if hire["status"] == "reserved" and increase > 0:
             # After the update, inside the transaction: a credit
             # failure rolls the variation back with it.
-            _credit_check(conn, hire, end=date.fromisoformat(str(hire["expected_end_date"])))
+            check_hire_credit(conn, hire, end=date.fromisoformat(str(hire["expected_end_date"])))
         db.audit(
             conn,
             actor,
@@ -220,7 +194,7 @@ def early_offhire_credit(db: Database, *, hire_id: int, actual_end: date) -> Row
 def variation_history(db: Database, *, hire_id: int) -> list[Row]:
     """Audit rows for extensions and line variations on one hire."""
     with db.read() as conn:
-        _hire_row(conn, hire_id)
+        hire_row(conn, hire_id)
         rows = conn.execute(
             "SELECT id, actor, action, detail, created_at FROM audit_log"
             " WHERE entity_type = 'hire' AND entity_id = ?"

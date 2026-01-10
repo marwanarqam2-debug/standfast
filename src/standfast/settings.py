@@ -202,6 +202,13 @@ SETTINGS: tuple[Setting, ...] = (
         (1, 14),
     ),
     _int(
+        "lifecycle.due_within_days",
+        365,
+        "component lines within this many days of end of expected life"
+        " count as due for replacement planning",
+        (0, 3650),
+    ),
+    _int(
         "roster.min_rest_days_per_week",
         1,
         "rest days required in any rolling seven rostered days",

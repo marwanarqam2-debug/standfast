@@ -19,6 +19,7 @@ from datetime import date
 
 from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, StateError, ValidationError
+from standfast.hires import hire_row
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
@@ -121,11 +122,8 @@ def create_cross_hire(
                 f"component {clean_sku} is retired; cross-hire needs an active component",
                 code="component_retired",
             )
-        if (
-            hire_id is not None
-            and fetch_one(conn, "SELECT id FROM hires WHERE id = ?", (hire_id,)) is None
-        ):
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        if hire_id is not None:
+            hire_row(conn, hire_id)
         cursor = conn.execute(
             "INSERT INTO cross_hire_orders (reference, supplier_name, supplier_reference,"
             " component_id, quantity, weekly_rate_cents, hire_id, period_from, period_to,"

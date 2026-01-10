@@ -53,7 +53,12 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _hire_row(conn: sqlite3.Connection, hire_id: int) -> Row:
+def hire_row(conn: sqlite3.Connection, hire_id: int) -> Row:
+    """The hire with ``hire_id`` or a typed not-found; one home.
+
+    A dozen services carried the same fetch-or-raise copy; they
+    call this instead, so the error code cannot drift.
+    """
     return require_row(
         conn,
         "SELECT * FROM hires WHERE id = ?",
@@ -145,7 +150,7 @@ def create_hire(
             hire_id,
             {"reference": reference, "customer_id": customer_id, "contract_id": contract_id},
         )
-        return _hire_row(conn, hire_id)
+        return hire_row(conn, hire_id)
 
 
 def add_line(
@@ -168,7 +173,7 @@ def add_line(
     if weekly_rate_cents is not None:
         require_non_negative_cents(weekly_rate_cents, field="weekly rate")
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved"),
@@ -247,7 +252,7 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
     actor = require_actor(actor)
     clean_sku = require_sku(sku)
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved"),
@@ -268,6 +273,37 @@ def remove_line(db: Database, *, actor: str, hire_id: int, sku: str) -> None:
         db.audit(conn, actor, "hire.line_remove", "hire", hire_id, {"sku": clean_sku})
 
 
+def check_hire_credit(conn: sqlite3.Connection, hire: Row, *, end: date) -> None:
+    """Refuse when hire value plus unpaid invoices exceed the limit.
+
+    One home for the rule reservation and extension both enforce:
+    the hire is quoted to ``end`` at its snapshotted line rates,
+    and what the customer already owes on issued invoices counts
+    against the same limit. A zero limit means no limit configured.
+    """
+    customer = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],))
+    credit_limit = int(customer["credit_limit_cents"])
+    if credit_limit <= 0:
+        return
+    lines = _lines(conn, int(hire["id"]))
+    if not lines:
+        return
+    quote = quote_hire(
+        [(str(x["sku"]), int(x["quantity"]), int(x["weekly_rate_cents"])) for x in lines],
+        start=date.fromisoformat(str(hire["start_date"])),
+        end=end,
+        deposit_cents=int(hire["deposit_cents"]),
+    )
+    outstanding = outstanding_balance_cents(conn, int(hire["customer_id"]))
+    if quote.hire_total_cents + outstanding > credit_limit:
+        raise ConflictError(
+            f"hire value {quote.hire_total_cents} cents plus unpaid invoice "
+            f"balance {outstanding} cents exceeds customer credit "
+            f"limit {credit_limit} cents",
+            code="credit_limit_exceeded",
+        )
+
+
 def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
     """Commit stock for a draft hire, checking every line atomically.
 
@@ -277,7 +313,7 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
     """
     actor = require_actor(actor)
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         _check_transition(hire, "reserved")
         customer = fetch_required(
             conn, "SELECT * FROM customers WHERE id = ?", (hire["customer_id"],)
@@ -304,22 +340,7 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
                     f"available, {line['quantity']} requested on {hire['reference']}",
                     code="insufficient_stock",
                 )
-        credit_limit = int(customer["credit_limit_cents"])
-        if credit_limit > 0:
-            quote = quote_hire(
-                [(str(x["sku"]), int(x["quantity"]), int(x["weekly_rate_cents"])) for x in lines],
-                start=date.fromisoformat(str(hire["start_date"])),
-                end=date.fromisoformat(str(hire["expected_end_date"])),
-                deposit_cents=int(hire["deposit_cents"]),
-            )
-            outstanding = outstanding_balance_cents(conn, int(hire["customer_id"]))
-            if quote.hire_total_cents + outstanding > credit_limit:
-                raise ConflictError(
-                    f"hire value {quote.hire_total_cents} cents plus unpaid invoice "
-                    f"balance {outstanding} cents exceeds customer credit "
-                    f"limit {credit_limit} cents",
-                    code="credit_limit_exceeded",
-                )
+        check_hire_credit(conn, hire, end=date.fromisoformat(str(hire["expected_end_date"])))
         advisory = credit_advisory(
             conn,
             int(hire["customer_id"]),
@@ -344,7 +365,7 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
             hire_id,
             {"reference": hire["reference"], "credit_advisory": advisory},
         )
-        reserved = _hire_row(conn, hire_id)
+        reserved = hire_row(conn, hire_id)
         reserved["credit_advisory"] = advisory
         return reserved
 
@@ -352,7 +373,7 @@ def reserve_hire(db: Database, *, actor: str, hire_id: int) -> Row:
 def _transition(db: Database, *, actor: str, hire_id: int, target: str, action: str) -> Row:
     actor = require_actor(actor)
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         _check_transition(hire, target)
         conn.execute("UPDATE hires SET status = ? WHERE id = ?", (target, hire_id))
         db.audit(
@@ -363,7 +384,7 @@ def _transition(db: Database, *, actor: str, hire_id: int, target: str, action: 
             hire_id,
             {"reference": hire["reference"], "from": hire["status"], "to": target},
         )
-        return _hire_row(conn, hire_id)
+        return hire_row(conn, hire_id)
 
 
 def dispatch_hire(db: Database, *, actor: str, hire_id: int) -> Row:
@@ -379,7 +400,7 @@ def close_hire(db: Database, *, actor: str, hire_id: int) -> Row:
     """Close an off-hired hire, unless a critical defect is still open."""
     actor = require_actor(actor)
     with db.transaction() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         _check_transition(hire, "closed")
         assert_no_open_critical_defects(conn, hire)
         conn.execute("UPDATE hires SET status = 'closed' WHERE id = ?", (hire_id,))
@@ -391,12 +412,12 @@ def close_hire(db: Database, *, actor: str, hire_id: int) -> Row:
             hire_id,
             {"reference": hire["reference"], "from": hire["status"], "to": "closed"},
         )
-        return _hire_row(conn, hire_id)
+        return hire_row(conn, hire_id)
 
 
 def get_hire(db: Database, hire_id: int) -> Row:
     with db.read() as conn:
-        hire = _hire_row(conn, hire_id)
+        hire = hire_row(conn, hire_id)
         hire["lines"] = _lines(conn, hire_id)
         customer = fetch_one(
             conn, "SELECT name FROM customers WHERE id = ?", (hire["customer_id"],)

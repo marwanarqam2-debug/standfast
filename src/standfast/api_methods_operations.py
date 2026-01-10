@@ -32,6 +32,12 @@ from standfast.capacity import (
 )
 from standfast.checklist_reports import trend_by_item
 from standfast.checklists import get_checklist, list_checklists, list_templates
+from standfast.contract_profitability import (
+    contract_cohorts,
+    contract_profitability,
+    contract_profitability_list,
+    renewal_inputs,
+)
 from standfast.data_quality import (
     create_rule,
     install_standard_rules,
@@ -73,6 +79,18 @@ from standfast.investigations import (
     list_investigations,
     open_investigation,
     sign_off_investigation,
+)
+from standfast.lifecycle import (
+    component_lifecycle,
+    list_lifecycle_events,
+    record_lifecycle_event,
+    set_expected_life,
+)
+from standfast.lifecycle_reports import (
+    age_profile,
+    lifecycle_summary,
+    remaining_life,
+    replacement_forecast,
 )
 from standfast.load_checks import (
     get_load_check,
@@ -389,4 +407,20 @@ OPERATIONS_METHODS: MethodTable = {
     ),
     "roster.publish": m(publish_period, "segregated publish", rename={"period_id": "id"}),
     "roster.archive": m(archive_period, "archive a published period", rename={"period_id": "id"}),
+    "lifecycle.record": m(record_lifecycle_event, "record a lifecycle event"),
+    "lifecycle.events": m(list_lifecycle_events, "lifecycle events"),
+    "lifecycle.get": m(component_lifecycle, "one line's lifecycle record"),
+    "lifecycle.set_life": m(set_expected_life, "set expected life years"),
+    "lifecycle.age_profile": m(age_profile, "age profile against expected life"),
+    "lifecycle.remaining": m(remaining_life, "remaining life, calendar and wear-adjusted"),
+    "lifecycle.forecast": m(replacement_forecast, "replacement capital forecast"),
+    "lifecycle.summary": m(lifecycle_summary, "lifecycle headline counts"),
+    "contract.profitability": m(
+        contract_profitability, "contract margin with accrued rebate", rename={"contract_id": "id"}
+    ),
+    "contract.profitability_list": m(contract_profitability_list, "contract margins, worst first"),
+    "contract.renewal": m(
+        renewal_inputs, "renewal recommendation inputs", rename={"contract_id": "id"}
+    ),
+    "contract.cohorts": m(contract_cohorts, "contract margins by cohort"),
 }

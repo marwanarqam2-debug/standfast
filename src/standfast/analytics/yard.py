@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from standfast.components import component_row
-from standfast.errors import NotFoundError
+from standfast.hires import hire_row
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_sku, require_status
 from standfast.yard_stock import _source_location, allocate_serviceable
@@ -141,9 +141,7 @@ def pick_list(db: Database, *, hire_id: int) -> Row:
     units off the shelf.
     """
     with db.read() as conn:
-        hire = fetch_one(conn, "SELECT * FROM hires WHERE id = ?", (hire_id,))
-        if hire is None:
-            raise NotFoundError(f"hire {hire_id} does not exist", code="hire_not_found")
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ("draft", "reserved"),

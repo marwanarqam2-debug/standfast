@@ -47,6 +47,7 @@ from standfast.notification_operations import (
     run_data_quality_reminders,
     run_disposal_reminders,
     run_investigation_reminders,
+    run_lifecycle_reminders,
     run_load_check_reminders,
     run_onboarding_reminders,
     run_portal_reminders,
@@ -177,6 +178,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (_AS_OF,),
     ),
     (
+        "lifecycle-reminders",
+        "queue replacement-due lifecycle reminders (idempotent)",
+        (_AS_OF,),
+    ),
+    (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
         (_AS_OF,),
@@ -243,6 +249,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "audit-reminders"): bind(run_audit_reminders, today_dates=("as_of",)),
     ("notify", "approval-reminders"): bind(run_approval_reminders, today_dates=("as_of",)),
     ("notify", "data-quality-reminders"): bind(run_data_quality_reminders, today_dates=("as_of",)),
+    ("notify", "lifecycle-reminders"): bind(run_lifecycle_reminders, today_dates=("as_of",)),
     ("notify", "portal-reminders"): bind(run_portal_reminders, today_dates=("as_of",)),
     ("notify", "checklist-reminders"): bind(run_checklist_reminders, today_dates=("as_of",)),
     ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),

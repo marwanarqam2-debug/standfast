@@ -22,6 +22,12 @@ from standfast.cli_args import (
     reason_arg,
     text_arg,
 )
+from standfast.contract_profitability import (
+    contract_cohorts,
+    contract_profitability,
+    contract_profitability_list,
+    renewal_inputs,
+)
 from standfast.contract_reports import (
     accrue_rebate,
     commitment_report,
@@ -70,6 +76,10 @@ _PERIOD = (
     _CONTRACT_ID,
     ("--from", {"dest": "period_from", "required": True, "help": "ISO YYYY-MM-DD"}),
     ("--to", {"dest": "period_to", "required": True, "help": "ISO YYYY-MM-DD"}),
+)
+_OPTIONAL_PERIOD = (
+    ("--from", {"dest": "period_from", "help": "ISO YYYY-MM-DD (default: term start)"}),
+    ("--to", {"dest": "period_to", "help": "ISO YYYY-MM-DD (default: term end)"}),
 )
 _TERM = (
     ("--starts", {"required": True, "help": "ISO YYYY-MM-DD"}),
@@ -129,6 +139,26 @@ _CONTRACT_COMMANDS: tuple[CommandSpec, ...] = (
         "shortfall-invoice",
         "draft invoice for unmet minimum spend (after term)",
         (_CONTRACT_ID, _AS_OF),
+    ),
+    (
+        "profitability",
+        "contract revenue, cost stack, accrued rebate and margin",
+        (_CONTRACT_ID, *_OPTIONAL_PERIOD),
+    ),
+    (
+        "renewal",
+        "renewal recommendation inputs with stated thresholds",
+        (_CONTRACT_ID, _AS_OF),
+    ),
+    (
+        "profitability-list",
+        "every contract's margin, worst first",
+        _OPTIONAL_PERIOD,
+    ),
+    (
+        "cohorts",
+        "contract margins grouped by status, start year or customer",
+        (("--by", {"choices": ["status", "start_year", "customer"], "default": "status"}), _AS_OF),
     ),
     (
         "renew",
@@ -194,6 +224,16 @@ _REPORTS: tuple[CommandSpec, ...] = (
         (_AS_OF, int_arg("--within-days", default=90)),
     ),
     ("rebate-liability", "accrued uncredited rebates owed", ()),
+    (
+        "contract-profitability",
+        "every contract's margin, worst first",
+        _OPTIONAL_PERIOD,
+    ),
+    (
+        "contract-cohorts",
+        "contract margins grouped by status, start year or customer",
+        (("--by", {"choices": ["status", "start_year", "customer"], "default": "status"}), _AS_OF),
+    ),
 )
 
 
@@ -248,6 +288,20 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         rename={"starts_on": "starts", "ends_on": "ends"},
     ),
     ("contract", "rebate-credit"): bind(credit_accrual, today_dates=("issued_on",)),
+    ("contract", "profitability"): bind(
+        contract_profitability,
+        dates=("period_start", "period_end"),
+        rename={"period_start": "period_from", "period_end": "period_to"},
+    ),
+    ("contract", "renewal"): bind(renewal_inputs, today_dates=("as_of",)),
+    ("contract", "profitability-list"): bind(
+        contract_profitability_list,
+        dates=("period_start", "period_end"),
+        rename={"period_start": "period_from", "period_end": "period_to"},
+    ),
+    ("contract", "cohorts"): bind(
+        contract_cohorts, today_dates=("as_of",), rename={"cohort": "by"}
+    ),
     ("call-off", "create"): bind(
         create_call_off,
         required_dates=("required_from", "required_to"),
@@ -263,6 +317,14 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("call-off", "cancel"): bind(cancel_call_off),
     ("report", "rebate-liability"): bind(rebate_liability_report),
     ("report", "contract-expiry"): bind(expiry_report, today_dates=("as_of",)),
+    ("report", "contract-profitability"): bind(
+        contract_profitability_list,
+        dates=("period_start", "period_end"),
+        rename={"period_start": "period_from", "period_end": "period_to"},
+    ),
+    ("report", "contract-cohorts"): bind(
+        contract_cohorts, today_dates=("as_of",), rename={"cohort": "by"}
+    ),
 }
 
 

@@ -14,6 +14,8 @@ exactly like damaged and lost.
 
 from __future__ import annotations
 
+from standfast.schema_views import availability_view
+
 MIGRATION_38 = """
 ALTER TABLE components ADD COLUMN stock_quarantined INTEGER NOT NULL DEFAULT 0
     CHECK (stock_quarantined >= 0);
@@ -71,67 +73,4 @@ CREATE TABLE component_tests (
 );
 CREATE INDEX idx_component_tests_component
     ON component_tests(component_id, tested_on, id);
-DROP VIEW component_availability;
-CREATE VIEW component_availability AS
-SELECT c.*,
-    COALESCE((
-        SELECT SUM(hl.quantity - hl.returned_quantity
-                   - hl.damaged_quantity - hl.lost_quantity)
-        FROM hire_lines hl
-        JOIN hires h ON h.id = hl.hire_id
-        WHERE hl.component_id = c.id
-          AND h.status IN ('reserved', 'on_hire')
-    ), 0) AS committed,
-    COALESCE((
-        SELECT SUM(x.received_quantity - x.returned_quantity
-                   - x.written_off_quantity)
-        FROM cross_hire_orders x
-        WHERE x.component_id = c.id
-          AND x.status IN ('part_received', 'received', 'part_returned')
-    ), 0) AS cross_hired,
-    COALESCE((
-        SELECT SUM(l.quantity)
-        FROM hp_lines l
-        JOIN hp_agreements a ON a.id = l.agreement_id
-        WHERE l.component_id = c.id
-          AND a.status IN ('active', 'defaulted')
-    ), 0) AS hp_committed,
-    c.stock_total - c.stock_damaged - c.stock_lost - c.stock_quarantined
-    - COALESCE((
-        SELECT SUM(hl.quantity - hl.returned_quantity
-                   - hl.damaged_quantity - hl.lost_quantity)
-        FROM hire_lines hl
-        JOIN hires h ON h.id = hl.hire_id
-        WHERE hl.component_id = c.id
-          AND h.status IN ('reserved', 'on_hire')
-    ), 0) - COALESCE((
-        SELECT SUM(l.quantity)
-        FROM hp_lines l
-        JOIN hp_agreements a ON a.id = l.agreement_id
-        WHERE l.component_id = c.id
-          AND a.status IN ('active', 'defaulted')
-    ), 0) AS owned_available,
-    c.stock_total - c.stock_damaged - c.stock_lost - c.stock_quarantined
-    + COALESCE((
-        SELECT SUM(x.received_quantity - x.returned_quantity
-                   - x.written_off_quantity)
-        FROM cross_hire_orders x
-        WHERE x.component_id = c.id
-          AND x.status IN ('part_received', 'received', 'part_returned')
-    ), 0)
-    - COALESCE((
-        SELECT SUM(hl.quantity - hl.returned_quantity
-                   - hl.damaged_quantity - hl.lost_quantity)
-        FROM hire_lines hl
-        JOIN hires h ON h.id = hl.hire_id
-        WHERE hl.component_id = c.id
-          AND h.status IN ('reserved', 'on_hire')
-    ), 0) - COALESCE((
-        SELECT SUM(l.quantity)
-        FROM hp_lines l
-        JOIN hp_agreements a ON a.id = l.agreement_id
-        WHERE l.component_id = c.id
-          AND a.status IN ('active', 'defaulted')
-    ), 0) AS available
-FROM components c;
-"""
+""" + availability_view(cross_hire=True, hire_purchase=True, quarantine=True)
