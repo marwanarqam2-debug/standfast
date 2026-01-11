@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
+from standfast.dates import age_bucket
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.hires import hire_row
 from standfast.jobs import reschedule_job
@@ -400,7 +401,7 @@ def snag_report(db: Database, *, as_of: date) -> Row:
     for row in rows:
         if row["status"] in ("open", "in_progress"):
             age = int(row["age_days"])
-            bucket = "0_7_days" if age <= 7 else "8_30_days" if age <= 30 else "over_30_days"
+            bucket = age_bucket(age, (("0_7_days", 7), ("8_30_days", 30), ("over_30_days", None)))
             ageing[bucket] += 1
     return {
         "as_of": as_of.isoformat(),

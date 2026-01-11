@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.dates import age_bucket
 from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_one
 
@@ -93,16 +94,15 @@ def approval_ageing(db: Database, *, as_of: date | None = None) -> Row:
             " requested_on, expires_on FROM approval_chains"
             " WHERE status = 'pending' ORDER BY expires_on, id",
         )
-    buckets = {"past_expiry": 0, "due_0_2_days": 0, "due_3_7_days": 0, "due_over_7_days": 0}
+    edges = (
+        ("past_expiry", -1),
+        ("due_0_2_days", 2),
+        ("due_3_7_days", 7),
+        ("due_over_7_days", None),
+    )
+    buckets = {label: 0 for label, _ in edges}
     for row in rows:
         days = (date.fromisoformat(str(row["expires_on"])) - when).days
         row["days_to_expiry"] = days
-        if days < 0:
-            buckets["past_expiry"] += 1
-        elif days <= 2:
-            buckets["due_0_2_days"] += 1
-        elif days <= 7:
-            buckets["due_3_7_days"] += 1
-        else:
-            buckets["due_over_7_days"] += 1
+        buckets[age_bucket(days, edges)] += 1
     return {"as_of": when.isoformat(), "pending": len(rows), "buckets": buckets, "chains": rows}

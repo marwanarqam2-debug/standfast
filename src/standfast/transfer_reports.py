@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 
+from standfast.dates import age_bucket
 from standfast.errors import ConflictError
 from standfast.hires import hire_row
 from standfast.store import Database, Row, fetch_all
@@ -41,14 +42,8 @@ def transfer_ageing(db: Database, *, as_of: date) -> list[Row]:
     for row in rows:
         dispatched = date.fromisoformat(str(row["dispatched_at"])[:10])
         age = (as_of - dispatched).days
-        bucket = (
-            "current"
-            if age <= 1
-            else "2-3 days"
-            if age <= 3
-            else "4-7 days"
-            if age <= 7
-            else "over 7 days"
+        bucket = age_bucket(
+            age, (("current", 1), ("2-3 days", 3), ("4-7 days", 7), ("over 7 days", None))
         )
         result.append(
             {

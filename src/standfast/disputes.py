@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from standfast.dates import age_bucket
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.invoicing import load_invoice
 from standfast.money import basis_points
@@ -392,7 +393,7 @@ def dispute_ageing(db: Database, *, as_of: date) -> Row:
     for row in rows:
         age = (as_of - date.fromisoformat(str(row["opened_on"]))).days
         row["age_days"] = age
-        key = "0_7" if age <= 7 else "8_30" if age <= 30 else "31_60" if age <= 60 else "over_60"
+        key = age_bucket(age, (("0_7", 7), ("8_30", 30), ("31_60", 60), ("over_60", None)))
         buckets[key].append(row)
     return {
         "as_of": as_of.isoformat(),

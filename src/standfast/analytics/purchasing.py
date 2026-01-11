@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.dates import age_bucket
 from standfast.stock_position import stock_positions
 from standfast.store import Database, Row, fetch_all
 
@@ -166,14 +167,9 @@ def purchase_order_ageing(db: Database, *, as_of: date | None = None) -> list[Ro
         )
     for row in rows:
         overdue = int(row["days_overdue"])
-        row["bucket"] = (
-            "not_due"
-            if overdue == 0
-            else "overdue_1_7"
-            if overdue <= 7
-            else "overdue_8_30"
-            if overdue <= 30
-            else "overdue_31_plus"
+        row["bucket"] = age_bucket(
+            overdue,
+            (("not_due", 0), ("overdue_1_7", 7), ("overdue_8_30", 30), ("overdue_31_plus", None)),
         )
         # Keep the historical key order for text output.
         ordered = {

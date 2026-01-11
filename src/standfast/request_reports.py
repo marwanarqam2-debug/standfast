@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.dates import age_bucket
 from standfast.money import basis_points
 from standfast.requests import OPEN_STATUSES, REQUEST_KINDS, decorate_request
 from standfast.store import Database, Row, fetch_all
@@ -17,12 +18,12 @@ _SELECT = (
 )
 
 # Ageing buckets in days since the request was made.
-AGE_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
-    ("0-2", 0, 2),
-    ("3-7", 3, 7),
-    ("8-14", 8, 14),
-    ("15-30", 15, 30),
-    ("31+", 31, None),
+AGE_BUCKETS: tuple[tuple[str, int | None], ...] = (
+    ("0-2", 2),
+    ("3-7", 7),
+    ("8-14", 14),
+    ("15-30", 30),
+    ("31+", None),
 )
 
 
@@ -41,11 +42,7 @@ def ageing_report(db: Database, *, as_of: date | None = None) -> list[Row]:
     decorated = [decorate_request(row, as_of=effective) for row in rows]
     for row in decorated:
         age = int(row["age_days"])
-        row["age_bucket"] = next(
-            label
-            for label, low, high in AGE_BUCKETS
-            if age >= low and (high is None or age <= high)
-        )
+        row["age_bucket"] = age_bucket(age, AGE_BUCKETS)
     return decorated
 
 
@@ -99,7 +96,7 @@ def ageing_summary(db: Database, *, as_of: date | None = None) -> list[Row]:
     """Open-request counts per ageing bucket and breach state."""
     rows = ageing_report(db, as_of=as_of)
     summary: list[Row] = []
-    for label, _low, _high in AGE_BUCKETS:
+    for label, _max_days in AGE_BUCKETS:
         subset = [row for row in rows if row["age_bucket"] == label]
         summary.append(
             {
