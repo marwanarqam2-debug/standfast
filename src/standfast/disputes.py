@@ -26,7 +26,7 @@ from standfast.invoicing import load_invoice
 from standfast.money import basis_points
 from standfast.payments import issue_credit_note
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, status_totals
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -431,22 +431,12 @@ def dispute_summary(db: Database, *, as_of: date) -> Row:
     decided -- a rate over zero decisions would be invented.
     """
     with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS cents"
-            " FROM disputes GROUP BY status",
-        )
+        by_status = status_totals(conn, "disputes", DISPUTE_STATUSES, "amount_cents")
         oldest = fetch_all(
             conn,
             "SELECT reference, opened_on FROM disputes"
             " WHERE status IN ('open', 'under_review') ORDER BY opened_on, id LIMIT 1",
         )
-    by_status = {status: {"count": 0, "amount_cents": 0} for status in DISPUTE_STATUSES}
-    for row in rows:
-        by_status[str(row["status"])] = {
-            "count": int(row["n"]),
-            "amount_cents": int(row["cents"]),
-        }
     upheld = by_status["resolved_credit"]["count"] + by_status["resolved_writeoff"]["count"]
     decided = upheld + by_status["rejected"]["count"]
     return {

@@ -21,29 +21,21 @@ from standfast.investigations import (
     list_investigations,
 )
 from standfast.money import basis_points
-from standfast.store import Database, Row, fetch_all, fetch_required
+from standfast.store import Database, Row, fetch_all, fetch_required, status_counts
 
 
 def investigation_summary(db: Database, *, as_of: date) -> Row:
     with db.read() as conn:
-        by_status = {status: 0 for status in INVESTIGATION_STATUSES}
-        for row in fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n FROM incident_investigations GROUP BY status",
-        ):
-            by_status[str(row["status"])] = int(row["n"])
+        by_status = status_counts(conn, "incident_investigations", INVESTIGATION_STATUSES)
         overdue = fetch_required(
             conn,
             "SELECT COUNT(*) AS n FROM incident_investigations"
             " WHERE status IN ('open', 'concluded') AND due_on < ?",
             (as_of.isoformat(),),
         )
-        recommendations = {status: 0 for status in RECOMMENDATION_STATUSES}
-        for row in fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n FROM investigation_recommendations GROUP BY status",
-        ):
-            recommendations[str(row["status"])] = int(row["n"])
+        recommendations = status_counts(
+            conn, "investigation_recommendations", RECOMMENDATION_STATUSES
+        )
         evidence = fetch_required(conn, "SELECT COUNT(*) AS n FROM investigation_evidence")
         incidents_without = fetch_required(
             conn,

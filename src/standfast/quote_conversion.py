@@ -13,7 +13,7 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.hires import add_line, create_hire, get_hire
 from standfast.quotes import QUOTE_STATUSES, _apply_transition, load_quote
-from standfast.store import Database, Row, fetch_all
+from standfast.store import Database, Row, status_totals
 from standfast.validate import require_actor
 
 
@@ -140,16 +140,9 @@ def conversion_report(db: Database) -> Row:
       a zero denominator is ``None``, never a fabricated zero.
     """
     with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n, COALESCE(SUM(total_cents), 0) AS value"
-            " FROM quotes GROUP BY status",
-        )
-    by_status = {status: 0 for status in QUOTE_STATUSES}
-    value_by_status = {status: 0 for status in QUOTE_STATUSES}
-    for row in rows:
-        by_status[str(row["status"])] = int(row["n"])
-        value_by_status[str(row["status"])] = int(row["value"])
+        totals = status_totals(conn, "quotes", QUOTE_STATUSES, "total_cents")
+    by_status = {status: totals[status]["count"] for status in QUOTE_STATUSES}
+    value_by_status = {status: totals[status]["amount_cents"] for status in QUOTE_STATUSES}
     accepted_or_converted = by_status["accepted"] + by_status["converted"]
     decided = accepted_or_converted + by_status["rejected"] + by_status["expired"]
 

@@ -19,7 +19,7 @@ from standfast.quality_audits import (
     FINDING_STATUSES,
     SEVERITIES,
 )
-from standfast.store import Database, Row, fetch_all
+from standfast.store import Database, Row, fetch_all, status_counts
 
 
 def audit_trend(db: Database, *, date_from: date, date_to: date) -> Row:
@@ -78,18 +78,13 @@ def audit_trend(db: Database, *, date_from: date, date_to: date) -> Row:
 def audit_summary(db: Database, *, as_of: date) -> Row:
     """Live position: audits, findings, actions, overdue work."""
     with db.read() as conn:
-        audit_rows = fetch_all(
-            conn, "SELECT status, COUNT(*) AS n FROM quality_audits GROUP BY status"
-        )
+        audits = status_counts(conn, "quality_audits", AUDIT_STATUSES)
         finding_rows = fetch_all(
             conn,
             "SELECT status, severity, COUNT(*) AS n"
             " FROM quality_audit_findings GROUP BY status, severity",
         )
-        action_rows = fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n FROM quality_corrective_actions GROUP BY status",
-        )
+        actions = status_counts(conn, "quality_corrective_actions", ACTION_STATUSES)
         due = fetch_all(
             conn,
             "SELECT reference, title, due_on, auditor FROM quality_audits"
@@ -97,9 +92,6 @@ def audit_summary(db: Database, *, as_of: date) -> Row:
             " ORDER BY due_on, id",
             (as_of.isoformat(),),
         )
-    audits = {status: 0 for status in AUDIT_STATUSES}
-    for row in audit_rows:
-        audits[str(row["status"])] = int(row["n"])
     findings = {status: 0 for status in FINDING_STATUSES}
     by_severity = {severity: 0 for severity in SEVERITIES}
     open_critical = 0
@@ -108,9 +100,6 @@ def audit_summary(db: Database, *, as_of: date) -> Row:
         by_severity[str(row["severity"])] += int(row["n"])
         if row["severity"] == "critical" and row["status"] in ("open", "actioned"):
             open_critical += int(row["n"])
-    actions = {status: 0 for status in ACTION_STATUSES}
-    for row in action_rows:
-        actions[str(row["status"])] = int(row["n"])
     settled_findings = findings["closed"] + findings["accepted"]
     total_findings = sum(findings.values())
     overdue = overdue_actions(db, as_of=as_of)
