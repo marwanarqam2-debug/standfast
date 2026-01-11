@@ -30,41 +30,8 @@ from standfast.settings import company_profile
 from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor
 
-DOCUMENT_KINDS = (
-    "hire_contract",
-    "invoice",
-    "quote",
-    "delivery_note",
-    "handover_certificate",
-    "statement",
-    "transfer_note",
-    "framework_contract",
-    "subcontractor_work_order",
-    "cross_hire_note",
-    "customer_pack",
-    "tender_bid",
-    "budget_variance",
-    "hp_statement",
-    "training_attendance",
-    "handover_pack",
-    "payslip",
-    "test_certificate",
-    "simulation_summary",
-    "portal_pack",
-    "scaffold_tag",
-    "dispute",
-    "disposal_lot",
-    "load_check",
-    "programme",
-    "waiver",
-    "investigation",
-    "approval",
-    "data_quality",
-    "roster",
-    "lifecycle",
-    "contract_profitability",
-)
-
+# Kind -> saved-document number prefix. One registry: a kind
+# without a prefix (or a prefix without a kind) cannot exist.
 _NUMBER_PREFIX = {
     "hire_contract": "HIRE",
     "invoice": "INV",
@@ -99,6 +66,8 @@ _NUMBER_PREFIX = {
     "lifecycle": "LIFEDOC",
     "contract_profitability": "CPDOC",
 }
+
+DOCUMENT_KINDS = tuple(_NUMBER_PREFIX)
 
 FORMATS = ("text", "html", "json")
 
