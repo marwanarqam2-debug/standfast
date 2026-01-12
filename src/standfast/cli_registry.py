@@ -18,6 +18,7 @@ from standfast import (
     cli_capacity,
     cli_certifications,
     cli_checklists,
+    cli_competency,
     cli_compliance,
     cli_contracts,
     cli_core,
@@ -81,6 +82,7 @@ from standfast import (
     cli_weather,
     cli_webhooks,
     cli_workshop,
+    cli_yard_audits,
     cli_yards,
 )
 
@@ -157,5 +159,7 @@ CLI_MODULES = (
     cli_data_quality,
     cli_roster,
     cli_lifecycle,
+    cli_competency,
+    cli_yard_audits,
     cli_api,
 )
