@@ -27,7 +27,7 @@ from standfast.validate import (
 )
 
 COURSE_STATUSES = ("active", "inactive")
-SESSION_STATUSES = ("scheduled", "completed", "cancelled")
+SESSION_STATUSES = ("draft", "scheduled", "completed", "cancelled")
 
 _COURSE_SELECT = (
     "SELECT c.*, t.code AS certification_code FROM training_courses c"
@@ -191,6 +191,7 @@ def schedule_session(
     location: str | None = None,
     trainer: str | None = None,
     notes: str | None = None,
+    draft: bool = False,
 ) -> Row:
     actor = require_actor(actor)
     clean_start = parse_time(start_time)
@@ -209,8 +210,8 @@ def schedule_session(
             )
         cursor = conn.execute(
             "INSERT INTO training_sessions (course_id, starts_on, start_time, end_time,"
-            " location, trainer, capacity, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " location, trainer, capacity, status, notes, created_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 int(course["id"]),
                 starts_on.isoformat(),
@@ -219,6 +220,7 @@ def schedule_session(
                 optional_text(location, field="location", max_length=200),
                 optional_text(trainer, field="trainer", max_length=100),
                 capacity,
+                "draft" if draft else "scheduled",
                 optional_text(notes, field="notes"),
                 actor,
                 db.now_iso(),
@@ -235,6 +237,7 @@ def schedule_session(
                 "course": course["code"],
                 "starts_on": starts_on.isoformat(),
                 "capacity": capacity,
+                "draft": draft,
             },
         )
         return session_row(conn, session_id)
@@ -290,12 +293,12 @@ def get_session(db: Database, session_id: int) -> Row:
 
 
 def cancel_session(db: Database, *, actor: str, session_id: int, reason: str) -> Row:
-    """Cancel a scheduled session and every live booking on it."""
+    """Cancel a draft or scheduled session and every live booking."""
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
         session = session_row(conn, session_id)
-        if session["status"] != "scheduled":
+        if session["status"] not in ("draft", "scheduled"):
             raise StateError(
                 f"training session {session_id} is {session['status']} and cannot be cancelled",
                 code="training_session_not_scheduled",
@@ -348,7 +351,7 @@ def reschedule_session(
     clean_reason = require_text(reason, field="reschedule reason")
     with db.transaction() as conn:
         session = session_row(conn, session_id)
-        if session["status"] != "scheduled":
+        if session["status"] not in ("draft", "scheduled"):
             raise StateError(
                 f"training session {session_id} is {session['status']} and cannot be rescheduled",
                 code="training_session_not_scheduled",
@@ -396,5 +399,41 @@ def reschedule_session(
                 "to": f"{starts_on.isoformat()} {clean_start}",
                 "reason": clean_reason,
             },
+        )
+        return session_row(conn, session_id)
+
+
+def publish_session(db: Database, *, actor: str, session_id: int) -> Row:
+    """Confirm a draft session: draft -> scheduled, bookings stand.
+
+    Publishing is the point the date becomes a commitment, so a
+    draft whose date has already passed refuses rather than
+    silently becoming a scheduled session in the past.
+    """
+    actor = require_actor(actor)
+    with db.transaction() as conn:
+        session = session_row(conn, session_id)
+        if session["status"] != "draft":
+            raise StateError(
+                f"training session {session_id} is {session['status']};"
+                " only a draft can be published",
+                code="training_session_not_draft",
+            )
+        if date.fromisoformat(str(session["starts_on"])) < date.today():
+            raise ValidationError(
+                f"training session {session_id} starts on {session['starts_on']},"
+                " in the past; reschedule the draft before publishing",
+                code="training_session_past",
+            )
+        conn.execute(
+            "UPDATE training_sessions SET status = 'scheduled' WHERE id = ?", (session_id,)
+        )
+        db.audit(
+            conn,
+            actor,
+            "training.session_publish",
+            "training_session",
+            session_id,
+            {"course": session["course_code"], "starts_on": session["starts_on"]},
         )
         return session_row(conn, session_id)
