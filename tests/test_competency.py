@@ -125,3 +125,52 @@ def test_assessment_validation(db: Database) -> None:
             assessed_on=date(2026, 1, 10),
             assessor="pat",
         )
+
+
+def test_gap_report_states_and_suggestions(db: Database) -> None:
+    from standfast.competency_reports import (
+        apply_suggestions,
+        booking_suggestions,
+        expiry_forecast,
+        gap_report,
+    )
+
+    member_id = _seed(db)
+    set_requirement(db, actor="sam", role="scaffolder", course_code="TG20", required_level=2)
+    set_requirement(db, actor="sam", role="supervisor", course_code="FIRST-AID", required_level=1)
+    record_assessment(
+        db,
+        actor="sam",
+        member_id=member_id,
+        course_code="TG20",
+        level=1,
+        assessed_on=date(2026, 1, 10),
+        assessor="pat",
+        expires_on=date(2026, 7, 10),
+    )
+    report = gap_report(db, as_of=date(2026, 2, 1))
+    assert report["cells"] == 2
+    assert report["by_state"] == {"met": 0, "below_level": 1, "expired": 0, "missing": 1}
+    assert report["met_rate_bp"] == 0
+    assert report["gaps_without_booking"] == 2
+    # After expiry the same cell reads expired, not below_level.
+    later = gap_report(db, as_of=date(2026, 8, 1))
+    assert later["by_state"]["expired"] == 1
+
+    forecast = expiry_forecast(db, as_of=date(2026, 2, 1), within_days=365)
+    assert forecast["expiring_count"] == 1
+    assert forecast["by_month"] == [{"month": "2026-07", "count": 1}]
+    # Level 1 held against level 2 required: expiry creates no new
+    # gap -- the gap already exists.
+    assert forecast["creates_gap_count"] == 0
+
+    suggestions = booking_suggestions(db, as_of=date(2026, 2, 1))
+    assert suggestions["course_count"] == 2
+    assert suggestions["member_count"] == 2
+    applied = apply_suggestions(db, actor="sam", starts_on=date(2026, 3, 2), as_of=date(2026, 2, 1))
+    assert applied["session_count"] == 2
+    assert all(session["status"] == "draft" for session in applied["sessions"])
+    assert all(len(session["booked"]) == 1 for session in applied["sessions"])
+    # Booked gaps no longer suggest.
+    assert booking_suggestions(db, as_of=date(2026, 2, 1))["course_count"] == 0
+    assert gap_report(db, as_of=date(2026, 2, 1))["gaps_without_booking"] == 0
