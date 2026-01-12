@@ -314,6 +314,7 @@ _STATUS_COUNT_TABLES = frozenset(
         "quality_corrective_actions",
         "quotes",
         "tagged_units",
+        "yard_audits",
     }
 )
 _STATUS_AMOUNT_COLUMNS = frozenset({"amount_cents", "total_cents"})

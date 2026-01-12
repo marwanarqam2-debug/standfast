@@ -56,6 +56,7 @@ _TABLES = frozenset(
         "waiver_claims",
         "quality_audit_findings",
         "quality_audits",
+        "yard_audits",
         "purchase_orders",
         "quotes",
         "repair_orders",
