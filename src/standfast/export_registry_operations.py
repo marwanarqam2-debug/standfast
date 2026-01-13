@@ -311,4 +311,18 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "id component_id kind quantity occurred_on unit_cost_cents supplier_name "
         "notes created_by created_at"
     ),
+    "competency_requirements": ("id role course_id required_level notes created_by created_at"),
+    "competency_assessments": (
+        "id member_id course_id level assessed_on expires_on assessor evidence "
+        "created_by created_at"
+    ),
+    "yard_audits": (
+        "id reference yard_id auditor scheduled_on status started_on started_by "
+        "completed_on completed_by score_bp cancel_reason notes created_by created_at"
+    ),
+    "yard_audit_items": (
+        "id audit_id area check_text severity outcome hazard action_owner "
+        "action_due_on action_status action_completed_by action_completed_on "
+        "action_verified_by action_verified_on notes created_by created_at"
+    ),
 }
