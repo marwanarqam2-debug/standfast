@@ -432,4 +432,26 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "every contract-linked hire, quote and invoice belongs to the contract customer",
         "{n} contract-linked record(s) belonging to another customer",
     ),
+    (
+        "competency_coherence",
+        "SELECT (SELECT COUNT(*) FROM competency_requirements r"
+        "   JOIN training_courses c ON c.id = r.course_id WHERE c.status != 'active')"
+        " + (SELECT COUNT(*) FROM competency_assessments a"
+        "   JOIN crew_members m ON m.id = a.member_id WHERE m.active = 0"
+        "   AND a.assessed_on > date('now')) AS n",
+        "requirements name active courses; no future assessments for inactive members",
+        "{n} competency record(s) incoherent with course or member state",
+    ),
+    (
+        "yard_audit_coherence",
+        "SELECT (SELECT COUNT(*) FROM yard_audits a WHERE a.status = 'completed'"
+        "   AND EXISTS (SELECT 1 FROM yard_audit_items i"
+        "     WHERE i.audit_id = a.id AND i.outcome = 'pending'))"
+        " + (SELECT COUNT(*) FROM yard_audit_items i"
+        "   JOIN yard_audits a ON a.id = i.audit_id"
+        "   WHERE i.action_verified_by IS NOT NULL"
+        "   AND i.action_verified_by = a.auditor) AS n",
+        "completed yard audits are fully answered; verification is segregated",
+        "{n} yard audit record(s) incoherent with completion or segregation",
+    ),
 )

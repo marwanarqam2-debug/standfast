@@ -233,17 +233,37 @@ def apply_suggestions(
     suggestions = booking_suggestions(db, as_of=effective)["suggestions"]
     created: list[Row] = []
     for suggestion in suggestions:
-        session = schedule_session(
-            db,
-            actor=actor,
-            course_code=str(suggestion["course_code"]),
-            starts_on=starts_on,
-            start_time=start_time,
-            end_time=end_time,
-            capacity=int(suggestion["suggested_capacity"]),
-            notes="Competency gap cohort (draft -- publish to confirm)",
-            draft=True,
-        )
+        try:
+            session = schedule_session(
+                db,
+                actor=actor,
+                course_code=str(suggestion["course_code"]),
+                starts_on=starts_on,
+                start_time=start_time,
+                end_time=end_time,
+                capacity=int(suggestion["suggested_capacity"]),
+                notes="Competency gap cohort (draft -- publish to confirm)",
+                draft=True,
+            )
+        except StandfastError as exc:
+            created.append(
+                {
+                    "course_code": suggestion["course_code"],
+                    "session_id": None,
+                    "starts_on": starts_on.isoformat(),
+                    "status": "skipped",
+                    "booked": [],
+                    "skipped": [
+                        {
+                            "member_id": member["member_id"],
+                            "member_name": member["member_name"],
+                            "reason": str(exc),
+                        }
+                        for member in suggestion["members"]
+                    ],
+                }
+            )
+            continue
         booked: list[Row] = []
         skipped: list[Row] = []
         for member in suggestion["members"]:

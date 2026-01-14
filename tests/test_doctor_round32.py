@@ -10,7 +10,7 @@ from standfast.store import Database
 
 def _check(db: Database, name: str) -> dict:
     report = doctor_report(db)
-    assert len(report["checks"]) == 86
+    assert len(report["checks"]) == 88
     return next(check for check in report["checks"] if check["name"] == name)
 
 
