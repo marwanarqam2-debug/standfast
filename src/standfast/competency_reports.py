@@ -155,6 +155,7 @@ def expiry_forecast(db: Database, *, as_of: date | None = None, within_days: int
                 "expires_on": expires,
                 "days_to_expiry": (expires_on - effective).days,
                 "required_level": required,
+                "required_level_name": LEVEL_NAMES[required] if required else None,
                 "creates_gap": required is not None and int(assessment["level"]) >= required,
             }
         )

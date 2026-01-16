@@ -71,8 +71,10 @@ _AUDIT_SELECT = (
     " FROM yard_audits a JOIN yards y ON y.id = a.yard_id"
 )
 _ITEM_SELECT = (
-    "SELECT i.*, a.reference AS audit_reference, a.auditor AS auditor"
+    "SELECT i.*, a.reference AS audit_reference, a.auditor AS auditor,"
+    " y.name AS yard_name"
     " FROM yard_audit_items i JOIN yard_audits a ON a.id = i.audit_id"
+    " JOIN yards y ON y.id = a.yard_id"
 )
 
 
