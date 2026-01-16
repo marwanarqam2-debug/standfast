@@ -330,6 +330,18 @@ KPIS: tuple[Kpi, ...] = (
         "published crew roster periods",
         "roster.published_periods",
     ),
+    _plain_kpi(
+        "competency_assessments_expiring_90_days",
+        "assessments",
+        "competency assessments expiring within 90 days",
+        "competency.assessments_expiring_90_days",
+    ),
+    _plain_kpi(
+        "yard_audit_actions_overdue",
+        "actions",
+        "open yard-audit actions past their due date",
+        "yard_audits.overdue_actions",
+    ),
 )
 
 

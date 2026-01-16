@@ -304,24 +304,78 @@ def fetch_required(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = (
 # refuses -- the same closed-allowlist rule as references.py.
 _STATUS_COUNT_TABLES = frozenset(
     {
+        "approval_chains",
+        "assets",
+        "budgets",
+        "call_off_orders",
+        "capacity_plans",
+        "checklist_inspections",
+        "compliance_obligations",
+        "contracts",
+        "crews",
+        "cross_hire_orders",
+        "customers",
+        "designs",
+        "disposal_lots",
         "disputes",
+        "erection_plans",
+        "gate_movements",
+        "hire_waivers",
+        "hires",
+        "hp_agreements",
         "incident_investigations",
+        "insurance_claims",
+        "insurance_policies",
         "intake_orders",
         "investigation_recommendations",
+        "jobs",
+        "journal_periods",
+        "kits",
         "notifications",
         "onboarding_cases",
+        "optimisation_runs",
+        "pay_runs",
+        "portal_packs",
+        "price_lists",
+        "programmes",
         "quality_audits",
         "quality_corrective_actions",
         "quotes",
+        "report_definitions",
+        "roster_periods",
+        "route_plans",
+        "scaffold_tags",
+        "service_requests",
+        "simulation_scenarios",
+        "snags",
+        "subcontractor_invoices",
+        "subcontractor_rates",
+        "subcontractor_work_orders",
+        "subcontractors",
         "tagged_units",
+        "tenders",
+        "test_regimes",
+        "timesheets",
+        "training_bookings",
+        "transfer_orders",
+        "vehicle_inspections",
+        "vehicles",
+        "waste_consignments",
+        "weather_records",
+        "webhook_events",
         "yard_audits",
     }
 )
 _STATUS_AMOUNT_COLUMNS = frozenset({"amount_cents", "total_cents"})
+_STATUS_COLUMNS = frozenset({"status", "result", "kind"})
 
 
 def status_counts(
-    conn: sqlite3.Connection, table: str, statuses: tuple[str, ...]
+    conn: sqlite3.Connection,
+    table: str,
+    statuses: tuple[str, ...],
+    *,
+    column: str = "status",
 ) -> dict[str, int]:
     """Row counts per lifecycle status, zero-filled.
 
@@ -333,10 +387,12 @@ def status_counts(
     """
     if table not in _STATUS_COUNT_TABLES:
         raise AssertionError(f"status_counts table not allowlisted: {table}")
+    if column not in _STATUS_COLUMNS:
+        raise AssertionError(f"status_counts column not allowlisted: {column}")
     counts = {status: 0 for status in statuses}
-    query = f"SELECT status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608 - allowlisted table
+    query = f"SELECT {column} AS bucket, COUNT(*) AS n FROM {table} GROUP BY {column}"  # noqa: S608 - allowlisted identifiers
     for row in fetch_all(conn, query):
-        status = str(row["status"])
+        status = str(row["bucket"])
         if status not in counts:
             raise AssertionError(f"{table} holds unnamed status {status!r}")
         counts[status] = int(row["n"])

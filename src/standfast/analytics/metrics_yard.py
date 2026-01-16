@@ -353,6 +353,36 @@ _SPECS: dict[str, SectionSpec] = {
         "   WHERE kind = 'retired') AS retired_quantity",
         params=lambda as_of: (as_of.isoformat(),),
     ),
+    "competency": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM competency_requirements) AS requirements,"
+        " (SELECT COUNT(*) FROM competency_assessments) AS assessments,"
+        " (SELECT COUNT(*) FROM competency_assessments"
+        "   WHERE expires_on IS NOT NULL AND expires_on >= ? AND expires_on <= ?)"
+        "   AS assessments_expiring_90_days,"
+        " (SELECT COUNT(*) FROM training_sessions WHERE status = 'draft')"
+        "   AS draft_sessions",
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of + timedelta(days=90)).isoformat(),
+        ),
+    ),
+    "yard_audits": SectionSpec(
+        "yard_audits",
+        "SELECT (SELECT COUNT(*) FROM yard_audit_items"
+        "   WHERE action_status = 'open') AS open_actions,"
+        " (SELECT COUNT(*) FROM yard_audit_items"
+        "   WHERE action_status = 'open' AND action_due_on < ?)"
+        "   AS overdue_actions,"
+        " (SELECT COUNT(*) FROM yard_audit_items"
+        "   WHERE action_status = 'completed') AS actions_awaiting_verification,"
+        " (SELECT COUNT(*) FROM yard_audits WHERE status = 'completed'"
+        "   AND completed_on >= ?) AS completed_last_90_days",
+        params=lambda as_of: (
+            as_of.isoformat(),
+            (as_of - timedelta(days=89)).isoformat(),
+        ),
+    ),
     "roster": SectionSpec(
         "roster_periods",
         "SELECT (SELECT COUNT(*) FROM roster_periods WHERE status = 'published')"
@@ -393,3 +423,5 @@ approvals_section = build_section(_SPECS["approvals"])
 data_quality_section = build_section(_SPECS["data_quality"])
 roster_section = build_section(_SPECS["roster"])
 lifecycle_section = build_section(_SPECS["lifecycle"])
+competency_section = build_section(_SPECS["competency"])
+yard_audits_section = build_section(_SPECS["yard_audits"])
