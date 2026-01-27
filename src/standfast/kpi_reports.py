@@ -12,11 +12,10 @@ when a human should look.
 from __future__ import annotations
 
 from datetime import date
-from fractions import Fraction
 
 from standfast.errors import NotFoundError, ValidationError
 from standfast.kpi import KPI_KEYS, get_snapshot, kpi_definition
-from standfast.money import round_half_up
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_required
 from standfast.validate import require_actor, require_date_range
 
@@ -170,7 +169,7 @@ def kpi_trend(
         if first is not None and last is not None:
             delta = int(last["value"]) - int(first["value"])
             if int(first["value"]) != 0:
-                delta_bp = round_half_up(Fraction(delta * 10000, abs(int(first["value"]))))
+                delta_bp = basis_points(delta, abs(int(first["value"])))
         trends.append(
             {
                 "kpi_key": key,

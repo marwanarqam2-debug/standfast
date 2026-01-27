@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction
 
-from standfast.money import round_half_up
+from standfast.money import basis_points, round_half_up
 from standfast.settings import setting_value
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_date_range
@@ -99,9 +99,7 @@ def waste_summary(
         "total_weight_grams": total_grams,
         "diverted_weight_grams": diverted_grams,
         "landfill_weight_grams": total_grams - diverted_grams,
-        "diversion_rate_bp": (
-            round_half_up(Fraction(diverted_grams * 10_000, total_grams)) if total_grams else None
-        ),
+        "diversion_rate_bp": (basis_points(diverted_grams, total_grams)),
         "hazardous_weight_grams": int(hazardous["grams"]),
         "cost_cents": int(totals["cost_cents"]),
         "by_stream": by_stream,
