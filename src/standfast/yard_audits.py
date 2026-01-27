@@ -112,7 +112,7 @@ def schedule_audit(
     yard_id: int,
     auditor: str,
     scheduled_on: date,
-    standard_checklist: bool = True,
+    empty_checklist: bool = False,
     notes: str | None = None,
 ) -> Row:
     actor = require_actor(actor)
@@ -133,7 +133,7 @@ def schedule_audit(
         )
         audit_id = int(cursor.lastrowid or 0)
         reference = assign_reference(conn, "yard_audits", audit_id, "YA")
-        if standard_checklist:
+        if not empty_checklist:
             for area, check_text, severity in STANDARD_CHECKLIST:
                 conn.execute(
                     "INSERT INTO yard_audit_items (audit_id, area, check_text, severity,"
@@ -151,7 +151,7 @@ def schedule_audit(
                 "yard": yard["name"],
                 "auditor": clean_auditor,
                 "scheduled_on": scheduled_on.isoformat(),
-                "standard_checklist": standard_checklist,
+                "empty_checklist": empty_checklist,
             },
         )
         return audit_row(conn, audit_id)

@@ -112,7 +112,7 @@ def _schedule(db: Database, args: argparse.Namespace, actor: Callable[..., str])
         yard_id=args.yard_id,
         auditor=args.auditor,
         scheduled_on=parse_date(args.scheduled_on, field="scheduled-on date"),
-        standard_checklist=not args.no_standard_checklist,
+        empty_checklist=args.no_standard_checklist,
         notes=args.notes,
     )
 

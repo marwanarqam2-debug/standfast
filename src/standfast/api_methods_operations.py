@@ -32,6 +32,19 @@ from standfast.capacity import (
 )
 from standfast.checklist_reports import trend_by_item
 from standfast.checklists import get_checklist, list_checklists, list_templates
+from standfast.competency import (
+    list_assessments,
+    list_requirements,
+    record_assessment,
+    remove_requirement,
+    set_requirement,
+)
+from standfast.competency_reports import (
+    apply_suggestions,
+    booking_suggestions,
+    expiry_forecast,
+    gap_report,
+)
 from standfast.contract_profitability import (
     contract_cohorts,
     contract_profitability,
@@ -180,6 +193,19 @@ from standfast.scaffold_tags import (
 )
 from standfast.weather import get_weather, list_weather, record_weather, weather_for_date
 from standfast.weather_reports import job_weather_risk, postponement_suggestion, weather_coverage
+from standfast.yard_audit_reports import audit_summary as yard_audit_summary
+from standfast.yard_audit_reports import audit_trend as yard_audit_trend
+from standfast.yard_audits import add_item as yard_add_item
+from standfast.yard_audits import answer_item as yard_answer_item
+from standfast.yard_audits import cancel_audit as yard_cancel_audit
+from standfast.yard_audits import complete_action as yard_complete_action
+from standfast.yard_audits import complete_audit as yard_complete_audit
+from standfast.yard_audits import get_audit as yard_get_audit
+from standfast.yard_audits import list_audits as yard_list_audits
+from standfast.yard_audits import open_actions as yard_open_actions
+from standfast.yard_audits import schedule_audit as yard_schedule_audit
+from standfast.yard_audits import start_audit as yard_start_audit
+from standfast.yard_audits import verify_action as yard_verify_action
 
 m = bind_service
 
@@ -423,4 +449,36 @@ OPERATIONS_METHODS: MethodTable = {
         renewal_inputs, "renewal recommendation inputs", rename={"contract_id": "id"}
     ),
     "contract.cohorts": m(contract_cohorts, "contract margins by cohort"),
+    "competency.requirement_set": m(set_requirement, "set a role competency requirement"),
+    "competency.requirements": m(list_requirements, "competency requirements"),
+    "competency.requirement_remove": m(
+        remove_requirement, "remove a requirement", rename={"requirement_id": "id"}
+    ),
+    "competency.assess": m(record_assessment, "record a competency assessment"),
+    "competency.assessments": m(list_assessments, "competency assessments"),
+    "competency.gaps": m(gap_report, "competency gap report"),
+    "competency.expiry": m(expiry_forecast, "competency expiry forecast"),
+    "competency.suggestions": m(booking_suggestions, "booking suggestions for gaps"),
+    "competency.apply_suggestions": m(apply_suggestions, "draft sessions for suggested cohorts"),
+    "yard_audit.schedule": m(yard_schedule_audit, "schedule a yard safety audit"),
+    "yard_audit.list": m(yard_list_audits, "yard audits"),
+    "yard_audit.get": m(yard_get_audit, "one yard audit", rename={"audit_id": "id"}),
+    "yard_audit.start": m(yard_start_audit, "start a yard audit", rename={"audit_id": "id"}),
+    "yard_audit.item_add": m(yard_add_item, "add a checklist item", rename={"audit_id": "id"}),
+    "yard_audit.item_answer": m(
+        yard_answer_item, "answer a checklist item", rename={"item_id": "id"}
+    ),
+    "yard_audit.action_complete": m(
+        yard_complete_action, "complete an audit action", rename={"item_id": "id"}
+    ),
+    "yard_audit.action_verify": m(
+        yard_verify_action, "verify an audit action segregated", rename={"item_id": "id"}
+    ),
+    "yard_audit.complete": m(
+        yard_complete_audit, "complete a yard audit", rename={"audit_id": "id"}
+    ),
+    "yard_audit.cancel": m(yard_cancel_audit, "cancel a yard audit", rename={"audit_id": "id"}),
+    "yard_audit.actions": m(yard_open_actions, "open yard-audit actions"),
+    "yard_audit.trend": m(yard_audit_trend, "yard-audit score trend"),
+    "yard_audit.summary": m(yard_audit_summary, "yard-audit summary"),
 }
