@@ -65,6 +65,8 @@ _NUMBER_PREFIX = {
     "roster": "ROSDOC",
     "lifecycle": "LIFEDOC",
     "contract_profitability": "CPDOC",
+    "competency_statement": "COMPDOC",
+    "yard_audit": "YADOC",
 }
 
 DOCUMENT_KINDS = tuple(_NUMBER_PREFIX)
