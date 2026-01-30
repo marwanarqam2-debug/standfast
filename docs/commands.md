@@ -1221,3 +1221,41 @@ and [roster.md](roster.md).
 | `document lifecycle COMPONENT_ID` | Lifecycle statement document |
 
 See [lifecycle.md](lifecycle.md).
+
+## Competency matrix
+
+| Command | Purpose |
+|---|---|
+| `competency requirement-set --role ROLE --course-code CODE --required-level N` | State a role's required level for a course (audited restate) |
+| `competency requirements [--role ROLE]` / `requirement-remove ID` | List or remove requirements |
+| `competency assess --member-id ID --course-code CODE --level N --assessed-on DATE --assessor NAME [--expires-on DATE] [--evidence TEXT]` | Append an assessment (history, never edited) |
+| `competency assessments [--member-id ID] [--course-code CODE]` | Assessment history |
+| `competency gaps [--as-of DATE]` / `report competency-gaps` | Member x requirement cells: met, below level, expired, missing |
+| `competency expiry [--as-of DATE] [--within-days N]` / `report competency-expiry` | Load-bearing expiries by month, gap-creating flagged |
+| `competency suggestions [--as-of DATE]` | One proposed draft session per course with unbooked gaps |
+| `competency apply-suggestions --starts-on DATE [--start-time HH:MM] [--end-time HH:MM]` | Create draft sessions and book cohorts; skips named |
+| `training session-add ... [--draft]` / `training session-publish ID` | Plan a session as draft; publish confirms the date |
+| `notify competency-reminders [--as-of DATE]` | Queue gap-creating expiry reminders (weekly dedupe) |
+| `document competency-statement MEMBER_ID` | Member competency statement document |
+
+See [competency.md](competency.md).
+
+## Yard safety audits
+
+| Command | Purpose |
+|---|---|
+| `yard-audit schedule --yard-id ID --auditor NAME --scheduled-on DATE [--no-standard-checklist]` | Schedule an audit with the standard checklist |
+| `yard-audit list [--yard-id ID] [--status STATUS]` / `show ID` | Audits; one audit with items and live score |
+| `yard-audit start ID --started-on DATE` | Begin fieldwork |
+| `yard-audit item-add ID --area AREA --check-text TEXT [--severity SEVERITY]` | Add a checklist item |
+| `yard-audit item-answer ITEM_ID --outcome pass\|fail\|na [--hazard TEXT] [--action-owner NAME --action-due-on DATE]` | Answer a check; fails name the hazard |
+| `yard-audit action-complete ITEM_ID --completed-on DATE` | Complete a corrective action |
+| `yard-audit action-verify ITEM_ID --verified-on DATE` | Verify segregated from completer and auditor |
+| `yard-audit complete ID --completed-on DATE` / `cancel ID --reason TEXT` | Freeze the score; or cancel with reason |
+| `yard-audit actions [--as-of DATE]` / `report yard-audit-actions` | Unverified actions, overdue flagged |
+| `yard-audit trend` / `report yard-audit-trend` | Frozen scores by yard and month |
+| `yard-audit summary [--as-of DATE]` | Status, outcome, severity, pass rate, actions |
+| `notify yard-audit-reminders [--as-of DATE]` | Queue overdue action reminders (weekly dedupe) |
+| `document yard-audit AUDIT_ID` | Yard audit document |
+
+See [yard-audits.md](yard-audits.md).
