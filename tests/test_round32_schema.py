@@ -35,7 +35,7 @@ def test_upgrade_v59_to_current_keeps_components(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.initialise() == 60
+    assert db.initialise() == MIGRATIONS[-1][0]
     with db.read() as read:
         row = read.execute(
             "SELECT sku, stock_total, expected_life_years FROM components"
@@ -45,7 +45,7 @@ def test_upgrade_v59_to_current_keeps_components(tmp_path: Path) -> None:
             item[0] for item in read.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
     assert "component_lifecycle_events" in tables
-    assert db.initialise() == 60
+    assert db.initialise() == MIGRATIONS[-1][0]
 
 
 def test_lifecycle_event_checks(db: Database) -> None:
