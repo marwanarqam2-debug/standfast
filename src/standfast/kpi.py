@@ -18,12 +18,11 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from fractions import Fraction
 from typing import Any
 
 from standfast.analytics.metrics import collect_metrics
 from standfast.errors import NotFoundError
-from standfast.money import round_half_up
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import require_actor, require_date_range
 
@@ -37,7 +36,7 @@ def _plain(value: Any) -> Extracted:
 
 def _ratio(numerator: Any, denominator: Any) -> Extracted:
     num, den = int(numerator), int(denominator)
-    value = round_half_up(Fraction(num * 10000, den)) if den else None
+    value = basis_points(num, den)
     return (value, num, den)
 
 
@@ -329,6 +328,18 @@ KPIS: tuple[Kpi, ...] = (
         "periods",
         "published crew roster periods",
         "roster.published_periods",
+    ),
+    _plain_kpi(
+        "competency_assessments_expiring_90_days",
+        "assessments",
+        "competency assessments expiring within 90 days",
+        "competency.assessments_expiring_90_days",
+    ),
+    _plain_kpi(
+        "yard_audit_actions_overdue",
+        "actions",
+        "open yard-audit actions past their due date",
+        "yard_audits.overdue_actions",
     ),
 )
 

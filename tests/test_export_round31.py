@@ -49,7 +49,7 @@ def test_round31_entities_exported(db: Database, actor: str) -> None:
         ends_on=date(2027, 1, 10),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 152
+    assert len(envelope["counts"]) == 156
     assert "audit_log" not in envelope["counts"]
     for entity in (
         "approval_chains",

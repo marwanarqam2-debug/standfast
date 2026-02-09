@@ -11,6 +11,9 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.errors import ValidationError
+from standfast.money import basis_points
+
+__all__ = ["basis_points", "median", "month_label", "month_starts", "require_range"]
 
 MAX_RANGE_DAYS = 366 * 5
 
@@ -30,13 +33,6 @@ def require_range(
             code="date_range_too_wide",
         )
     return date_from, date_to
-
-
-def basis_points(numerator: int, denominator: int) -> int | None:
-    """``numerator / denominator`` in basis points, half-up; None if no base."""
-    if denominator <= 0:
-        return None
-    return (2 * numerator * 10_000 + denominator) // (2 * denominator)
 
 
 def median(values: list[int]) -> float | None:

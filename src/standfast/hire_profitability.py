@@ -30,7 +30,7 @@ from fractions import Fraction
 
 from standfast.errors import NotFoundError, ValidationError
 from standfast.job_costing import actual_elements, hire_revenue
-from standfast.money import round_half_up
+from standfast.money import basis_points, round_half_up
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import iso_or_none, optional_range_params, require_optional_range
 
@@ -146,7 +146,7 @@ def profitability_row(conn: sqlite3.Connection, hire: Row) -> Row:
         "depreciation_method": DEPRECIATION_METHOD,
         "total_cost_cents": total_cost,
         "margin_cents": margin,
-        "margin_bp": (round_half_up(Fraction(margin * 10000, revenue)) if revenue else None),
+        "margin_bp": basis_points(margin, revenue),
         "largest_cost_element": largest if elements[largest] > 0 else None,
         "loss_making": margin < 0,
     }
@@ -283,11 +283,7 @@ def customer_profitability(
     )
     for customer in customers:
         revenue = int(customer["revenue_cents"])
-        customer["margin_bp"] = (
-            round_half_up(Fraction(int(customer["margin_cents"]) * 10000, revenue))
-            if revenue
-            else None
-        )
+        customer["margin_bp"] = basis_points(int(customer["margin_cents"]), revenue)
     return {
         "date_from": iso_or_none(date_from),
         "date_to": iso_or_none(date_to),

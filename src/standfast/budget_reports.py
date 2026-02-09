@@ -34,7 +34,7 @@ from fractions import Fraction
 
 from standfast.billing import chargeable_weeks
 from standfast.budgets import BUDGET_CATEGORIES, category_kind, get_budget, month_of
-from standfast.money import round_half_up
+from standfast.money import basis_points, round_half_up
 from standfast.store import Database, Row, fetch_all
 
 _MEASURED = frozenset(
@@ -186,9 +186,7 @@ def variance_report(db: Database, budget_id: int) -> Row:
                     "actual_measured": actual is not None,
                     "variance_cents": variance,
                     "variance_bp": (
-                        None
-                        if variance is None or budget_cents == 0
-                        else round_half_up(Fraction(variance * 10000, budget_cents))
+                        None if variance is None else basis_points(variance, budget_cents)
                     ),
                     "favourable": (
                         None

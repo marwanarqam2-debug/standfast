@@ -13,6 +13,7 @@ import sqlite3
 from datetime import date
 
 from standfast.customers import get_customer
+from standfast.dates import age_bucket
 from standfast.errors import ValidationError
 from standfast.invoicing import INVOICE_STATUSES, enrich_invoice, invoice_lines, load_invoice
 from standfast.store import Database, Row, fetch_all, fetch_required
@@ -99,16 +100,7 @@ def outstanding_balance_cents(conn: sqlite3.Connection, customer_id: int) -> int
 AGEING_BUCKETS = ("current", "1-30", "31-60", "61-90", "90+")
 
 
-def _ageing_bucket(days_overdue: int) -> str:
-    if days_overdue <= 0:
-        return "current"
-    if days_overdue <= 30:
-        return "1-30"
-    if days_overdue <= 60:
-        return "31-60"
-    if days_overdue <= 90:
-        return "61-90"
-    return "90+"
+_AGEING_EDGES = (("current", 0), ("1-30", 30), ("31-60", 60), ("61-90", 90), ("90+", None))
 
 
 def _open_invoices(db: Database, *, as_of: date, customer_id: int | None) -> list[Row]:
@@ -121,7 +113,7 @@ def _open_invoices(db: Database, *, as_of: date, customer_id: int | None) -> lis
     for invoice in invoices:
         due = date.fromisoformat(str(invoice["due_on"]))
         invoice["days_overdue"] = (as_of - due).days
-        invoice["ageing_bucket"] = _ageing_bucket(invoice["days_overdue"])
+        invoice["ageing_bucket"] = age_bucket(int(invoice["days_overdue"]), _AGEING_EDGES)
     invoices.sort(key=lambda invoice: (str(invoice["due_on"]), int(invoice["id"])))
     return invoices
 

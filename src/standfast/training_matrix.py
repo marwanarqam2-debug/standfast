@@ -200,6 +200,7 @@ def session_fill_report(db: Database, *, from_date: date | None = None) -> Row:
             (effective.isoformat(),),
         )
     for row in rows:
+        # Floors, unlike rates: fill never claims full early.
         row["fill_basis_points"] = int(row["booked_count"]) * 10_000 // int(row["capacity"])
     return {"from_date": effective.isoformat(), "sessions": rows}
 

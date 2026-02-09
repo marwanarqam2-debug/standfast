@@ -6,6 +6,48 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.33.0] - 2023-12-27
+
+### Added
+
+- Training competency matrix (migration 61): role-by-course
+  required levels (awareness, practitioner, advanced) as opt-in
+  configured data, append-only assessments with assessor and
+  evidence, gap report (met, below level, expired, missing),
+  expiry forecast flagging gap-creating expiries, and booking
+  suggestions that land as draft training sessions with the cohort
+  booked and skips named. Draft sessions (`training session-add
+  --draft`, `session-publish`) plan without confirming the date.
+  See docs/competency.md.
+- Yard safety audits (migration 62): scheduled yard walks with a
+  standard ten-item checklist, hazard-required fails, owned and
+  dated corrective actions verified segregated from completer and
+  auditor, frozen score in basis points (not-applicable excluded),
+  score trend by yard and month, and open-action reporting. See
+  docs/yard-audits.md.
+- Both subsystems wired through CLI and reports, export (156
+  entities), metrics sections and KPIs (53), doctor coherence
+  checks (88), reminder templates (45, record only), derived
+  compliance obligations, documents (34 kinds: competency
+  statement, yard audit), and local API methods.
+
+### Changed
+
+- One basis-points rate rule in `money.py` (half-up, `null` over
+  no base) now serves every report rate; local copies in
+  analytics, intake, investigation, approval, quality-audit,
+  checklist, margin and KPI code are deleted. Rates that floored
+  or banker's-rounded now round half-up (for example 2/3 is
+  6667bp, not 6666). Capacity utilisation and training fill keep
+  flooring deliberately, stated at their call sites.
+- One status-count/status-total query in the store with closed
+  table and column allowlists replaces per-report GROUP BY copies
+  and the metrics by-status query; an unnamed status surfaces
+  instead of being dropped. Tagged-unit `by_status` is now
+  zero-filled like every other summary.
+- One age-bucket rule in `dates.py`; document kinds derive from
+  the single kind-to-prefix registry.
+
 ## [0.32.0] - 2023-12-27
 
 ### Added

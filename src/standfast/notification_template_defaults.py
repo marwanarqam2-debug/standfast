@@ -332,4 +332,23 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "capital or record why the line runs on."
         "\n\n{company_name}",
     ),
+    _email(
+        "competency_expiry",
+        "Competency expiring: {member_name} {course_code}",
+        "{member_name} ({role}) holds {course_code} at level "
+        "{held_level_name}; the assessment expires {expires_on} "
+        "({days_to_expiry} day(s) left) and expiry opens a gap "
+        "against the required level {required_level_name}. Book "
+        "reassessment before it lapses."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "yard_audit_action_overdue",
+        "Yard audit action overdue: {audit_reference} {area}",
+        "Action from yard audit {audit_reference} ({yard_name}), "
+        "area {area}, severity {severity}, owned by {action_owner}, "
+        "was due {action_due_on} and is {days_overdue} day(s) "
+        "overdue. Complete it so someone else can verify."
+        "\n\n{company_name}",
+    ),
 )

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all
 
 
@@ -40,7 +41,7 @@ def delivery_report(db: Database, *, as_of: date | None = None) -> Row:
         for key in ("queued", "delivered", "dead", "cancelled"):
             row[key] = int(row[key] or 0)
         finished = row["delivered"] + row["dead"]
-        row["success_basis_points"] = row["delivered"] * 10_000 // finished if finished else None
+        row["success_basis_points"] = basis_points(int(row["delivered"]), int(finished))
         oldest = row.pop("oldest_queued_at")
         if oldest:
             queued_on = datetime.fromisoformat(str(oldest)).astimezone(timezone.utc).date()

@@ -81,3 +81,19 @@ def parse_datetime(text: str, *, field: str = "datetime") -> datetime:
 def format_datetime(value: datetime) -> str:
     """Canonical stored form: ``YYYY-MM-DDTHH:MM``, sorts chronologically."""
     return value.strftime("%Y-%m-%dT%H:%M")
+
+
+def age_bucket(days: int, edges: tuple[tuple[str, int | None], ...]) -> str:
+    """The ageing bucket ``days`` falls in, from ordered edges.
+
+    Each edge is ``(label, max_days)``; the first edge whose
+    ``max_days`` is ``None`` or at least ``days`` wins. Every
+    ageing report used to spell its own if/elif ladder with its
+    own boundary convention; the boundaries stay with the caller
+    as data, the ladder lives here. Edges must end with a
+    ``None`` catch-all so no age falls through unnamed.
+    """
+    for label, max_days in edges:
+        if max_days is None or days <= max_days:
+            return label
+    raise AssertionError(f"age_bucket edges lack a catch-all: {edges!r}")

@@ -323,6 +323,8 @@ unhealthy).
 - [Data-quality rules](docs/data-quality.md)
 - [Crew rostering](docs/roster.md)
 - [Component lifecycle](docs/lifecycle.md)
+- [Training competency matrix](docs/competency.md)
+- [Yard safety audits](docs/yard-audits.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

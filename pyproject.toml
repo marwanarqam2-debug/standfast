@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "standfast"
-version = "0.32.0"
+version = "0.33.0"
 description = "Scaffolding hire and erection operations, from component stock to inspection and billing"
 readme = "README.md"
 license = { text = "MIT" }

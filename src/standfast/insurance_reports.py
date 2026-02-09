@@ -13,6 +13,7 @@ from datetime import date
 from standfast.errors import NotFoundError, ValidationError
 from standfast.hires import hire_row
 from standfast.insurance import POLICY_KINDS, list_policies, policy_state
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_one
 from standfast.validate import require_choice, require_non_negative_int
 
@@ -209,9 +210,7 @@ def claims_ratio_report(db: Database, *, year: int) -> list[Row]:
             existing["open_claimed_cents"] = int(row["open_claimed_cents"])
     for entry in by_kind.values():
         premium = int(entry["premium_cents"])
-        entry["claims_ratio_basis_points"] = (
-            int(entry["settled_cents"]) * 10_000 // premium if premium > 0 else None
-        )
+        entry["claims_ratio_basis_points"] = basis_points(int(entry["settled_cents"]), premium)
     return [by_kind[kind] for kind in sorted(by_kind)]
 
 

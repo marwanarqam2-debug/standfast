@@ -30,10 +30,12 @@ from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.governance import (
     approval_document,
+    competency_statement_document,
     contract_profitability_document,
     data_quality_document,
     lifecycle_document,
     roster_document,
+    yard_audit_document,
 )
 from standfast.documents.handover_pack import handover_pack_document
 from standfast.documents.investigation import investigation_document
@@ -209,6 +211,20 @@ _BUILDERS = (
         contract_profitability_document,
         "issued_on",
         "contract margin statement with renewal inputs",
+    ),
+    (
+        "competency-statement",
+        "member_id",
+        competency_statement_document,
+        "issued_on",
+        "member competency statement with gaps and history",
+    ),
+    (
+        "yard-audit",
+        "audit_id",
+        yard_audit_document,
+        "issued_on",
+        "yard safety audit with checklist and actions",
     ),
     (
         "handover-pack",

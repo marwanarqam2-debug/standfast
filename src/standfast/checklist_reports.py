@@ -4,13 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all
-
-
-def _rate_bp(failures: int, answered: int) -> int | None:
-    if answered == 0:
-        return None
-    return round(failures * 10000 / answered)
 
 
 def trend_by_item(db: Database, *, since: date | None = None) -> Row:
@@ -35,7 +30,7 @@ def trend_by_item(db: Database, *, since: date | None = None) -> Row:
     for row in rows:
         applicable = int(row["answered"]) - int(row["not_applicable"])
         row["applicable"] = applicable
-        row["failure_rate_bp"] = _rate_bp(int(row["failures"]), applicable)
+        row["failure_rate_bp"] = basis_points(int(row["failures"]), applicable)
     return {"since": since.isoformat() if since else None, "items": rows}
 
 
@@ -58,7 +53,7 @@ def trend_by_customer(db: Database, *, since: date | None = None) -> Row:
             (since.isoformat() if since else None, since.isoformat() if since else None),
         )
     for row in rows:
-        row["failure_rate_bp"] = _rate_bp(int(row["failures"]), int(row["completed"]))
+        row["failure_rate_bp"] = basis_points(int(row["failures"]), int(row["completed"]))
     return {"since": since.isoformat() if since else None, "customers": rows}
 
 
@@ -82,5 +77,5 @@ def trend_by_site(db: Database, *, since: date | None = None) -> Row:
     for row in rows:
         if row["site_name"] is None:
             row["site_name"] = "(no site)"
-        row["failure_rate_bp"] = _rate_bp(int(row["failures"]), int(row["completed"]))
+        row["failure_rate_bp"] = basis_points(int(row["failures"]), int(row["completed"]))
     return {"since": since.isoformat() if since else None, "sites": rows}

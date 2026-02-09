@@ -211,6 +211,18 @@ adding a row is a data change, not a new code path.
   stack and subtracts only frozen rebate accruals inside the
   window; unaccrued rebate previews sit beside the margin, never
   inside it (see profitability.md).
+- Competency requirements are opt-in configured data like
+  certification requirements: no matrix, no gaps. Assessments are
+  append-only and the latest per member/course is the held level,
+  so gap, expiry and booking-suggestion reports all derive from
+  the same latest-assessment selection; suggestions land as draft
+  training sessions, never confirmed dates (see competency.md).
+  Yard audits freeze their score at completion (pass over pass
+  plus fail, not-applicable excluded) and segregate action
+  verification from completer and auditor in service and schema
+  (see yard-audits.md). Rates everywhere share one basis-points
+  rule in `money.py`: half-up, `null` over no base, with capacity
+  utilisation flooring deliberately at its call sites.
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift

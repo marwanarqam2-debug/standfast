@@ -1,11 +1,13 @@
 """Governance documents: approvals, data quality, rosters, lifecycle,
-contract profitability."""
+contract profitability, competency statements, yard audits."""
 
 from __future__ import annotations
 
 from datetime import date
 
 from standfast.approvals import get_chain
+from standfast.competency import list_assessments, list_requirements
+from standfast.competency_reports import gap_report
 from standfast.contract_profitability import contract_profitability, renewal_inputs
 from standfast.data_quality import get_run
 from standfast.documents.core import new_document, table_section
@@ -14,6 +16,7 @@ from standfast.lifecycle import component_lifecycle
 from standfast.money import format_money
 from standfast.roster import get_period
 from standfast.store import Database, Row, fetch_one
+from standfast.yard_audits import get_audit
 
 
 def approval_document(db: Database, chain_id: int, *, issued_on: date | None = None) -> Row:
@@ -253,5 +256,130 @@ def contract_profitability_document(
             str(profit["allocation"]),
             "Renewal recommendation is decision support with stated"
             " thresholds; reasons: " + "; ".join(renewal["reasons"]),
+        ],
+    )
+
+
+def competency_statement_document(
+    db: Database, member_id: int, *, issued_on: date | None = None
+) -> Row:
+    """One member's competency statement: requirements, held levels, gaps."""
+    as_of = issued_on or date.today()
+    report = gap_report(db, as_of=as_of)
+    cells = [row for row in report["rows"] if row["member_id"] == member_id]
+    assessments = list_assessments(db, member_id=member_id)
+    if cells:
+        member_name = str(cells[0]["member_name"])
+        role = str(cells[0]["role"])
+    elif assessments:
+        member_name = str(assessments[0]["member_name"])
+        role = str(assessments[0]["member_role"])
+    else:
+        with db.read() as conn:
+            row = fetch_one(conn, "SELECT name, role FROM crew_members WHERE id = ?", (member_id,))
+        if row is None:
+            raise NotFoundError(
+                f"crew member {member_id} does not exist", code="crew_member_not_found"
+            )
+        member_name, role = str(row["name"]), str(row["role"])
+    cell_rows = [
+        [
+            str(cell["course_code"]),
+            str(cell["required_level_name"]),
+            str(cell["held_level_name"] or "none"),
+            str(cell["state"]),
+            str(cell["expires_on"] or ""),
+            str(cell["next_session_on"] or ""),
+        ]
+        for cell in cells
+    ]
+    assessment_rows = [
+        [
+            str(item["course_code"]),
+            str(item["level_name"]),
+            str(item["assessed_on"]),
+            str(item["expires_on"] or "no expiry"),
+            str(item["assessor"]),
+            str(item["evidence"] or ""),
+        ]
+        for item in assessments
+    ]
+    requirements = [row for row in list_requirements(db) if row["role"] == role]
+    return new_document(
+        db,
+        kind="competency_statement",
+        title=f"Competency statement: {member_name} ({role})",
+        reference=f"member-{member_id}",
+        party_name=member_name,
+        issued_on=issued_on,
+        meta=[
+            ("Member", member_name),
+            ("Role", role),
+            ("As of", as_of.isoformat()),
+            ("Requirements for role", str(len(requirements))),
+            ("Gaps", str(sum(1 for cell in cells if cell["state"] != "met"))),
+        ],
+        sections=[
+            table_section(
+                "Requirement cells",
+                ["Course", "Required", "Held", "State", "Expires", "Next session"],
+                cell_rows,
+            ),
+            table_section(
+                "Assessment history",
+                ["Course", "Level", "Assessed", "Expires", "Assessor", "Evidence"],
+                assessment_rows,
+            ),
+        ],
+        notes=[
+            "Levels are awareness, practitioner, advanced. An expired"
+            " assessment holds nothing; the expiry day itself still holds."
+        ],
+    )
+
+
+def yard_audit_document(db: Database, audit_id: int, *, issued_on: date | None = None) -> Row:
+    """One yard safety audit: checklist outcomes, hazards and actions."""
+    audit = get_audit(db, audit_id=audit_id)
+    score = audit["score_bp"] if audit["score_bp"] is not None else audit["live_score_bp"]
+    item_rows = [
+        [
+            str(item["area"]),
+            str(item["check_text"]),
+            str(item["severity"]),
+            str(item["outcome"]),
+            str(item["hazard"] or ""),
+            str(item["action_owner"] or ""),
+            str(item["action_due_on"] or ""),
+            str(item["action_status"]),
+        ]
+        for item in audit["items"]
+    ]
+    return new_document(
+        db,
+        kind="yard_audit",
+        title=f"Yard audit {audit['reference']}: {audit['yard_name']}",
+        reference=str(audit["reference"]),
+        party_name=str(audit["yard_name"]),
+        issued_on=issued_on,
+        meta=[
+            ("Audit", str(audit["reference"])),
+            ("Yard", str(audit["yard_name"])),
+            ("Auditor", str(audit["auditor"])),
+            ("Scheduled", str(audit["scheduled_on"])),
+            ("Status", str(audit["status"])),
+            ("Score (basis points)", str(score) if score is not None else "n/a"),
+        ],
+        sections=[
+            table_section(
+                "Checklist",
+                ["Area", "Check", "Severity", "Outcome", "Hazard", "Owner", "Due", "Action"],
+                item_rows,
+            )
+        ],
+        notes=[
+            "Score is pass over pass plus fail in basis points; not-"
+            "applicable items leave the denominator. Action verification"
+            " is segregated from both completer and auditor."
         ],
     )

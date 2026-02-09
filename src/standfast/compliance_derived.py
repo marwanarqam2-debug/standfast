@@ -60,6 +60,28 @@ _SOURCES: tuple[tuple[str, str, str], ...] = (
         " WHERE l.status = 'active'",
     ),
     (
+        "competency_assessment",
+        "certification",
+        "SELECT a.id AS entity_id, a.expires_on AS due_on,"
+        " 'Reassess ' || c.code || ' competency for ' || m.name AS title"
+        " FROM competency_assessments a"
+        " JOIN crew_members m ON m.id = a.member_id AND m.active = 1"
+        " JOIN training_courses c ON c.id = a.course_id"
+        " WHERE a.expires_on IS NOT NULL"
+        " AND a.id = (SELECT latest.id FROM competency_assessments latest"
+        "             WHERE latest.member_id = a.member_id"
+        "             AND latest.course_id = a.course_id"
+        "             ORDER BY latest.assessed_on DESC, latest.id DESC LIMIT 1)",
+    ),
+    (
+        "yard_audit_action",
+        "inspection",
+        "SELECT i.id AS entity_id, i.action_due_on AS due_on,"
+        " 'Yard audit action due: ' || i.area || ' (' || a.reference || ')' AS title"
+        " FROM yard_audit_items i JOIN yard_audits a ON a.id = i.audit_id"
+        " WHERE i.action_status = 'open'",
+    ),
+    (
         "inspection",
         "inspection",
         "SELECT i.id AS entity_id, i.next_due_date AS due_on,"

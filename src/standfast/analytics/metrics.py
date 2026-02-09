@@ -56,6 +56,7 @@ from standfast.analytics.metrics_yard import (
     approvals_section,
     capacity_section,
     checklists_section,
+    competency_section,
     data_quality_section,
     disposal_section,
     disputes_section,
@@ -77,6 +78,7 @@ from standfast.analytics.metrics_yard import (
     training_section,
     waivers_section,
     weather_section,
+    yard_audits_section,
 )
 from standfast.audit_analytics import audit_summary
 from standfast.inspections import inspection_due
@@ -444,6 +446,8 @@ _SECTION_BUILDERS = (
     ("data_quality", data_quality_section),
     ("roster", roster_section),
     ("lifecycle", lifecycle_section),
+    ("competency", competency_section),
+    ("yard_audits", yard_audits_section),
 )
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from standfast.competency_reports import expiry_forecast
 from standfast.lifecycle_reports import age_profile
 from standfast.money import format_money
 from standfast.notification_generators import reminder_items, run_internal_reminders, week_key
@@ -17,6 +18,7 @@ from standfast.quality_audit_findings import overdue_actions
 from standfast.store import Database, Row, fetch_all
 from standfast.subcontractor_capacity import capacity_calendar
 from standfast.weather_reports import job_weather_risk
+from standfast.yard_audit_reports import open_actions
 
 STALE_CHECKLIST_DAYS = 7
 
@@ -425,5 +427,55 @@ def run_lifecycle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_type="component",
         entity_id="component_id",
         due_on="end_of_expected_life",
+    )
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+
+
+def run_competency_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Assessments expiring within 90 days whose expiry opens a gap."""
+    forecast = expiry_forecast(db, as_of=as_of, within_days=90)
+    rows = [row for row in forecast["expiring"] if row["creates_gap"]]
+    items = reminder_items(
+        rows,
+        template_code="competency_expiry",
+        variables=(
+            "member_name",
+            "role",
+            "course_code",
+            ("held_level_name", "level_name"),
+            "expires_on",
+            "days_to_expiry",
+            "required_level_name",
+        ),
+        dedupe_key=lambda row: (
+            f"competency:expiry:{row['member_id']}:{row['course_code']}"
+            f":{row['expires_on']}:{week_key(as_of)}"
+        ),
+        entity_type="crew_member",
+        entity_id="member_id",
+        due_on="expires_on",
+    )
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+
+
+def run_yard_audit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
+    """Open yard-audit actions past their due date."""
+    rows = [row for row in open_actions(db, as_of=as_of) if row["overdue"]]
+    items = reminder_items(
+        rows,
+        template_code="yard_audit_action_overdue",
+        variables=(
+            "audit_reference",
+            "yard_name",
+            "area",
+            "severity",
+            "action_owner",
+            "action_due_on",
+            "days_overdue",
+        ),
+        dedupe_key=lambda row: f"yard-audit:action:{row['id']}:{week_key(as_of)}",
+        entity_type="yard_audit_item",
+        entity_id="id",
+        due_on="action_due_on",
     )
     return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)

@@ -43,6 +43,7 @@ from standfast.notification_operations import (
     run_capacity_overcommit_reminders,
     run_capacity_reminders,
     run_checklist_reminders,
+    run_competency_reminders,
     run_corrective_action_reminders,
     run_data_quality_reminders,
     run_disposal_reminders,
@@ -54,6 +55,7 @@ from standfast.notification_operations import (
     run_programme_reminders,
     run_tag_reminders,
     run_weather_reminders,
+    run_yard_audit_reminders,
 )
 from standfast.notification_templates import (
     create_template,
@@ -183,6 +185,16 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (_AS_OF,),
     ),
     (
+        "competency-reminders",
+        "queue competency-expiry reminders (idempotent)",
+        (_AS_OF,),
+    ),
+    (
+        "yard-audit-reminders",
+        "queue overdue yard-audit action reminders (idempotent)",
+        (_AS_OF,),
+    ),
+    (
         "audit-reminders",
         "queue segregation-finding and dormant-actor reminders (idempotent)",
         (_AS_OF,),
@@ -250,6 +262,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "approval-reminders"): bind(run_approval_reminders, today_dates=("as_of",)),
     ("notify", "data-quality-reminders"): bind(run_data_quality_reminders, today_dates=("as_of",)),
     ("notify", "lifecycle-reminders"): bind(run_lifecycle_reminders, today_dates=("as_of",)),
+    ("notify", "competency-reminders"): bind(run_competency_reminders, today_dates=("as_of",)),
+    ("notify", "yard-audit-reminders"): bind(run_yard_audit_reminders, today_dates=("as_of",)),
     ("notify", "portal-reminders"): bind(run_portal_reminders, today_dates=("as_of",)),
     ("notify", "checklist-reminders"): bind(run_checklist_reminders, today_dates=("as_of",)),
     ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),

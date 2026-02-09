@@ -18,7 +18,7 @@ from datetime import date
 from typing import Any
 
 from standfast.hires import HIRE_STATUSES
-from standfast.store import Row, fetch_all, fetch_required
+from standfast.store import Row, fetch_all, fetch_required, status_counts
 
 # Fixed literal table names chosen by this module, never input.
 _STATUS_TABLES: dict[str, tuple[str, ...]] = {
@@ -107,6 +107,7 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "incident_investigations": ("open", "concluded", "signed_off", "cancelled"),
     "approval_chains": ("pending", "approved", "rejected", "expired", "cancelled"),
     "roster_periods": ("draft", "published", "archived"),
+    "yard_audits": ("scheduled", "in_progress", "completed", "cancelled"),
 }
 
 
@@ -116,12 +117,9 @@ def _one(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> Ro
 
 
 def _by_status(conn: sqlite3.Connection, table: str, *, column: str = "status") -> dict[str, int]:
-    # Table/column are fixed literals from the registry above.
-    counts = {status: 0 for status in _STATUS_TABLES[table]}
-    query = f"SELECT {column} AS bucket, COUNT(*) AS n FROM {table} GROUP BY {column}"  # noqa: S608
-    for row in fetch_all(conn, query):
-        counts[str(row["bucket"])] = int(row["n"])
-    return counts
+    # One status-count query in the store; the registry above names
+    # the zero-filled buckets, an unnamed status surfaces there.
+    return status_counts(conn, table, _STATUS_TABLES[table], column=column)
 
 
 def _section(counts: dict[str, int], **extra: Any) -> Row:

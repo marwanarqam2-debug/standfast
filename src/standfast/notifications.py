@@ -20,7 +20,7 @@ from typing import Any
 
 from standfast.errors import ConflictError, NotFoundError, StateError
 from standfast.notification_templates import CHANNELS, render_template
-from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, status_counts
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -318,12 +318,7 @@ def queue_manual_notification(
 def outbox_summary(db: Database) -> Row:
     """Outbox counts by status and channel, for the morning check."""
     with db.read() as conn:
-        by_status = {
-            str(row["status"]): int(row["n"])
-            for row in fetch_all(
-                conn, "SELECT status, COUNT(*) AS n FROM notifications GROUP BY status"
-            )
-        }
+        by_status = status_counts(conn, "notifications", NOTIFICATION_STATUSES)
         by_channel = {
             str(row["channel"]): int(row["n"])
             for row in fetch_all(
@@ -333,7 +328,7 @@ def outbox_summary(db: Database) -> Row:
             )
         }
     return {
-        "by_status": {status: by_status.get(status, 0) for status in NOTIFICATION_STATUSES},
+        "by_status": by_status,
         "pending_by_channel": by_channel,
         "pending": sum(by_channel.values()),
     }

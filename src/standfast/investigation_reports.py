@@ -9,7 +9,6 @@ signed-off investigations, the only ones with a category.
 from __future__ import annotations
 
 from datetime import date
-from fractions import Fraction
 
 from standfast.investigation_actions import (
     RECOMMENDATION_STATUSES,
@@ -21,36 +20,22 @@ from standfast.investigations import (
     ROOT_CAUSE_CATEGORIES,
     list_investigations,
 )
-from standfast.money import round_half_up
-from standfast.store import Database, Row, fetch_all, fetch_required
-
-
-def _bp(numerator: int, denominator: int) -> int | None:
-    if denominator == 0:
-        return None
-    return round_half_up(Fraction(numerator * 10000, denominator))
+from standfast.money import basis_points
+from standfast.store import Database, Row, fetch_all, fetch_required, status_counts
 
 
 def investigation_summary(db: Database, *, as_of: date) -> Row:
     with db.read() as conn:
-        by_status = {status: 0 for status in INVESTIGATION_STATUSES}
-        for row in fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n FROM incident_investigations GROUP BY status",
-        ):
-            by_status[str(row["status"])] = int(row["n"])
+        by_status = status_counts(conn, "incident_investigations", INVESTIGATION_STATUSES)
         overdue = fetch_required(
             conn,
             "SELECT COUNT(*) AS n FROM incident_investigations"
             " WHERE status IN ('open', 'concluded') AND due_on < ?",
             (as_of.isoformat(),),
         )
-        recommendations = {status: 0 for status in RECOMMENDATION_STATUSES}
-        for row in fetch_all(
-            conn,
-            "SELECT status, COUNT(*) AS n FROM investigation_recommendations GROUP BY status",
-        ):
-            recommendations[str(row["status"])] = int(row["n"])
+        recommendations = status_counts(
+            conn, "investigation_recommendations", RECOMMENDATION_STATUSES
+        )
         evidence = fetch_required(conn, "SELECT COUNT(*) AS n FROM investigation_evidence")
         incidents_without = fetch_required(
             conn,
@@ -67,7 +52,7 @@ def investigation_summary(db: Database, *, as_of: date) -> Row:
         "overdue": int(overdue["n"]),
         "evidence_items": int(evidence["n"]),
         "recommendations_by_status": recommendations,
-        "signoff_rate_bp": _bp(by_status["signed_off"], concluded_or_signed),
+        "signoff_rate_bp": basis_points(by_status["signed_off"], concluded_or_signed),
         "signoff_denominator": concluded_or_signed,
         "major_incidents_without_investigation": int(incidents_without["n"]),
     }
@@ -92,7 +77,7 @@ def root_cause_report(db: Database) -> Row:
             {
                 "category": category,
                 "count": counts[category],
-                "share_bp": _bp(counts[category], total),
+                "share_bp": basis_points(counts[category], total),
             }
             for category in ROOT_CAUSE_CATEGORIES
         ],

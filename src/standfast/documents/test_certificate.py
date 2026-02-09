@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.documents.core import lines_section, new_document, table_section
+from standfast.money import basis_points
 from standfast.store import Database, Row
 from standfast.testing import get_test
 
@@ -38,7 +39,7 @@ def test_certificate_document(db: Database, test_id: int, *, issued_on: date | N
                 ["Units tested", str(tested)],
                 ["Units passed", str(passed)],
                 ["Units failed", str(failed)],
-                ["Pass rate (basis points)", str(passed * 10000 // tested)],
+                ["Pass rate (basis points)", str(basis_points(passed, tested))],
             ],
         ),
         lines_section("Stock movement", [movement]),

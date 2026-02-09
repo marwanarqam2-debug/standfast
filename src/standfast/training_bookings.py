@@ -67,7 +67,7 @@ def book_member(
     effective_today = today or date.today()
     with db.transaction() as conn:
         session = session_row(conn, session_id)
-        if session["status"] != "scheduled":
+        if session["status"] not in ("draft", "scheduled"):
             raise StateError(
                 f"training session {session_id} is {session['status']} and takes no bookings",
                 code="training_session_not_scheduled",

@@ -28,12 +28,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
-from fractions import Fraction
 
 from standfast.billing import chargeable_weeks
 from standfast.errors import NotFoundError, ValidationError
 from standfast.hires import hire_row
-from standfast.money import require_non_negative_cents, round_half_up
+from standfast.money import basis_points, require_non_negative_cents
 from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import optional_text, require_actor
 
@@ -298,7 +297,7 @@ def hire_costing(db: Database, hire_id: int) -> Row:
         "revenue_basis": basis,
         **comparison,
         "margin_cents": margin,
-        "margin_bp": None if revenue == 0 else round_half_up(Fraction(margin * 10000, revenue)),
+        "margin_bp": basis_points(margin, revenue),
     }
 
 

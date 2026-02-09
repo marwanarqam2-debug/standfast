@@ -27,13 +27,12 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
-from fractions import Fraction
 
 from standfast.contract_reports import commitment_report, rebate_preview
 from standfast.contracts import contract_row, derived_status
 from standfast.errors import ValidationError
 from standfast.hire_profitability import ELEMENTS, profitability_row
-from standfast.money import round_half_up
+from standfast.money import basis_points
 from standfast.store import Database, Row, fetch_all, fetch_required
 from standfast.validate import require_choice, require_date_range
 
@@ -135,7 +134,7 @@ def contract_profitability(
         "rebate_preview_cents": int(preview["rebate_cents"]),
         "total_cost_cents": total_cost,
         "margin_cents": margin,
-        "margin_bp": (round_half_up(Fraction(margin * 10_000, revenue)) if revenue else None),
+        "margin_bp": basis_points(margin, revenue),
         "allocation": ALLOCATION,
         "hires": rows,
     }
@@ -281,11 +280,7 @@ def contract_cohorts(db: Database, *, cohort: str = "status", as_of: date) -> Ro
     cohorts = sorted(groups.values(), key=lambda row: (int(row["margin_cents"]), row["cohort"]))
     for group in cohorts:
         revenue = int(group["revenue_cents"])
-        group["margin_bp"] = (
-            round_half_up(Fraction(int(group["margin_cents"]) * 10_000, revenue))
-            if revenue
-            else None
-        )
+        group["margin_bp"] = basis_points(int(group["margin_cents"]), revenue)
     return {
         "cohort_by": clean,
         "as_of": as_of.isoformat(),
