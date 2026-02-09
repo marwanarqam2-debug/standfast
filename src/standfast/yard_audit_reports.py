@@ -8,12 +8,13 @@ later. Averages are over scored audits only; an unscored audit
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 from fractions import Fraction
 
 from standfast.money import basis_points, round_half_up
-from standfast.store import Database, Row, fetch_all, status_counts
-from standfast.yard_audits import AUDIT_STATUSES, open_actions
+from standfast.store import Database, Row, fetch_all, fetch_one, status_counts
+from standfast.yard_audits import AUDIT_STATUSES, ITEM_SELECT
 
 
 def audit_trend(db: Database, *, yard_id: int | None = None) -> Row:
@@ -102,3 +103,29 @@ def audit_summary(db: Database, *, as_of: date | None = None) -> Row:
         "open_action_count": len(actions),
         "overdue_action_count": sum(1 for row in actions if row["overdue"]),
     }
+
+
+def open_actions(db: Database, *, as_of: date | None = None) -> list[Row]:
+    """Unverified actions oldest due first, with overdue flagged."""
+    effective = as_of or date.today()
+    with db.read() as conn:
+        rows = fetch_all(
+            conn,
+            ITEM_SELECT + " WHERE i.action_status IN ('open', 'completed')"
+            " ORDER BY i.action_due_on, i.id",
+        )
+    for row in rows:
+        due = date.fromisoformat(str(row["action_due_on"]))
+        row["days_overdue"] = max(0, (effective - due).days)
+        row["overdue"] = due < effective
+    return rows
+
+
+def overdue_action_count(conn: sqlite3.Connection, *, as_of: date) -> int:
+    row = fetch_one(
+        conn,
+        "SELECT COUNT(*) AS n FROM yard_audit_items"
+        " WHERE action_status IN ('open', 'completed') AND action_due_on < ?",
+        (as_of.isoformat(),),
+    )
+    return int(row["n"]) if row else 0

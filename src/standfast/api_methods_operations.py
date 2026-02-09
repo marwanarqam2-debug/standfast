@@ -195,6 +195,7 @@ from standfast.weather import get_weather, list_weather, record_weather, weather
 from standfast.weather_reports import job_weather_risk, postponement_suggestion, weather_coverage
 from standfast.yard_audit_reports import audit_summary as yard_audit_summary
 from standfast.yard_audit_reports import audit_trend as yard_audit_trend
+from standfast.yard_audit_reports import open_actions as yard_open_actions
 from standfast.yard_audits import add_item as yard_add_item
 from standfast.yard_audits import answer_item as yard_answer_item
 from standfast.yard_audits import cancel_audit as yard_cancel_audit
@@ -202,7 +203,6 @@ from standfast.yard_audits import complete_action as yard_complete_action
 from standfast.yard_audits import complete_audit as yard_complete_audit
 from standfast.yard_audits import get_audit as yard_get_audit
 from standfast.yard_audits import list_audits as yard_list_audits
-from standfast.yard_audits import open_actions as yard_open_actions
 from standfast.yard_audits import schedule_audit as yard_schedule_audit
 from standfast.yard_audits import start_audit as yard_start_audit
 from standfast.yard_audits import verify_action as yard_verify_action

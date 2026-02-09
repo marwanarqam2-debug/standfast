@@ -17,7 +17,7 @@ from standfast.cli_args import (
 )
 from standfast.store import Database
 from standfast.validate import parse_date
-from standfast.yard_audit_reports import audit_summary, audit_trend
+from standfast.yard_audit_reports import audit_summary, audit_trend, open_actions
 from standfast.yard_audits import (
     AUDIT_STATUSES,
     OUTCOMES,
@@ -29,7 +29,6 @@ from standfast.yard_audits import (
     complete_audit,
     get_audit,
     list_audits,
-    open_actions,
     schedule_audit,
     start_audit,
     verify_action,

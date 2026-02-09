@@ -8,7 +8,7 @@ import pytest
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database
-from standfast.yard_audit_reports import audit_summary, audit_trend
+from standfast.yard_audit_reports import audit_summary, audit_trend, open_actions
 from standfast.yard_audits import (
     STANDARD_CHECKLIST,
     add_item,
@@ -17,7 +17,6 @@ from standfast.yard_audits import (
     complete_action,
     complete_audit,
     get_audit,
-    open_actions,
     schedule_audit,
     start_audit,
     verify_action,

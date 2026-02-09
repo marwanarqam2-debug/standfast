@@ -22,7 +22,7 @@ from datetime import date
 from standfast.errors import StateError, ValidationError
 from standfast.money import basis_points
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, require_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -70,7 +70,7 @@ _AUDIT_SELECT = (
     "   AND i.action_status IN ('open', 'completed')) AS open_action_count"
     " FROM yard_audits a JOIN yards y ON y.id = a.yard_id"
 )
-_ITEM_SELECT = (
+ITEM_SELECT = (
     "SELECT i.*, a.reference AS audit_reference, a.auditor AS auditor,"
     " y.name AS yard_name"
     " FROM yard_audit_items i JOIN yard_audits a ON a.id = i.audit_id"
@@ -91,7 +91,7 @@ def audit_row(conn: sqlite3.Connection, audit_id: int) -> Row:
 def item_row(conn: sqlite3.Connection, item_id: int) -> Row:
     return require_row(
         conn,
-        _ITEM_SELECT + " WHERE i.id = ?",
+        ITEM_SELECT + " WHERE i.id = ?",
         (item_id,),
         f"yard audit item {item_id} does not exist",
         code="yard_audit_item_not_found",
@@ -161,7 +161,7 @@ def get_audit(db: Database, audit_id: int) -> Row:
     with db.read() as conn:
         row = audit_row(conn, audit_id)
         row["items"] = fetch_all(
-            conn, _ITEM_SELECT + " WHERE i.audit_id = ? ORDER BY i.id", (audit_id,)
+            conn, ITEM_SELECT + " WHERE i.audit_id = ? ORDER BY i.id", (audit_id,)
         )
         row["live_score_bp"] = score_bp(row["items"])
         return row
@@ -481,29 +481,3 @@ def cancel_audit(db: Database, *, actor: str, audit_id: int, reason: str) -> Row
             {"reference": audit["reference"], "reason": clean_reason},
         )
         return audit_row(conn, audit_id)
-
-
-def open_actions(db: Database, *, as_of: date | None = None) -> list[Row]:
-    """Unverified actions oldest due first, with overdue flagged."""
-    effective = as_of or date.today()
-    with db.read() as conn:
-        rows = fetch_all(
-            conn,
-            _ITEM_SELECT + " WHERE i.action_status IN ('open', 'completed')"
-            " ORDER BY i.action_due_on, i.id",
-        )
-    for row in rows:
-        due = date.fromisoformat(str(row["action_due_on"]))
-        row["days_overdue"] = max(0, (effective - due).days)
-        row["overdue"] = due < effective
-    return rows
-
-
-def overdue_action_count(conn: sqlite3.Connection, *, as_of: date) -> int:
-    row = fetch_one(
-        conn,
-        "SELECT COUNT(*) AS n FROM yard_audit_items"
-        " WHERE action_status IN ('open', 'completed') AND action_due_on < ?",
-        (as_of.isoformat(),),
-    )
-    return int(row["n"]) if row else 0

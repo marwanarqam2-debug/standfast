@@ -18,7 +18,7 @@ from standfast.quality_audit_findings import overdue_actions
 from standfast.store import Database, Row, fetch_all
 from standfast.subcontractor_capacity import capacity_calendar
 from standfast.weather_reports import job_weather_risk
-from standfast.yard_audits import open_actions
+from standfast.yard_audit_reports import open_actions
 
 STALE_CHECKLIST_DAYS = 7
 
