@@ -23,6 +23,23 @@ from standfast.validate import require_actor, require_text
 DESIGN_STATUSES = ("draft", "final", "superseded")
 
 
+def parse_spec_json(raw: str) -> dict[str, Any]:
+    """A design spec (or template overrides) as a JSON object.
+
+    One parser for save, revise and template instantiation: junk
+    and non-objects refuse with the same code everywhere.
+    """
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(
+            f"--spec-json is not valid JSON: {exc}", code="spec_json_invalid"
+        ) from None
+    if not isinstance(parsed, dict):
+        raise ValidationError("--spec-json must be a JSON object", code="spec_json_invalid")
+    return parsed
+
+
 def _present(row: Row) -> Row:
     presented = dict(row)
     presented["spec"] = json.loads(str(row["spec_json"]))

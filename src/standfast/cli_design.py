@@ -9,7 +9,6 @@ actor like every other write. The disclaimer rides in every result.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from standfast.cli_args import CommandSpec, Handler, bind, cli_module, id_arg, int_arg, text_arg
@@ -21,10 +20,10 @@ from standfast.designs import (
     finalise_design,
     get_design,
     list_designs,
+    parse_spec_json,
     revise_design,
     save_design,
 )
-from standfast.errors import ValidationError
 from standfast.takeoff import takeoff
 
 #: kind -> (subcommand, [(flag, dest, required, type, default, choices)])
@@ -139,18 +138,6 @@ def _spec_from_args(kind: str, args: Any) -> dict[str, Any]:
     }
 
 
-def _spec_json(raw: str) -> dict[str, Any]:
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValidationError(
-            f"--spec-json is not valid JSON: {exc}", code="spec_json_invalid"
-        ) from None
-    if not isinstance(parsed, dict):
-        raise ValidationError("--spec-json must be a JSON object", code="spec_json_invalid")
-    return parsed
-
-
 def _kind_commands() -> tuple[CommandSpec, ...]:
     commands: list[CommandSpec] = [("kinds", "list design kinds and their spec fields", ())]
     for kind, (subcommand, flags) in _KIND_FLAGS.items():
@@ -230,12 +217,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     **{("design", sub): _takeoff(sub) for sub in _SUBCOMMAND_KIND},
     ("design", "kinds"): bind(design_kinds, pass_db=False),
     ("design", "save"): bind(
-        save_design, rename={"spec": "spec_json"}, transforms={"spec": _spec_json}
+        save_design, rename={"spec": "spec_json"}, transforms={"spec": parse_spec_json}
     ),
     ("design", "list"): bind(list_designs),
     ("design", "show"): bind(get_design),
     ("design", "revise"): bind(
-        revise_design, rename={"spec": "spec_json"}, transforms={"spec": _spec_json}
+        revise_design, rename={"spec": "spec_json"}, transforms={"spec": parse_spec_json}
     ),
     ("design", "finalise"): bind(finalise_design),
     ("design", "compare"): bind(compare_designs),
