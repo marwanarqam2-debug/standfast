@@ -97,3 +97,26 @@ def age_bucket(days: int, edges: tuple[tuple[str, int | None], ...]) -> str:
         if max_days is None or days <= max_days:
             return label
     raise AssertionError(f"age_bucket edges lack a catch-all: {edges!r}")
+
+
+def window_state(
+    as_of: date,
+    valid_from: date | None,
+    valid_to: date | None,
+    *,
+    before: str = "pending",
+    inside: str = "active",
+    after: str = "expired",
+) -> str:
+    """Where ``as_of`` sits in an inclusive validity window.
+
+    Both ends are inclusive -- cover valid to 31 December covers
+    that day -- and either end may be open (``None``). Every
+    derived expiry state used to spell this comparison its own
+    way; the labels stay with the caller, the boundary rule here.
+    """
+    if valid_from is not None and as_of < valid_from:
+        return before
+    if valid_to is not None and as_of > valid_to:
+        return after
+    return inside

@@ -29,7 +29,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.certification_types import certification_type_by_code
-from standfast.dates import add_months
+from standfast.dates import add_months, window_state
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import optional_text, require_actor, require_text
@@ -57,16 +57,21 @@ def expiry_for(issued_on: date, validity_months: int | None) -> date | None:
 def derived_status(row: Row, *, as_of: date) -> str:
     if row["revoked_on"] is not None:
         return "revoked"
-    if date.fromisoformat(str(row["issued_on"])) > as_of:
-        return "not_yet_valid"
-    if row["expires_on"] is None:
-        return "valid"
-    expires = date.fromisoformat(str(row["expires_on"]))
-    if expires < as_of:
-        return "expired"
-    if expires <= as_of + timedelta(days=EXPIRING_WITHIN_DAYS):
+    expires = date.fromisoformat(str(row["expires_on"])) if row["expires_on"] is not None else None
+    state = window_state(
+        as_of,
+        date.fromisoformat(str(row["issued_on"])),
+        expires,
+        before="not_yet_valid",
+        inside="valid",
+    )
+    if (
+        state == "valid"
+        and expires is not None
+        and expires <= as_of + timedelta(days=EXPIRING_WITHIN_DAYS)
+    ):
         return "expiring"
-    return "valid"
+    return state
 
 
 def member_row(conn: sqlite3.Connection, member_id: int) -> Row:
