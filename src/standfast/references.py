@@ -50,6 +50,7 @@ _TABLES = frozenset(
         "optimisation_runs",
         "pay_runs",
         "permits",
+        "portal_access_grants",
         "portal_packs",
         "hire_waivers",
         "programmes",
