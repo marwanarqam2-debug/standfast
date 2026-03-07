@@ -20,8 +20,9 @@ from datetime import date, timedelta
 
 from standfast.dates import add_months
 from standfast.documents.portal import portal_pack_document
-from standfast.errors import ConflictError, ValidationError
+from standfast.errors import ConflictError
 from standfast.money import format_money
+from standfast.portal_sections import PACK_SECTIONS, parse_sections
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
 from standfast.validate import (
@@ -32,26 +33,11 @@ from standfast.validate import (
     require_text,
 )
 
-PACK_SECTIONS = ("hires", "invoices", "inspections", "requests", "balance", "contracts")
 CADENCES = ("weekly", "monthly", "quarterly")
 PACK_STATUSES = ("active", "paused", "archived")
 _CADENCE_MONTHS = {"monthly": 1, "quarterly": 3}
 
-
-def parse_sections(text: str) -> list[str]:
-    """Comma-separated section names, closed list, order preserved."""
-    names = [part.strip().lower() for part in text.split(",") if part.strip()]
-    if not names:
-        raise ValidationError("a pack needs at least one section", code="portal_sections_empty")
-    unknown = [name for name in names if name not in PACK_SECTIONS]
-    if unknown:
-        raise ValidationError(
-            f"unknown pack section(s) {', '.join(unknown)}; choose from {', '.join(PACK_SECTIONS)}",
-            code="portal_section_unknown",
-        )
-    if len(set(names)) != len(names):
-        raise ValidationError("pack sections must not repeat", code="portal_section_duplicate")
-    return names
+__all__ = ["CADENCES", "PACK_SECTIONS", "PACK_STATUSES", "parse_sections"]
 
 
 def next_due(cadence: str, due_on: date) -> date:

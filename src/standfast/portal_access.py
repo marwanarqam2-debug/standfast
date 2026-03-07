@@ -17,7 +17,7 @@ from datetime import date
 
 from standfast.dates import window_state
 from standfast.errors import ConflictError, ValidationError
-from standfast.portal_packs import PACK_SECTIONS, parse_sections
+from standfast.portal_sections import PACK_SECTIONS, parse_sections
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
 from standfast.validate import (
