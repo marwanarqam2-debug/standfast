@@ -53,7 +53,7 @@ def _decorate(row: Row, as_of: date) -> Row:
     return row
 
 
-def _grant_row(conn: sqlite3.Connection, grant_id: int) -> Row:
+def grant_row(conn: sqlite3.Connection, grant_id: int) -> Row:
     return require_row(
         conn,
         "SELECT g.*, c.name AS customer_name FROM portal_access_grants g"
@@ -130,7 +130,7 @@ def create_grant(
             grant_id,
             {"customer_id": customer_id, "sections": clean_sections},
         )
-        return _decorate(_grant_row(conn, grant_id), valid_from)
+        return _decorate(grant_row(conn, grant_id), valid_from)
 
 
 def list_grants(
@@ -158,7 +158,7 @@ def list_grants(
 
 def get_grant(db: Database, grant_id: int, *, as_of: date) -> Row:
     with db.read() as conn:
-        grant = _decorate(_grant_row(conn, grant_id), as_of)
+        grant = _decorate(grant_row(conn, grant_id), as_of)
         grant["access_log"] = fetch_all(
             conn,
             "SELECT * FROM portal_access_log WHERE grant_id = ? ORDER BY recorded_on DESC, id DESC",
@@ -171,7 +171,7 @@ def revoke_grant(db: Database, *, actor: str, grant_id: int, reason: str, revoke
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="revoke reason")
     with db.transaction() as conn:
-        grant = _grant_row(conn, grant_id)
+        grant = grant_row(conn, grant_id)
         require_status(
             grant,
             ("active",),
@@ -191,7 +191,7 @@ def revoke_grant(db: Database, *, actor: str, grant_id: int, reason: str, revoke
             grant_id,
             {"reason": clean_reason},
         )
-        return _decorate(_grant_row(conn, grant_id), revoked_on)
+        return _decorate(grant_row(conn, grant_id), revoked_on)
 
 
 def permitted_sections(grant: Row, requested: list[str]) -> list[str]:
@@ -268,7 +268,7 @@ def check_access(
     actor = require_actor(actor)
     requested = parse_sections(sections)
     with db.transaction() as conn:
-        grant = _grant_row(conn, grant_id)
+        grant = grant_row(conn, grant_id)
         reason = denial_reason(
             grant,
             as_of=as_of,
@@ -317,6 +317,7 @@ __all__ = [
     "create_grant",
     "denial_reason",
     "get_grant",
+    "grant_row",
     "grant_state",
     "list_grants",
     "permitted_sections",
