@@ -67,9 +67,10 @@ from standfast.schema_v60 import MIGRATION_60
 from standfast.schema_v61 import MIGRATION_61
 from standfast.schema_v62 import MIGRATION_62
 from standfast.schema_v63 import MIGRATION_63
+from standfast.schema_v64 import MIGRATION_64
 
 # Append-only. Never edit a shipped migration; add the next number.
-# Migrations 1-6 live in schema_early, 7-63 in schema_v7..schema_v63,
+# Migrations 1-6 live in schema_early, 7-64 in schema_v7..schema_v64,
 # so this file stays the readable index.
 MIGRATIONS: tuple[tuple[int, str], ...] = (
     *EARLY_MIGRATIONS,
@@ -130,4 +131,5 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     (61, MIGRATION_61),
     (62, MIGRATION_62),
     (63, MIGRATION_63),
+    (64, MIGRATION_64),
 )
