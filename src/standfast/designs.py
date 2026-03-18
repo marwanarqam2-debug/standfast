@@ -40,7 +40,7 @@ def parse_spec_json(raw: str) -> dict[str, Any]:
     return parsed
 
 
-def _present(row: Row) -> Row:
+def present_design(row: Row) -> Row:
     presented = dict(row)
     presented["spec"] = json.loads(str(row["spec_json"]))
     presented["result"] = json.loads(str(row["result_json"]))
@@ -49,7 +49,7 @@ def _present(row: Row) -> Row:
     return presented
 
 
-def _get_row(conn: sqlite3.Connection, design_id: int) -> Row:
+def design_row(conn: sqlite3.Connection, design_id: int) -> Row:
     return require_row(
         conn,
         "SELECT * FROM designs WHERE id = ?",
@@ -76,7 +76,7 @@ def _check_links(conn: sqlite3.Connection, *, customer_id: int | None, site_id: 
             )
 
 
-def _insert(
+def insert_design(
     db: Database,
     conn: sqlite3.Connection,
     *,
@@ -119,7 +119,7 @@ def _insert(
         design_id,
         {"kind": result.kind, "revision": revision, "name": name},
     )
-    return _present(_get_row(conn, design_id))
+    return present_design(design_row(conn, design_id))
 
 
 def save_design(
@@ -138,7 +138,7 @@ def save_design(
     clean_name = require_text(name, field="design name")
     with db.transaction() as conn:
         _check_links(conn, customer_id=customer_id, site_id=site_id)
-        return _insert(
+        return insert_design(
             db,
             conn,
             actor=actor,
@@ -155,7 +155,7 @@ def save_design(
 
 def get_design(db: Database, design_id: int) -> Row:
     with db.read() as conn:
-        return _present(_get_row(conn, design_id))
+        return present_design(design_row(conn, design_id))
 
 
 def list_designs(
@@ -178,7 +178,7 @@ def list_designs(
         filters={"status = ?": status, "kind = ?": kind, "customer_id = ?": customer_id},
         suffix=" ORDER BY id",
     )
-    return [_present(row) for row in rows]
+    return [present_design(row) for row in rows]
 
 
 def revise_design(
@@ -197,13 +197,13 @@ def revise_design(
     """
     actor = require_actor(actor)
     with db.transaction() as conn:
-        current = _get_row(conn, design_id)
+        current = design_row(conn, design_id)
         if current["status"] != "draft":
             raise ValidationError(
                 f"design {design_id} is {current['status']}; only a draft can be revised",
                 code="design_not_draft",
             )
-        revised = _insert(
+        revised = insert_design(
             db,
             conn,
             actor=actor,
@@ -232,7 +232,7 @@ def finalise_design(db: Database, *, actor: str, design_id: int) -> Row:
     """Lock a draft design as final; final designs are not revised."""
     actor = require_actor(actor)
     with db.transaction() as conn:
-        current = _get_row(conn, design_id)
+        current = design_row(conn, design_id)
         if current["status"] != "draft":
             raise ValidationError(
                 f"design {design_id} is {current['status']}; only a draft can be finalised",
@@ -245,14 +245,14 @@ def finalise_design(db: Database, *, actor: str, design_id: int) -> Row:
         db.audit(
             conn, actor, "design.finalise", "design", design_id, {"reference": current["reference"]}
         )
-        return _present(_get_row(conn, design_id))
+        return present_design(design_row(conn, design_id))
 
 
 def compare_designs(db: Database, left_id: int, right_id: int) -> Row:
     """Diff two saved designs item by item and total by total."""
     with db.read() as conn:
-        left = _present(_get_row(conn, left_id))
-        right = _present(_get_row(conn, right_id))
+        left = present_design(design_row(conn, left_id))
+        right = present_design(design_row(conn, right_id))
     left_items = {item["key"]: item for item in left["result"]["items"]}
     right_items = {item["key"]: item for item in right["result"]["items"]}
     items = []
@@ -307,7 +307,7 @@ def compare_designs(db: Database, left_id: int, right_id: int) -> Row:
 def design_traceability(db: Database, design_id: int) -> Row:
     """The chain from a design to the quotes and hires raised from it."""
     with db.read() as conn:
-        design = _present(_get_row(conn, design_id))
+        design = present_design(design_row(conn, design_id))
         quotes = fetch_all(
             conn,
             "SELECT id, reference, status, customer_id, converted_hire_id"
