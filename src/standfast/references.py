@@ -33,6 +33,7 @@ _TABLES = frozenset(
         "data_quality_runs",
         "deliveries",
         "erection_plans",
+        "design_templates",
         "designs",
         "goods_receipts",
         "hires",
