@@ -59,7 +59,9 @@ def design_row(conn: sqlite3.Connection, design_id: int) -> Row:
     )
 
 
-def _check_links(conn: sqlite3.Connection, *, customer_id: int | None, site_id: int | None) -> None:
+def check_design_links(
+    conn: sqlite3.Connection, *, customer_id: int | None, site_id: int | None
+) -> None:
     if (
         customer_id is not None
         and fetch_one(conn, "SELECT id FROM customers WHERE id = ?", (customer_id,)) is None
@@ -137,7 +139,7 @@ def save_design(
     actor = require_actor(actor)
     clean_name = require_text(name, field="design name")
     with db.transaction() as conn:
-        _check_links(conn, customer_id=customer_id, site_id=site_id)
+        check_design_links(conn, customer_id=customer_id, site_id=site_id)
         return insert_design(
             db,
             conn,
