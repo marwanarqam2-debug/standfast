@@ -13,10 +13,11 @@ that is rolled back, so what it reports is what would happen.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from standfast.csv_table import parse_csv_table
 from standfast.dates import parse_datetime
-from standfast.errors import StandfastError, ValidationError
+from standfast.errors import NotFoundError, StandfastError, ValidationError
 from standfast.store import Database, Row
 from standfast.telematics import insert_ping, parse_latitude, parse_longitude, parse_speed
 from standfast.validate import require_actor
@@ -147,4 +148,22 @@ def import_pings_csv(db: Database, *, actor: str, content: str, dry_run: bool = 
     except _DryRunRollback:
         pass
     report["exit_code"] = 1 if report["failed"] else 0
+    return report
+
+
+def import_pings_file(db: Database, *, actor: str, path: str | Path, dry_run: bool = False) -> Row:
+    """Import one telematics CSV file by path."""
+    source = Path(path)
+    try:
+        content = source.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise NotFoundError(
+            f"telematics file {source} does not exist", code="telematics_file_not_found"
+        ) from None
+    except UnicodeDecodeError:
+        raise ValidationError(
+            f"telematics file {source} is not UTF-8 text", code="telematics_file_invalid"
+        ) from None
+    report = import_pings_csv(db, actor=actor, content=content, dry_run=dry_run)
+    report["source"] = str(source)
     return report
