@@ -12,9 +12,10 @@ from __future__ import annotations
 import inspect
 import types
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Union, get_args, get_origin, get_type_hints
 
+from standfast.dates import parse_datetime
 from standfast.errors import ValidationError
 from standfast.validate import parse_date
 
@@ -136,6 +137,26 @@ class Params:
             return None
         return self.require_date(name)
 
+    def require_datetime(self, name: str) -> datetime:
+        value = self.require_str(name)
+        try:
+            return parse_datetime(value, field=name)
+        except ValidationError as exc:
+            raise _invalid_params(exc.message, code=exc.code) from None
+
+    def optional_datetime(self, name: str) -> datetime | None:
+        if self._value(name) is None:
+            return None
+        return self.require_datetime(name)
+
+    def optional_dict(self, name: str) -> dict[str, Any] | None:
+        value = self._value(name)
+        if value is None:
+            return None
+        if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+            raise _invalid_params(f"param {name} must be an object")
+        return dict(value)
+
 
 def bind_method(
     fn: Callable[..., Any],
@@ -188,6 +209,12 @@ def bind_method(
                 value = raw_params.require_date(clean)
             elif kind_name == "opt_date":
                 value = raw_params.optional_date(clean)
+            elif kind_name == "req_datetime":
+                value = raw_params.require_datetime(clean)
+            elif kind_name == "opt_datetime":
+                value = raw_params.optional_datetime(clean)
+            elif kind_name == "opt_dict":
+                value = raw_params.optional_dict(clean)
             elif kind_name == "int_or":
                 value = raw_params.int_or(clean, int(rest))
             elif kind_name == "opt_int_or":
@@ -238,6 +265,12 @@ def _inferred_kind(annotation: Any, default: Any, *, name: str) -> str:
         return "opt_bool"
     if annotation is date:
         return "opt_date" if optional or has_default else "req_date"
+    if annotation is datetime:
+        return "opt_datetime" if optional or has_default else "req_datetime"
+    if annotation == dict[str, Any]:
+        if not optional and not has_default:
+            raise AssertionError(f"dict API param {name} must be optional")
+        return "opt_dict"
     raise AssertionError(f"cannot infer API param kind for {name}: {annotation!r}")
 
 
