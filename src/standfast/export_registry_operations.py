@@ -325,4 +325,22 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "action_due_on action_status action_completed_by action_completed_on "
         "action_verified_by action_verified_on notes created_by created_at"
     ),
+    "portal_access_grants": (
+        "id reference customer_id contact_name contact_email sections status "
+        "valid_from valid_to notes granted_by created_at revoked_by revoked_on "
+        "revoke_reason"
+    ),
+    "portal_access_log": (
+        "id grant_id pack_id generation_id action outcome sections detail "
+        "recorded_on recorded_by recorded_at"
+    ),
+    "vehicle_pings": (
+        "id vehicle_id recorded_at odometer_km latitude_e6 longitude_e6 "
+        "speed_kmh_x10 ignition source notes created_by created_at"
+    ),
+    "design_templates": (
+        "id reference name source_design_id kind spec_json status notes "
+        "created_by created_at archived_by archived_at"
+    ),
+    "design_template_uses": ("id template_id design_id overrides_json used_by used_at"),
 }
