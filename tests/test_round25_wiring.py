@@ -72,7 +72,7 @@ def test_export_includes_round25(db: Database, actor: str) -> None:
 def test_doctor_round25_checks(db: Database, actor: str) -> None:
     seed(db, actor)
     report = doctor_report(db)
-    assert len(report["checks"]) == 88
+    assert len(report["checks"]) == 91
     codes = {check["name"] for check in report["checks"]}
     assert {
         "optimisation_line_arithmetic",

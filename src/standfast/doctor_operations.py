@@ -454,4 +454,34 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "completed yard audits are fully answered; verification is segregated",
         "{n} yard audit record(s) incoherent with completion or segregation",
     ),
+    (
+        "portal_grant_coherence",
+        "SELECT (SELECT COUNT(*) FROM portal_access_log l"
+        "   JOIN portal_access_grants g ON g.id = l.grant_id"
+        "   JOIN portal_packs p ON p.id = l.pack_id"
+        "   WHERE p.customer_id != g.customer_id)"
+        " + (SELECT COUNT(*) FROM portal_access_grants"
+        "   WHERE valid_from > valid_to) AS n",
+        "grant-bound generations belong to the grant customer; windows are sane",
+        "{n} portal grant record(s) incoherent with pack customer or window",
+    ),
+    (
+        "telematics_coherence",
+        "SELECT COUNT(*) AS n FROM vehicle_pings p"
+        " WHERE EXISTS (SELECT 1 FROM vehicle_pings q"
+        "   WHERE q.vehicle_id = p.vehicle_id AND q.recorded_at > p.recorded_at"
+        "   AND q.odometer_km < p.odometer_km)",
+        "ping odometers never run backwards in time",
+        "{n} ping(s) followed by a lower odometer reading",
+    ),
+    (
+        "design_template_coherence",
+        "SELECT (SELECT COUNT(*) FROM design_templates t"
+        "   JOIN designs d ON d.id = t.source_design_id WHERE d.status != 'final')"
+        " + (SELECT COUNT(*) FROM design_template_uses u"
+        "   JOIN design_templates t ON t.id = u.template_id"
+        "   JOIN designs d ON d.id = u.design_id WHERE d.kind != t.kind) AS n",
+        "templates come from finalised designs; uses keep the template kind",
+        "{n} design template record(s) incoherent with source or use",
+    ),
 )
