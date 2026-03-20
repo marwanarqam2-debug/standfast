@@ -396,6 +396,40 @@ _SPECS: dict[str, SectionSpec] = {
         " (SELECT COUNT(*) FROM shift_patterns WHERE status = 'active')"
         "   AS active_patterns",
     ),
+    "portal_access": SectionSpec(
+        "portal_access_grants",
+        "SELECT (SELECT COUNT(*) FROM portal_access_grants WHERE status = 'active'"
+        "   AND valid_from <= ? AND valid_to >= ?) AS grants_in_window,"
+        " (SELECT COUNT(*) FROM portal_access_grants WHERE status = 'active'"
+        "   AND valid_to >= ? AND valid_to <= ?) AS grants_expiring_30_days,"
+        " (SELECT COUNT(*) FROM portal_access_log) AS log_entries,"
+        " (SELECT COUNT(*) FROM portal_access_log WHERE outcome = 'denied') AS denied,"
+        " (SELECT COUNT(*) FROM portal_access_log WHERE action = 'generate'"
+        "   AND outcome = 'allowed') AS generations",
+        params=lambda as_of: (
+            as_of.isoformat(),
+            as_of.isoformat(),
+            as_of.isoformat(),
+            (as_of + timedelta(days=30)).isoformat(),
+        ),
+    ),
+    "telematics": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM vehicle_pings) AS pings,"
+        " (SELECT COUNT(DISTINCT vehicle_id) FROM vehicle_pings) AS tracked_vehicles,"
+        " (SELECT COUNT(*) FROM vehicles v WHERE v.status = 'active' AND NOT EXISTS"
+        "   (SELECT 1 FROM vehicle_pings p WHERE p.vehicle_id = v.id"
+        "    AND substr(p.recorded_at, 1, 10) >= ?)) AS stale_vehicles_7_days,"
+        " (SELECT COUNT(*) FROM vehicle_pings WHERE source = 'csv') AS csv_pings",
+        params=lambda as_of: ((as_of - timedelta(days=7)).isoformat(),),
+    ),
+    "design_library": SectionSpec(
+        "design_templates",
+        "SELECT (SELECT COUNT(*) FROM design_template_uses) AS uses,"
+        " (SELECT COUNT(*) FROM design_templates t WHERE NOT EXISTS"
+        "   (SELECT 1 FROM design_template_uses u WHERE u.template_id = t.id))"
+        "   AS never_used_templates",
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -425,3 +459,6 @@ roster_section = build_section(_SPECS["roster"])
 lifecycle_section = build_section(_SPECS["lifecycle"])
 competency_section = build_section(_SPECS["competency"])
 yard_audits_section = build_section(_SPECS["yard_audits"])
+portal_access_section = build_section(_SPECS["portal_access"])
+telematics_section = build_section(_SPECS["telematics"])
+design_library_section = build_section(_SPECS["design_library"])

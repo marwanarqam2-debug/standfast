@@ -58,6 +58,7 @@ from standfast.analytics.metrics_yard import (
     checklists_section,
     competency_section,
     data_quality_section,
+    design_library_section,
     disposal_section,
     disputes_section,
     fleet_section,
@@ -66,6 +67,7 @@ from standfast.analytics.metrics_yard import (
     load_checks_section,
     onboarding_section,
     optimisation_section,
+    portal_access_section,
     portal_section,
     programmes_section,
     quality_audits_section,
@@ -74,6 +76,7 @@ from standfast.analytics.metrics_yard import (
     scaffold_tags_section,
     simulation_section,
     subcontractor_depth_section,
+    telematics_section,
     testing_section,
     training_section,
     waivers_section,
@@ -448,6 +451,9 @@ _SECTION_BUILDERS = (
     ("lifecycle", lifecycle_section),
     ("competency", competency_section),
     ("yard_audits", yard_audits_section),
+    ("portal_access", portal_access_section),
+    ("telematics", telematics_section),
+    ("design_library", design_library_section),
 )
 
 
