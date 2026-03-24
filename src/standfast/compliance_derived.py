@@ -82,6 +82,16 @@ _SOURCES: tuple[tuple[str, str, str], ...] = (
         " WHERE i.action_status = 'open'",
     ),
     (
+        "portal_grant",
+        "other",
+        "SELECT g.id AS entity_id, g.valid_to AS due_on,"
+        " 'Portal grant ' || g.reference || ' expires for '"
+        " || g.contact_name || ' (' || c.name || ')' AS title"
+        " FROM portal_access_grants g"
+        " JOIN customers c ON c.id = g.customer_id"
+        " WHERE g.status = 'active'",
+    ),
+    (
         "inspection",
         "inspection",
         "SELECT i.id AS entity_id, i.next_due_date AS due_on,"
