@@ -14,6 +14,7 @@ from standfast.documents.core import new_document, table_section
 from standfast.errors import NotFoundError
 from standfast.lifecycle import component_lifecycle
 from standfast.money import format_money
+from standfast.portal_access import get_grant
 from standfast.roster import get_period
 from standfast.store import Database, Row, fetch_one
 from standfast.yard_audits import get_audit
@@ -381,5 +382,51 @@ def yard_audit_document(db: Database, audit_id: int, *, issued_on: date | None =
             "Score is pass over pass plus fail in basis points; not-"
             "applicable items leave the denominator. Action verification"
             " is segregated from both completer and auditor."
+        ],
+    )
+
+
+def portal_grant_document(db: Database, grant_id: int, *, issued_on: date | None = None) -> Row:
+    """One portal access grant: contact, sections, window, access log."""
+    as_of = issued_on or date.today()
+    grant = get_grant(db, grant_id, as_of=as_of)
+    log_rows = [
+        [
+            str(entry["recorded_on"]),
+            str(entry["action"]),
+            str(entry["outcome"]),
+            str(entry["sections"]),
+            str(entry["detail"]),
+        ]
+        for entry in grant["access_log"]
+    ]
+    return new_document(
+        db,
+        kind="portal_grant",
+        title=f"Portal access grant {grant['reference']}: {grant['contact_name']}",
+        reference=str(grant["reference"]),
+        party_name=str(grant["customer_name"]),
+        issued_on=issued_on,
+        meta=[
+            ("Grant", str(grant["reference"])),
+            ("Customer", str(grant["customer_name"])),
+            ("Contact", f"{grant['contact_name']} <{grant['contact_email']}>"),
+            ("Sections", str(grant["sections"])),
+            ("Valid from", str(grant["valid_from"])),
+            ("Valid to", str(grant["valid_to"])),
+            ("State", str(grant["state"])),
+            ("Granted by", str(grant["granted_by"])),
+        ],
+        sections=[
+            table_section(
+                "Access log",
+                ["Recorded", "Action", "Outcome", "Sections", "Detail"],
+                log_rows,
+            )
+        ],
+        notes=[
+            "Access is record-only: this letter states what the contact"
+            " may see in generated packs; nothing is sent or served."
+            " Expired and revoked grants permit nothing."
         ],
     )

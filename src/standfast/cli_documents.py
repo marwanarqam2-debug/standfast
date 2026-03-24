@@ -34,6 +34,7 @@ from standfast.documents.governance import (
     contract_profitability_document,
     data_quality_document,
     lifecycle_document,
+    portal_grant_document,
     roster_document,
     yard_audit_document,
 )
@@ -225,6 +226,13 @@ _BUILDERS = (
         yard_audit_document,
         "issued_on",
         "yard safety audit with checklist and actions",
+    ),
+    (
+        "portal-grant",
+        "grant_id",
+        portal_grant_document,
+        "issued_on",
+        "portal access grant letter with access log",
     ),
     (
         "handover-pack",
