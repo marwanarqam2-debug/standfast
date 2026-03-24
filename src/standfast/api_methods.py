@@ -9,6 +9,7 @@ with real logic belongs in the service, not here. Split from
 from __future__ import annotations
 
 from standfast.analytics.metrics import collect_metrics
+from standfast.api_methods_access import ACCESS_METHODS
 from standfast.api_methods_commercial import COMMERCIAL_METHODS
 from standfast.api_methods_operations import OPERATIONS_METHODS
 from standfast.api_params import MethodTable, bind_service
@@ -93,4 +94,5 @@ METHODS: MethodTable = {
     "training.matrix": m(training_matrix, "member x required-card training matrix"),
     **OPERATIONS_METHODS,
     **COMMERCIAL_METHODS,
+    **ACCESS_METHODS,
 }
