@@ -83,7 +83,7 @@ _SOURCES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "portal_grant",
-        "other",
+        "policy_review",
         "SELECT g.id AS entity_id, g.valid_to AS due_on,"
         " 'Portal grant ' || g.reference || ' expires for '"
         " || g.contact_name || ' (' || c.name || ')' AS title"
