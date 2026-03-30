@@ -81,6 +81,130 @@ _AS_OF = ("--as-of", {"help": "ISO date, default today"})
 _CHANNEL = ("--channel", {"choices": ["email", "sms", "letter"]})
 _NOTIFICATION_ID = id_arg("notification_id")
 
+# Every reminder generator shares one shape: an --as-of date in, an
+# idempotent queue run out. One table drives both the command specs
+# and the handlers, so a new reminder is one row, not two parallel
+# entries that can drift apart.
+_REMINDERS: tuple[tuple[str, str, Any], ...] = (
+    ("dunning", "queue 7/14/30-day overdue reminders (idempotent)", run_dunning),
+    (
+        "contract-reminders",
+        "queue 90/30/7-day contract expiry reminders (idempotent)",
+        run_contract_reminders,
+    ),
+    (
+        "ops-reminders",
+        "queue stale timesheet/transfer, subcontractor insurance and cross-hire reminders",
+        run_ops_reminders,
+    ),
+    (
+        "credit-reminders",
+        "queue credit-watchlist and missing-tag reminders (idempotent)",
+        run_credit_reminders,
+    ),
+    ("hp-reminders", "queue hire-purchase arrears reminders (idempotent)", run_hp_reminders),
+    ("portal-reminders", "queue due portal-pack reminders (idempotent)", run_portal_reminders),
+    (
+        "checklist-reminders",
+        "queue stale-checklist reminders (idempotent)",
+        run_checklist_reminders,
+    ),
+    ("tag-reminders", "queue red scaffold-tag reminders (idempotent)", run_tag_reminders),
+    (
+        "capacity-reminders",
+        "queue capacity-overflow reminders (idempotent)",
+        run_capacity_reminders,
+    ),
+    ("dispute-reminders", "queue dispute-ageing reminders (idempotent)", run_dispute_reminders),
+    ("weather-reminders", "queue weather-risk job reminders (idempotent)", run_weather_reminders),
+    (
+        "overcommit-reminders",
+        "queue subcontractor overcommitment reminders (idempotent)",
+        run_capacity_overcommit_reminders,
+    ),
+    (
+        "disposal-reminders",
+        "queue disposal-lot closing reminders (idempotent)",
+        run_disposal_reminders,
+    ),
+    (
+        "corrective-action-reminders",
+        "queue overdue corrective-action reminders (idempotent)",
+        run_corrective_action_reminders,
+    ),
+    (
+        "onboarding-reminders",
+        "queue stale onboarding-case reminders (idempotent)",
+        run_onboarding_reminders,
+    ),
+    (
+        "programme-reminders",
+        "queue late programme-phase reminders (idempotent)",
+        run_programme_reminders,
+    ),
+    ("waiver-reminders", "queue exhausted-waiver reminders (idempotent)", run_waiver_reminders),
+    (
+        "load-check-reminders",
+        "queue failed load-check reminders (idempotent)",
+        run_load_check_reminders,
+    ),
+    (
+        "investigation-reminders",
+        "queue overdue investigation/recommendation reminders (idempotent)",
+        run_investigation_reminders,
+    ),
+    (
+        "approval-reminders",
+        "queue expiring approval-chain reminders (idempotent)",
+        run_approval_reminders,
+    ),
+    (
+        "data-quality-reminders",
+        "queue latest data-quality run reminders (idempotent)",
+        run_data_quality_reminders,
+    ),
+    (
+        "lifecycle-reminders",
+        "queue replacement-due lifecycle reminders (idempotent)",
+        run_lifecycle_reminders,
+    ),
+    (
+        "competency-reminders",
+        "queue competency-expiry reminders (idempotent)",
+        run_competency_reminders,
+    ),
+    (
+        "yard-audit-reminders",
+        "queue overdue yard-audit action reminders (idempotent)",
+        run_yard_audit_reminders,
+    ),
+    (
+        "portal-grant-reminders",
+        "queue expiring portal-grant reminders (idempotent)",
+        run_portal_grant_reminders,
+    ),
+    (
+        "telematics-reminders",
+        "queue stale-telematics reminders (idempotent)",
+        run_telematics_reminders,
+    ),
+    (
+        "audit-reminders",
+        "queue segregation-finding and dormant-actor reminders (idempotent)",
+        run_audit_reminders,
+    ),
+    (
+        "policy-reminders",
+        "queue 90/30/7-day policy expiry reminders (idempotent)",
+        run_policy_reminders,
+    ),
+    (
+        "tender-reminders",
+        "queue 14/7/1-day tender deadline reminders (idempotent)",
+        run_tender_reminders,
+    ),
+)
+
 _COMMANDS: tuple[CommandSpec, ...] = (
     ("install-defaults", "install standard templates (idempotent)", ()),
     ("templates", "list templates", (("--status", {"choices": ["active", "retired"]}),)),
@@ -131,88 +255,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         ),
     ),
     ("invoice-issued", "queue the issued-invoice message", (id_arg("invoice_id"),)),
-    ("dunning", "queue 7/14/30-day overdue reminders (idempotent)", (_AS_OF,)),
     (
         "due-reminders",
         "queue inspection/quote/delivery reminders",
         (_AS_OF, int_arg("--within-days", default=7)),
     ),
-    ("contract-reminders", "queue 90/30/7-day contract expiry reminders (idempotent)", (_AS_OF,)),
-    (
-        "ops-reminders",
-        "queue stale timesheet/transfer, subcontractor insurance and cross-hire reminders",
-        (_AS_OF,),
-    ),
-    (
-        "credit-reminders",
-        "queue credit-watchlist and missing-tag reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    ("hp-reminders", "queue hire-purchase arrears reminders (idempotent)", (_AS_OF,)),
-    ("portal-reminders", "queue due portal-pack reminders (idempotent)", (_AS_OF,)),
-    ("checklist-reminders", "queue stale-checklist reminders (idempotent)", (_AS_OF,)),
-    ("tag-reminders", "queue red scaffold-tag reminders (idempotent)", (_AS_OF,)),
-    ("capacity-reminders", "queue capacity-overflow reminders (idempotent)", (_AS_OF,)),
-    ("dispute-reminders", "queue dispute-ageing reminders (idempotent)", (_AS_OF,)),
-    ("weather-reminders", "queue weather-risk job reminders (idempotent)", (_AS_OF,)),
-    (
-        "overcommit-reminders",
-        "queue subcontractor overcommitment reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    ("disposal-reminders", "queue disposal-lot closing reminders (idempotent)", (_AS_OF,)),
-    (
-        "corrective-action-reminders",
-        "queue overdue corrective-action reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    ("onboarding-reminders", "queue stale onboarding-case reminders (idempotent)", (_AS_OF,)),
-    ("programme-reminders", "queue late programme-phase reminders (idempotent)", (_AS_OF,)),
-    ("waiver-reminders", "queue exhausted-waiver reminders (idempotent)", (_AS_OF,)),
-    ("load-check-reminders", "queue failed load-check reminders (idempotent)", (_AS_OF,)),
-    (
-        "investigation-reminders",
-        "queue overdue investigation/recommendation reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    ("approval-reminders", "queue expiring approval-chain reminders (idempotent)", (_AS_OF,)),
-    (
-        "data-quality-reminders",
-        "queue latest data-quality run reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    (
-        "lifecycle-reminders",
-        "queue replacement-due lifecycle reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    (
-        "competency-reminders",
-        "queue competency-expiry reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    (
-        "yard-audit-reminders",
-        "queue overdue yard-audit action reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    (
-        "portal-grant-reminders",
-        "queue expiring portal-grant reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    (
-        "telematics-reminders",
-        "queue stale-telematics reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    (
-        "audit-reminders",
-        "queue segregation-finding and dormant-actor reminders (idempotent)",
-        (_AS_OF,),
-    ),
-    ("policy-reminders", "queue 90/30/7-day policy expiry reminders (idempotent)", (_AS_OF,)),
-    ("tender-reminders", "queue 14/7/1-day tender deadline reminders (idempotent)", (_AS_OF,)),
+    *((name, help_text, (_AS_OF,)) for name, help_text, _run in _REMINDERS),
     (
         "preferences",
         "customer contact preferences",
@@ -264,42 +312,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "cancel"): bind(cancel_notification),
     ("notify", "queue"): _queue,
     ("notify", "invoice-issued"): bind(queue_invoice_issued),
-    ("notify", "dunning"): bind(run_dunning, today_dates=("as_of",)),
-    ("notify", "contract-reminders"): bind(run_contract_reminders, today_dates=("as_of",)),
-    ("notify", "policy-reminders"): bind(run_policy_reminders, today_dates=("as_of",)),
-    ("notify", "tender-reminders"): bind(run_tender_reminders, today_dates=("as_of",)),
-    ("notify", "ops-reminders"): bind(run_ops_reminders, today_dates=("as_of",)),
-    ("notify", "credit-reminders"): bind(run_credit_reminders, today_dates=("as_of",)),
-    ("notify", "audit-reminders"): bind(run_audit_reminders, today_dates=("as_of",)),
-    ("notify", "approval-reminders"): bind(run_approval_reminders, today_dates=("as_of",)),
-    ("notify", "data-quality-reminders"): bind(run_data_quality_reminders, today_dates=("as_of",)),
-    ("notify", "lifecycle-reminders"): bind(run_lifecycle_reminders, today_dates=("as_of",)),
-    ("notify", "competency-reminders"): bind(run_competency_reminders, today_dates=("as_of",)),
-    ("notify", "yard-audit-reminders"): bind(run_yard_audit_reminders, today_dates=("as_of",)),
-    ("notify", "portal-grant-reminders"): bind(run_portal_grant_reminders, today_dates=("as_of",)),
-    ("notify", "telematics-reminders"): bind(run_telematics_reminders, today_dates=("as_of",)),
-    ("notify", "portal-reminders"): bind(run_portal_reminders, today_dates=("as_of",)),
-    ("notify", "checklist-reminders"): bind(run_checklist_reminders, today_dates=("as_of",)),
-    ("notify", "tag-reminders"): bind(run_tag_reminders, today_dates=("as_of",)),
-    ("notify", "capacity-reminders"): bind(run_capacity_reminders, today_dates=("as_of",)),
-    ("notify", "dispute-reminders"): bind(run_dispute_reminders, today_dates=("as_of",)),
-    ("notify", "weather-reminders"): bind(run_weather_reminders, today_dates=("as_of",)),
-    ("notify", "overcommit-reminders"): bind(
-        run_capacity_overcommit_reminders, today_dates=("as_of",)
-    ),
-    ("notify", "disposal-reminders"): bind(run_disposal_reminders, today_dates=("as_of",)),
-    ("notify", "corrective-action-reminders"): bind(
-        run_corrective_action_reminders, today_dates=("as_of",)
-    ),
-    ("notify", "onboarding-reminders"): bind(run_onboarding_reminders, today_dates=("as_of",)),
-    ("notify", "programme-reminders"): bind(run_programme_reminders, today_dates=("as_of",)),
-    ("notify", "waiver-reminders"): bind(run_waiver_reminders, today_dates=("as_of",)),
-    ("notify", "load-check-reminders"): bind(run_load_check_reminders, today_dates=("as_of",)),
-    ("notify", "investigation-reminders"): bind(
-        run_investigation_reminders, today_dates=("as_of",)
-    ),
-    ("notify", "hp-reminders"): bind(run_hp_reminders, today_dates=("as_of",)),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
+    **{("notify", name): bind(run, today_dates=("as_of",)) for name, _help_text, run in _REMINDERS},
     ("notify", "preferences"): bind(
         set_contact_preferences,
         rename={"contact_channel": "channel", "notifications_opt_out": "opt_out"},
