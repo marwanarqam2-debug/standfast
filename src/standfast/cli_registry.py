@@ -74,6 +74,7 @@ from standfast import (
     cli_system,
     cli_tagged,
     cli_tags,
+    cli_telematics,
     cli_tenders,
     cli_testing,
     cli_training,
@@ -161,5 +162,6 @@ CLI_MODULES = (
     cli_lifecycle,
     cli_competency,
     cli_yard_audits,
+    cli_telematics,
     cli_api,
 )

@@ -341,6 +341,24 @@ KPIS: tuple[Kpi, ...] = (
         "open yard-audit actions past their due date",
         "yard_audits.overdue_actions",
     ),
+    _plain_kpi(
+        "portal_grants_expiring_30_days",
+        "grants",
+        "active portal access grants expiring within 30 days",
+        "portal_access.grants_expiring_30_days",
+    ),
+    _plain_kpi(
+        "telematics_stale_vehicles_7_days",
+        "vehicles",
+        "active vehicles with no telematics ping in 7 days",
+        "telematics.stale_vehicles_7_days",
+    ),
+    _plain_kpi(
+        "design_template_uses",
+        "uses",
+        "design library template instantiations",
+        "design_library.uses",
+    ),
 )
 
 

@@ -9,22 +9,29 @@ actor like every other write. The disclaimer rides in every result.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from standfast.cli_args import CommandSpec, Handler, bind, cli_module, id_arg, int_arg, text_arg
 from standfast.design import LOAD_CLASSES, TIE_PATTERNS, make_spec
 from standfast.design_kinds import compute_design, design_kinds
+from standfast.design_templates import (
+    archive_template,
+    create_template,
+    get_template,
+    instantiate_template,
+    list_templates,
+    template_usage,
+)
 from standfast.designs import (
     compare_designs,
     design_traceability,
     finalise_design,
     get_design,
     list_designs,
+    parse_spec_json,
     revise_design,
     save_design,
 )
-from standfast.errors import ValidationError
 from standfast.takeoff import takeoff
 
 #: kind -> (subcommand, [(flag, dest, required, type, default, choices)])
@@ -139,18 +146,6 @@ def _spec_from_args(kind: str, args: Any) -> dict[str, Any]:
     }
 
 
-def _spec_json(raw: str) -> dict[str, Any]:
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValidationError(
-            f"--spec-json is not valid JSON: {exc}", code="spec_json_invalid"
-        ) from None
-    if not isinstance(parsed, dict):
-        raise ValidationError("--spec-json must be a JSON object", code="spec_json_invalid")
-    return parsed
-
-
 def _kind_commands() -> tuple[CommandSpec, ...]:
     commands: list[CommandSpec] = [("kinds", "list design kinds and their spec fields", ())]
     for kind, (subcommand, flags) in _KIND_FLAGS.items():
@@ -209,6 +204,34 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ("finalise", "lock a draft design as final", (id_arg("design_id"),)),
     ("compare", "diff two saved designs", (id_arg("left_id"), id_arg("right_id"))),
     ("trace", "design -> quotes -> hires traceability", (id_arg("design_id"),)),
+    (
+        "template-add",
+        "make a library template from a finalised design",
+        (id_arg("design_id"), text_arg("--name", required=True), text_arg("--notes")),
+    ),
+    (
+        "template-list",
+        "list design library templates",
+        (
+            ("--status", {"choices": ["active", "archived"]}),
+            ("--kind", {"choices": sorted(_KIND_FLAGS)}),
+        ),
+    ),
+    ("template-show", "show a template with its uses", (id_arg("template_id"),)),
+    (
+        "template-instantiate",
+        "save a new draft design from a template plus overrides",
+        (
+            id_arg("template_id"),
+            text_arg("--name", required=True),
+            ("--overrides-json", {"help": "parameter overrides as a JSON object"}),
+            int_arg("--customer-id"),
+            int_arg("--site-id"),
+            text_arg("--notes"),
+        ),
+    ),
+    ("template-archive", "archive a library template", (id_arg("template_id"),)),
+    ("template-usage", "template usage statistics, never-used named", ()),
 )
 
 
@@ -230,16 +253,26 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     **{("design", sub): _takeoff(sub) for sub in _SUBCOMMAND_KIND},
     ("design", "kinds"): bind(design_kinds, pass_db=False),
     ("design", "save"): bind(
-        save_design, rename={"spec": "spec_json"}, transforms={"spec": _spec_json}
+        save_design, rename={"spec": "spec_json"}, transforms={"spec": parse_spec_json}
     ),
     ("design", "list"): bind(list_designs),
     ("design", "show"): bind(get_design),
     ("design", "revise"): bind(
-        revise_design, rename={"spec": "spec_json"}, transforms={"spec": _spec_json}
+        revise_design, rename={"spec": "spec_json"}, transforms={"spec": parse_spec_json}
     ),
     ("design", "finalise"): bind(finalise_design),
     ("design", "compare"): bind(compare_designs),
     ("design", "trace"): bind(design_traceability),
+    ("design", "template-add"): bind(create_template),
+    ("design", "template-list"): bind(list_templates),
+    ("design", "template-show"): bind(get_template),
+    ("design", "template-instantiate"): bind(
+        instantiate_template,
+        rename={"overrides": "overrides_json"},
+        transforms={"overrides": lambda raw: parse_spec_json(raw) if raw else {}},
+    ),
+    ("design", "template-archive"): bind(archive_template),
+    ("design", "template-usage"): bind(template_usage),
 }
 
 register, register_reports, dispatch = cli_module(

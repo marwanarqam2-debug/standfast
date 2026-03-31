@@ -351,4 +351,23 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "overdue. Complete it so someone else can verify."
         "\n\n{company_name}",
     ),
+    _email(
+        "portal_grant_expiring",
+        "Portal grant expiring: {grant_reference} {contact_name}",
+        "Portal access grant {grant_reference} for {contact_name} "
+        "({contact_email}) at {customer_name} covers {sections} and "
+        "expires {valid_to} ({days_remaining} day(s) left). Renew it "
+        "deliberately or let it lapse; access is never extended "
+        "silently."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "telematics_stale",
+        "Telematics stale: {registration}",
+        "Vehicle {registration} has no telematics ping inside the "
+        "stale window (last ping {last_ping_at}). Check the tracker "
+        "or import the latest export; journey and idle reports are "
+        "only as current as the pings behind them."
+        "\n\n{company_name}",
+    ),
 )

@@ -17,8 +17,6 @@ own creation times. Money fields are integer cents, as exported --
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
 from dataclasses import dataclass
@@ -26,6 +24,7 @@ from typing import Any
 
 from standfast.catalogue import CUSTOMER_STATUSES
 from standfast.components import CATEGORIES, COMPONENT_STATUSES
+from standfast.csv_table import parse_csv_table
 from standfast.errors import ValidationError
 from standfast.suppliers import SUPPLIER_STATUSES
 
@@ -151,42 +150,18 @@ def parse_import_text(entity: str, text: str, *, format: str) -> list[tuple[int,
 
 
 def _parse_csv(entity: str, text: str) -> list[tuple[int, dict[str, Any]]]:
-    reader = csv.DictReader(io.StringIO(text, newline=""))
-    if reader.fieldnames is None:
-        raise ValidationError("CSV import has no header row", code="import_header_missing")
-    headers = [header.strip() for header in reader.fieldnames]
-    if any(not header for header in headers) or len(set(headers)) != len(headers):
-        raise ValidationError(
-            f"CSV header has blank or duplicate columns: {reader.fieldnames}",
-            code="import_header_invalid",
-        )
-    unknown = [header for header in headers if header not in _known_fields(entity)]
-    if unknown:
-        raise ValidationError(
-            f"unknown {entity} field(s) in CSV header: {', '.join(unknown)}",
-            code="import_unknown_field",
-        )
-    identity = IDENTITY_FIELD[entity]
-    if identity not in headers:
-        raise ValidationError(
-            f"CSV header must include the identity field {identity!r}",
-            code="import_identity_missing",
-        )
-    rows: list[tuple[int, dict[str, Any]]] = []
-    for raw in reader:
-        if None in raw:
-            raise ValidationError(
-                f"CSV row {reader.line_num} has more values than the header",
-                code="import_row_malformed",
-            )
-        values = {
-            header: raw[original]
-            for header, original in zip(headers, reader.fieldnames, strict=True)
-        }
-        if all(value is None or value.strip() == "" for value in values.values()):
-            continue  # a blank line carries no record; its number still counts
-        rows.append((reader.line_num, values))
-    return rows
+    rows = parse_csv_table(
+        text,
+        columns=tuple(sorted(_known_fields(entity))),
+        required=(IDENTITY_FIELD[entity],),
+        empty_code="import_header_missing",
+        header_code="import_header_invalid",
+        unknown_code="import_unknown_field",
+        missing_code="import_identity_missing",
+        malformed_code="import_row_malformed",
+        subject=f"{entity} CSV import",
+    )
+    return [(number, dict(values)) for number, values in rows]
 
 
 def _parse_json(entity: str, text: str) -> list[tuple[int, dict[str, Any]]]:

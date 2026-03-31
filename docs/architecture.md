@@ -32,7 +32,9 @@ first:
   lifecycle status guards), `money.py` (integer cents, exact
   Decimal parsing at the edge), `dates.py`, `references.py` (one
   reference allocator), `files.py` (atomic 0600 writes),
-  `errors.py` (typed errors, stable codes, exit statuses).
+  `errors.py` (typed errors, stable codes, exit statuses),
+  `csv_table.py` (one strict CSV table parser for every import
+  file: header vocabulary stays with the caller).
 - **Persistence** -- `store.py` (transactions, audit trail,
   fetch helpers) over `migrations.py`, the append-only index of
   `schema_early.py` (migrations 1-6) and `schema_v<N>.py` files.
@@ -223,6 +225,17 @@ adding a row is a data change, not a new code path.
   (see yard-audits.md). Rates everywhere share one basis-points
   rule in `money.py`: half-up, `null` over no base, with capacity
   utilisation flooring deliberately at its call sites.
+- Portal access grants are permission records, not a served
+  portal: pack generation under a grant intersects sections and
+  logs allowed and denied access alike, with denials committed
+  as evidence even when generation refuses (see
+  portal-access.md). Telematics pings are exact scaled integers
+  (microdegrees, tenths of km/h) checked for plausibility
+  against both neighbours before they land; journeys and idling
+  derive from stored pings only (see telematics.md). Design
+  library templates freeze a finalised spec and instantiate by
+  recomputing a new draft from merged overrides, with every use
+  traced (see design.md).
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift

@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from standfast.dates import window_state
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
@@ -33,11 +34,11 @@ def policy_state(row: Row, as_of: date) -> str:
     """Derived state: cancelled, pending, active or expired."""
     if row["status"] == "cancelled":
         return "cancelled"
-    if as_of.isoformat() < str(row["valid_from"]):
-        return "pending"
-    if as_of.isoformat() > str(row["valid_to"]):
-        return "expired"
-    return "active"
+    return window_state(
+        as_of,
+        date.fromisoformat(str(row["valid_from"])),
+        date.fromisoformat(str(row["valid_to"])),
+    )
 
 
 def _decorate(row: Row, as_of: date) -> Row:

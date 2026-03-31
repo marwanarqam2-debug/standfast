@@ -15,14 +15,13 @@ integer, ``"12.0"`` is not a quantity, and a quote without a
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from standfast.csv_table import parse_csv_table
 from standfast.errors import ValidationError
 from standfast.validate import parse_date, require_sku
 
@@ -275,27 +274,20 @@ def parse_csv_orders(content: str) -> list[ParsedOrder]:
     Header fields repeat on every row of an order and must agree;
     a disagreement is an error on the order, never a silent pick.
     """
-    reader = csv.DictReader(io.StringIO(content))
-    if reader.fieldnames is None:
-        raise ValidationError("intake file is empty", code="intake_no_orders")
-    header = [name.strip() for name in reader.fieldnames]
-    unknown = sorted(set(header) - set(_CSV_COLUMNS))
-    if unknown:
-        raise ValidationError(
-            f"intake CSV has unknown column(s): {', '.join(unknown)}",
-            code="intake_csv_invalid",
-        )
-    missing = [column for column in _CSV_COLUMNS if column not in header]
-    if missing:
-        raise ValidationError(
-            f"intake CSV is missing column(s): {', '.join(missing)}",
-            code="intake_csv_invalid",
-        )
+    rows = parse_csv_table(
+        content,
+        columns=_CSV_COLUMNS,
+        required=_CSV_COLUMNS,
+        empty_code="intake_no_orders",
+        header_code="intake_csv_invalid",
+        unknown_code="intake_csv_invalid",
+        missing_code="intake_csv_invalid",
+        malformed_code="intake_csv_invalid",
+        subject="intake CSV",
+    )
     grouped: dict[str, ParsedOrder] = {}
     sequence: list[ParsedOrder] = []
-    for row_number, row in enumerate(reader, start=2):
-        if row is None or all(not (value or "").strip() for value in row.values()):
-            continue
+    for row_number, row in rows:
         key = (row.get("idempotency_key") or "").strip()
         header_raw = {name: (row.get(name) or "").strip() or None for name in _CSV_HEADER_FIELDS}
         line_raw = {name: (row.get(name) or "").strip() or None for name in _LINE_FIELDS}

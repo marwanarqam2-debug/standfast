@@ -22,6 +22,8 @@ from standfast.dates import add_months
 from standfast.documents.portal import portal_pack_document
 from standfast.errors import ConflictError, ValidationError
 from standfast.money import format_money
+from standfast.portal_access import denial_reason, grant_row, permitted_sections, record_access
+from standfast.portal_sections import PACK_SECTIONS, parse_sections
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
 from standfast.validate import (
@@ -32,26 +34,11 @@ from standfast.validate import (
     require_text,
 )
 
-PACK_SECTIONS = ("hires", "invoices", "inspections", "requests", "balance", "contracts")
 CADENCES = ("weekly", "monthly", "quarterly")
 PACK_STATUSES = ("active", "paused", "archived")
 _CADENCE_MONTHS = {"monthly": 1, "quarterly": 3}
 
-
-def parse_sections(text: str) -> list[str]:
-    """Comma-separated section names, closed list, order preserved."""
-    names = [part.strip().lower() for part in text.split(",") if part.strip()]
-    if not names:
-        raise ValidationError("a pack needs at least one section", code="portal_sections_empty")
-    unknown = [name for name in names if name not in PACK_SECTIONS]
-    if unknown:
-        raise ValidationError(
-            f"unknown pack section(s) {', '.join(unknown)}; choose from {', '.join(PACK_SECTIONS)}",
-            code="portal_section_unknown",
-        )
-    if len(set(names)) != len(names):
-        raise ValidationError("pack sections must not repeat", code="portal_section_duplicate")
-    return names
+__all__ = ["CADENCES", "PACK_SECTIONS", "PACK_STATUSES", "parse_sections"]
 
 
 def next_due(cadence: str, due_on: date) -> date:
@@ -283,11 +270,15 @@ _SECTION_SPECS: dict[str, _SectionSpec] = {
 
 
 def _section_data(
-    conn: sqlite3.Connection, pack: Row, period_from: date, period_to: date
+    conn: sqlite3.Connection,
+    pack: Row,
+    period_from: date,
+    period_to: date,
+    section_names: list[str] | None = None,
 ) -> list[Row]:
     customer_id = int(pack["customer_id"])
     sections: list[Row] = []
-    for name in str(pack["sections"]).split(","):
+    for name in section_names or str(pack["sections"]).split(","):
         spec = _SECTION_SPECS[name]
         params: tuple[object, ...] = (customer_id,)
         if spec.period:
@@ -317,9 +308,71 @@ def manifest_hash(sections: list[Row]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def generate_pack(db: Database, *, actor: str, pack_id: int, generated_on: date) -> Row:
+def _log_denied_generation(
+    db: Database, *, actor: str, pack_id: int, grant_id: int, generated_on: date
+) -> None:
+    """Log a grant-denied generation, committed, before refusing.
+
+    The denial is evidence, so it cannot live in the transaction
+    that the refusal rolls back. The main generation transaction
+    re-checks the grant under its write lock; this pre-check only
+    decides whether a denial row is owed.
+    """
+    with db.transaction() as conn:
+        pack = _pack_row(conn, pack_id)
+        grant = grant_row(conn, grant_id)
+        pack_sections = str(pack["sections"]).split(",")
+        effective = permitted_sections(grant, pack_sections)
+        reason = denial_reason(
+            grant,
+            as_of=generated_on,
+            customer_id=int(pack["customer_id"]),
+            sections=effective or pack_sections,
+        )
+        if reason is None and not effective:
+            reason = (
+                f"grant {grant['reference']} covers none of pack"
+                f" {pack['reference']}'s sections ({pack['sections']})"
+            )
+        if reason is None:
+            return
+        record_access(
+            db,
+            conn,
+            actor=actor,
+            grant_id=grant_id,
+            action="generate",
+            outcome="denied",
+            recorded_on=generated_on,
+            sections=pack_sections,
+            detail=reason,
+            pack_id=pack_id,
+        )
+        db.audit(
+            conn,
+            actor,
+            "portal.pack_generate_denied",
+            "portal_pack",
+            pack_id,
+            {"grant_id": grant_id, "reason": reason},
+        )
+    raise ValidationError(reason, code="portal_grant_denied")
+
+
+def generate_pack(
+    db: Database,
+    *,
+    actor: str,
+    pack_id: int,
+    generated_on: date,
+    grant_id: int | None = None,
+) -> Row:
     """Generate one pack document and log it; record only, never sent."""
     actor = require_actor(actor)
+    if grant_id is not None:
+        _log_denied_generation(
+            db, actor=actor, pack_id=pack_id, grant_id=grant_id, generated_on=generated_on
+        )
     with db.transaction() as conn:
         pack = _pack_row(conn, pack_id)
         require_status(
@@ -328,9 +381,28 @@ def generate_pack(db: Database, *, actor: str, pack_id: int, generated_on: date)
             f"pack {pack['reference']} is {pack['status']}; only an active pack generates",
             code="portal_pack_not_active",
         )
+        pack_sections = str(pack["sections"]).split(",")
+        effective_sections = pack_sections
+        grant = None
+        if grant_id is not None:
+            grant = grant_row(conn, grant_id)
+            effective_sections = permitted_sections(grant, pack_sections)
+            reason = denial_reason(
+                grant,
+                as_of=generated_on,
+                customer_id=int(pack["customer_id"]),
+                sections=effective_sections or pack_sections,
+            )
+            if reason is None and not effective_sections:
+                reason = (
+                    f"grant {grant['reference']} covers none of pack"
+                    f" {pack['reference']}'s sections ({pack['sections']})"
+                )
+            if reason is not None:
+                raise ValidationError(reason, code="portal_grant_denied")
         period_to = generated_on
         period_from = period_start(str(pack["cadence"]), period_to)
-        sections = _section_data(conn, pack, period_from, period_to)
+        sections = _section_data(conn, pack, period_from, period_to, effective_sections)
         digest = manifest_hash(sections)
         counts = {str(section["name"]): len(section["rows"]) for section in sections}
         cursor = conn.execute(
@@ -366,6 +438,19 @@ def generate_pack(db: Database, *, actor: str, pack_id: int, generated_on: date)
             pack_id,
             {"generation_id": generation_id, "manifest_sha256": digest},
         )
+        if grant is not None and grant_id is not None:
+            record_access(
+                db,
+                conn,
+                actor=actor,
+                grant_id=grant_id,
+                action="generate",
+                outcome="allowed",
+                recorded_on=generated_on,
+                sections=effective_sections,
+                pack_id=pack_id,
+                generation_id=generation_id,
+            )
         updated = _pack_row(conn, pack_id)
     document = portal_pack_document(
         db,
@@ -387,4 +472,7 @@ def generate_pack(db: Database, *, actor: str, pack_id: int, generated_on: date)
         "next_due_on": updated["next_due_on"],
         "document": document,
         "sent": False,
+        "grant_id": grant_id,
+        "effective_sections": effective_sections,
+        "withheld_sections": [name for name in pack_sections if name not in effective_sections],
     }

@@ -72,7 +72,7 @@ def seed(db: Database, actor: str) -> None:
 def test_export_includes_round26(db: Database, actor: str) -> None:
     seed(db, actor)
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 156
+    assert len(envelope["counts"]) == 161
     for entity in (
         "scaffold_tags",
         "scaffold_tag_history",
@@ -93,7 +93,7 @@ def test_export_includes_round26(db: Database, actor: str) -> None:
 def test_doctor_round26_checks(db: Database, actor: str) -> None:
     seed(db, actor)
     report = doctor_report(db)
-    assert len(report["checks"]) == 88
+    assert len(report["checks"]) == 91
     codes = {check["name"] for check in report["checks"]}
     assert {
         "scaffold_tag_history_current",
@@ -116,7 +116,7 @@ def test_metrics_round26_sections(db: Database, actor: str) -> None:
 def test_notifications_round26(db: Database, actor: str) -> None:
     seed(db, actor)
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 45
+    assert len(list_templates(db)) == 47
     set_setting(db, actor=actor, key="company.email", value="ops@example.invalid")
     tags = run_tag_reminders(db, actor=actor, as_of=DAY)
     assert tags["queued"] == 1

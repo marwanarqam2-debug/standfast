@@ -6,6 +6,51 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.34.0] - 2023-12-27
+
+### Added
+
+- Portal access grants (migration 63): customer contacts granted
+  named pack sections for an inclusive date window, derived
+  pending/active/expired/revoked state, overlap refusal per
+  customer and contact, and an allowed/denied access log.
+  Pack generation under a grant includes only permitted sections,
+  names what was withheld, and logs denials as evidence even when
+  generation refuses. Record only; nothing is served or sent.
+  See docs/portal-access.md.
+- Fleet telematics log (migration 64): vehicle position and
+  odometer pings entered by hand or imported from tracker CSV,
+  stored as exact scaled integers and checked for plausibility
+  against both neighbours (odometer never backwards, implied
+  speed at most 160 km/h, straight-line distance within a stated
+  GPS tolerance). Journey reconstruction, idling report and
+  staleness summary derive from stored pings only. See
+  docs/telematics.md.
+- Design library (migration 65): named templates frozen from
+  finalised designs, instantiation with parameter overrides that
+  recomputes a new draft and traces every use, archiving, and
+  usage statistics naming never-used templates. See the design
+  library section of docs/design.md.
+- All three subsystems wired through CLI and reports, export
+  (161 entities), metrics sections and KPIs (56), doctor
+  coherence checks (91), reminder templates (47, record only),
+  derived compliance obligations, documents (35 kinds: portal
+  grant letter), and local API methods, including new datetime
+  and object API parameter kinds.
+
+### Changed
+
+- One strict CSV table parser (`csv_table.py`) now serves every
+  import file; intake CSV orders refuse duplicate headers and
+  wider-than-header rows instead of guessing.
+- One validity-window state rule in `dates.py` serves insurance
+  policies and certifications; the portal section vocabulary
+  lives in one module; one spec-JSON parser serves design save,
+  revise and template instantiation.
+- The notify reminder commands are generated from one table of
+  name, help and runner instead of parallel command and handler
+  entries.
+
 ## [0.33.0] - 2023-12-27
 
 ### Added

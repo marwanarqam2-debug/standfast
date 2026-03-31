@@ -28,7 +28,7 @@ def test_doctor_simulation_checks_clean(db: Database, actor: str) -> None:
     scenario = create_scenario(db, actor=actor, name="Rise")
     run_scenario(db, actor=actor, scenario_id=int(scenario["id"]), as_of=date(2026, 3, 2))
     report = doctor_report(db)
-    assert len(report["checks"]) == 88
+    assert len(report["checks"]) == 91
     assert check(report, "simulation_run_results")["status"] == "ok"
     assert check(report, "audit_segregation_enforced")["status"] == "ok"
 
