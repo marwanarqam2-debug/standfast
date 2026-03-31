@@ -144,3 +144,23 @@ design link. `design trace DESIGN_ID` shows the whole chain:
 revisions, quotes raised, hires converted. The `doctor` command
 recomputes every saved design from its spec and flags any whose
 stored result no longer matches.
+
+## Design library
+
+A finalised design can be frozen as a named library template
+(`design template-add DESIGN_ID --name NAME`); draft and
+superseded designs are refused, because a template must be a
+design someone locked. The template stores the kind and spec
+exactly as finalised and never changes afterwards.
+
+`design template-instantiate TEMPLATE_ID --name NAME
+[--overrides-json JSON]` saves a new draft design from the
+template: overrides replace spec fields, a JSON `null` removes
+an optional field, unknown fields and nulls for required fields
+are refused, and the result is recomputed from the merged spec
+— never copied from the template. Every instantiation is traced
+(template, new design, overrides, who, when), a failed
+instantiation records no use, and archiving a template blocks
+further instantiation without touching designs already made.
+`design template-usage` reports uses per template and kind and
+names templates never used, so dead library entries are visible.
