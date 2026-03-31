@@ -58,8 +58,13 @@ with dependent phases, exact critical path and slippage
 forecasts, damage waivers priced in basis points of hire value
 with exact claim offsets and journal derivation, design load
 checks for leg bearing, spreader sizing, tie duty and wind
-(estimating aid, not structural certification), and
-export/import/backup/restore,
+(estimating aid, not structural certification), portal access
+grants governing which pack sections a customer contact may see
+with an allowed/denied access log (record only), a fleet
+telematics log with exact plausibility-checked pings, journey
+reconstruction and idle reporting, a design library freezing
+finalised designs as templates that instantiate recomputed
+drafts with traced uses, and export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
