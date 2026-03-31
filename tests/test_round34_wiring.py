@@ -14,10 +14,7 @@ from standfast.documents.core import DOCUMENT_KINDS, render_document
 from standfast.documents.governance import portal_grant_document
 from standfast.kpi import KPI_KEYS
 from standfast.migrations import MIGRATIONS
-from standfast.notification_operations import (
-    run_portal_grant_reminders,
-    run_telematics_reminders,
-)
+from standfast.notification_access import run_portal_grant_reminders, run_telematics_reminders
 from standfast.notification_templates import install_default_templates, list_templates
 from standfast.portal_access import create_grant
 from standfast.settings import list_settings, set_setting

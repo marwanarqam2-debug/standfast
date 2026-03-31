@@ -22,6 +22,7 @@ from standfast.cli_args import (
     text_arg,
 )
 from standfast.errors import ValidationError
+from standfast.notification_access import run_portal_grant_reminders, run_telematics_reminders
 from standfast.notification_audit import run_audit_reminders
 from standfast.notification_commercial import (
     run_dispute_reminders,
@@ -51,11 +52,9 @@ from standfast.notification_operations import (
     run_lifecycle_reminders,
     run_load_check_reminders,
     run_onboarding_reminders,
-    run_portal_grant_reminders,
     run_portal_reminders,
     run_programme_reminders,
     run_tag_reminders,
-    run_telematics_reminders,
     run_weather_reminders,
     run_yard_audit_reminders,
 )
