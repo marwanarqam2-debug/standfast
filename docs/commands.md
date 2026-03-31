@@ -233,6 +233,10 @@ customer cannot close while money is owed.
 | `design finalise ID` | Lock a draft design as final |
 | `design compare LEFT RIGHT` | Item and total differences between two designs |
 | `design trace ID` | Design revisions, quotes raised and hires converted |
+| `design template-add DESIGN_ID --name NAME` | Freeze a finalised design as a library template |
+| `design template-list [--status active\|archived] [--kind KIND]` / `template-show ID` | Library templates with use counts; one with traced uses |
+| `design template-instantiate ID --name NAME [--overrides-json JSON]` | New draft design from a template, recomputed |
+| `design template-archive ID` / `template-usage` | Archive a template; usage stats, never-used named |
 
 The take-off is pure arithmetic: it needs no database and no actor.
 Load classes price at 75/200/300 kg/m²; tie patterns are
@@ -1259,3 +1263,24 @@ See [competency.md](competency.md).
 | `document yard-audit AUDIT_ID` | Yard audit document |
 
 See [yard-audits.md](yard-audits.md).
+
+## Portal access, telematics and design library
+
+| Command | Purpose |
+|---|---|
+| `portal grant-add --customer-id ID --contact-name NAME --contact-email EMAIL --sections hires,invoices --valid-from DATE --valid-to DATE` | Grant a contact portal sections for a window (record only) |
+| `portal grant-list [--as-of DATE] [--status STATUS] [--state STATE]` / `grant-show ID` | Grants with derived state; one with its access log |
+| `portal grant-check ID --sections hires [--as-of DATE]` | Check and log allowed/denied; denial is an answer |
+| `portal generate ID --generated-on DATE [--grant-id ID]` | Generate honouring a grant; withheld sections named |
+| `portal grant-revoke ID --reason TEXT --revoked-on DATE` | Revoke a grant with a reason |
+| `portal grant-expiring [--as-of DATE] [--within-days N]` / `access-summary` / `access-log` | Expiring grants; per-grant counts; log rows |
+| `notify portal-grant-reminders [--as-of DATE]` | Queue expiring-grant reminders (idempotent) |
+| `document portal-grant GRANT_ID` | Grant letter with access log |
+| `telematics ping-add --vehicle-id ID --recorded-at DATETIME --odometer-km N --latitude DEG --longitude DEG` | Record a ping, plausibility-checked |
+| `telematics import FILE [--dry-run]` | Import tracker CSV; bad rows reported, good rows kept |
+| `telematics list [--vehicle-id ID]` / `journeys` / `idle` | Pings; reconstructed journeys; idling minutes |
+| `telematics summary [--as-of DATE] [--stale-days N]` | Ping coverage, staleness, odometer variance |
+| `notify telematics-reminders [--as-of DATE]` | Queue stale-telematics reminders (idempotent) |
+
+See [portal-access.md](portal-access.md), [telematics.md](telematics.md)
+and the design library section of [design.md](design.md).
