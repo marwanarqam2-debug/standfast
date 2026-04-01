@@ -212,7 +212,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         transforms={"delivery_ids": _ids, "vehicle_ids": _ids},
     ),
     ("route", "show"): bind(get_route),
-    ("route", "list"): bind(list_routes, dates=("plan_date",), rename={"plan_date": "date"}),
+    ("route", "list"): bind(list_routes, rename={"plan_date": "date"}),
     ("route", "confirm"): bind(confirm_route),
     ("route", "complete"): bind(complete_route),
     ("route", "cancel"): bind(cancel_route),
@@ -223,7 +223,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("fuel", "log"): bind(
         log_fuel,
         required_dates=("logged_on",),
-        money=("cost_cents",),
         rename={"logged_on": "date", "litres_millilitres": "litres", "cost_cents": "cost"},
         transforms={"litres_millilitres": _litres_millilitres},
     ),

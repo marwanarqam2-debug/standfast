@@ -121,15 +121,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("disposal", "create"): bind(
-        create_lot, money=("reserve_cents",), rename={"reserve_cents": "reserve"}
-    ),
+    ("disposal", "create"): bind(create_lot, rename={"reserve_cents": "reserve"}),
     ("disposal", "list"): bind(list_lots),
     ("disposal", "show"): bind(get_lot),
     ("disposal", "add-asset"): bind(add_asset_item),
     ("disposal", "add-component"): bind(
         add_component_item,
-        money=("book_value_cents",),
         rename={"book_value_cents": "book_value"},
     ),
     ("disposal", "remove-item"): bind(remove_item),
@@ -138,16 +135,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("disposal", "bid"): bind(
         record_bid,
         required_dates=("bid_on",),
-        money=("amount_cents",),
         rename={"amount_cents": "amount"},
     ),
     ("disposal", "withdraw-bid"): bind(withdraw_bid),
     ("disposal", "award"): bind(award_lot, required_dates=("awarded_on",)),
     ("disposal", "settle"): bind(settle_lot, required_dates=("settled_on",)),
     ("disposal", "close-unsold"): bind(close_unsold, required_dates=("closed_on",)),
-    ("disposal", "relist"): bind(
-        relist_lot, optional_money_params=("reserve_cents",), rename={"reserve_cents": "reserve"}
-    ),
+    ("disposal", "relist"): bind(relist_lot, rename={"reserve_cents": "reserve"}),
     ("disposal", "report"): bind(disposal_report),
     ("disposal", "ageing"): bind(disposal_ageing, today_dates=("as_of",)),
 }

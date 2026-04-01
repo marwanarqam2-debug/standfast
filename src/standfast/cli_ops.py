@@ -267,12 +267,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("crew", "list"): bind(list_crews),
     ("crew", "member-add"): bind(
         add_crew_member,
-        optional_money_params=("hourly_rate_cents",),
         rename={"hourly_rate_cents": "hourly_rate"},
     ),
     ("crew", "member-rate"): bind(
         set_member_rate,
-        money=("hourly_rate_cents",),
         rename={"hourly_rate_cents": "hourly_rate"},
     ),
     ("crew", "members"): bind(list_members),
@@ -283,7 +281,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         required_dates=("scheduled_date",),
         rename={"scheduled_date": "date", "start_time": "start", "end_time": "end"},
     ),
-    ("job", "list"): bind(list_jobs, dates=("date_from", "date_to")),
+    ("job", "list"): bind(list_jobs),
     ("job", "show"): bind(get_job),
     ("job", "reschedule"): bind(
         reschedule_job,
@@ -294,7 +292,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("job", "start"): bind(start_job),
     ("job", "complete"): bind(
         complete_job,
-        dates=("inspection_next_due", "inspected_on"),
         rename={
             "inspection_defects": "defect",
             "inspection_next_due": "next_due",
@@ -305,7 +302,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("inspection", "record"): bind(
         record_inspection,
         required_dates=("inspected_on",),
-        dates=("next_due_date",),
         rename={
             "inspected_on": "date",
             "defects": "defect",

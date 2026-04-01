@@ -65,7 +65,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         transforms={"ignition": _ignition},
     ),
     ("telematics", "import"): bind(import_pings_file, rename={"path": "file"}),
-    ("telematics", "list"): bind(list_pings, datetimes=("recorded_from", "recorded_to")),
+    ("telematics", "list"): bind(list_pings),
     ("telematics", "journeys"): bind(journeys),
     ("telematics", "idle"): bind(idle_report),
     ("telematics", "summary"): bind(telematics_summary, today_dates=("as_of",)),

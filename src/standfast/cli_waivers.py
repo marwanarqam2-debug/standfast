@@ -92,8 +92,6 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("waiver", "product-create"): bind(
         create_product,
-        money=("excess_cents",),
-        optional_money_params=("cap_cents", "aggregate_cap_cents"),
         rename={
             "excess_cents": "excess",
             "cap_cents": "cap",
@@ -108,14 +106,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("waiver", "claim"): bind(
         record_claim,
         required_dates=("claim_on",),
-        money=("damage_cents",),
         rename={"damage_cents": "damage"},
     ),
     ("waiver", "cancel"): bind(cancel_waiver, required_dates=("cancelled_on",)),
     ("waiver", "exposure"): bind(waiver_exposure_report),
-    ("waiver", "income"): bind(waiver_income_report, dates=("date_from", "date_to")),
+    ("waiver", "income"): bind(waiver_income_report),
     ("report", "waiver-exposure"): bind(waiver_exposure_report),
-    ("report", "waiver-income"): bind(waiver_income_report, dates=("date_from", "date_to")),
+    ("report", "waiver-income"): bind(waiver_income_report),
 }
 
 _REPORTS: tuple[CommandSpec, ...] = (

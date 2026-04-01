@@ -211,7 +211,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("timesheet", "reject"): bind(reject_timesheet),
     ("timesheet", "pay"): bind(mark_timesheet_paid),
     ("timesheet", "show"): bind(get_timesheet),
-    ("timesheet", "list"): bind(list_timesheets, dates=("week_start",)),
+    ("timesheet", "list"): bind(list_timesheets),
     ("timesheet", "payroll"): bind(
         payroll_export, required_dates=("week_start",), rename={"out_path": "out"}
     ),
@@ -219,16 +219,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("leave", "approve"): bind(decide_leave, consts={"approve": True}),
     ("leave", "reject"): bind(decide_leave, consts={"approve": False}),
     ("leave", "cancel"): bind(cancel_leave),
-    ("leave", "list"): bind(list_leave, dates=("date_from", "date_to")),
+    ("leave", "list"): bind(list_leave),
     ("availability", "add"): bind(
         add_exception,
         required_dates=("exception_date",),
         rename={"exception_date": "date", "start_time": "start", "end_time": "end"},
     ),
     ("availability", "remove"): bind(remove_exception),
-    ("availability", "list"): bind(list_exceptions, dates=("date_from",)),
+    ("availability", "list"): bind(list_exceptions),
     ("availability", "calendar"): bind(availability_calendar, required_dates=("week_start",)),
-    ("report", "labour-cost"): bind(labour_cost_report, dates=("date_from", "date_to")),
+    ("report", "labour-cost"): bind(labour_cost_report),
     ("report", "hire-margin"): bind(hire_labour_margin_report),
     ("report", "design-variance"): bind(design_variance_report),
     ("report", "leave-balance"): bind(leave_balance_report),

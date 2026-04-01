@@ -137,15 +137,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("tender", "create"): bind(
         create_tender,
         required_dates=("deadline_date",),
-        money=("estimated_value_cents",),
         rename={"deadline_date": "deadline", "estimated_value_cents": "estimated_value"},
     ),
     ("tender", "show"): bind(get_tender),
     ("tender", "list"): bind(list_tenders),
     ("tender", "revise"): bind(
         revise_tender_estimate,
-        dates=("deadline_date",),
-        optional_money_params=("estimated_value_cents",),
         rename={"estimated_value_cents": "estimated_value", "deadline_date": "deadline"},
     ),
     ("tender", "checklist-add"): bind(add_checklist_item),
@@ -157,7 +154,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("tender", "convert"): bind(
         convert_tender_to_quote,
         required_dates=("valid_until", "hire_start_date", "hire_end_date"),
-        money=("deposit_cents",),
         rename={
             "hire_start_date": "hire_start",
             "hire_end_date": "hire_end",

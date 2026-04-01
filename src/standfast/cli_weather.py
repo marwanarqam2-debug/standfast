@@ -89,7 +89,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("weather-plan", "record"): bind(record_weather, required_dates=("valid_date",)),
-    ("weather-plan", "list"): bind(list_weather, dates=("date_from", "date_to")),
+    ("weather-plan", "list"): bind(list_weather),
     ("weather-plan", "show"): bind(get_weather),
     ("weather-plan", "for-date"): bind(weather_for_date, required_dates=("on_date",)),
     ("weather-plan", "risk"): bind(job_weather_risk, required_dates=("date_from", "date_to")),

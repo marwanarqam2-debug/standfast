@@ -88,17 +88,17 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("compliance", "add"): bind(create_obligation, dates=("as_of",), required_dates=("due_on",)),
-    ("compliance", "list"): bind(list_obligations, dates=("due_before", "as_of")),
-    ("compliance", "show"): bind(get_obligation, dates=("as_of",)),
-    ("compliance", "complete"): bind(complete_obligation, dates=("as_of",)),
-    ("compliance", "cancel"): bind(cancel_obligation, dates=("as_of",)),
+    ("compliance", "add"): bind(create_obligation, required_dates=("due_on",)),
+    ("compliance", "list"): bind(list_obligations),
+    ("compliance", "show"): bind(get_obligation),
+    ("compliance", "complete"): bind(complete_obligation),
+    ("compliance", "cancel"): bind(cancel_obligation),
     ("compliance", "sync"): bind(sync_derived_obligations),
-    ("compliance", "calendar"): bind(compliance_calendar, dates=("as_of",)),
-    ("report", "compliance-calendar"): bind(compliance_calendar, dates=("as_of",)),
-    ("report", "compliance-owners"): bind(compliance_by_owner, dates=("as_of",)),
-    ("report", "compliance-kinds"): bind(compliance_by_kind, dates=("as_of",)),
-    ("report", "compliance-months"): bind(compliance_months, dates=("as_of",)),
+    ("compliance", "calendar"): bind(compliance_calendar),
+    ("report", "compliance-calendar"): bind(compliance_calendar),
+    ("report", "compliance-owners"): bind(compliance_by_owner),
+    ("report", "compliance-kinds"): bind(compliance_by_kind),
+    ("report", "compliance-months"): bind(compliance_months),
 }
 
 

@@ -333,7 +333,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("customer", "show"): bind(get_customer),
     ("customer", "update"): bind(
         update_customer,
-        optional_money_params=("credit_limit_cents",),
         rename={"credit_limit_cents": "credit_limit"},
     ),
     ("customer", "status"): bind(set_customer_status),
@@ -341,7 +340,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("site", "list"): bind(list_sites),
     ("component", "add"): bind(
         create_component,
-        money=("weekly_hire_rate_cents", "replacement_cost_cents"),
         rename={
             "stock_total": "stock",
             "weekly_hire_rate_cents": "weekly_rate",
@@ -354,7 +352,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("component", "repair"): bind(repair_stock),
     ("component", "update"): bind(
         update_component,
-        optional_money_params=("weekly_hire_rate_cents", "replacement_cost_cents"),
         rename={
             "weekly_hire_rate_cents": "weekly_rate",
             "replacement_cost_cents": "replacement_cost",
@@ -367,7 +364,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire", "create"): bind(
         create_hire,
         required_dates=("start_date", "expected_end_date"),
-        money=("deposit_cents",),
         rename={
             "start_date": "start",
             "expected_end_date": "expected_end",
@@ -376,7 +372,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("hire", "add-line"): bind(
         add_line,
-        optional_money_params=("weekly_rate_cents",),
         rename={"weekly_rate_cents": "weekly_rate"},
     ),
     ("hire", "remove-line"): _remove_line,
@@ -386,7 +381,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire", "dispatch"): bind(dispatch_hire),
     ("hire", "cancel"): bind(cancel_hire),
     ("hire", "close"): bind(close_hire),
-    ("hire", "return"): bind(return_items, dates=("return_date",), rename={"return_date": "date"}),
+    ("hire", "return"): bind(return_items, rename={"return_date": "date"}),
     ("hire", "extend"): bind(
         extend_hire,
         required_dates=("new_expected_end",),

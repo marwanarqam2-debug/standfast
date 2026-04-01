@@ -164,7 +164,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire-purchase", "create"): bind(
         create_agreement,
         today_dates=("start_on",),
-        money=("deposit_cents",),
         rename={"start_on": "start", "deposit_cents": "deposit", "interest_rate_bp": "rate_bp"},
         transforms={"lines": lambda values: [_parse_line(v) for v in values]},
     ),
@@ -172,7 +171,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire-purchase", "show"): bind(get_agreement, today_dates=("as_of",)),
     ("hire-purchase", "add-line"): bind(
         add_line,
-        optional_money_params=("unit_price_cents",),
         rename={"unit_price_cents": "unit_price"},
     ),
     ("hire-purchase", "remove-line"): bind(remove_line),
@@ -185,7 +183,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("hire-purchase", "pay"): bind(
         record_payment,
         today_dates=("paid_on",),
-        money=("amount_cents",),
         rename={"paid_on": "on", "amount_cents": "amount", "reference_text": "reference"},
     ),
     ("hire-purchase", "default"): bind(mark_defaulted, today_dates=("as_of",)),

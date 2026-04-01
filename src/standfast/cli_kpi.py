@@ -85,15 +85,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("kpi", "definitions"): bind(list_kpi_definitions, pass_db=False),
     ("kpi", "capture"): _capture,
     ("kpi", "capture-all"): _capture,
-    ("kpi", "list"): bind(list_snapshots, dates=("from_date", "to_date")),
-    ("kpi", "show"): bind(get_snapshot, dates=("as_of",)),
+    ("kpi", "list"): bind(list_snapshots),
+    ("kpi", "show"): bind(get_snapshot),
     ("kpi", "trend"): _trend,
     ("kpi", "threshold-set"): bind(set_threshold),
     ("kpi", "threshold-clear"): bind(clear_threshold),
     ("kpi", "thresholds"): bind(list_thresholds),
-    ("kpi", "alerts"): bind(kpi_alerts, dates=("as_of",)),
+    ("kpi", "alerts"): bind(kpi_alerts),
     ("report", "kpi-trend"): _trend,
-    ("report", "kpi-alerts"): bind(kpi_alerts, dates=("as_of",)),
+    ("report", "kpi-alerts"): bind(kpi_alerts),
 }
 
 

@@ -239,7 +239,6 @@ def _note(db: Any, args: Any, actor: Any) -> Any:
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("delivery", "plan"): bind(
         plan_delivery,
-        dates=("scheduled_date",),
         rename={"scheduled_date": "date", "distance_metres": "distance_km", "lines": "line"},
         transforms={
             "distance_metres": parse_distance_km,
@@ -247,7 +246,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         },
         db_transforms={"tariff": _tariff},
     ),
-    ("delivery", "list"): bind(list_deliveries, dates=("date_from", "date_to")),
+    ("delivery", "list"): bind(list_deliveries),
     ("delivery", "show"): bind(get_delivery),
     ("delivery", "load-plan"): bind(load_plan),
     ("delivery", "load"): bind(

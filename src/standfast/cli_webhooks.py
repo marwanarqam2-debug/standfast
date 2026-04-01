@@ -156,7 +156,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("webhook", "event"): bind(get_event),
     ("webhook", "retry"): bind(retry_event),
     ("webhook", "cancel"): bind(cancel_event),
-    ("report", "webhook-delivery"): bind(delivery_report, dates=("as_of",)),
+    ("report", "webhook-delivery"): bind(delivery_report),
 }
 
 

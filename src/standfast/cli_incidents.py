@@ -134,26 +134,22 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("incident", "record"): bind(
         record_incident,
         required_dates=("occurred_on",),
-        dates=("reported_on",),
     ),
-    ("incident", "list"): bind(list_incidents, dates=("date_from", "date_to")),
+    ("incident", "list"): bind(list_incidents),
     ("incident", "show"): bind(get_incident),
-    ("incident", "status"): bind(
-        set_incident_status, dates=("closed_on",), rename={"closed_on": "date"}
-    ),
+    ("incident", "status"): bind(set_incident_status, rename={"closed_on": "date"}),
     ("corrective-action", "add"): bind(add_corrective_action, required_dates=("due_on",)),
-    ("corrective-action", "list"): bind(list_corrective_actions, dates=("as_of",)),
+    ("corrective-action", "list"): bind(list_corrective_actions),
     ("corrective-action", "complete"): bind(
         complete_corrective_action,
-        dates=("completed_on",),
         rename={"completed_on": "date", "completion_note": "note"},
     ),
     ("corrective-action", "cancel"): bind(cancel_corrective_action),
-    ("corrective-action", "overdue"): bind(overdue_corrective_actions, dates=("as_of",)),
+    ("corrective-action", "overdue"): bind(overdue_corrective_actions),
     ("report", "incident-rate"): bind(
         incident_rate_report, year_start_dates=("date_from",), today_dates=("date_to",)
     ),
-    ("report", "overdue-actions"): bind(overdue_corrective_actions, dates=("as_of",)),
+    ("report", "overdue-actions"): bind(overdue_corrective_actions),
 }
 
 

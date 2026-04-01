@@ -170,18 +170,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("budget", "create"): bind(create_budget),
     ("budget", "show"): bind(get_budget),
     ("budget", "list"): bind(list_budgets),
-    ("budget", "line"): bind(
-        set_budget_line, money=("amount_cents",), rename={"amount_cents": "amount"}
-    ),
-    ("budget", "spread"): bind(
-        spread_annual_line, money=("total_cents",), rename={"total_cents": "total"}
-    ),
+    ("budget", "line"): bind(set_budget_line, rename={"amount_cents": "amount"}),
+    ("budget", "spread"): bind(spread_annual_line, rename={"total_cents": "total"}),
     ("budget", "allocate"): bind(set_allocation, rename={"allocation_bp": "bp"}),
     ("budget", "activate"): bind(activate_budget),
     ("budget", "close"): bind(close_budget),
     ("costing", "estimate"): bind(
         set_cost_estimate,
-        money=("labour_cents", "transport_cents", "materials_cents", "other_cents"),
         rename={
             "labour_cents": "labour",
             "transport_cents": "transport",
@@ -192,20 +187,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("costing", "hire"): bind(hire_costing),
     ("costing", "job"): bind(job_costing),
     ("costing", "profitability"): bind(hire_profitability),
-    ("costing", "margin-distribution"): bind(margin_distribution, dates=("date_from", "date_to")),
-    ("costing", "loss-making"): bind(loss_making_hires, dates=("date_from", "date_to")),
-    ("costing", "customer-profitability"): bind(
-        customer_profitability, dates=("date_from", "date_to")
-    ),
+    ("costing", "margin-distribution"): bind(margin_distribution),
+    ("costing", "loss-making"): bind(loss_making_hires),
+    ("costing", "customer-profitability"): bind(customer_profitability),
     ("report", "budget-variance"): bind(variance_report),
     ("report", "budget-forecast"): bind(forecast_report, today_dates=("as_of",)),
     ("report", "budget-allocations"): bind(allocation_report),
     ("report", "costing-margin"): bind(margin_report),
-    ("report", "margin-distribution"): bind(margin_distribution, dates=("date_from", "date_to")),
-    ("report", "loss-making-hires"): bind(loss_making_hires, dates=("date_from", "date_to")),
-    ("report", "customer-profitability"): bind(
-        customer_profitability, dates=("date_from", "date_to")
-    ),
+    ("report", "margin-distribution"): bind(margin_distribution),
+    ("report", "loss-making-hires"): bind(loss_making_hires),
+    ("report", "customer-profitability"): bind(customer_profitability),
 }
 
 

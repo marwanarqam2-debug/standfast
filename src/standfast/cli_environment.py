@@ -97,7 +97,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("environment", "consign"): bind(
         record_consignment,
         today_dates=("consigned_on",),
-        money=("cost_cents",),
         rename={
             "stream_code": "stream",
             "carrier_name": "carrier",
@@ -110,16 +109,15 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("environment", "consignments"): bind(
         list_consignments,
-        dates=("from_date", "to_date"),
         rename={"stream_code": "stream"},
     ),
     ("environment", "consignment"): bind(get_consignment),
     ("environment", "void"): bind(
         void_consignment, today_dates=("voided_on",), rename={"voided_on": "on"}
     ),
-    ("report", "waste-summary"): bind(waste_summary, dates=("from_date", "to_date")),
-    ("report", "waste-monthly"): bind(waste_monthly, dates=("from_date", "to_date")),
-    ("report", "carbon"): bind(carbon_report, dates=("from_date", "to_date")),
+    ("report", "waste-summary"): bind(waste_summary),
+    ("report", "waste-monthly"): bind(waste_monthly),
+    ("report", "carbon"): bind(carbon_report),
 }
 
 

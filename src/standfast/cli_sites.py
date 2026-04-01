@@ -71,8 +71,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         required_dates=("inducted_on", "expires_on"),
         rename={"inducted_on": "inducted", "expires_on": "expires", "inducted_by": "by"},
     ),
-    ("induction", "show"): bind(get_induction, dates=("as_of",)),
-    ("induction", "list"): bind(list_inductions, dates=("as_of",)),
+    ("induction", "show"): bind(get_induction),
+    ("induction", "list"): bind(list_inductions),
     ("induction", "revoke"): bind(
         revoke_induction, required_dates=("revoked_on",), rename={"revoked_on": "on"}
     ),
@@ -86,10 +86,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("access", "register"): bind(register_access_item),
     ("access", "show"): bind(get_access_item),
-    ("access", "list"): bind(list_access_items, dates=("as_of",)),
+    ("access", "list"): bind(list_access_items),
     ("access", "issue"): bind(
         issue_access_item,
-        dates=("due_back_on",),
         required_dates=("issued_on",),
         rename={"issued_on": "on", "due_back_on": "due_back"},
     ),
@@ -118,12 +117,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("weather", "apply"): bind(apply_weather_reschedule),
     ("snag", "raise"): bind(
         raise_snag,
-        dates=("due_on",),
         required_dates=("raised_on",),
         rename={"raised_on": "on", "due_on": "due"},
     ),
     ("snag", "show"): bind(get_snag),
-    ("snag", "list"): bind(list_snags, dates=("as_of",)),
+    ("snag", "list"): bind(list_snags),
     ("snag", "start"): bind(start_snag, required_dates=("on_date",), rename={"on_date": "on"}),
     ("snag", "rectify"): bind(rectify_snag, required_dates=("on_date",), rename={"on_date": "on"}),
     ("snag", "verify"): bind(verify_snag, required_dates=("on_date",), rename={"on_date": "on"}),

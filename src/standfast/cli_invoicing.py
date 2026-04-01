@@ -180,30 +180,25 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("invoice", "add-line"): bind(
         add_invoice_line,
-        money=("unit_price_cents",),
         rename={"unit_price_cents": "unit_price"},
     ),
     ("invoice", "remove-line"): bind(remove_invoice_line),
-    ("invoice", "show"): bind(get_invoice, dates=("as_of",)),
-    ("invoice", "list"): bind(list_invoices, dates=("as_of",)),
-    ("invoice", "issue"): bind(issue_invoice, dates=("issued_on",), rename={"issued_on": "date"}),
-    ("invoice", "void"): bind(void_invoice, dates=("voided_on",), rename={"voided_on": "date"}),
+    ("invoice", "show"): bind(get_invoice),
+    ("invoice", "list"): bind(list_invoices),
+    ("invoice", "issue"): bind(issue_invoice, rename={"issued_on": "date"}),
+    ("invoice", "void"): bind(void_invoice, rename={"voided_on": "date"}),
     ("invoice", "pay"): bind(
         record_payment,
-        dates=("paid_on",),
-        money=("amount_cents",),
         rename={"amount_cents": "amount", "paid_on": "date"},
     ),
     ("invoice", "credit-note"): bind(
         issue_credit_note,
-        dates=("issued_on",),
-        money=("amount_cents",),
         rename={"amount_cents": "amount", "issued_on": "date"},
     ),
-    ("report", "ageing"): bind(ageing_report, dates=("as_of",)),
-    ("report", "exposure"): bind(customer_exposure, dates=("as_of",)),
-    ("report", "overdue-invoices"): bind(overdue_invoices, dates=("as_of",)),
-    ("customer", "statement"): bind(customer_statement, dates=("as_of",)),
+    ("report", "ageing"): bind(ageing_report),
+    ("report", "exposure"): bind(customer_exposure),
+    ("report", "overdue-invoices"): bind(overdue_invoices),
+    ("customer", "statement"): bind(customer_statement),
 }
 
 

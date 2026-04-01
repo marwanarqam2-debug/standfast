@@ -113,9 +113,9 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("checklist", "result"): bind(record_result),
     ("checklist", "complete"): bind(complete_checklist, required_dates=("completed_on",)),
     ("checklist", "abandon"): bind(abandon_checklist),
-    ("checklist", "trend-items"): bind(trend_by_item, dates=("since",)),
-    ("checklist", "trend-customers"): bind(trend_by_customer, dates=("since",)),
-    ("checklist", "trend-sites"): bind(trend_by_site, dates=("since",)),
+    ("checklist", "trend-items"): bind(trend_by_item),
+    ("checklist", "trend-customers"): bind(trend_by_customer),
+    ("checklist", "trend-sites"): bind(trend_by_site),
 }
 
 register, register_reports, dispatch = cli_module(

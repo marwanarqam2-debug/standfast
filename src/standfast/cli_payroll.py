@@ -114,8 +114,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("payroll", "pay"): bind(pay_pay_run),
     ("payroll", "cancel"): bind(cancel_pay_run),
     ("report", "payroll-ytd"): bind(ytd_report),
-    ("report", "payroll-deductions"): bind(deduction_totals, dates=("date_from", "date_to")),
-    ("report", "payroll-unpaid"): bind(unpaid_approved_report, dates=("as_of",)),
+    ("report", "payroll-deductions"): bind(deduction_totals),
+    ("report", "payroll-unpaid"): bind(unpaid_approved_report),
     ("report", "payroll-summary"): bind(pay_run_summary),
 }
 
