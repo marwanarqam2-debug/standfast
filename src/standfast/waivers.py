@@ -20,7 +20,7 @@ from standfast.billing import quote_hire
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import round_half_up
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -141,31 +141,31 @@ def list_products(db: Database, *, status: str | None = None) -> list[Row]:
     )
 
 
+def _product_row(conn: sqlite3.Connection, product_id: int) -> Row:
+    return require_row(
+        conn,
+        "SELECT * FROM waiver_products WHERE id = ?",
+        (product_id,),
+        f"waiver product {product_id} does not exist",
+        code="waiver_product_not_found",
+    )
+
+
 def archive_product(db: Database, *, actor: str, product_id: int) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        product = require_row(
-            conn,
-            "SELECT * FROM waiver_products WHERE id = ?",
-            (product_id,),
-            f"waiver product {product_id} does not exist",
-            code="waiver_product_not_found",
-        )
-        require_status(
-            product,
-            ("active",),
-            f"waiver product {product['code']} is already archived",
-            code="waiver_product_transition_invalid",
-        )
-        conn.execute("UPDATE waiver_products SET status = 'archived' WHERE id = ?", (product_id,))
-        db.audit(conn, actor, "waiver.product_archive", "waiver_product", product_id, {})
-        return require_row(
-            conn,
-            "SELECT * FROM waiver_products WHERE id = ?",
-            (product_id,),
-            "waiver product vanished",
-            code="waiver_product_not_found",
-        )
+    return transition_row(
+        db,
+        actor,
+        "waiver_products",
+        product_id,
+        _product_row,
+        ("active",),
+        {"status": "archived"},
+        action="waiver.product_archive",
+        entity_type="waiver_product",
+        code="waiver_product_transition_invalid",
+        message=lambda row: f"waiver product {row['code']} is already archived",
+        detail={},
+    )
 
 
 def premium_cents(hire_value_cents: int, rate_bp: int) -> int:

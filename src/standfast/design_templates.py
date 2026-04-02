@@ -139,6 +139,7 @@ def get_template(db: Database, template_id: int) -> Row:
 
 
 def archive_template(db: Database, *, actor: str, template_id: int) -> Row:
+    actor = require_actor(actor)
     return transition_row(
         db,
         actor,
