@@ -13,7 +13,13 @@ from datetime import date
 from standfast.cross_hire import get_cross_hire
 from standfast.delivery_note import delivery_note
 from standfast.documents.builders import _party, _site_line
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.errors import NotFoundError, StateError
 from standfast.hires import hire_row
 from standfast.money import format_money
@@ -32,24 +38,21 @@ _TITLES = {
 def delivery_note_document(db: Database, delivery_id: int, *, issued_on: date | None = None) -> Row:
     """Delivery/collection/transfer note as a document."""
     note = delivery_note(db, delivery_id)
-    meta = [
-        ("Status", str(note["status"])),
+    route = (
+        f"{note['from_yard_name'] or '-'} to {note['to_yard_name'] or '-'}"
+        if note["from_yard_name"] or note["to_yard_name"]
+        else None
+    )
+    meta = meta_pairs(
+        ("Status", note["status"]),
         ("Date", f"{note['scheduled_date']} {note['window_start']}-{note['window_end']}"),
-        ("Vehicle", str(note["vehicle_registration"] or "-")),
-        ("Driver", str(note["driver_name"] or "-")),
+        ("Vehicle", note["vehicle_registration"] or "-"),
+        ("Driver", note["driver_name"] or "-"),
         ("Distance", f"{note['distance_km']} km"),
-    ]
-    if note["hire_reference"]:
-        meta.append(("Hire", str(note["hire_reference"])))
-    if note["site_name"]:
-        meta.append(("Site", str(note["site_name"])))
-    if note["from_yard_name"] or note["to_yard_name"]:
-        meta.append(
-            (
-                "Route",
-                f"{note['from_yard_name'] or '-'} to {note['to_yard_name'] or '-'}",
-            )
-        )
+        ("Hire", note["hire_reference"]),
+        ("Site", note["site_name"]),
+        ("Route", route),
+    )
     rows = []
     for line in note["lines"]:
         rows.append(
@@ -73,10 +76,13 @@ def delivery_note_document(db: Database, delivery_id: int, *, issued_on: date | 
         f"{format_money(int(charge['total_cents']))}",
     ]
     proof = note["proof"]
-    if proof["received_by"]:
-        notes.append(f"Received by: {proof['received_by']} at {proof['delivered_at']}")
-    if note["notes"]:
-        notes.append(str(note["notes"]))
+    notes = notes_with(
+        *notes,
+        f"Received by: {proof['received_by']} at {proof['delivered_at']}"
+        if proof["received_by"]
+        else None,
+        str(note["notes"]) if note["notes"] else None,
+    )
     return new_document(
         db,
         kind="delivery_note",
@@ -160,19 +166,17 @@ def handover_certificate_document(
             (inspection["id"],),
         )
     name, lines = _party(db, int(inspection["customer_id"]))
-    meta = [
-        ("Hire", str(inspection["hire_reference"])),
-        ("Hire period", f"{inspection['start_date']} to {inspection['expected_end_date']}"),
-        ("Inspected on", str(inspection["inspected_on"])),
-        ("Inspector", str(inspection["inspector"])),
-        ("Result", str(inspection["result"])),
-        ("Next inspection due", str(inspection["next_due_date"])),
-    ]
     site = _site_line(db, inspection["site_id"])
-    if site:
-        meta.append(("Site", site.removeprefix("Site: ")))
-    if inspection["override_reason"]:
-        meta.append(("Override reason", str(inspection["override_reason"])))
+    meta = meta_pairs(
+        ("Hire", inspection["hire_reference"]),
+        ("Hire period", f"{inspection['start_date']} to {inspection['expected_end_date']}"),
+        ("Inspected on", inspection["inspected_on"]),
+        ("Inspector", inspection["inspector"]),
+        ("Result", inspection["result"]),
+        ("Next inspection due", inspection["next_due_date"]),
+        ("Site", site.removeprefix("Site: ") if site else None),
+        ("Override reason", inspection["override_reason"]),
+    )
     sections: list[Row] = []
     if defects:
         sections.append(
@@ -223,13 +227,12 @@ def transfer_note_document(db: Database, order_id: int, *, issued_on: date | Non
     already declared is shown, never hidden in the received count.
     """
     order = get_transfer(db, order_id)
-    meta = [
-        ("Status", str(order["status"])),
-        ("From yard", str(order["from_yard_name"])),
-        ("To yard", str(order["to_yard_name"])),
-    ]
-    if order.get("dispatched_at"):
-        meta.append(("Dispatched", str(order["dispatched_at"])))
+    meta = meta_pairs(
+        ("Status", order["status"]),
+        ("From yard", order["from_yard_name"]),
+        ("To yard", order["to_yard_name"]),
+        ("Dispatched", order.get("dispatched_at")),
+    )
     rows = [
         [
             str(line["sku"]),
@@ -249,8 +252,7 @@ def transfer_note_document(db: Database, order_id: int, *, issued_on: date | Non
         f"{order['total_variance']} variance, "
         f"{order['total_in_transit']} in transit"
     ]
-    if order.get("notes"):
-        notes.append(str(order["notes"]))
+    notes = notes_with(*notes, str(order["notes"]) if order.get("notes") else None)
     return new_document(
         db,
         kind="transfer_note",
@@ -285,20 +287,18 @@ def subcontractor_work_order_document(
     """Work order as issued to the firm: agreed price frozen, sign-off
     block shown once completed. The firm invoices against this."""
     order = get_work_order(db, work_order_id)
-    meta = [
-        ("Status", str(order["status"])),
-        ("Scheduled", str(order["scheduled_date"])),
-        ("Issued by", str(order["issued_by"])),
-    ]
-    if order.get("job_reference"):
-        meta.append(("Job", str(order["job_reference"])))
-    if order.get("hire_reference"):
-        meta.append(("Hire", str(order["hire_reference"])))
-    if order.get("signed_off_by"):
-        meta.append(("Signed off by", str(order["signed_off_by"])))
-    notes = [str(order["description"])]
-    if order.get("cancel_reason"):
-        notes.append(f"Cancelled: {order['cancel_reason']}")
+    meta = meta_pairs(
+        ("Status", order["status"]),
+        ("Scheduled", order["scheduled_date"]),
+        ("Issued by", order["issued_by"]),
+        ("Job", order.get("job_reference")),
+        ("Hire", order.get("hire_reference")),
+        ("Signed off by", order.get("signed_off_by")),
+    )
+    notes = notes_with(
+        str(order["description"]),
+        f"Cancelled: {order['cancel_reason']}" if order.get("cancel_reason") else None,
+    )
     return new_document(
         db,
         kind="subcontractor_work_order",
@@ -317,14 +317,13 @@ def cross_hire_note_document(db: Database, order_id: int, *, issued_on: date | N
     """Cross-hire note to the owning firm: quantities borrowed,
     returned and written off, with the period cost to date."""
     order = get_cross_hire(db, order_id, as_of=issued_on)
-    meta = [
-        ("Status", str(order["status"])),
+    meta = meta_pairs(
+        ("Status", order["status"]),
         ("Component", f"{order['sku']} {order['component_name']}"),
         ("Period", f"{order['period_from']} to {order['period_to']}"),
         ("Weekly rate", format_money(int(order["weekly_rate_cents"]))),
-    ]
-    if order.get("supplier_reference"):
-        meta.append(("Supplier reference", str(order["supplier_reference"])))
+        ("Supplier reference", order.get("supplier_reference")),
+    )
     rows = [
         [
             str(order["quantity"]),

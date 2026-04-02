@@ -112,6 +112,22 @@ def table_section(heading: str, headers: list[str], rows: list[list[str]]) -> Ro
     return {"heading": heading, "table": {"headers": headers, "rows": rows}}
 
 
+def meta_pairs(*pairs: tuple[str, object | None]) -> list[tuple[str, str]]:
+    """Document meta from stated pairs, absent values omitted.
+
+    Builders used to assemble a meta list then append each optional
+    pair behind its own ``if``; the rule -- a pair with no value is
+    not printed -- is stated once here. Values are stringified at
+    this edge, like every other document field.
+    """
+    return [(label, str(value)) for label, value in pairs if value is not None]
+
+
+def notes_with(*notes: str | None) -> list[str]:
+    """Document notes with absent/blank entries omitted, order kept."""
+    return [note for note in notes if note]
+
+
 def lines_section(heading: str, lines: list[str]) -> Row:
     """A document section of plain lines."""
     return {"heading": heading, "lines": lines}
