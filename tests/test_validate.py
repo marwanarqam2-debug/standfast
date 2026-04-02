@@ -64,3 +64,13 @@ def test_require_status_allows_listed_and_refuses_others() -> None:
     assert raised.value.code == "x_state"
     assert raised.value.exit_code == 1
     assert raised.value.message == "record is closed"
+
+
+def test_require_status_derives_message_from_label_and_tail() -> None:
+    row = {"reference": "H-0001", "status": "closed"}
+    with pytest.raises(StateError) as raised:
+        require_status(
+            row, ("draft",), code="hire_extend_locked", label="hire", tail=" and cannot be extended"
+        )
+    assert raised.value.message == "hire H-0001 is closed and cannot be extended"
+    require_status({"reference": "H-1", "status": "draft"}, ("draft",), code="x", label="hire")

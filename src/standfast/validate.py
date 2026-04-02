@@ -257,18 +257,27 @@ def clean_email(email: str | None) -> str | None:
 def require_status(
     row: dict[str, object],
     allowed: tuple[str, ...],
-    message: str,
+    message: str | None = None,
     *,
     code: str,
+    label: str | None = None,
+    tail: str = "",
 ) -> None:
     """Refuse a lifecycle transition from a status that forbids it.
 
     Every lifecycle used to repeat the same if/raise block with its
     own message and stable code; those stay with the caller, the
-    mechanics live here. The message is built by the caller because
-    it names the record (``hire H-0001 is closed and cannot ...``).
+    mechanics live here. Most messages have one shape --
+    ``hire H-0001 is closed and cannot be extended`` -- so a caller
+    may state just ``label`` and ``tail`` and let the reference and
+    status be filled in here; a caller whose message says more
+    still passes it whole.
     """
     if row["status"] not in allowed:
+        if message is None:
+            if label is None:
+                raise AssertionError("require_status needs a message or a label")
+            message = f"{label} {row['reference']} is {row['status']}{tail}"
         raise StateError(message, code=code)
 
 

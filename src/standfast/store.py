@@ -28,7 +28,7 @@ from typing import Any
 
 from standfast.errors import DatabaseError, NotFoundError
 from standfast.migrations import MIGRATIONS
-from standfast.validate import require_actor
+from standfast.validate import require_actor, require_status
 
 Row = dict[str, Any]
 
@@ -424,3 +424,102 @@ def status_totals(
             raise AssertionError(f"{table} holds unnamed status {status!r}")
         totals[status] = {"count": int(row["n"]), "amount_cents": int(row["cents"])}
     return totals
+
+
+# Columns a lifecycle transition may write beside ``status`` itself:
+# the decision stamps every lifecycle repeats (who/when/why). A
+# transition naming anything else is a programming error, refused
+# here rather than assembled into SQL.
+_TRANSITION_COLUMNS = frozenset(
+    {
+        "status",
+        "cancel_reason",
+        "cancelled_by",
+        "cancelled_at",
+        "cancelled_on",
+        "closed_by",
+        "closed_at",
+        "closed_on",
+        "completed_by",
+        "completed_at",
+        "completed_on",
+        "decided_by",
+        "decided_at",
+        "decided_on",
+        "decision_reason",
+        "archived_by",
+        "archived_at",
+        "revoked_by",
+        "revoked_at",
+        "revoked_on",
+        "revoke_reason",
+        "rejected_by",
+        "rejected_at",
+        "rejected_on",
+        "rejection_reason",
+        "approved_by",
+        "approved_at",
+        "approved_on",
+        "withdrawn_by",
+        "withdrawn_at",
+        "withdrawn_on",
+        "withdraw_reason",
+        "applied_by",
+        "applied_at",
+        "applied_on",
+        "expired_by",
+        "expired_at",
+        "void_reason",
+        "voided_by",
+        "voided_at",
+        "reason",
+        "notes",
+    }
+)
+
+
+def transition_row(
+    db: Database,
+    *,
+    actor: str,
+    table: str,
+    row_id: int,
+    fetch: Callable[[sqlite3.Connection, int], Row],
+    allowed: tuple[str, ...],
+    updates: dict[str, Any],
+    action: str,
+    entity_type: str,
+    code: str,
+    label: str,
+    tail: str = "",
+    detail: dict[str, Any] | None = None,
+) -> Row:
+    """One lifecycle transition: guard, update, audit, re-read.
+
+    Every simple lifecycle step (pause, archive, cancel, reject)
+    used to repeat the same transaction block: re-read the row
+    inside ``BEGIN IMMEDIATE``, refuse a status that forbids the
+    step with the caller's stable code and message shape, write
+    the new status and its decision stamps, audit with the actor,
+    and return the fresh row. The caller states what differs --
+    table, allowed-from statuses, the columns written, the audit
+    action and the message label/tail; the mechanics live here.
+    Table and column identifiers come only from the closed
+    allowlists above, never from input; values stay bound.
+    """
+    if table not in _STATUS_COUNT_TABLES:
+        raise AssertionError(f"transition_row table not allowlisted: {table}")
+    unknown = sorted(set(updates) - _TRANSITION_COLUMNS)
+    if unknown or "status" not in updates:
+        raise AssertionError(f"transition_row updates not allowlisted: {sorted(updates)}")
+    actor = require_actor(actor)
+    assignments = ", ".join(f"{column} = ?" for column in updates)
+    with db.transaction() as conn:
+        row = fetch(conn, row_id)
+        require_status(row, allowed, code=code, label=label, tail=tail)
+        conn.execute(
+            f"UPDATE {table} SET {assignments} WHERE id = ?",  # noqa: S608 - allowlisted identifiers
+            (*updates.values(), row_id),
+        )
+        db.audit(conn, actor, action, entity_type, row_id, detail)
+        return fetch(conn, row_id)
