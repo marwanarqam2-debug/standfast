@@ -24,7 +24,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.transfers import create_transfer
 from standfast.validate import (
     optional_text,
@@ -190,18 +190,20 @@ def list_plans(db: Database, *, status: str | None = None) -> list[Row]:
 
 
 def archive_plan(db: Database, *, actor: str, plan_id: int) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        plan = _plan_row(conn, plan_id)
-        require_status(
-            plan,
-            ("draft",),
-            f"plan {plan['reference']} is {plan['status']}; only draft plans archive",
-            code="capacity_plan_transition_invalid",
-        )
-        conn.execute("UPDATE capacity_plans SET status = 'archived' WHERE id = ?", (plan_id,))
-        db.audit(conn, actor, "capacity.plan_archive", "capacity_plan", plan_id)
-        return _plan_row(conn, plan_id)
+    return transition_row(
+        db,
+        actor,
+        "capacity_plans",
+        plan_id,
+        _plan_row,
+        ("draft",),
+        {"status": "archived"},
+        action="capacity.plan_archive",
+        entity_type="capacity_plan",
+        code="capacity_plan_transition_invalid",
+        label="plan",
+        tail="; only draft plans archive",
+    )
 
 
 def overflow_report(db: Database, plan_id: int) -> Row:

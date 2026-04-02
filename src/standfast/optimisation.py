@@ -38,7 +38,7 @@ from standfast.forecasting import _history_weeks, demand_by_component
 from standfast.purchasing import add_purchase_order_line, create_purchase_order
 from standfast.references import assign_reference
 from standfast.stock_position import stock_positions
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -269,18 +269,20 @@ def get_run(db: Database, run_id: int) -> Row:
 
 
 def archive_run(db: Database, *, actor: str, run_id: int) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        run = _run_row(conn, run_id)
-        require_status(
-            run,
-            ("draft",),
-            f"optimisation run {run['reference']} is {run['status']} and cannot be archived",
-            code="optimisation_run_not_archivable",
-        )
-        conn.execute("UPDATE optimisation_runs SET status = 'archived' WHERE id = ?", (run_id,))
-        db.audit(conn, actor, "optimisation.archive", "optimisation_run", run_id)
-        return _run_row(conn, run_id)
+    return transition_row(
+        db,
+        actor,
+        "optimisation_runs",
+        run_id,
+        _run_row,
+        ("draft",),
+        {"status": "archived"},
+        action="optimisation.archive",
+        entity_type="optimisation_run",
+        code="optimisation_run_not_archivable",
+        label="optimisation run",
+        tail=" and cannot be archived",
+    )
 
 
 def apply_run(db: Database, *, actor: str, run_id: int) -> Row:

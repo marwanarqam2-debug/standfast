@@ -309,6 +309,9 @@ _STATUS_COUNT_TABLES = frozenset(
         "budgets",
         "call_off_orders",
         "capacity_plans",
+        "chart_of_accounts",
+        "deduction_rules",
+        "waiver_products",
         "checklist_inspections",
         "compliance_obligations",
         "contracts",
@@ -449,6 +452,7 @@ _TRANSITION_COLUMNS = frozenset(
         "decision_reason",
         "archived_by",
         "archived_at",
+        "archived_on",
         "revoked_by",
         "revoked_at",
         "revoked_on",
@@ -480,19 +484,20 @@ _TRANSITION_COLUMNS = frozenset(
 
 def transition_row(
     db: Database,
-    *,
     actor: str,
     table: str,
     row_id: int,
     fetch: Callable[[sqlite3.Connection, int], Row],
     allowed: tuple[str, ...],
     updates: dict[str, Any],
+    *,
     action: str,
     entity_type: str,
     code: str,
-    label: str,
+    label: str = "",
     tail: str = "",
-    detail: dict[str, Any] | None = None,
+    message: Callable[[Row], str] | None = None,
+    detail: dict[str, Any] | Callable[[Row], dict[str, Any]] | None = None,
 ) -> Row:
     """One lifecycle transition: guard, update, audit, re-read.
 
@@ -516,10 +521,14 @@ def transition_row(
     assignments = ", ".join(f"{column} = ?" for column in updates)
     with db.transaction() as conn:
         row = fetch(conn, row_id)
-        require_status(row, allowed, code=code, label=label, tail=tail)
+        require_status(
+            row, allowed, message(row) if message else None, code=code, label=label, tail=tail
+        )
         conn.execute(
             f"UPDATE {table} SET {assignments} WHERE id = ?",  # noqa: S608 - allowlisted identifiers
             (*updates.values(), row_id),
         )
-        db.audit(conn, actor, action, entity_type, row_id, detail)
+        db.audit(
+            conn, actor, action, entity_type, row_id, detail(row) if callable(detail) else detail
+        )
         return fetch(conn, row_id)

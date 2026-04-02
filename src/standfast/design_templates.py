@@ -20,7 +20,7 @@ from standfast.design_kinds import DESIGN_KINDS
 from standfast.designs import check_design_links, design_row, insert_design
 from standfast.errors import ConflictError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -139,22 +139,19 @@ def get_template(db: Database, template_id: int) -> Row:
 
 
 def archive_template(db: Database, *, actor: str, template_id: int) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        template = _template_row(conn, template_id)
-        require_status(
-            template,
-            ("active",),
-            f"template {template['reference']} is already archived",
-            code="design_template_transition_invalid",
-        )
-        conn.execute(
-            "UPDATE design_templates SET status = 'archived', archived_by = ?,"
-            " archived_at = ? WHERE id = ?",
-            (actor, db.now_iso(), template_id),
-        )
-        db.audit(conn, actor, "design.template_archive", "design_template", template_id)
-        return _present(_template_row(conn, template_id))
+    return transition_row(
+        db,
+        actor,
+        "design_templates",
+        template_id,
+        lambda conn, row_id: _present(_template_row(conn, row_id)),
+        ("active",),
+        {"status": "archived", "archived_by": actor, "archived_at": db.now_iso()},
+        action="design.template_archive",
+        entity_type="design_template",
+        code="design_template_transition_invalid",
+        message=lambda row: f"template {row['reference']} is already archived",
+    )
 
 
 def merge_overrides(kind: str, spec: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
