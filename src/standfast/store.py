@@ -326,6 +326,7 @@ _STATUS_COUNT_TABLES = frozenset(
         "gate_movements",
         "hire_waivers",
         "hires",
+        "hire_extension_requests",
         "hp_agreements",
         "incident_investigations",
         "insurance_claims",
