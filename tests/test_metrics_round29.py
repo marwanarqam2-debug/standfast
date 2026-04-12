@@ -21,7 +21,7 @@ def test_round29_metrics_sections(db: Database) -> None:
 def test_round29_kpis(db: Database) -> None:
     from standfast.kpi import KPI_KEYS, capture_snapshot
 
-    assert len(KPI_KEYS) == 56
+    assert len(KPI_KEYS) == 57
     snapshot = capture_snapshot(db, actor="sam", as_of=date(2027, 1, 20))
     values = {key: row["value"] for key, row in snapshot["values"].items()}
     assert values["active_programmes"] == 0
