@@ -15,7 +15,7 @@ D = date.fromisoformat
 
 def _problems(db: Database) -> set[str]:
     report = doctor_report(db)
-    assert len(report["checks"]) == 91
+    assert len(report["checks"]) == 92
     return {c["name"] for c in report["checks"] if c["status"] == "problem"}
 
 

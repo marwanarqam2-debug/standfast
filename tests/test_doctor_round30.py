@@ -36,7 +36,7 @@ def test_doctor_investigation_checks_green(db: Database, actor: str) -> None:
         due_on=date(2027, 1, 4),
     )
     report = doctor_report(db)
-    assert len(report["checks"]) == 91
+    assert len(report["checks"]) == 92
     checks = {check["name"]: check for check in report["checks"]}
     assert set(checks) >= NAMES
     for name in NAMES:
