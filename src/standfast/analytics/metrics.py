@@ -61,6 +61,7 @@ from standfast.analytics.metrics_yard import (
     design_library_section,
     disposal_section,
     disputes_section,
+    extensions_section,
     fleet_section,
     investigations_section,
     lifecycle_section,
@@ -454,6 +455,7 @@ _SECTION_BUILDERS = (
     ("portal_access", portal_access_section),
     ("telematics", telematics_section),
     ("design_library", design_library_section),
+    ("extensions", extensions_section),
 )
 
 
