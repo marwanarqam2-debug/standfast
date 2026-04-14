@@ -362,6 +362,26 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "\n\n{company_name}",
     ),
     _email(
+        "extension_request_pending",
+        "Extension request pending: {extension_reference} {hire_reference}",
+        "Extension request {extension_reference} for hire "
+        "{hire_reference} ({customer_name}), asked by {requested_by}, "
+        "would extend to {requested_end} for {extension_charge} and "
+        "has waited {days_pending} day(s). The decision must come "
+        "from someone other than whoever recorded it."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "extension_request_expired",
+        "Extension request expired: {extension_reference} {hire_reference}",
+        "Extension request {extension_reference} for hire "
+        "{hire_reference} ({customer_name}), asked by {requested_by}, "
+        "expired before a decision; it cannot be approved late. "
+        "Record a fresh request if the customer still wants to "
+        "extend to {requested_end} for {extension_charge}."
+        "\n\n{company_name}",
+    ),
+    _email(
         "telematics_stale",
         "Telematics stale: {registration}",
         "Vehicle {registration} has no telematics ping inside the "

@@ -28,6 +28,7 @@ from standfast.notification_commercial import (
     run_dispute_reminders,
     run_waiver_reminders,
 )
+from standfast.notification_extensions import run_extension_reminders
 from standfast.notification_generators import (
     queue_invoice_issued,
     run_contract_reminders,
@@ -186,6 +187,11 @@ _REMINDERS: tuple[tuple[str, str, Any], ...] = (
         "telematics-reminders",
         "queue stale-telematics reminders (idempotent)",
         run_telematics_reminders,
+    ),
+    (
+        "extension-reminders",
+        "queue pending/expired extension-request reminders (idempotent)",
+        run_extension_reminders,
     ),
     (
         "audit-reminders",

@@ -23,7 +23,7 @@ from standfast.webhook_sync import queue_test_event
 def test_templates_now_seventeen(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     codes = {row["code"] for row in list_templates(db)}
-    assert len(codes) == 47
+    assert len(codes) == 49
     assert {"webhook_dead_letter", "training_session_reminder"} <= codes
 
 

@@ -95,7 +95,7 @@ def test_metrics_round25_sections(db: Database, actor: str) -> None:
 def test_notifications_round25(db: Database, actor: str) -> None:
     seed(db, actor)
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 47
+    assert len(list_templates(db)) == 49
     # No company email: due packs count as skipped, never queued.
     result = run_portal_reminders(db, actor=actor, as_of=date(2027, 1, 2))
     assert result["queued"] == 0
