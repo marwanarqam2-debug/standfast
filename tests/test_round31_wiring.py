@@ -23,4 +23,4 @@ def test_round31_counts(db: Database, actor: str) -> None:
     assert len(list_templates(db)) == 49
     assert len(KPI_KEYS) == 57
     assert len(list_settings(db)) == 33
-    assert len(DOCUMENT_KINDS) == 35
+    assert len(DOCUMENT_KINDS) == 36

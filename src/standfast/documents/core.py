@@ -68,6 +68,7 @@ _NUMBER_PREFIX = {
     "competency_statement": "COMPDOC",
     "yard_audit": "YADOC",
     "portal_grant": "PGRDOC",
+    "extension_request": "EXTDOC",
 }
 
 DOCUMENT_KINDS = tuple(_NUMBER_PREFIX)
