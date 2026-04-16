@@ -1,4 +1,4 @@
-"""API methods for portal access, telematics and the design library.
+"""API methods for portal access, telematics, design library and extensions.
 
 Split from :mod:`standfast.api_methods_operations` at the round-34
 seam: that table reached the module-size cap, and access/telemetry
@@ -13,6 +13,16 @@ from standfast.design_templates import create_template as create_design_template
 from standfast.design_templates import get_template as get_design_template
 from standfast.design_templates import instantiate_template, template_usage
 from standfast.design_templates import list_templates as list_design_templates
+from standfast.extension_reports import extension_ageing, extension_summary
+from standfast.extensions import (
+    apply_extension_request,
+    approve_extension_request,
+    create_extension_request,
+    get_extension_request,
+    list_extension_requests,
+    reject_extension_request,
+    withdraw_extension_request,
+)
 from standfast.portal_access import (
     check_access,
     create_grant,
@@ -54,4 +64,21 @@ ACCESS_METHODS: MethodTable = {
         archive_design_template, "archive a template", rename={"template_id": "id"}
     ),
     "design_template.usage": m(template_usage, "template usage statistics"),
+    "extension.create": m(create_extension_request, "record a hire extension request"),
+    "extension.list": m(list_extension_requests, "hire extension requests"),
+    "extension.get": m(get_extension_request, "one extension request", rename={"request_id": "id"}),
+    "extension.approve": m(
+        approve_extension_request, "approve an extension request", rename={"request_id": "id"}
+    ),
+    "extension.reject": m(
+        reject_extension_request, "reject an extension request", rename={"request_id": "id"}
+    ),
+    "extension.withdraw": m(
+        withdraw_extension_request, "withdraw an extension request", rename={"request_id": "id"}
+    ),
+    "extension.apply": m(
+        apply_extension_request, "apply an approved extension request", rename={"request_id": "id"}
+    ),
+    "extension.ageing": m(extension_ageing, "pending extension requests oldest first"),
+    "extension.summary": m(extension_summary, "extension request summary"),
 }
