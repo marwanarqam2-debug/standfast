@@ -376,7 +376,8 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Extension request expired: {extension_reference} {hire_reference}",
         "Extension request {extension_reference} for hire "
         "{hire_reference} ({customer_name}), asked by {requested_by}, "
-        "expired before a decision; it cannot be approved late. "
+        "expired after {days_pending} day(s) before a decision; "
+        "it cannot be approved late. "
         "Record a fresh request if the customer still wants to "
         "extend to {requested_end} for {extension_charge}."
         "\n\n{company_name}",
