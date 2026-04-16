@@ -36,6 +36,7 @@ _STATUS_COUNT_TABLES = frozenset(
         "deduction_rules",
         "waiver_products",
         "checklist_inspections",
+        "checklist_templates",
         "compliance_obligations",
         "contracts",
         "crews",
@@ -75,6 +76,7 @@ _STATUS_COUNT_TABLES = frozenset(
         "route_plans",
         "scaffold_tags",
         "service_requests",
+        "shift_patterns",
         "simulation_scenarios",
         "snags",
         "subcontractor_invoices",
@@ -200,6 +202,15 @@ _TRANSITION_COLUMNS = frozenset(
         "void_reason",
         "voided_by",
         "voided_at",
+        "retire_reason",
+        "retired_on",
+        "retired_at",
+        "retired_by",
+        "termination_reason",
+        "terminated_at",
+        "terminated_by",
+        "activated_at",
+        "activated_by",
         "reason",
         "notes",
     }
@@ -222,6 +233,7 @@ def transition_row(
     tail: str = "",
     message: Callable[[Row], str] | None = None,
     detail: dict[str, Any] | Callable[[Row], dict[str, Any]] | None = None,
+    guard: Callable[[sqlite3.Connection, Row], None] | None = None,
 ) -> Row:
     """One lifecycle transition: guard, update, audit, re-read.
 
@@ -232,7 +244,10 @@ def transition_row(
     the new status and its decision stamps, audit with the actor,
     and return the fresh row. The caller states what differs --
     table, allowed-from statuses, the columns written, the audit
-    action and the message label/tail; the mechanics live here.
+    action and the message label/tail; an optional ``guard`` runs
+    inside the same transaction after the status check, for the
+    extra rule (system account, empty budget, open phases) that
+    only this transition carries. The mechanics live here.
     Table and column identifiers come only from the closed
     allowlists above, never from input; values stay bound.
     """
@@ -248,6 +263,8 @@ def transition_row(
         require_status(
             row, allowed, message(row) if message else None, code=code, label=label, tail=tail
         )
+        if guard is not None:
+            guard(conn, row)
         conn.execute(
             f"UPDATE {table} SET {assignments} WHERE id = ?",  # noqa: S608 - allowlisted identifiers
             (*updates.values(), row_id),
