@@ -24,7 +24,15 @@ from datetime import date, timedelta
 from standfast.components import CATEGORIES, component_row
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     choice_or_none,
     optional_text,
@@ -160,18 +168,20 @@ def get_regime(db: Database, regime_id: int) -> Row:
 
 def retire_regime(db: Database, *, actor: str, regime_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        row = _regime_row(conn, regime_id)
-        if row["status"] == "retired":
-            raise StateError(f"test regime {row['code']} is already retired", code="regime_retired")
-        conn.execute(
-            "UPDATE test_regimes SET status = 'retired', retired_by = ?,"
-            " retired_at = ? WHERE id = ?",
-            (actor, db.now_iso(), regime_id),
-        )
-        db.audit(conn, actor, "test_regime.retire", "test_regime", regime_id, {"code": row["code"]})
-        updated = _regime_row(conn, regime_id)
-    return updated
+    return transition_row(
+        db,
+        actor,
+        "test_regimes",
+        regime_id,
+        _regime_row,
+        ("active",),
+        {"status": "retired", "retired_by": actor, "retired_at": db.now_iso()},
+        action="test_regime.retire",
+        entity_type="test_regime",
+        code="regime_retired",
+        message=lambda row: f"test regime {row['code']} is already retired",
+        detail=lambda row: {"code": row["code"]},
+    )
 
 
 def applicable_regimes(conn: sqlite3.Connection, component: Row) -> list[Row]:

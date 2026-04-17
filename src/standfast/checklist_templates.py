@@ -13,7 +13,15 @@ import sqlite3
 
 from standfast.errors import ConflictError
 from standfast.inspections import DEFECT_SEVERITIES
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -157,21 +165,19 @@ def add_item(
 
 def retire_template(db: Database, *, actor: str, template_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        template = _template_row(conn, template_id)
-        require_status(
-            template,
-            ("active",),
-            f"template {template['code']} is already retired",
-            code="checklist_template_retired",
-        )
-        conn.execute(
-            "UPDATE checklist_templates SET status = 'retired', retired_by = ?,"
-            " retired_at = ? WHERE id = ?",
-            (actor, db.now_iso(), template_id),
-        )
-        db.audit(conn, actor, "checklist.template_retire", "checklist_template", template_id)
-        return _template_row(conn, template_id)
+    return transition_row(
+        db,
+        actor,
+        "checklist_templates",
+        template_id,
+        _template_row,
+        ("active",),
+        {"status": "retired", "retired_by": actor, "retired_at": db.now_iso()},
+        action="checklist.template_retire",
+        entity_type="checklist_template",
+        code="checklist_template_retired",
+        message=lambda row: f"template {row['code']} is already retired",
+    )
 
 
 def install_standard_template(db: Database, *, actor: str) -> Row:

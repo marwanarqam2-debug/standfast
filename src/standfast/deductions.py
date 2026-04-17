@@ -14,9 +14,9 @@ import re
 import sqlite3
 from fractions import Fraction
 
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import ConflictError, ValidationError
 from standfast.money import round_half_up
-from standfast.store import Database, Row, filtered_rows, require_row
+from standfast.store import Database, Row, filtered_rows, require_row, transition_row
 from standfast.validate import choice_or_none, require_actor, require_choice, require_text
 
 DEDUCTION_KINDS = ("bp", "flat")
@@ -137,24 +137,17 @@ def list_deduction_rules(db: Database, *, status: str | None = None) -> list[Row
 
 def archive_deduction_rule(db: Database, *, actor: str, rule_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        row = rule_row(conn, rule_id)
-        if row["status"] == "archived":
-            raise StateError(
-                f"deduction rule {row['code']} is already archived",
-                code="deduction_rule_archived",
-            )
-        conn.execute(
-            "UPDATE deduction_rules SET status = 'archived', archived_by = ?,"
-            " archived_at = ? WHERE id = ?",
-            (actor, db.now_iso(), rule_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "payroll.deduction_rule_archive",
-            "deduction_rule",
-            rule_id,
-            {"code": row["code"]},
-        )
-        return rule_row(conn, rule_id)
+    return transition_row(
+        db,
+        actor,
+        "deduction_rules",
+        rule_id,
+        rule_row,
+        ("active",),
+        {"status": "archived", "archived_by": actor, "archived_at": db.now_iso()},
+        action="payroll.deduction_rule_archive",
+        entity_type="deduction_rule",
+        code="deduction_rule_archived",
+        message=lambda row: f"deduction rule {row['code']} is already archived",
+        detail=lambda row: {"code": row["code"]},
+    )
