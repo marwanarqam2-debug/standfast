@@ -31,7 +31,7 @@ from datetime import date
 
 from standfast.errors import ConflictError, StateError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -305,34 +305,35 @@ def retire_tag(
     """Take the card down (structure dismantled); history stays."""
     actor = require_actor(actor)
     clean_reason = optional_text(reason, field="retire reason")
-    with db.transaction() as conn:
-        tag = _tag_row(conn, tag_id)
-        require_status(
-            tag,
-            ("active",),
-            f"tag {tag['reference']} is already {tag['status']}",
-            code="scaffold_tag_transition_invalid",
-        )
-        if retired_on.isoformat() < str(tag["issued_on"]):
+
+    def guard(conn: sqlite3.Connection, row: Row) -> None:
+        if retired_on.isoformat() < str(row["issued_on"]):
             raise ConflictError(
                 f"retire date {retired_on.isoformat()} is before the tag was"
-                f" issued {tag['issued_on']}",
+                f" issued {row['issued_on']}",
                 code="scaffold_tag_retire_before_issue",
             )
-        conn.execute(
-            "UPDATE scaffold_tags SET status = 'retired', retired_on = ?,"
-            " retired_by = ?, retire_reason = ? WHERE id = ?",
-            (retired_on.isoformat(), actor, clean_reason, tag_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "scaffold_tag.retire",
-            "scaffold_tag",
-            tag_id,
-            {"reference": tag["reference"], "reason": clean_reason},
-        )
-        return _tag_row(conn, tag_id)
+
+    return transition_row(
+        db,
+        actor,
+        "scaffold_tags",
+        tag_id,
+        _tag_row,
+        ("active",),
+        {
+            "status": "retired",
+            "retired_on": retired_on.isoformat(),
+            "retired_by": actor,
+            "retire_reason": clean_reason,
+        },
+        action="scaffold_tag.retire",
+        entity_type="scaffold_tag",
+        code="scaffold_tag_transition_invalid",
+        message=lambda row: f"tag {row['reference']} is already {row['status']}",
+        detail=lambda row: {"reference": row["reference"], "reason": clean_reason},
+        guard=guard,
+    )
 
 
 def tag_report(db: Database, *, as_of: date) -> Row:

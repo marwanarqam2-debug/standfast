@@ -16,13 +16,12 @@ from datetime import date
 
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
     require_date_not_before,
-    require_status,
     require_text,
 )
 
@@ -152,43 +151,11 @@ def get_programme(db: Database, programme_id: int) -> Row:
         return programme
 
 
-def _transition(
-    db: Database,
-    *,
-    actor: str,
-    programme_id: int,
-    action: str,
-    updates: dict[str, object],
-    detail: dict[str, object],
-) -> Row:
-    with db.transaction() as conn:
-        programme = programme_row(conn, programme_id)
-        require_status(
-            programme,
-            LIVE_PROGRAMME_STATUSES,
-            f"programme {programme['reference']} is {programme['status']}",
-            code="programme_transition_invalid",
-        )
-        assignments = ", ".join(f"{column} = ?" for column in updates)
-        conn.execute(
-            f"UPDATE programmes SET {assignments} WHERE id = ?",  # noqa: S608
-            (*updates.values(), programme_id),
-        )
-        db.audit(conn, actor, action, "programme", programme_id, detail)
-        return programme_row(conn, programme_id)
-
-
 def activate_programme(db: Database, *, actor: str, programme_id: int) -> Row:
     """Activate a draft programme that has at least one live phase."""
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        programme = programme_row(conn, programme_id)
-        require_status(
-            programme,
-            ("draft",),
-            f"programme {programme['reference']} is {programme['status']} and cannot activate",
-            code="programme_transition_invalid",
-        )
+
+    def guard(conn: sqlite3.Connection, row: Row) -> None:
         phases = conn.execute(
             "SELECT COUNT(*) FROM programme_phases"
             " WHERE programme_id = ? AND status != 'cancelled'",
@@ -196,25 +163,31 @@ def activate_programme(db: Database, *, actor: str, programme_id: int) -> Row:
         ).fetchone()[0]
         if not phases:
             raise StateError(
-                f"programme {programme['reference']} has no live phases to activate",
+                f"programme {row['reference']} has no live phases to activate",
                 code="programme_no_phases",
             )
-        conn.execute("UPDATE programmes SET status = 'active' WHERE id = ?", (programme_id,))
-        db.audit(conn, actor, "programme.activate", "programme", programme_id, {})
-        return programme_row(conn, programme_id)
+
+    return transition_row(
+        db,
+        actor,
+        "programmes",
+        programme_id,
+        programme_row,
+        ("draft",),
+        {"status": "active"},
+        action="programme.activate",
+        entity_type="programme",
+        code="programme_transition_invalid",
+        message=lambda row: f"programme {row['reference']} is {row['status']} and cannot activate",
+        guard=guard,
+    )
 
 
 def complete_programme(db: Database, *, actor: str, programme_id: int, completed_on: date) -> Row:
     """Complete an active programme once every phase is settled."""
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        programme = programme_row(conn, programme_id)
-        require_status(
-            programme,
-            ("active",),
-            f"programme {programme['reference']} is {programme['status']} and cannot complete",
-            code="programme_transition_invalid",
-        )
+
+    def guard(conn: sqlite3.Connection, row: Row) -> None:
         open_phases = conn.execute(
             "SELECT COUNT(*) FROM programme_phases WHERE programme_id = ?"
             " AND status IN ('planned', 'in_progress')",
@@ -222,38 +195,47 @@ def complete_programme(db: Database, *, actor: str, programme_id: int, completed
         ).fetchone()[0]
         if open_phases:
             raise StateError(
-                f"programme {programme['reference']} still has {open_phases} open phase(s)",
+                f"programme {row['reference']} still has {open_phases} open phase(s)",
                 code="programme_phases_open",
             )
         require_date_not_before(
             completed_on,
-            programme["starts_on"],
+            row["starts_on"],
             "completion is before the programme start",
             code="programme_dates_invalid",
         )
-        conn.execute(
-            "UPDATE programmes SET status = 'completed', completed_on = ? WHERE id = ?",
-            (completed_on.isoformat(), programme_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "programme.complete",
-            "programme",
-            programme_id,
-            {"completed_on": completed_on.isoformat()},
-        )
-        return programme_row(conn, programme_id)
+
+    return transition_row(
+        db,
+        actor,
+        "programmes",
+        programme_id,
+        programme_row,
+        ("active",),
+        {"status": "completed", "completed_on": completed_on.isoformat()},
+        action="programme.complete",
+        entity_type="programme",
+        code="programme_transition_invalid",
+        message=lambda row: f"programme {row['reference']} is {row['status']} and cannot complete",
+        detail={"completed_on": completed_on.isoformat()},
+        guard=guard,
+    )
 
 
 def cancel_programme(db: Database, *, actor: str, programme_id: int, reason: str) -> Row:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
-    return _transition(
+    return transition_row(
         db,
-        actor=actor,
-        programme_id=programme_id,
+        actor,
+        "programmes",
+        programme_id,
+        programme_row,
+        LIVE_PROGRAMME_STATUSES,
+        {"status": "cancelled", "cancel_reason": clean_reason},
         action="programme.cancel",
-        updates={"status": "cancelled", "cancel_reason": clean_reason},
+        entity_type="programme",
+        code="programme_transition_invalid",
+        message=lambda row: f"programme {row['reference']} is {row['status']}",
         detail={"reason": clean_reason},
     )
