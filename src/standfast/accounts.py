@@ -15,7 +15,7 @@ import re
 import sqlite3
 
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row, transition_row
 from standfast.validate import choice_or_none, require_actor, require_choice, require_text
 
 ACCOUNT_TYPES = ("asset", "liability", "equity", "revenue", "expense")
@@ -173,22 +173,27 @@ def get_account(db: Database, account_id: int) -> Row:
 
 def archive_account(db: Database, *, actor: str, account_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        row = account_row(conn, account_id)
-        if row["status"] == "archived":
-            raise StateError(f"account {row['code']} is already archived", code="account_archived")
+
+    def guard(conn: sqlite3.Connection, row: Row) -> None:
         if row["system_key"] is not None:
             raise StateError(
                 f"account {row['code']} is the system account"
                 f" {row['system_key']!r} derivation posts to; it cannot be archived",
                 code="account_system_archive",
             )
-        conn.execute(
-            "UPDATE chart_of_accounts SET status = 'archived', archived_by = ?,"
-            " archived_at = ? WHERE id = ?",
-            (actor, db.now_iso(), account_id),
-        )
-        db.audit(
-            conn, actor, "accounts.archive", "chart_of_account", account_id, {"code": row["code"]}
-        )
-        return account_row(conn, account_id)
+
+    return transition_row(
+        db,
+        actor,
+        "chart_of_accounts",
+        account_id,
+        account_row,
+        ("active",),
+        {"status": "archived", "archived_by": actor, "archived_at": db.now_iso()},
+        action="accounts.archive",
+        entity_type="chart_of_account",
+        code="account_archived",
+        message=lambda row: f"account {row['code']} is already archived",
+        detail=lambda row: {"code": row["code"]},
+        guard=guard,
+    )

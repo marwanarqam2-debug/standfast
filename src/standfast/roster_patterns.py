@@ -11,12 +11,11 @@ import re
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, transition_row
 from standfast.validate import (
     choice_or_none,
     parse_time,
     require_actor,
-    require_status,
     require_text,
     require_time_range,
 )
@@ -114,21 +113,17 @@ def list_patterns(db: Database, *, status: str | None = None) -> list[Row]:
 
 def retire_pattern(db: Database, *, actor: str, pattern_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        pattern = pattern_row(conn, pattern_id)
-        require_status(
-            pattern,
-            ("active",),
-            f"shift pattern {pattern['code']} is {pattern['status']}",
-            code="shift_pattern_not_active",
-        )
-        conn.execute("UPDATE shift_patterns SET status = 'retired' WHERE id = ?", (pattern_id,))
-        db.audit(
-            conn,
-            actor,
-            "roster.pattern_retire",
-            "shift_pattern",
-            pattern_id,
-            {"code": pattern["code"]},
-        )
-        return pattern_row(conn, pattern_id)
+    return transition_row(
+        db,
+        actor,
+        "shift_patterns",
+        pattern_id,
+        pattern_row,
+        ("active",),
+        {"status": "retired"},
+        action="roster.pattern_retire",
+        entity_type="shift_pattern",
+        code="shift_pattern_not_active",
+        message=lambda row: f"shift pattern {row['code']} is {row['status']}",
+        detail=lambda row: {"code": row["code"]},
+    )
