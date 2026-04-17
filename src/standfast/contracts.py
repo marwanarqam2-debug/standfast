@@ -16,7 +16,7 @@ from datetime import date
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -163,55 +163,52 @@ def list_contracts(
     return enriched
 
 
+def _present_contract(conn: sqlite3.Connection, contract_id: int) -> Row:
+    return _enrich(conn, contract_row(conn, contract_id), date.today())
+
+
 def activate_contract(db: Database, *, actor: str, contract_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        row = contract_row(conn, contract_id)
-        if row["status"] != "draft":
-            raise StateError(
-                f"contract {row['reference']} is {row['status']} and cannot be activated",
-                code="contract_transition_invalid",
-            )
-        conn.execute(
-            "UPDATE contracts SET status = 'active', activated_by = ?, activated_at = ?"
-            " WHERE id = ?",
-            (actor, db.now_iso(), contract_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "contract.activate",
-            "contract",
-            contract_id,
-            {"reference": row["reference"]},
-        )
-        return _enrich(conn, contract_row(conn, contract_id), date.today())
+    return transition_row(
+        db,
+        actor,
+        "contracts",
+        contract_id,
+        _present_contract,
+        ("draft",),
+        {"status": "active", "activated_by": actor, "activated_at": db.now_iso()},
+        action="contract.activate",
+        entity_type="contract",
+        code="contract_transition_invalid",
+        message=lambda row: (
+            f"contract {row['reference']} is {row['status']} and cannot be activated"
+        ),
+        detail=lambda row: {"reference": row["reference"]},
+    )
 
 
 def terminate_contract(db: Database, *, actor: str, contract_id: int, reason: str) -> Row:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="termination reason")
-    with db.transaction() as conn:
-        row = contract_row(conn, contract_id)
-        if row["status"] == "terminated":
-            raise StateError(
-                f"contract {row['reference']} is already terminated",
-                code="contract_transition_invalid",
-            )
-        conn.execute(
-            "UPDATE contracts SET status = 'terminated', terminated_by = ?,"
-            " terminated_at = ?, termination_reason = ? WHERE id = ?",
-            (actor, db.now_iso(), clean_reason, contract_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "contract.terminate",
-            "contract",
-            contract_id,
-            {"reference": row["reference"], "reason": clean_reason},
-        )
-        return _enrich(conn, contract_row(conn, contract_id), date.today())
+    return transition_row(
+        db,
+        actor,
+        "contracts",
+        contract_id,
+        _present_contract,
+        ("draft", "active"),
+        {
+            "status": "terminated",
+            "terminated_by": actor,
+            "terminated_at": db.now_iso(),
+            "termination_reason": clean_reason,
+        },
+        action="contract.terminate",
+        entity_type="contract",
+        code="contract_transition_invalid",
+        message=lambda row: f"contract {row['reference']} is already terminated",
+        detail=lambda row: {"reference": row["reference"], "reason": clean_reason},
+    )
 
 
 def set_rebate_tier(

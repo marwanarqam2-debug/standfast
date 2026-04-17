@@ -30,6 +30,7 @@ from standfast.store import (
     fetch_required,
     filtered_rows,
     require_row,
+    transition_row,
 )
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
@@ -338,40 +339,46 @@ def set_allocation(
         }
 
 
-def _transition(db: Database, *, actor: str, budget_id: int, target: str) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        budget = _budget_row(conn, budget_id)
-        current = str(budget["status"])
-        allowed = {"active": "draft", "closed": "active"}
-        if allowed.get(target) != current:
-            raise StateError(
-                f"budget {budget['reference']} is {current}; cannot become {target}",
-                code="budget_transition",
-            )
-        if target == "active":
-            lines = fetch_required(
-                conn, "SELECT COUNT(*) AS n FROM budget_lines WHERE budget_id = ?", (budget_id,)
-            )
-            if int(lines["n"]) == 0:
-                raise StateError("a budget with no lines cannot be activated", code="budget_empty")
-            conn.execute(
-                "UPDATE budgets SET status = 'active', activated_by = ?, activated_at = ?"
-                " WHERE id = ?",
-                (actor, db.now_iso(), budget_id),
-            )
-        else:
-            conn.execute(
-                "UPDATE budgets SET status = 'closed', closed_by = ?, closed_at = ? WHERE id = ?",
-                (actor, db.now_iso(), budget_id),
-            )
-        db.audit(conn, actor, f"budget.{target}", "budget", budget_id, {"from": current})
-        return _budget_row(conn, budget_id)
-
-
 def activate_budget(db: Database, *, actor: str, budget_id: int) -> Row:
-    return _transition(db, actor=actor, budget_id=budget_id, target="active")
+    actor = require_actor(actor)
+
+    def guard(conn: sqlite3.Connection, row: Row) -> None:
+        lines = fetch_required(
+            conn, "SELECT COUNT(*) AS n FROM budget_lines WHERE budget_id = ?", (budget_id,)
+        )
+        if int(lines["n"]) == 0:
+            raise StateError("a budget with no lines cannot be activated", code="budget_empty")
+
+    return transition_row(
+        db,
+        actor,
+        "budgets",
+        budget_id,
+        _budget_row,
+        ("draft",),
+        {"status": "active", "activated_by": actor, "activated_at": db.now_iso()},
+        action="budget.active",
+        entity_type="budget",
+        code="budget_transition",
+        message=lambda row: f"budget {row['reference']} is {row['status']}; cannot become active",
+        detail=lambda row: {"from": row["status"]},
+        guard=guard,
+    )
 
 
 def close_budget(db: Database, *, actor: str, budget_id: int) -> Row:
-    return _transition(db, actor=actor, budget_id=budget_id, target="closed")
+    actor = require_actor(actor)
+    return transition_row(
+        db,
+        actor,
+        "budgets",
+        budget_id,
+        _budget_row,
+        ("active",),
+        {"status": "closed", "closed_by": actor, "closed_at": db.now_iso()},
+        action="budget.closed",
+        entity_type="budget",
+        code="budget_transition",
+        message=lambda row: f"budget {row['reference']} is {row['status']}; cannot become closed",
+        detail=lambda row: {"from": row["status"]},
+    )
