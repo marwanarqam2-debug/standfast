@@ -1284,3 +1284,19 @@ See [yard-audits.md](yard-audits.md).
 
 See [portal-access.md](portal-access.md), [telematics.md](telematics.md)
 and the design library section of [design.md](design.md).
+
+## Hire extension requests
+
+| Command | Purpose |
+|---|---|
+| `hire-extension add --hire-id ID --requested-by NAME --requested-end DATE --reason TEXT [--requested-on DATE] [--expires-on DATE]` | Record a customer extension request with pricing snapshot |
+| `hire-extension list [--status STATUS] [--state STATE] [--hire-id ID] [--customer-id ID] [--as-of DATE]` / `show ID` | Requests with derived expiry; one request |
+| `hire-extension approve ID [--decided-on DATE] [--decision-reason TEXT]` | Approve segregated, with stock/credit rechecks |
+| `hire-extension reject ID --decision-reason TEXT [--decided-on DATE]` | Reject segregated with a reason |
+| `hire-extension withdraw ID --reason TEXT [--withdrawn-on DATE]` | Withdraw pending request (recorder only) |
+| `hire-extension apply ID [--applied-on DATE]` | Apply approved request exactly once, rechecking stock/credit |
+| `report extension-ageing [--as-of DATE]` / `extension-summary [--as-of DATE]` | Pending oldest first; counts, approval rate and exact-cent value |
+| `notify extension-reminders [--as-of DATE]` | Queue pending/expired reminders (idempotent) |
+| `document extension-request REQUEST_ID` | Request document with both rates and rechecks |
+
+See [extensions.md](extensions.md).
