@@ -236,6 +236,18 @@ adding a row is a data change, not a new code path.
   library templates freeze a finalised spec and instantiate by
   recomputing a new draft from merged overrides, with every use
   traced (see design.md).
+- Hire extension requests snapshot the current end, snapshotted
+  weekly total, extra chargeable weeks and the re-resolved current
+  rate at ask time; approval is segregated from recording and
+  re-runs stock (outstanding against the physical fleet) and
+  credit (quoted to the requested end plus unpaid balances)
+  rechecks, and applying re-runs both and refuses a stale end, so
+  the approved date is applied exactly once or not at all (see
+  extensions.md). Lifecycle transitions share one
+  guard-update-audit-reread helper with closed identifier
+  allowlists and an in-transaction guard for transition-specific
+  rules; the store's row and lifecycle helpers live in their own
+  modules under the size cap, re-exported from `store`.
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift
