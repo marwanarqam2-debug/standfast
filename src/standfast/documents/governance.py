@@ -10,7 +10,7 @@ from standfast.competency import list_assessments, list_requirements
 from standfast.competency_reports import gap_report
 from standfast.contract_profitability import contract_profitability, renewal_inputs
 from standfast.data_quality import get_run
-from standfast.documents.core import new_document, table_section
+from standfast.documents.core import meta_pairs, new_document, notes_with, table_section
 from standfast.errors import NotFoundError
 from standfast.lifecycle import component_lifecycle
 from standfast.money import format_money
@@ -22,19 +22,22 @@ from standfast.yard_audits import get_audit
 
 def approval_document(db: Database, chain_id: int, *, issued_on: date | None = None) -> Row:
     chain = get_chain(db, chain_id)
-    meta = [
-        ("Chain", str(chain["reference"])),
+    meta = meta_pairs(
+        ("Chain", chain["reference"]),
         ("Subject", f"{chain['subject_kind']} {chain['subject_reference']}"),
-        ("Status", str(chain["status"])),
+        ("Status", chain["status"]),
         ("Requested", f"{chain['requested_on']} by {chain['requested_by']}"),
-        ("Expires", str(chain["expires_on"])),
-    ]
-    if chain["amount_cents"] is not None:
-        meta.append(("Amount", format_money(int(chain["amount_cents"]))))
-    if chain["amount_bp"] is not None:
-        meta.append(("Amount (basis points)", str(chain["amount_bp"])))
-    if chain["applied_by"]:
-        meta.append(("Applied", f"{chain['applied_on']} by {chain['applied_by']}"))
+        ("Expires", chain["expires_on"]),
+        (
+            "Amount",
+            format_money(int(chain["amount_cents"])) if chain["amount_cents"] is not None else None,
+        ),
+        ("Amount (basis points)", chain["amount_bp"]),
+        (
+            "Applied",
+            f"{chain['applied_on']} by {chain['applied_by']}" if chain["applied_by"] else None,
+        ),
+    )
     step_rows = [
         [
             str(step["step_number"]),
@@ -62,25 +65,25 @@ def approval_document(db: Database, chain_id: int, *, issued_on: date | None = N
                 step_rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "Steps are decided strictly in order; the requester never"
             " decides and no actor decides two steps."
-        ],
+        ),
     )
 
 
 def data_quality_document(db: Database, run_id: int, *, issued_on: date | None = None) -> Row:
     run = get_run(db, run_id)
-    meta = [
-        ("Run", str(run["reference"])),
+    meta = meta_pairs(
+        ("Run", run["reference"]),
         ("Run on", f"{run['run_on']} by {run['actor']}"),
-        ("Rules evaluated", str(run["rules_evaluated"])),
-        ("Violations", str(run["violation_count"])),
-        ("Critical", str(run["critical_count"])),
-        ("Error", str(run["error_count"])),
-        ("Warning", str(run["warning_count"])),
-        ("Info", str(run["info_count"])),
-    ]
+        ("Rules evaluated", run["rules_evaluated"]),
+        ("Violations", run["violation_count"]),
+        ("Critical", run["critical_count"]),
+        ("Error", run["error_count"]),
+        ("Warning", run["warning_count"]),
+        ("Info", run["info_count"]),
+    )
     violation_rows = [
         [
             str(item["severity"]),
@@ -106,24 +109,28 @@ def data_quality_document(db: Database, run_id: int, *, issued_on: date | None =
                 violation_rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "Violations are stored snapshots from the run; fixing a"
             " record does not rewrite this report."
-        ],
+        ),
     )
 
 
 def roster_document(db: Database, period_id: int, *, issued_on: date | None = None) -> Row:
     period = get_period(db, period_id)
-    meta = [
-        ("Period", str(period["reference"])),
-        ("Name", str(period["name"])),
+    meta = meta_pairs(
+        ("Period", period["reference"]),
+        ("Name", period["name"]),
         ("Dates", f"{period['starts_on']} to {period['ends_on']}"),
-        ("Status", str(period["status"])),
-        ("Created by", str(period["created_by"])),
-    ]
-    if period["published_by"]:
-        meta.append(("Published", f"{period['published_on']} by {period['published_by']}"))
+        ("Status", period["status"]),
+        ("Created by", period["created_by"]),
+        (
+            "Published",
+            f"{period['published_on']} by {period['published_by']}"
+            if period["published_by"]
+            else None,
+        ),
+    )
     assignment_rows = [
         [
             str(item["work_date"]),
@@ -149,10 +156,10 @@ def roster_document(db: Database, period_id: int, *, issued_on: date | None = No
                 assignment_rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "A published roster was rest-rule checked and segregated"
             " from its creator at publish time."
-        ],
+        ),
     )
 
 
@@ -163,16 +170,16 @@ def lifecycle_document(db: Database, component_id: int, *, issued_on: date | Non
     if row is None:
         raise NotFoundError(f"component {component_id} does not exist", code="component_not_found")
     record = component_lifecycle(db, str(row["sku"]))
-    meta = [
+    meta = meta_pairs(
         ("Component", f"{record['sku']} {record['name']}"),
-        ("Category", str(record["category"])),
-        ("Status", str(record["status"])),
-        ("Expected life (years)", str(record["expected_life_years"] or "unrecorded")),
-        ("In service since", str(record["in_service_since"] or "unrecorded")),
-        ("In service quantity", str(record["in_service_quantity"])),
-        ("Retired quantity", str(record["retired_quantity"])),
+        ("Category", record["category"]),
+        ("Status", record["status"]),
+        ("Expected life (years)", record["expected_life_years"] or "unrecorded"),
+        ("In service since", record["in_service_since"] or "unrecorded"),
+        ("In service quantity", record["in_service_quantity"]),
+        ("Retired quantity", record["retired_quantity"]),
         ("Replacement cost", format_money(int(record["replacement_cost_cents"]))),
-    ]
+    )
     event_rows = [
         [
             str(event["occurred_on"]),
@@ -201,11 +208,11 @@ def lifecycle_document(db: Database, component_id: int, *, issued_on: date | Non
                 event_rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "Lifecycle events are the planning record; stock pools are"
             " the quantity record. The two are reconciled in reports,"
             " never silently merged."
-        ],
+        ),
     )
 
 
@@ -217,18 +224,18 @@ def contract_profitability_document(
     as_of = issued_on or date.fromisoformat(str(profit["period_end"]))
     renewal = renewal_inputs(db, contract_id=contract_id, as_of=as_of)
     margin_bp = profit["margin_bp"]
-    meta = [
+    meta = meta_pairs(
         ("Contract", f"{profit['reference']} {profit['title']}"),
-        ("Customer", str(profit["customer_name"])),
+        ("Customer", profit["customer_name"]),
         ("Period", f"{profit['period_start']} to {profit['period_end']}"),
         ("Hires", f"{profit['hire_count']} ({profit['loss_making_hires']} loss-making)"),
         ("Revenue", format_money(int(profit["revenue_cents"]))),
         ("Hire costs", format_money(int(profit["hire_cost_cents"]))),
         ("Rebate accrued", format_money(int(profit["rebate_accrued_cents"]))),
         ("Margin", format_money(int(profit["margin_cents"]))),
-        ("Margin (basis points)", str(margin_bp) if margin_bp is not None else "n/a"),
-        ("Renewal recommendation", str(renewal["recommendation"])),
-    ]
+        ("Margin (basis points)", margin_bp if margin_bp is not None else "n/a"),
+        ("Renewal recommendation", renewal["recommendation"]),
+    )
     element_rows = [
         [str(item["element"]), format_money(int(item["cost_cents"]))] for item in profit["elements"]
     ]
@@ -253,11 +260,11 @@ def contract_profitability_document(
             table_section("Cost elements", ["Element", "Cost"], element_rows),
             table_section("Hires", ["Hire", "Revenue", "Cost", "Margin"], hire_rows),
         ],
-        notes=[
-            str(profit["allocation"]),
+        notes=notes_with(
+            profit["allocation"],
             "Renewal recommendation is decision support with stated"
             " thresholds; reasons: " + "; ".join(renewal["reasons"]),
-        ],
+        ),
     )
 
 
@@ -313,13 +320,13 @@ def competency_statement_document(
         reference=f"member-{member_id}",
         party_name=member_name,
         issued_on=issued_on,
-        meta=[
+        meta=meta_pairs(
             ("Member", member_name),
             ("Role", role),
             ("As of", as_of.isoformat()),
-            ("Requirements for role", str(len(requirements))),
-            ("Gaps", str(sum(1 for cell in cells if cell["state"] != "met"))),
-        ],
+            ("Requirements for role", len(requirements)),
+            ("Gaps", sum(1 for cell in cells if cell["state"] != "met")),
+        ),
         sections=[
             table_section(
                 "Requirement cells",
@@ -332,10 +339,10 @@ def competency_statement_document(
                 assessment_rows,
             ),
         ],
-        notes=[
+        notes=notes_with(
             "Levels are awareness, practitioner, advanced. An expired"
             " assessment holds nothing; the expiry day itself still holds."
-        ],
+        ),
     )
 
 
@@ -363,14 +370,14 @@ def yard_audit_document(db: Database, audit_id: int, *, issued_on: date | None =
         reference=str(audit["reference"]),
         party_name=str(audit["yard_name"]),
         issued_on=issued_on,
-        meta=[
-            ("Audit", str(audit["reference"])),
-            ("Yard", str(audit["yard_name"])),
-            ("Auditor", str(audit["auditor"])),
-            ("Scheduled", str(audit["scheduled_on"])),
-            ("Status", str(audit["status"])),
-            ("Score (basis points)", str(score) if score is not None else "n/a"),
-        ],
+        meta=meta_pairs(
+            ("Audit", audit["reference"]),
+            ("Yard", audit["yard_name"]),
+            ("Auditor", audit["auditor"]),
+            ("Scheduled", audit["scheduled_on"]),
+            ("Status", audit["status"]),
+            ("Score (basis points)", score if score is not None else "n/a"),
+        ),
         sections=[
             table_section(
                 "Checklist",
@@ -378,11 +385,11 @@ def yard_audit_document(db: Database, audit_id: int, *, issued_on: date | None =
                 item_rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "Score is pass over pass plus fail in basis points; not-"
             "applicable items leave the denominator. Action verification"
             " is segregated from both completer and auditor."
-        ],
+        ),
     )
 
 
@@ -407,16 +414,16 @@ def portal_grant_document(db: Database, grant_id: int, *, issued_on: date | None
         reference=str(grant["reference"]),
         party_name=str(grant["customer_name"]),
         issued_on=issued_on,
-        meta=[
-            ("Grant", str(grant["reference"])),
-            ("Customer", str(grant["customer_name"])),
+        meta=meta_pairs(
+            ("Grant", grant["reference"]),
+            ("Customer", grant["customer_name"]),
             ("Contact", f"{grant['contact_name']} <{grant['contact_email']}>"),
-            ("Sections", str(grant["sections"])),
-            ("Valid from", str(grant["valid_from"])),
-            ("Valid to", str(grant["valid_to"])),
-            ("State", str(grant["state"])),
-            ("Granted by", str(grant["granted_by"])),
-        ],
+            ("Sections", grant["sections"]),
+            ("Valid from", grant["valid_from"]),
+            ("Valid to", grant["valid_to"]),
+            ("State", grant["state"]),
+            ("Granted by", grant["granted_by"]),
+        ),
         sections=[
             table_section(
                 "Access log",
@@ -424,9 +431,9 @@ def portal_grant_document(db: Database, grant_id: int, *, issued_on: date | None
                 log_rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "Access is record-only: this letter states what the contact"
             " may see in generated packs; nothing is sent or served."
             " Expired and revoked grants permit nothing."
-        ],
+        ),
     )
