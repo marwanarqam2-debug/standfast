@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.programme_schedule import critical_path
 from standfast.programmes import get_programme
 from standfast.store import Database, Row
@@ -34,17 +40,17 @@ def programme_document(db: Database, programme_id: int, *, issued_on: date | Non
         for dep in programme["dependencies"]
     ]
     critical_names = [str(row["name"]) for row in path["phases"] if row["critical"]]
-    meta = [
-        ("Programme", str(programme["reference"])),
-        ("Customer", str(programme["customer_name"])),
-        ("Status", str(programme["status"])),
+    meta = meta_pairs(
+        ("Programme", programme["reference"]),
+        ("Customer", programme["customer_name"]),
+        ("Status", programme["status"]),
         ("Window", f"{programme['starts_on']} to {programme['target_end_on']}"),
-        ("Earliest finish", str(path["earliest_finish_on"] or "no live phases")),
+        ("Earliest finish", path["earliest_finish_on"] or "no live phases"),
         (
             "Slack to target (days)",
-            str(path["slack_to_target_days"]) if path["slack_to_target_days"] is not None else "-",
+            path["slack_to_target_days"] if path["slack_to_target_days"] is not None else "-",
         ),
-    ]
+    )
     return new_document(
         db,
         kind="programme",
@@ -71,5 +77,7 @@ def programme_document(db: Database, programme_id: int, *, issued_on: date | Non
             ),
         ],
         totals=[],
-        notes=["Dependencies are finish-to-start with lag; critical phases have zero total float."],
+        notes=notes_with(
+            "Dependencies are finish-to-start with lag; critical phases have zero total float."
+        ),
     )

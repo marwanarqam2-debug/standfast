@@ -10,7 +10,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.scaffold_tags import get_tag
 from standfast.store import Database, Row
 
@@ -28,12 +34,13 @@ def scaffold_tag_document(db: Database, tag_id: int, *, issued_on: date | None =
         [str(row["assessed_on"]), str(row["kind"]), str(row["reason"]), str(row["assessed_by"])]
         for row in tag["history"]
     ]
-    notes = [
+    notes = notes_with(
+        "DO NOT USE this scaffold until a reassessment clears the red tag."
+        if kind == "red"
+        else None,
         "The colour is derived from the inspection record; it changes only"
         " through a reassessment, never by editing this card.",
-    ]
-    if kind == "red":
-        notes.insert(0, "DO NOT USE this scaffold until a reassessment clears the red tag.")
+    )
     return new_document(
         db,
         kind="scaffold_tag",
@@ -41,14 +48,14 @@ def scaffold_tag_document(db: Database, tag_id: int, *, issued_on: date | None =
         reference=str(tag["reference"]),
         party_name=str(tag["customer_name"]),
         issued_on=issued_on,
-        meta=[
-            ("Tag", str(tag["reference"])),
+        meta=meta_pairs(
+            ("Tag", tag["reference"]),
             ("Colour", _KIND_WORDS[kind]),
-            ("Hire", str(tag["hire_reference"])),
-            ("Site", str(tag["site_name"] or "-")),
-            ("Status", str(tag["status"])),
+            ("Hire", tag["hire_reference"]),
+            ("Site", tag["site_name"] or "-"),
+            ("Status", tag["status"]),
             ("Issued", f"{tag['issued_on']} by {tag['issued_by']}"),
-        ],
+        ),
         sections=[
             lines_section("Why this colour", [str(tag["current_reason"])]),
             table_section(

@@ -10,7 +10,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.load_checks import get_load_check
 from standfast.store import Database, Row
 
@@ -21,15 +27,19 @@ def _verdict(passed: object) -> str:
 
 def load_check_document(db: Database, load_check_id: int, *, issued_on: date | None = None) -> Row:
     check = get_load_check(db, load_check_id)
-    meta = [
-        ("Load check", str(check["reference"])),
+    meta = meta_pairs(
+        ("Load check", check["reference"]),
         ("Checked", f"{check['checked_on']} by {check['checked_by']}"),
         ("Overall", _verdict(check["overall_pass"])),
         ("Bearing", _verdict(check["bearing_pass"])),
         ("Ties / wind", _verdict(check["tie_pass"])),
-    ]
-    if check["design_reference"]:
-        meta.append(("Design", f"{check['design_reference']} {check['design_name'] or ''}".strip()))
+        (
+            "Design",
+            f"{check['design_reference']} {check['design_name'] or ''}".strip()
+            if check["design_reference"]
+            else None,
+        ),
+    )
     input_rows = [
         ["Total load (kg)", str(check["total_load_kg"])],
         ["Legs", str(check["leg_count"])],
@@ -56,12 +66,11 @@ def load_check_document(db: Database, load_check_id: int, *, issued_on: date | N
         ["Tie allowable (kN each)", str(check["tie_allowable_kn"])],
         ["Ties required", str(check["required_ties"])],
     ]
-    notes = [
+    notes = notes_with(
         f"Assumptions: {check['assumptions']}.",
-        str(check["disclaimer"]),
-    ]
-    if check["notes"]:
-        notes.append(str(check["notes"]))
+        check["disclaimer"],
+        check["notes"],
+    )
     return new_document(
         db,
         kind="load_check",

@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.money import format_money
 from standfast.store import Database, Row
 from standfast.waivers import get_waiver
@@ -27,14 +33,14 @@ def waiver_document(db: Database, waiver_id: int, *, issued_on: date | None = No
         ]
         for claim in waiver["claims"]
     ]
-    meta = [
-        ("Waiver", str(waiver["reference"])),
+    meta = meta_pairs(
+        ("Waiver", waiver["reference"]),
         ("Product", f"{waiver['product_code']} {waiver['product_name']}"),
-        ("Hire", str(waiver["hire_reference"])),
-        ("Customer", str(waiver["customer_name"])),
-        ("Status", str(waiver["status"])),
+        ("Hire", waiver["hire_reference"]),
+        ("Customer", waiver["customer_name"]),
+        ("Status", waiver["status"]),
         ("Attached", f"{waiver['attached_on']} by {waiver['attached_by']}"),
-        ("Rate (bp of hire value)", str(waiver["rate_bp"])),
+        ("Rate (bp of hire value)", waiver["rate_bp"]),
         ("Excess", format_money(int(waiver["excess_cents"]))),
         ("Per-claim cap", _cap(waiver["cap_cents"])),
         ("Aggregate cap", _cap(waiver["aggregate_cap_cents"])),
@@ -44,7 +50,7 @@ def waiver_document(db: Database, waiver_id: int, *, issued_on: date | None = No
             if waiver["aggregate_remaining_cents"] is not None
             else "uncapped",
         ),
-    ]
+    )
     return new_document(
         db,
         kind="waiver",
@@ -73,5 +79,5 @@ def waiver_document(db: Database, waiver_id: int, *, issued_on: date | None = No
             ("Premium", int(waiver["premium_cents"])),
             ("Offsets to date", int(waiver["offset_total_cents"])),
         ],
-        notes=["Terms snapshot at attachment; later product edits do not apply."],
+        notes=notes_with("Terms snapshot at attachment; later product edits do not apply."),
     )

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import lines_section, meta_pairs, new_document, table_section
 from standfast.money import basis_points
 from standfast.store import Database, Row
 from standfast.testing import get_test
@@ -61,14 +61,14 @@ def test_certificate_document(db: Database, test_id: int, *, issued_on: date | N
         reference=str(record["reference"]),
         party_name=f"{record['sku']} — {record['component_name']}",
         issued_on=issued_on,
-        meta=[
+        meta=meta_pairs(
             ("Component", f"{record['sku']} ({record['category']})"),
-            ("Test kind", str(record["kind"])),
-            ("Method", str(record["method"])),
-            ("Regime", str(record["regime_code"] or "ad hoc")),
-            ("Tested on", str(record["tested_on"])),
-            ("Tester", str(record["tester"])),
-            ("Source pool", str(record["source_pool"])),
-        ],
+            ("Test kind", record["kind"]),
+            ("Method", record["method"]),
+            ("Regime", record["regime_code"] or "ad hoc"),
+            ("Tested on", record["tested_on"]),
+            ("Tester", record["tester"]),
+            ("Source pool", record["source_pool"]),
+        ),
         sections=sections,
     )
