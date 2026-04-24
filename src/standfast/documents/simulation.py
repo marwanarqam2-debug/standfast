@@ -9,7 +9,12 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    table_section,
+)
 from standfast.money import format_money
 from standfast.simulation import get_run
 from standfast.store import Database, Row
@@ -61,14 +66,14 @@ def simulation_summary_document(db: Database, run_id: int, *, issued_on: date | 
         reference=str(run["scenario_reference"]),
         party_name=str(run["scenario_name"]),
         issued_on=issued_on,
-        meta=[
+        meta=meta_pairs(
             ("Scenario", f"{run['scenario_reference']} — {run['scenario_name']}"),
-            ("Run", str(run["id"])),
-            ("As of", str(run["as_of"])),
-            ("Price change (basis points)", str(run["price_change_bp"])),
-            ("Demand change (basis points)", str(run["demand_change_bp"])),
-            ("Horizon (weeks)", str(run["horizon_weeks"])),
-            ("Label", str(run["label"])),
-        ],
+            ("Run", run["id"]),
+            ("As of", run["as_of"]),
+            ("Price change (basis points)", run["price_change_bp"]),
+            ("Demand change (basis points)", run["demand_change_bp"]),
+            ("Horizon (weeks)", run["horizon_weeks"]),
+            ("Label", run["label"]),
+        ),
         sections=sections,
     )

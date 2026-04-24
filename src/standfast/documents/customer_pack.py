@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.documents.builders import _party
-from standfast.documents.core import new_document, table_section
+from standfast.documents.core import meta_pairs, new_document, notes_with, table_section
 from standfast.errors import NotFoundError
 from standfast.inspections import inspection_due
 from standfast.money import format_money
@@ -210,16 +210,16 @@ def customer_pack_document(db: Database, customer_id: int, *, as_of: date | None
         party_name=name,
         party_lines=lines,
         issued_on=effective,
-        meta=[
+        meta=meta_pairs(
             ("As of", effective.isoformat()),
-            ("Active hires", str(len(hires))),
-            ("Open invoices", str(len(open_invoices))),
-            ("Open snags", str(len(snags))),
-        ],
+            ("Active hires", len(hires)),
+            ("Open invoices", len(open_invoices)),
+            ("Open snags", len(snags)),
+        ),
         sections=sections,
         totals=[("Account balance due", int(statement["balance_cents"]))],
-        notes=[
+        notes=notes_with(
             "Generated from live records on the date shown. "
             "This pack is a snapshot; hires, inspections and balances move daily."
-        ],
+        ),
     )
