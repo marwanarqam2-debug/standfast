@@ -67,21 +67,18 @@ def delivery_note_document(db: Database, delivery_id: int, *, issued_on: date | 
             ]
         )
     charge = note["charge"]
-    notes = [
+    proof = note["proof"]
+    notes = notes_with(
         f"Totals: {note['total_quantity']} units, {note['total_weight_kg']} kg",
         f"Charge: base {format_money(int(charge['base_cents']))} + "
         f"distance {format_money(int(charge['distance_cents']))} + "
         f"waiting {format_money(int(charge['waiting_cents']))} "
         f"({charge['waiting_minutes']} min) = "
         f"{format_money(int(charge['total_cents']))}",
-    ]
-    proof = note["proof"]
-    notes = notes_with(
-        *notes,
         f"Received by: {proof['received_by']} at {proof['delivered_at']}"
         if proof["received_by"]
         else None,
-        str(note["notes"]) if note["notes"] else None,
+        note["notes"],
     )
     return new_document(
         db,
@@ -196,16 +193,15 @@ def handover_certificate_document(
         )
     else:
         sections.append(lines_section("Defects", ["No defects recorded."]))
-    notes = [
+    notes = notes_with(
+        inspection["notes"],
         "The scaffold was inspected on the date shown with the result "
         "stated. The next statutory inspection is due on the date "
         "shown; defects listed as open must be remedied before use "
         "where their severity requires it.",
         "Signed (inspector): ______________________    "
         "Signed (receiving party): ______________________",
-    ]
-    if inspection["notes"]:
-        notes.insert(0, str(inspection["notes"]))
+    )
     return new_document(
         db,
         kind="handover_certificate",
@@ -246,13 +242,13 @@ def transfer_note_document(db: Database, order_id: int, *, issued_on: date | Non
         ]
         for line in order["lines"]
     ]
-    notes = [
+    notes = notes_with(
         f"Totals: {order['total_quantity']} units, "
         f"{order['total_received']} received, "
         f"{order['total_variance']} variance, "
-        f"{order['total_in_transit']} in transit"
-    ]
-    notes = notes_with(*notes, str(order["notes"]) if order.get("notes") else None)
+        f"{order['total_in_transit']} in transit",
+        order.get("notes"),
+    )
     return new_document(
         db,
         kind="transfer_note",
@@ -333,11 +329,12 @@ def cross_hire_note_document(db: Database, order_id: int, *, issued_on: date | N
             str(order["on_hand_quantity"]),
         ]
     ]
-    notes = []
-    if order.get("overdue"):
-        notes.append(f"Overdue by {order['days_overdue']} day(s) at the weekly rate.")
-    if order.get("cancel_reason"):
-        notes.append(f"Cancelled: {order['cancel_reason']}")
+    notes = notes_with(
+        f"Overdue by {order['days_overdue']} day(s) at the weekly rate."
+        if order.get("overdue")
+        else None,
+        f"Cancelled: {order['cancel_reason']}" if order.get("cancel_reason") else None,
+    )
     return new_document(
         db,
         kind="cross_hire_note",
@@ -389,12 +386,12 @@ def training_attendance_document(
         party_name=str(session["course_title"]),
         party_lines=[str(session["course_code"])],
         issued_on=issued_on,
-        meta=[
+        meta=meta_pairs(
             ("Date", f"{session['starts_on']} {session['start_time']}-{session['end_time']}"),
-            ("Location", str(session["location"] or "-")),
-            ("Trainer", str(session["trainer"] or "-")),
-            ("Capacity", str(session["capacity"])),
-        ],
+            ("Location", session["location"] or "-"),
+            ("Trainer", session["trainer"] or "-"),
+            ("Capacity", session["capacity"]),
+        ),
         sections=[
             table_section(
                 "Attendees",
@@ -402,8 +399,8 @@ def training_attendance_document(
                 rows,
             )
         ],
-        notes=[
+        notes=notes_with(
             "Attendance is evidence of training; certification cards are "
             "granted separately and recorded on the member's record."
-        ],
+        ),
     )

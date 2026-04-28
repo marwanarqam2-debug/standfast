@@ -226,7 +226,7 @@ def invoice_document(db: Database, invoice_id: int, *, issued_on: date | None = 
             ("Paid and credited", -(int(invoice["paid_cents"]) + int(invoice["credited_cents"])))
         )
         totals.append(("Balance due", int(invoice["balance_cents"])))
-    notes = [str(invoice["notes"])] if invoice["notes"] else []
+    notes = notes_with(invoice["notes"])
     return new_document(
         db,
         kind="invoice",
@@ -323,9 +323,9 @@ def framework_contract_document(
             ("Net spend to date (ex-tax)", int(commitment["net_spend_cents"])),
             ("Spend remaining to commitment", int(commitment["spend_remaining_cents"])),
         ],
-        notes=[
+        notes=notes_with(
             "Spend is net ex-tax invoiced value under this contract. "
             "Rebate tiers apply to a period's net spend at the highest "
             "threshold reached."
-        ],
+        ),
     )
