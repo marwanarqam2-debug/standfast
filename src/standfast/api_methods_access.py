@@ -40,7 +40,7 @@ m = bind_service
 ACCESS_METHODS: MethodTable = {
     "portal_grant.create": m(create_grant, "grant a contact portal sections"),
     "portal_grant.list": m(list_grants, "portal access grants"),
-    "portal_grant.get": m(get_grant, "one grant with access log", rename={"grant_id": "id"}),
+    "portal_grant.get": m(get_grant, "one grant with access log"),
     "portal_grant.revoke": m(revoke_grant, "revoke a grant", rename={"grant_id": "id"}),
     "portal_grant.check": m(check_access, "check and log grant access", rename={"grant_id": "id"}),
     "portal_grant.expiring": m(expiring_grants, "grants expiring in a window"),
@@ -54,9 +54,7 @@ ACCESS_METHODS: MethodTable = {
     "telematics.summary": m(telematics_summary, "ping coverage and staleness"),
     "design_template.create": m(create_design_template, "template from a finalised design"),
     "design_template.list": m(list_design_templates, "design library templates"),
-    "design_template.get": m(
-        get_design_template, "one template with uses", rename={"template_id": "id"}
-    ),
+    "design_template.get": m(get_design_template, "one template with uses"),
     "design_template.instantiate": m(
         instantiate_template, "new draft design from a template", rename={"template_id": "id"}
     ),
@@ -66,7 +64,7 @@ ACCESS_METHODS: MethodTable = {
     "design_template.usage": m(template_usage, "template usage statistics"),
     "extension.create": m(create_extension_request, "record a hire extension request"),
     "extension.list": m(list_extension_requests, "hire extension requests"),
-    "extension.get": m(get_extension_request, "one extension request", rename={"request_id": "id"}),
+    "extension.get": m(get_extension_request, "one extension request"),
     "extension.approve": m(
         approve_extension_request, "approve an extension request", rename={"request_id": "id"}
     ),

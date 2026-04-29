@@ -37,8 +37,8 @@ def _write(
 def test_inferred_read_method(db: Database) -> None:
     handler, mutating, allowed, _summary = bind_service(_read, "read one")
     assert mutating is False
-    assert allowed == ("record_id", "status", "limit")
-    result = handler(db, Params({"record_id": 7}, allowed), "sam")
+    assert allowed == ("id", "status", "limit")
+    result = handler(db, Params({"id": 7}, allowed), "sam")
     assert result == {"id": 7, "status": None, "limit": 10}
 
 
@@ -58,10 +58,10 @@ def test_inferred_mutating_method_with_exclude(db: Database) -> None:
 
 def test_rename_exposes_public_name(db: Database) -> None:
     handler, _mutating, allowed, _summary = bind_service(
-        _read, "read one", rename={"record_id": "id"}
+        _read, "read one", rename={"record_id": "record"}
     )
-    assert allowed[0] == "id"
-    assert handler(db, Params({"id": 3}, allowed), "sam")["id"] == 3
+    assert allowed[0] == "record"
+    assert handler(db, Params({"record": 3}, allowed), "sam")["id"] == 3
 
 
 def test_unannotated_param_refused() -> None:

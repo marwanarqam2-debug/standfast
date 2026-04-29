@@ -49,15 +49,15 @@ METHODS: MethodTable = {
     "availability.list": m(list_components, "component availability by category"),
     "availability.get": m(get_component, "one component's availability"),
     "hires.list": m(list_hires, "list hires"),
-    "hires.get": m(get_hire, "one hire with lines", rename={"hire_id": "id"}),
+    "hires.get": m(get_hire, "one hire with lines"),
     "hires.create": m(create_hire, "create a draft hire", exclude=("contract_id", "design_id")),
     "quotes.list": m(list_quotes, "list quotes"),
-    "quotes.get": m(get_quote, "one quote with lines", rename={"quote_id": "id"}),
+    "quotes.get": m(get_quote, "one quote with lines"),
     "quotes.create": m(
         create_quote, "create a draft quote", exclude=("design", "contract_id", "design_id")
     ),
     "invoices.list": m(list_invoices, "list invoices"),
-    "invoices.get": m(get_invoice, "one invoice with lines/payments", rename={"invoice_id": "id"}),
+    "invoices.get": m(get_invoice, "one invoice with lines/payments"),
     "webhooks.subscriptions": m(list_subscriptions, "webhook subscriptions"),
     "webhooks.events": m(list_events, "webhook outbox events, newest first"),
     "webhooks.delivery": m(delivery_report, "webhook delivery health and dead letters"),
@@ -67,9 +67,7 @@ METHODS: MethodTable = {
         book_member, "book a member onto a session (waitlists when full)", exclude=("today",)
     ),
     "requests.list": m(list_requests, "list customer service requests"),
-    "requests.get": m(
-        get_request, "one service request with SLA state", rename={"request_id": "id"}
-    ),
+    "requests.get": m(get_request, "one service request with SLA state"),
     "testing.due": m(due_report, "component test due states by regime"),
     "testing.overdue": m(overdue_report, "never-tested and overdue component tests"),
     "fleet.defects": m(defect_report, "open vehicle defects by severity and age"),
@@ -79,9 +77,7 @@ METHODS: MethodTable = {
         convert_request, "convert a request to a job or hire extension", rename={"request_id": "id"}
     ),
     "simulation.list": m(list_scenarios, "what-if simulation scenarios"),
-    "simulation.get": m(
-        get_scenario, "one scenario with purchases and runs", rename={"scenario_id": "id"}
-    ),
+    "simulation.get": m(get_scenario, "one scenario with purchases and runs"),
     "simulation.runs": m(list_runs, "stored simulation runs"),
     "simulation.run": m(
         run_scenario, "run and store a labelled projection", rename={"scenario_id": "id"}
