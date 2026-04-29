@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import ConflictError, StandfastError, StateError, ValidationError
 
 _SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,63}$")
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -262,6 +262,7 @@ def require_status(
     code: str,
     label: str | None = None,
     tail: str = "",
+    error: type[StandfastError] = StateError,
 ) -> None:
     """Refuse a lifecycle transition from a status that forbids it.
 
@@ -278,7 +279,7 @@ def require_status(
             if label is None:
                 raise AssertionError("require_status needs a message or a label")
             message = f"{label} {row['reference']} is {row['status']}{tail}"
-        raise StateError(message, code=code)
+        raise error(message, code=code)
 
 
 def require_date_not_before(

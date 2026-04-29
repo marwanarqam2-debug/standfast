@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from standfast.errors import StandfastError, StateError
 from standfast.store_rows import Row, fetch_all
 from standfast.validate import require_actor, require_status
 
@@ -213,6 +214,8 @@ _TRANSITION_COLUMNS = frozenset(
         "activated_by",
         "reason",
         "notes",
+        "updated_by",
+        "updated_at",
     }
 )
 
@@ -234,6 +237,7 @@ def transition_row(
     message: Callable[[Row], str] | None = None,
     detail: dict[str, Any] | Callable[[Row], dict[str, Any]] | None = None,
     guard: Callable[[sqlite3.Connection, Row], None] | None = None,
+    error: type[StandfastError] = StateError,
 ) -> Row:
     """One lifecycle transition: guard, update, audit, re-read.
 
@@ -261,7 +265,13 @@ def transition_row(
     with db.transaction() as conn:
         row = fetch(conn, row_id)
         require_status(
-            row, allowed, message(row) if message else None, code=code, label=label, tail=tail
+            row,
+            allowed,
+            message(row) if message else None,
+            code=code,
+            label=label,
+            tail=tail,
+            error=error,
         )
         if guard is not None:
             guard(conn, row)
