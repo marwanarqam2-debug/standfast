@@ -216,6 +216,8 @@ _TRANSITION_COLUMNS = frozenset(
         "notes",
         "updated_by",
         "updated_at",
+        "opens_on",
+        "closes_on",
     }
 )
 

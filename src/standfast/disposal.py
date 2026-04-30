@@ -17,7 +17,15 @@ from standfast.assets import asset_row
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     choice_or_none,
     clean_email,
@@ -321,62 +329,64 @@ def remove_item(db: Database, *, actor: str, lot_id: int, item_id: int) -> Row:
 
 
 def open_lot(db: Database, *, actor: str, lot_id: int, opens_on: date, closes_on: date) -> Row:
-    actor = require_actor(actor)
     if closes_on < opens_on:
         raise ValidationError("lot closes before it opens", code="disposal_dates_invalid")
-    with db.transaction() as conn:
-        lot = lot_row(conn, lot_id)
-        _require_draft(lot, "opening")
-        items = lot_items(conn, lot_id)
-        if not items:
+
+    def has_items(conn, lot: Row) -> None:
+        if not lot_items(conn, lot_id):
             raise StateError(
                 f"{lot['reference']} has no items; an empty lot cannot open",
                 code="disposal_lot_empty",
             )
-        conn.execute(
-            "UPDATE disposal_lots SET status = 'open', opens_on = ?, closes_on = ? WHERE id = ?",
-            (opens_on.isoformat(), closes_on.isoformat(), lot_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "disposal.open",
-            "disposal_lot",
-            lot_id,
-            {
-                "reference": lot["reference"],
-                "opens_on": opens_on.isoformat(),
-                "closes_on": closes_on.isoformat(),
-                "reserve_cents": int(lot["reserve_cents"]),
-            },
-        )
-        return _decorate(conn, lot_row(conn, lot_id))
+
+    lot = transition_row(
+        db,
+        actor,
+        "disposal_lots",
+        lot_id,
+        lot_row,
+        ("draft",),
+        {
+            "status": "open",
+            "opens_on": opens_on.isoformat(),
+            "closes_on": closes_on.isoformat(),
+        },
+        action="disposal.open",
+        entity_type="disposal_lot",
+        code="disposal_lot_state_invalid",
+        message=lambda row: f"{row['reference']} is {row['status']}; opening needs a draft lot",
+        detail=lambda row: {
+            "reference": row["reference"],
+            "opens_on": opens_on.isoformat(),
+            "closes_on": closes_on.isoformat(),
+            "reserve_cents": int(row["reserve_cents"]),
+        },
+        guard=has_items,
+    )
+    with db.read() as conn:
+        return _decorate(conn, lot)
 
 
 def cancel_lot(db: Database, *, actor: str, lot_id: int, reason: str) -> Row:
-    actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
-    with db.transaction() as conn:
-        lot = lot_row(conn, lot_id)
-        require_status(
-            lot,
-            LIVE_LOT_STATUSES,
-            f"{lot['reference']} is {lot['status']}; only a draft or open lot can cancel",
-            code="disposal_lot_state_invalid",
-        )
-        conn.execute(
-            "UPDATE disposal_lots SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
-            (clean_reason, lot_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "disposal.cancel",
-            "disposal_lot",
-            lot_id,
-            {"reference": lot["reference"], "reason": clean_reason},
-        )
-        return _decorate(conn, lot_row(conn, lot_id))
+    lot = transition_row(
+        db,
+        actor,
+        "disposal_lots",
+        lot_id,
+        lot_row,
+        LIVE_LOT_STATUSES,
+        {"status": "cancelled", "cancel_reason": clean_reason},
+        action="disposal.cancel",
+        entity_type="disposal_lot",
+        code="disposal_lot_state_invalid",
+        message=lambda row: (
+            f"{row['reference']} is {row['status']}; only a draft or open lot can cancel"
+        ),
+        detail=lambda row: {"reference": row["reference"], "reason": clean_reason},
+    )
+    with db.read() as conn:
+        return _decorate(conn, lot)
 
 
 def record_bid(
