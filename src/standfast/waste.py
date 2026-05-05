@@ -18,7 +18,15 @@ from decimal import Decimal, InvalidOperation
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    require_row,
+    transition_row,
+)
 from standfast.validate import optional_text, require_actor, require_choice, require_text
 
 WASTE_CATEGORIES = (
@@ -116,21 +124,29 @@ def create_stream(
 
 
 def set_stream_status(db: Database, *, actor: str, code: str, status: str) -> Row:
-    actor = require_actor(actor)
     status = require_choice(status, ("active", "retired"), field="stream status")
-    with db.transaction() as conn:
-        stream = stream_row(conn, code)
-        conn.execute("UPDATE waste_streams SET status = ? WHERE id = ?", (status, stream["id"]))
-        db.audit(
+    with db.read() as conn:
+        stream_id = int(stream_row(conn, code)["id"])
+    return transition_row(
+        db,
+        actor,
+        "waste_streams",
+        stream_id,
+        lambda conn, row_id: require_row(
             conn,
-            actor,
-            "waste.stream_status",
-            "waste_stream",
-            int(stream["id"]),
-            {"status": status},
-        )
-        row = fetch_required(conn, "SELECT * FROM waste_streams WHERE id = ?", (stream["id"],))
-    return row
+            "SELECT * FROM waste_streams WHERE id = ?",
+            (row_id,),
+            f"waste stream {code} does not exist",
+            code="waste_stream_not_found",
+        ),
+        ("active", "retired"),
+        {"status": status},
+        action="waste.stream_status",
+        entity_type="waste_stream",
+        code="waste_stream_state_invalid",
+        message=lambda row: f"waste stream {row['code']} is {row['status']}",
+        detail={"status": status},
+    )
 
 
 def list_streams(db: Database, *, status: str | None = None) -> list[Row]:

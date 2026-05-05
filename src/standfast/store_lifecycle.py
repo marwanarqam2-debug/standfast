@@ -96,6 +96,9 @@ _STATUS_COUNT_TABLES = frozenset(
         "weather_records",
         "webhook_events",
         "yard_audits",
+        "waste_streams",
+        "maintenance_schedules",
+        "certification_types",
     }
 )
 _STATUS_AMOUNT_COLUMNS = frozenset({"amount_cents", "total_cents"})
