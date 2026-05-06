@@ -22,7 +22,15 @@ from standfast.customers import get_customer
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.receivables import outstanding_balance_cents
-from standfast.store import Database, Row, fetch_one, fetch_required, filtered_rows
+from standfast.store import (
+    Database,
+    Row,
+    fetch_one,
+    fetch_required,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     clean_email,
     contact_updates,
@@ -163,44 +171,53 @@ def update_customer(
 
 
 def set_customer_status(db: Database, *, actor: str, customer_id: int, status: str) -> Row:
-    actor = require_actor(actor)
     if status not in CUSTOMER_STATUSES:
         raise ValidationError(
             f"status must be one of {', '.join(CUSTOMER_STATUSES)}", code="status_invalid"
         )
-    with db.transaction() as conn:
-        row = fetch_one(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-        if row is None:
-            raise NotFoundError(f"customer {customer_id} does not exist", code="customer_not_found")
-        if status == "closed":
-            live = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM hires WHERE customer_id = ?"
-                " AND status IN ('draft', 'reserved', 'on_hire')",
-                (customer_id,),
-            )
-            if live is not None and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"customer {customer_id} still has {live['n']} live hire(s)",
-                    code="customer_has_live_hires",
-                )
-            unpaid = outstanding_balance_cents(conn, customer_id)
-            if unpaid > 0:
-                raise ConflictError(
-                    f"customer {customer_id} still owes {unpaid} cents on issued invoices",
-                    code="customer_has_unpaid_invoices",
-                )
-        conn.execute("UPDATE customers SET status = ? WHERE id = ?", (status, customer_id))
-        db.audit(
+
+    def closable(conn, row: Row) -> None:
+        if status != "closed":
+            return
+        live = fetch_one(
             conn,
-            actor,
-            "customer.status",
-            "customer",
-            customer_id,
-            {"from": row["status"], "to": status},
+            "SELECT COUNT(*) AS n FROM hires WHERE customer_id = ?"
+            " AND status IN ('draft', 'reserved', 'on_hire')",
+            (customer_id,),
         )
-        updated = fetch_required(conn, "SELECT * FROM customers WHERE id = ?", (customer_id,))
-    return updated
+        if live is not None and int(live["n"]) > 0:
+            raise ConflictError(
+                f"customer {customer_id} still has {live['n']} live hire(s)",
+                code="customer_has_live_hires",
+            )
+        unpaid = outstanding_balance_cents(conn, customer_id)
+        if unpaid > 0:
+            raise ConflictError(
+                f"customer {customer_id} still owes {unpaid} cents on issued invoices",
+                code="customer_has_unpaid_invoices",
+            )
+
+    return transition_row(
+        db,
+        actor,
+        "customers",
+        customer_id,
+        lambda conn, row_id: require_row(
+            conn,
+            "SELECT * FROM customers WHERE id = ?",
+            (row_id,),
+            f"customer {row_id} does not exist",
+            code="customer_not_found",
+        ),
+        CUSTOMER_STATUSES,
+        {"status": status},
+        action="customer.status",
+        entity_type="customer",
+        code="customer_state_invalid",
+        message=lambda row: f"customer {customer_id} is {row['status']}",
+        detail=lambda row: {"from": row["status"], "to": status},
+        guard=closable,
+    )
 
 
 # -- sites -------------------------------------------------------------------
