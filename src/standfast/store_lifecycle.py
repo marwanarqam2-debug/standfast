@@ -96,6 +96,8 @@ _STATUS_COUNT_TABLES = frozenset(
         "weather_records",
         "webhook_events",
         "yard_audits",
+        "yard_locations",
+        "yards",
         "suppliers",
         "waste_streams",
         "maintenance_schedules",
