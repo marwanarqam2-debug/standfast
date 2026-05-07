@@ -169,8 +169,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("repair-order", "raise"): bind(
         raise_repair_order,
-        dates=("raised_on",),
-        money=("labour_rate_cents_per_hour",),
         rename={
             "fault_description": "fault",
             "source_hire_id": "hire_id",
@@ -181,32 +179,24 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("repair-order", "list"): bind(list_repair_orders),
     ("repair-order", "show"): bind(get_repair_order),
-    ("repair-order", "start"): bind(
-        start_repair_order, dates=("started_on",), rename={"started_on": "date"}
-    ),
+    ("repair-order", "start"): bind(start_repair_order, rename={"started_on": "date"}),
     ("repair-order", "await-parts"): bind(await_parts),
     ("repair-order", "resume"): bind(resume_repair_order),
     ("repair-order", "reprioritise"): bind(reprioritise_repair_order),
     ("repair-order", "cancel"): bind(cancel_repair_order),
     ("repair-order", "add-part"): bind(
         add_repair_part,
-        optional_money_params=("unit_cost_cents",),
         rename={"unit_cost_cents": "unit_cost"},
     ),
     ("repair-order", "remove-part"): bind(remove_repair_part),
     ("repair-order", "labour"): bind(
         log_labour,
-        optional_money_params=("rate_cents_per_hour",),
         rename={"rate_cents_per_hour": "labour_rate"},
     ),
-    ("repair-order", "complete"): bind(
-        complete_repair_order, dates=("completed_on",), rename={"completed_on": "date"}
-    ),
-    ("repair-order", "scrap"): bind(
-        scrap_repair_order, dates=("completed_on",), rename={"completed_on": "date"}
-    ),
-    ("report", "repair-queue"): bind(repair_queue, dates=("as_of",)),
-    ("report", "repair-turnaround"): bind(turnaround_report, dates=("date_from", "date_to")),
+    ("repair-order", "complete"): bind(complete_repair_order, rename={"completed_on": "date"}),
+    ("repair-order", "scrap"): bind(scrap_repair_order, rename={"completed_on": "date"}),
+    ("report", "repair-queue"): bind(repair_queue),
+    ("report", "repair-turnaround"): bind(turnaround_report),
     ("report", "repair-vs-replacement"): bind(
         repair_vs_replacement,
         rename={"include_open": "finished_only"},

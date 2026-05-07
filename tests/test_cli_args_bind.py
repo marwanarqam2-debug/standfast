@@ -42,3 +42,31 @@ def test_bind_datetimes() -> None:
     entered, from_at = handler(None, args, lambda a: "sam")
     assert entered.isoformat() == "2026-12-20T08:30:00"
     assert from_at is None
+
+
+def test_bind_infers_optional_dates_and_money() -> None:
+    from datetime import date, datetime
+
+    def service(
+        db,
+        *,
+        as_of: date | None = None,
+        from_at: datetime | None = None,
+        deposit_cents: int = 0,
+        amount_cents: int | None = None,
+    ):
+        return (as_of, from_at, deposit_cents, amount_cents)
+
+    handler = bind(service)
+    args = SimpleNamespace(
+        as_of="2026-06-01", from_at="2026-06-01T08:30", deposit_cents="12.34", amount_cents=None
+    )
+    assert handler(None, args, lambda a: "sam") == (
+        date(2026, 6, 1),
+        datetime(2026, 6, 1, 8, 30),
+        1234,
+        None,
+    )
+    # An integer cents argument (a --amount-cents flag) passes through.
+    args = SimpleNamespace(as_of=None, from_at=None, deposit_cents=500, amount_cents=250)
+    assert handler(None, args, lambda a: "sam") == (None, None, 500, 250)

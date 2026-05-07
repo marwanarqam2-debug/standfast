@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.errors import ConflictError, StandfastError, StateError, ValidationError
 
 _SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,63}$")
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -257,19 +257,29 @@ def clean_email(email: str | None) -> str | None:
 def require_status(
     row: dict[str, object],
     allowed: tuple[str, ...],
-    message: str,
+    message: str | None = None,
     *,
     code: str,
+    label: str | None = None,
+    tail: str = "",
+    error: type[StandfastError] = StateError,
 ) -> None:
     """Refuse a lifecycle transition from a status that forbids it.
 
     Every lifecycle used to repeat the same if/raise block with its
     own message and stable code; those stay with the caller, the
-    mechanics live here. The message is built by the caller because
-    it names the record (``hire H-0001 is closed and cannot ...``).
+    mechanics live here. Most messages have one shape --
+    ``hire H-0001 is closed and cannot be extended`` -- so a caller
+    may state just ``label`` and ``tail`` and let the reference and
+    status be filled in here; a caller whose message says more
+    still passes it whole.
     """
     if row["status"] not in allowed:
-        raise StateError(message, code=code)
+        if message is None:
+            if label is None:
+                raise AssertionError("require_status needs a message or a label")
+            message = f"{label} {row['reference']} is {row['status']}{tail}"
+        raise error(message, code=code)
 
 
 def require_date_not_before(

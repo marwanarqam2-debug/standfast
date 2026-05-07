@@ -12,13 +12,13 @@ from standfast.store import Database
 
 
 def test_round29_counts(db: Database, actor: str) -> None:
-    assert MIGRATIONS[-1][0] == 65
+    assert MIGRATIONS[-1][0] == 66
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 161
+    assert len(envelope["counts"]) == 162
     assert "audit_log" not in envelope["counts"]
     report = doctor_report(db)
-    assert len(report["checks"]) == 91
+    assert len(report["checks"]) == 92
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 47
-    assert len(KPI_KEYS) == 56
-    assert len(DOCUMENT_KINDS) == 35
+    assert len(list_templates(db)) == 49
+    assert len(KPI_KEYS) == 57
+    assert len(DOCUMENT_KINDS) == 36

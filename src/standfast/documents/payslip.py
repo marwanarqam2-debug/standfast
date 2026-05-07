@@ -12,7 +12,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.errors import NotFoundError
 from standfast.money import format_money
 from standfast.payroll_reports import ytd_report
@@ -117,26 +123,26 @@ def payslip_document(db: Database, pay_run_line_id: int, *, issued_on: date | No
         reference=f"{line['run_reference']}-{line['member_id']}",
         party_name=str(line["member_name"]),
         issued_on=issued_on,
-        meta=[
-            ("Pay run", str(line["run_reference"])),
+        meta=meta_pairs(
+            ("Pay run", line["run_reference"]),
             ("Period", f"{line['period_start']} to {line['period_end']}"),
-            ("Pay date", str(line["pay_date"])),
-            ("Run status", str(line["run_status"])),
+            ("Pay date", line["pay_date"]),
+            ("Run status", line["run_status"]),
             (
                 "Payment",
-                str(line["payment_method"] or "not paid yet")
+                (line["payment_method"] or "not paid yet")
                 + (f" ({line['payment_reference']})" if line["payment_reference"] else ""),
             ),
-        ],
+        ),
         sections=sections,
         totals=[
             ("Gross pay", int(line["gross_cents"])),
             ("Total deductions", int(line["deductions_cents"])),
             ("Net pay", int(line["net_cents"])),
         ],
-        notes=[
+        notes=notes_with(
             "Deductions are yard-configured rules, snapshotted on the pay run. "
             "Standfast holds no tax tables and makes no claim that a configured "
             "rule matches any jurisdiction's law."
-        ],
+        ),
     )

@@ -484,4 +484,16 @@ OPERATIONS_SPECS: tuple[CheckSpec, ...] = (
         "templates come from finalised designs; uses keep the template kind",
         "{n} design template record(s) incoherent with source or use",
     ),
+    (
+        "extension_request_coherence",
+        "SELECT COUNT(*) AS n FROM hire_extension_requests r"
+        " JOIN hires h ON h.id = r.hire_id WHERE"
+        " r.extension_charge_cents != r.extra_weeks * r.weekly_total_cents"
+        " OR (r.status IN ('pending', 'approved')"
+        "     AND h.status NOT IN ('draft', 'reserved', 'on_hire'))"
+        " OR (r.status = 'approved'"
+        "     AND h.expected_end_date != r.current_expected_end)",
+        "extension charges reconcile; live requests sit on extendable hires",
+        "{n} extension request(s) incoherent with charge, hire state or approved end",
+    ),
 )

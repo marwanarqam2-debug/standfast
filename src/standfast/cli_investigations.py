@@ -136,12 +136,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("investigation", "open"): bind(open_investigation, required_dates=("opened_on", "due_on")),
-    ("investigation", "list"): bind(list_investigations, dates=("as_of",)),
+    ("investigation", "list"): bind(list_investigations),
     ("investigation", "show"): bind(get_investigation),
     ("investigation", "evidence"): bind(add_evidence, required_dates=("collected_on",)),
     ("investigation", "conclude"): bind(conclude_investigation, required_dates=("concluded_on",)),
     ("investigation", "recommend"): bind(add_recommendation, required_dates=("due_on",)),
-    ("investigation", "recommendations"): bind(list_recommendations, dates=("as_of",)),
+    ("investigation", "recommendations"): bind(list_recommendations),
     ("investigation", "action"): bind(convert_recommendation, required_dates=("actioned_on",)),
     ("investigation", "reject"): bind(reject_recommendation, required_dates=("rejected_on",)),
     ("investigation", "sign-off"): bind(sign_off_investigation, required_dates=("signed_off_on",)),

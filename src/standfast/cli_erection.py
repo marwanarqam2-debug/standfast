@@ -119,23 +119,19 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("erection", "plan-add"): bind(
-        create_plan, required_dates=("planned_start", "planned_end"), dates=("as_of",)
-    ),
-    ("erection", "plan-list"): bind(list_plans, dates=("as_of",)),
-    ("erection", "plan-show"): bind(get_plan, dates=("as_of",)),
-    ("erection", "step-add"): bind(
-        add_step, required_dates=("planned_start", "planned_end"), dates=("as_of",)
-    ),
-    ("erection", "plan-activate"): bind(activate_plan, dates=("as_of",)),
-    ("erection", "step-start"): bind(start_step, dates=("as_of",)),
-    ("erection", "step-complete"): bind(complete_step, dates=("as_of",)),
-    ("erection", "step-skip"): bind(skip_step, dates=("as_of",)),
-    ("erection", "plan-complete"): bind(complete_plan, dates=("as_of",)),
-    ("erection", "plan-cancel"): bind(cancel_plan, dates=("as_of",)),
-    ("report", "erection-progress"): bind(progress_report, dates=("as_of",)),
-    ("report", "erection-delays"): bind(delay_report, dates=("as_of",)),
-    ("report", "erection-hold-points"): bind(hold_points_report, dates=("as_of",)),
+    ("erection", "plan-add"): bind(create_plan, required_dates=("planned_start", "planned_end")),
+    ("erection", "plan-list"): bind(list_plans),
+    ("erection", "plan-show"): bind(get_plan),
+    ("erection", "step-add"): bind(add_step, required_dates=("planned_start", "planned_end")),
+    ("erection", "plan-activate"): bind(activate_plan),
+    ("erection", "step-start"): bind(start_step),
+    ("erection", "step-complete"): bind(complete_step),
+    ("erection", "step-skip"): bind(skip_step),
+    ("erection", "plan-complete"): bind(complete_plan),
+    ("erection", "plan-cancel"): bind(cancel_plan),
+    ("report", "erection-progress"): bind(progress_report),
+    ("report", "erection-delays"): bind(delay_report),
+    ("report", "erection-hold-points"): bind(hold_points_report),
 }
 
 

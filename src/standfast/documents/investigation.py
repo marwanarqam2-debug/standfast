@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.investigations import get_investigation
 from standfast.store import Database, Row
 
@@ -13,30 +19,28 @@ def investigation_document(
     db: Database, investigation_id: int, *, issued_on: date | None = None
 ) -> Row:
     investigation = get_investigation(db, investigation_id)
-    meta = [
-        ("Investigation", str(investigation["reference"])),
-        ("Incident", str(investigation["incident_reference"])),
-        ("Severity", str(investigation["incident_severity"])),
-        ("Status", str(investigation["status"])),
-        ("Lead investigator", str(investigation["lead_investigator"])),
+    meta = meta_pairs(
+        ("Investigation", investigation["reference"]),
+        ("Incident", investigation["incident_reference"]),
+        ("Severity", investigation["incident_severity"]),
+        ("Status", investigation["status"]),
+        ("Lead investigator", investigation["lead_investigator"]),
         ("Opened", f"{investigation['opened_on']} by {investigation['opened_by']}"),
-        ("Due", str(investigation["due_on"])),
-    ]
-    if investigation["root_cause_category"]:
-        meta.append(("Root cause category", str(investigation["root_cause_category"])))
-        meta.append(
-            (
-                "Concluded",
-                f"{investigation['concluded_on']} by {investigation['concluded_by']}",
-            )
-        )
-    if investigation["signed_off_by"]:
-        meta.append(
-            (
-                "Signed off",
-                f"{investigation['signed_off_on']} by {investigation['signed_off_by']}",
-            )
-        )
+        ("Due", investigation["due_on"]),
+        ("Root cause category", investigation["root_cause_category"]),
+        (
+            "Concluded",
+            f"{investigation['concluded_on']} by {investigation['concluded_by']}"
+            if investigation["root_cause_category"]
+            else None,
+        ),
+        (
+            "Signed off",
+            f"{investigation['signed_off_on']} by {investigation['signed_off_by']}"
+            if investigation["signed_off_by"]
+            else None,
+        ),
+    )
     evidence_rows = [
         [
             str(item["collected_on"]),
@@ -91,8 +95,8 @@ def investigation_document(
         issued_on=issued_on,
         meta=meta,
         sections=sections,
-        notes=[
+        notes=notes_with(
             "Evidence is append-only; sign-off is segregated from the"
             " lead investigator and whoever concluded."
-        ],
+        ),
     )

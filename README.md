@@ -64,7 +64,9 @@ with an allowed/denied access log (record only), a fleet
 telematics log with exact plausibility-checked pings, journey
 reconstruction and idle reporting, a design library freezing
 finalised designs as templates that instantiate recomputed
-drafts with traced uses, and export/import/backup/restore,
+drafts with traced uses, hire extension requests with segregated
+approval, stock/credit rechecks and exactly-once application,
+and export/import/backup/restore,
 all in one local SQLite database.
 
 It is built for a small yard that needs exact answers — how many boards are
@@ -330,6 +332,7 @@ unhealthy).
 - [Component lifecycle](docs/lifecycle.md)
 - [Training competency matrix](docs/competency.md)
 - [Yard safety audits](docs/yard-audits.md)
+- [Hire extension requests](docs/extensions.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

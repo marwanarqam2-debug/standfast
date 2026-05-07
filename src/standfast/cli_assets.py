@@ -123,7 +123,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("asset", "create"): bind(
         create_asset,
         required_dates=("acquired_on",),
-        money=("cost_cents", "residual_cents"),
         rename={
             "acquired_on": "acquired",
             "cost_cents": "cost",
@@ -137,12 +136,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("asset", "dispose"): bind(
         dispose_asset,
         required_dates=("disposed_on",),
-        money=("proceeds_cents",),
         rename={"proceeds_cents": "proceeds"},
     ),
     ("asset", "capitalise-receipt"): bind(
         capitalise_from_receipt,
-        money=("residual_cents",),
         rename={"residual_cents": "residual"},
     ),
     ("asset", "register-csv"): bind(export_register_csv, today_dates=("as_of",)),

@@ -343,4 +343,11 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "created_by created_at archived_by archived_at"
     ),
     "design_template_uses": ("id template_id design_id overrides_json used_by used_at"),
+    "hire_extension_requests": (
+        "id reference hire_id requested_by recorded_by requested_on "
+        "current_expected_end requested_end expires_on reason status extra_weeks "
+        "weekly_total_cents extension_charge_cents reresolved_weekly_total_cents "
+        "rate_variance_bp credit_ok stock_ok decided_by decided_on decision_reason "
+        "applied_by applied_on notes created_at"
+    ),
 }

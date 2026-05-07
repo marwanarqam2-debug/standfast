@@ -17,7 +17,14 @@ import hashlib
 from datetime import date
 
 from standfast.documents.builders import _party, hire_contract_document
-from standfast.documents.core import lines_section, new_document, render_text, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    render_text,
+    table_section,
+)
 from standfast.documents.operations import delivery_note_document, handover_certificate_document
 from standfast.hires import get_hire
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -161,19 +168,19 @@ def handover_pack_document(db: Database, hire_id: int, *, issued_on: date | None
         party_name=name,
         party_lines=lines,
         issued_on=issued_on,
-        meta=[
-            ("Hire", str(index["hire_reference"])),
-            ("Documents", str(len(index["entries"]))),
+        meta=meta_pairs(
+            ("Hire", index["hire_reference"]),
+            ("Documents", len(index["entries"])),
             ("Complete", "yes" if index["complete"] else "no"),
-        ],
+        ),
         sections=sections,
-        notes=[
+        notes=notes_with(
             "Each SHA-256 is over the component document's rendered text "
             "at the issue date shown; a page whose hash differs is not "
             "the page listed here.",
             "Signed (handing over): ______________________    "
             "Signed (receiving party): ______________________",
-        ],
+        ),
     )
 
 

@@ -211,12 +211,8 @@ m = bind_service
 
 OPERATIONS_METHODS: MethodTable = {
     "optimisation.list": m(list_optimisation_runs, "stock optimisation runs"),
-    "optimisation.get": m(
-        get_run, "one optimisation run with component lines", rename={"run_id": "id"}
-    ),
-    "optimisation.summary": m(
-        run_summary, "optimisation headline numbers", rename={"run_id": "id"}
-    ),
+    "optimisation.get": m(get_run, "one optimisation run with component lines"),
+    "optimisation.summary": m(run_summary, "optimisation headline numbers"),
     "optimisation.run": m(
         run_optimisation,
         "compute a safety-stock optimisation run",
@@ -227,38 +223,36 @@ OPERATIONS_METHODS: MethodTable = {
     ),
     "checklist.templates": m(list_templates, "inspection checklist templates"),
     "checklist.list": m(list_checklists, "checklist inspections"),
-    "checklist.get": m(
-        get_checklist, "one checklist with per-item results", rename={"checklist_id": "id"}
-    ),
+    "checklist.get": m(get_checklist, "one checklist with per-item results"),
     "checklist.trend": m(trend_by_item, "failure rate per checklist item"),
     "portal.list": m(list_packs, "customer portal packs"),
-    "portal.get": m(get_pack, "one portal pack with generation log", rename={"pack_id": "id"}),
+    "portal.get": m(get_pack, "one portal pack with generation log"),
     "portal.due": m(due_packs, "portal packs due"),
     "portal.generate": m(
         generate_pack, "generate a portal pack (record only, never sent)", rename={"pack_id": "id"}
     ),
     "tag.list": m(list_tags, "scaffold tags, red first"),
-    "tag.get": m(get_tag, "one scaffold tag with history", rename={"tag_id": "id"}),
+    "tag.get": m(get_tag, "one scaffold tag with history"),
     "tag.report": m(tag_report, "active tags by colour"),
     "tag.create": m(create_tag, "hang a tag (colour derived)"),
     "tag.reassess": m(reassess_tag, "re-derive one tag's colour", rename={"tag_id": "id"}),
     "capacity.list": m(list_plans, "capacity plans"),
-    "capacity.get": m(get_plan, "one capacity plan with lines", rename={"plan_id": "id"}),
-    "capacity.overflow": m(overflow_report, "projected overflow by yard", rename={"plan_id": "id"}),
-    "capacity.suggestions": m(rebalance_suggestions, "rebalancing moves", rename={"plan_id": "id"}),
+    "capacity.get": m(get_plan, "one capacity plan with lines"),
+    "capacity.overflow": m(overflow_report, "projected overflow by yard"),
+    "capacity.suggestions": m(rebalance_suggestions, "rebalancing moves"),
     "capacity.create": m(create_plan, "snapshot locations and project stock", exclude=("notes",)),
     "capacity.apply": m(
         apply_rebalance, "create draft transfers from suggestions", rename={"plan_id": "id"}
     ),
     "weather.list": m(list_weather, "weather records"),
-    "weather.get": m(get_weather, "one weather record", rename={"weather_id": "id"}),
+    "weather.get": m(get_weather, "one weather record"),
     "weather.for_date": m(weather_for_date, "applicable record for a date (unknown is not safe)"),
     "weather.record": m(record_weather, "record an observation or forecast (supersedes active)"),
     "weather.risk": m(job_weather_risk, "scheduled jobs with derived weather risk"),
     "weather.postpone": m(postponement_suggestion, "suggest a later clear date for an at-risk job"),
     "weather.coverage": m(weather_coverage, "forecast coverage and gaps"),
     "disposal.list": m(list_lots, "disposal lots"),
-    "disposal.get": m(get_lot, "one lot with items and bids", rename={"lot_id": "id"}),
+    "disposal.get": m(get_lot, "one lot with items and bids"),
     "disposal.report": m(disposal_report, "proceeds and gain/loss by status"),
     "disposal.ageing": m(disposal_ageing, "open lots past close, awarded awaiting settlement"),
     "disposal.create": m(create_lot, "create a draft disposal lot"),
@@ -269,9 +263,7 @@ OPERATIONS_METHODS: MethodTable = {
     ),
     "disposal.settle": m(settle_lot, "record settlement money received", rename={"lot_id": "id"}),
     "quality_audit.list": m(list_audits, "quality audits"),
-    "quality_audit.get": m(
-        get_audit, "one audit with findings and actions", rename={"audit_id": "id"}
-    ),
+    "quality_audit.get": m(get_audit, "one audit with findings and actions"),
     "quality_audit.schedule": m(schedule_audit, "schedule an audit against one scope"),
     "quality_audit.start": m(start_audit, "start a scheduled audit", rename={"audit_id": "id"}),
     "quality_audit.finding_add": m(
@@ -294,7 +286,7 @@ OPERATIONS_METHODS: MethodTable = {
     "quality_audit.summary": m(audit_summary, "audit position and rates"),
     "quality_audit.trend": m(audit_trend, "findings by month and category"),
     "onboarding.list": m(list_cases, "onboarding cases"),
-    "onboarding.get": m(get_case, "one case with checks", rename={"case_id": "id"}),
+    "onboarding.get": m(get_case, "one case with checks"),
     "onboarding.open": m(open_case, "open an onboarding case"),
     "onboarding.check": m(
         record_check, "record a credit, insurance or survey check", rename={"case_id": "id"}
@@ -308,7 +300,7 @@ OPERATIONS_METHODS: MethodTable = {
     "onboarding.summary": m(onboarding_summary, "onboarding funnel"),
     "programme.create": m(create_programme, "create a draft programme"),
     "programme.list": m(list_programmes, "list programmes"),
-    "programme.get": m(get_programme, "one programme with phases", rename={"programme_id": "id"}),
+    "programme.get": m(get_programme, "one programme with phases"),
     "programme.activate": m(
         activate_programme, "activate a programme", rename={"programme_id": "id"}
     ),
@@ -333,21 +325,18 @@ OPERATIONS_METHODS: MethodTable = {
     "programme.undepend": m(
         remove_dependency, "remove a phase dependency", rename={"phase_id": "id"}
     ),
-    "programme.critical_path": m(
-        critical_path, "critical path and float", rename={"programme_id": "id"}
-    ),
+    "programme.critical_path": m(critical_path, "critical path and float"),
     "programme.slippage": m(slippage_report, "forecast finish vs target"),
     "programme.timeline": m(programme_timeline, "live phases by site"),
     "load_check.record": m(record_load_check, "run and record a load check"),
     "load_check.list": m(list_load_checks, "list load checks"),
-    "load_check.get": m(get_load_check, "one load check", rename={"load_check_id": "id"}),
+    "load_check.get": m(get_load_check, "one load check"),
     "load_check.summary": m(load_check_summary, "pass/fail position"),
     "investigation.open": m(open_investigation, "open an investigation on an incident"),
     "investigation.list": m(list_investigations, "list investigations"),
     "investigation.get": m(
         get_investigation,
         "one investigation with evidence and recommendations",
-        rename={"investigation_id": "id"},
     ),
     "investigation.evidence": m(add_evidence, "append evidence", rename={"investigation_id": "id"}),
     "investigation.conclude": m(
@@ -382,7 +371,7 @@ OPERATIONS_METHODS: MethodTable = {
     "investigation.ageing": m(investigation_ageing, "live and undecided ageing"),
     "approval.create": m(create_chain, "open an approval chain"),
     "approval.list": m(list_chains, "approval chains"),
-    "approval.get": m(get_chain, "one chain with steps", rename={"chain_id": "id"}),
+    "approval.get": m(get_chain, "one chain with steps"),
     "approval.decide": m(decide_step, "decide the current step", rename={"chain_id": "id"}),
     "approval.apply": m(apply_chain, "apply an approved chain once", rename={"chain_id": "id"}),
     "approval.cancel": m(
@@ -407,9 +396,7 @@ OPERATIONS_METHODS: MethodTable = {
     ),
     "data_quality.run": m(run_rules, "run enabled rules and store violations"),
     "data_quality.runs": m(list_data_quality_runs, "stored data-quality runs"),
-    "data_quality.get_run": m(
-        get_data_quality_run, "one run with violations", rename={"run_id": "id"}
-    ),
+    "data_quality.get_run": m(get_data_quality_run, "one run with violations"),
     "data_quality.summary": m(data_quality_summary, "data-quality position"),
     "data_quality.trend": m(data_quality_trend, "violation trend over runs"),
     "data_quality.persistent": m(persistent_violations, "entities flagged in every recent run"),
@@ -420,17 +407,13 @@ OPERATIONS_METHODS: MethodTable = {
     ),
     "roster.period_create": m(create_period, "create a roster period"),
     "roster.periods": m(list_periods, "roster periods"),
-    "roster.get": m(get_period, "one period with assignments", rename={"period_id": "id"}),
+    "roster.get": m(get_period, "one period with assignments"),
     "roster.assign": m(assign_day, "assign a member-day"),
     "roster.unassign": m(remove_assignment, "remove an assignment", rename={"assignment_id": "id"}),
     "roster.rotation": m(apply_rotation, "apply a work/rest rotation"),
-    "roster.validate": m(validate_period, "rest-rule validation", rename={"period_id": "id"}),
-    "roster.conflicts": m(
-        roster_conflicts, "roster versus jobs and leave", rename={"period_id": "id"}
-    ),
-    "roster.fairness": m(
-        roster_fairness, "hours distribution fairness", rename={"period_id": "id"}
-    ),
+    "roster.validate": m(validate_period, "rest-rule validation"),
+    "roster.conflicts": m(roster_conflicts, "roster versus jobs and leave"),
+    "roster.fairness": m(roster_fairness, "hours distribution fairness"),
     "roster.publish": m(publish_period, "segregated publish", rename={"period_id": "id"}),
     "roster.archive": m(archive_period, "archive a published period", rename={"period_id": "id"}),
     "lifecycle.record": m(record_lifecycle_event, "record a lifecycle event"),
@@ -462,7 +445,7 @@ OPERATIONS_METHODS: MethodTable = {
     "competency.apply_suggestions": m(apply_suggestions, "draft sessions for suggested cohorts"),
     "yard_audit.schedule": m(yard_schedule_audit, "schedule a yard safety audit"),
     "yard_audit.list": m(yard_list_audits, "yard audits"),
-    "yard_audit.get": m(yard_get_audit, "one yard audit", rename={"audit_id": "id"}),
+    "yard_audit.get": m(yard_get_audit, "one yard audit"),
     "yard_audit.start": m(yard_start_audit, "start a yard audit", rename={"audit_id": "id"}),
     "yard_audit.item_add": m(yard_add_item, "add a checklist item", rename={"audit_id": "id"}),
     "yard_audit.item_answer": m(

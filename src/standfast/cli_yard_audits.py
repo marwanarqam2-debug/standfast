@@ -122,7 +122,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("yard-audit", "show"): bind(get_audit),
     ("yard-audit", "start"): bind(start_audit, required_dates=("started_on",)),
     ("yard-audit", "item-add"): bind(add_item),
-    ("yard-audit", "item-answer"): bind(answer_item, dates=("action_due_on",)),
+    ("yard-audit", "item-answer"): bind(answer_item),
     ("yard-audit", "action-complete"): bind(complete_action, required_dates=("completed_on",)),
     ("yard-audit", "action-verify"): bind(verify_action, required_dates=("verified_on",)),
     ("yard-audit", "complete"): bind(complete_audit, required_dates=("completed_on",)),

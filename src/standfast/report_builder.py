@@ -19,7 +19,7 @@ from typing import Any
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.export_registry import ENTITY_COLUMNS
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, transition_row
 from standfast.validate import require_actor, require_text
 
 FILTER_OPS = ("eq", "ne", "lt", "le", "gt", "ge", "contains", "in", "is_null", "not_null")
@@ -333,26 +333,21 @@ def set_definition_status(db: Database, *, actor: str, definition_id: int, statu
     actor = require_actor(actor)
     if status not in ("active", "archived"):
         raise ValidationError("status must be active or archived", code="report_status_invalid")
-    with db.transaction() as conn:
-        current = _definition_row(conn, definition_id)
-        if current["status"] == status:
-            raise ConflictError(
-                f"report {current['name']!r} is already {status}",
-                code="report_status_unchanged",
-            )
-        conn.execute(
-            "UPDATE report_definitions SET status = ?, updated_by = ?, updated_at = ? WHERE id = ?",
-            (status, actor, db.now_iso(), definition_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "report.archive" if status == "archived" else "report.restore",
-            "report_definition",
-            definition_id,
-            {"name": current["name"]},
-        )
-        return _definition_row(conn, definition_id)
+    return transition_row(
+        db,
+        actor,
+        "report_definitions",
+        definition_id,
+        _definition_row,
+        tuple(item for item in ("active", "archived") if item != status),
+        {"status": status, "updated_by": actor, "updated_at": db.now_iso()},
+        action="report.archive" if status == "archived" else "report.restore",
+        entity_type="report_definition",
+        code="report_status_unchanged",
+        message=lambda row: f"report {row['name']!r} is already {status}",
+        detail=lambda row: {"name": row["name"]},
+        error=ConflictError,
+    )
 
 
 def definition_history(db: Database, definition_id: int) -> list[Row]:

@@ -23,7 +23,15 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.jobs import JOB_KINDS
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -128,23 +136,23 @@ def create_certification_type(
 
 def set_certification_type_status(db: Database, *, actor: str, code: str, status: str) -> Row:
     """Deactivate a type: existing cards stay readable, new grants refuse."""
-    actor = require_actor(actor)
     clean_status = require_choice(status, CERTIFICATION_TYPE_STATUSES, field="type status")
-    with db.transaction() as conn:
-        row = certification_type_by_code(conn, code)
-        conn.execute(
-            "UPDATE certification_types SET status = ? WHERE id = ?",
-            (clean_status, row["id"]),
-        )
-        db.audit(
-            conn,
-            actor,
-            "certification_type.status",
-            "certification_type",
-            int(row["id"]),
-            {"code": row["code"], "from": row["status"], "to": clean_status},
-        )
-        return certification_type_row(conn, int(row["id"]))
+    with db.read() as conn:
+        type_id = int(certification_type_by_code(conn, code)["id"])
+    return transition_row(
+        db,
+        actor,
+        "certification_types",
+        type_id,
+        certification_type_row,
+        CERTIFICATION_TYPE_STATUSES,
+        {"status": clean_status},
+        action="certification_type.status",
+        entity_type="certification_type",
+        code="certification_type_state_invalid",
+        message=lambda row: f"certification type {row['code']} is {row['status']}",
+        detail=lambda row: {"code": row["code"], "from": row["status"], "to": clean_status},
+    )
 
 
 def list_certification_types(db: Database, *, status: str | None = None) -> list[Row]:

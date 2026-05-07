@@ -133,6 +133,17 @@ def bind(
     1 January, the analytics range rule. ``pass_db=False`` binds a
     function that takes no database at all. A parameter
     with a default and no matching argument keeps its default.
+
+    The unambiguous cases are inferred from the signature instead
+    of restated per handler: a ``date | None`` parameter parses an
+    optional ISO date, ``datetime | None`` an optional ISO
+    datetime, and a ``*_cents`` parameter whose argument arrives
+    as a string parses decimal money to integer cents (an integer
+    argument -- a ``--amount-cents`` flag -- passes through, and
+    ``None`` stays ``None``). The explicit tuples remain for the
+    cases a signature cannot state: required vs today-defaulted
+    dates, year-start ranges, now-defaulted datetimes, and the
+    rare non-optional date behind an optional argument.
     """
     parameters = list(signature(func).parameters.values())[1 if pass_db else 0 :]
     renames = rename or {}
@@ -172,6 +183,12 @@ def bind(
                     value = optional_money(value, name.removesuffix("_cents").replace("_", " "))
                 elif name in parsers:
                     value = parsers[name](value)
+                elif str(parameter.annotation).replace(" ", "") == "date|None":
+                    value = optional_date(value, name.replace("_", " "))
+                elif str(parameter.annotation).replace(" ", "") == "datetime|None":
+                    value = optional_datetime(value, name.replace("_", " "))
+                elif "_cents" in name and isinstance(value, str):
+                    value = parse_money(value, field=name.removesuffix("_cents").replace("_", " "))
                 kwargs[name] = value
             elif parameter.default is parameter.empty:
                 raise AttributeError(f"{func.__name__} parameter {name!r} has no CLI argument")

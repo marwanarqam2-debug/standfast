@@ -34,7 +34,15 @@ from standfast.forecasting import _history_weeks, demand_by_component, week_star
 from standfast.money import require_non_negative_cents, round_half_up
 from standfast.references import assign_reference
 from standfast.stock_position import stock_positions
-from standfast.store import Database, Row, fetch_all, fetch_required, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_required,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -164,21 +172,20 @@ def get_scenario(db: Database, scenario_id: int) -> Row:
 
 
 def archive_scenario(db: Database, *, actor: str, scenario_id: int) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        scenario = _scenario_row(conn, scenario_id)
-        require_status(
-            scenario,
-            ("draft",),
-            f"scenario {scenario['reference']} is {scenario['status']} and cannot be archived",
-            code="simulation_scenario_not_archivable",
-        )
-        conn.execute(
-            "UPDATE simulation_scenarios SET status = 'archived' WHERE id = ?",
-            (scenario_id,),
-        )
-        db.audit(conn, actor, "simulation.scenario_archive", "simulation_scenario", scenario_id)
-        return _scenario_row(conn, scenario_id)
+    return transition_row(
+        db,
+        actor,
+        "simulation_scenarios",
+        scenario_id,
+        _scenario_row,
+        ("draft",),
+        {"status": "archived"},
+        action="simulation.scenario_archive",
+        entity_type="simulation_scenario",
+        code="simulation_scenario_not_archivable",
+        label="scenario",
+        tail=" and cannot be archived",
+    )
 
 
 def add_purchase(

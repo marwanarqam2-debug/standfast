@@ -6,6 +6,43 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.35.0] - 2023-12-27
+
+### Added
+
+- Hire extension requests (migration 66): a customer request is
+  recorded with the current expected end, extra chargeable weeks,
+  the exact charge at snapshotted hire-line rates and the
+  re-resolved current rate with its variance in basis points
+  stated for the decision, never substituted. Approval and
+  rejection are segregated from recording, expired requests
+  cannot be decided late, withdrawal is recorder-only, and
+  applying re-runs stock (outstanding against the physical
+  fleet) and credit (quoted to the requested end plus unpaid
+  balances) rechecks, refuses a stale end, and moves the hire
+  exactly once through the variation path. See
+  docs/extensions.md.
+- Extension requests wired through CLI text/JSON and reports
+  (ageing, summary with approval rate in basis points), export
+  (162 entities), a metrics section and KPI (57), a doctor
+  coherence check (92), pending/expired reminder templates
+  (49, record only), the extension-request document (36 kinds)
+  and local API methods.
+
+### Changed
+
+- Rewrite round: CLI `bind` infers optional dates, datetimes
+  and money from signatures; one lifecycle transition helper
+  (guard, update, audit, re-read, closed identifier allowlists,
+  in-transaction guard, preserved error types) now serves
+  archives, retirements, activations, cancellations and status
+  setters across the yard, deleting the repeated transaction
+  blocks; the store's row and lifecycle helpers live in their
+  own modules under the size cap; document meta/notes assembly
+  is consolidated in the document core; API registration
+  infers the positional record id as `id`; CLI row rendering
+  shares its pair formatting.
+
 ## [0.34.0] - 2023-12-27
 
 ### Added

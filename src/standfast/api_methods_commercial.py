@@ -45,7 +45,7 @@ m = bind_service
 
 COMMERCIAL_METHODS: MethodTable = {
     "dispute.list": m(list_disputes, "customer disputes"),
-    "dispute.get": m(get_dispute, "one dispute with evidence", rename={"dispute_id": "id"}),
+    "dispute.get": m(get_dispute, "one dispute with evidence"),
     "dispute.ageing": m(dispute_ageing, "open disputes by age bucket"),
     "dispute.open": m(open_dispute, "open a dispute for an exact amount"),
     "dispute.resolve_credit": m(
@@ -63,7 +63,6 @@ COMMERCIAL_METHODS: MethodTable = {
     "subcontractor.scorecard": m(
         subcontractor_scorecard,
         "performance scorecard for one firm",
-        rename={"subcontractor_id": "id"},
     ),
     "subcontractor.preferred": m(preferred_suppliers, "preferred suppliers ranked by score"),
     "waiver.product_create": m(create_product, "create a waiver product"),
@@ -73,14 +72,12 @@ COMMERCIAL_METHODS: MethodTable = {
     ),
     "waiver.attach": m(attach_waiver, "attach cover to a hire"),
     "waiver.list": m(list_waivers, "list hire waivers"),
-    "waiver.get": m(get_waiver, "one waiver with claims", rename={"waiver_id": "id"}),
+    "waiver.get": m(get_waiver, "one waiver with claims"),
     "waiver.claim": m(record_claim, "record a damage claim", rename={"waiver_id": "id"}),
     "waiver.cancel": m(cancel_waiver, "cancel unclaimed cover", rename={"waiver_id": "id"}),
     "waiver.income": m(waiver_income_report, "premiums, offsets and net"),
     "waiver.exposure": m(waiver_exposure_report, "remaining cover by customer"),
-    "profitability.hire": m(
-        hire_profitability, "full cost stack for a hire", rename={"hire_id": "id"}
-    ),
+    "profitability.hire": m(hire_profitability, "full cost stack for a hire"),
     "profitability.distribution": m(margin_distribution, "margin bp distribution"),
     "profitability.loss_making": m(loss_making_hires, "loss-making hires worst first"),
     "profitability.customers": m(customer_profitability, "per-customer roll-up"),

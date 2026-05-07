@@ -226,7 +226,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("supplier", "status"): bind(set_supplier_status),
     ("supplier", "price"): bind(
         set_supplier_price,
-        money=("unit_price_cents",),
         rename={"unit_price_cents": "unit_price"},
     ),
     ("supplier", "prices"): bind(list_supplier_prices),
@@ -236,7 +235,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("purchase-order", "add-line"): bind(
         add_purchase_order_line,
-        optional_money_params=("unit_price_cents",),
         rename={"unit_price_cents": "unit_price"},
     ),
     ("purchase-order", "remove-line"): bind(remove_purchase_order_line),
@@ -244,22 +242,18 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("purchase-order", "list"): bind(list_purchase_orders),
     ("purchase-order", "send"): bind(
         send_purchase_order,
-        dates=("sent_on", "expected_on"),
         rename={"sent_on": "date", "expected_on": "expected"},
     ),
-    ("purchase-order", "cancel"): bind(
-        cancel_purchase_order, dates=("cancelled_on",), rename={"cancelled_on": "date"}
-    ),
+    ("purchase-order", "cancel"): bind(cancel_purchase_order, rename={"cancelled_on": "date"}),
     ("purchase-order", "receive"): bind(
         receive_purchase_order,
-        dates=("received_on",),
         rename={"lines": "line", "received_on": "date"},
         transforms={"lines": _parse_receipt_lines},
     ),
     ("purchase-order", "receipts"): bind(list_goods_receipts),
     ("report", "reorder"): bind(reorder_suggestions),
     ("report", "suppliers"): bind(supplier_report),
-    ("report", "purchase-order-ageing"): bind(purchase_order_ageing, dates=("as_of",)),
+    ("report", "purchase-order-ageing"): bind(purchase_order_ageing),
     ("goods-receipt", "show"): bind(get_goods_receipt),
     ("goods-receipt", "list"): bind(list_goods_receipts),
 }

@@ -241,7 +241,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("contract", "create"): bind(
         create_contract,
         required_dates=("starts_on", "ends_on"),
-        money=("committed_min_spend_cents",),
         rename={
             "starts_on": "starts",
             "ends_on": "ends",
@@ -249,18 +248,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
             "committed_min_units": "min_units",
         },
     ),
-    ("contract", "show"): bind(get_contract, dates=("as_of",)),
-    ("contract", "list"): bind(list_contracts, dates=("as_of",)),
+    ("contract", "show"): bind(get_contract),
+    ("contract", "list"): bind(list_contracts),
     ("contract", "activate"): bind(activate_contract),
     ("contract", "terminate"): bind(terminate_contract),
     ("contract", "rebate-tier"): bind(
         set_rebate_tier,
-        money=("threshold_cents",),
         rename={"threshold_cents": "threshold", "rebate_basis_points": "rebate_bp"},
     ),
     ("contract", "rebate-tier-remove"): bind(
         remove_rebate_tier,
-        money=("threshold_cents",),
         rename={"threshold_cents": "threshold"},
     ),
     ("contract", "accruals"): bind(list_accruals),
@@ -290,13 +287,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("contract", "rebate-credit"): bind(credit_accrual, today_dates=("issued_on",)),
     ("contract", "profitability"): bind(
         contract_profitability,
-        dates=("period_start", "period_end"),
         rename={"period_start": "period_from", "period_end": "period_to"},
     ),
     ("contract", "renewal"): bind(renewal_inputs, today_dates=("as_of",)),
     ("contract", "profitability-list"): bind(
         contract_profitability_list,
-        dates=("period_start", "period_end"),
         rename={"period_start": "period_from", "period_end": "period_to"},
     ),
     ("contract", "cohorts"): bind(
@@ -319,7 +314,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "contract-expiry"): bind(expiry_report, today_dates=("as_of",)),
     ("report", "contract-profitability"): bind(
         contract_profitability_list,
-        dates=("period_start", "period_end"),
         rename={"period_start": "period_from", "period_end": "period_to"},
     ),
     ("report", "contract-cohorts"): bind(

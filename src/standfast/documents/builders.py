@@ -13,7 +13,7 @@ from datetime import date
 from standfast.billing import chargeable_weeks
 from standfast.contract_reports import commitment_report
 from standfast.contracts import get_contract
-from standfast.documents.core import new_document, table_section
+from standfast.documents.core import meta_pairs, new_document, notes_with, table_section
 from standfast.errors import NotFoundError
 from standfast.hires import get_hire
 from standfast.money import format_money
@@ -67,22 +67,20 @@ def hire_contract_document(db: Database, hire_id: int, *, issued_on: date | None
                 format_money(amount),
             ]
         )
-    meta = [
-        ("Status", str(hire["status"])),
-        ("Start", str(hire["start_date"])),
-        ("Expected end", str(hire["expected_end_date"])),
-        ("Chargeable weeks", str(weeks)),
-    ]
     site = _site_line(db, hire["site_id"])
-    if site:
-        meta.append(("Site", site.removeprefix("Site: ")))
-    notes = [
+    meta = meta_pairs(
+        ("Status", hire["status"]),
+        ("Start", hire["start_date"]),
+        ("Expected end", hire["expected_end_date"]),
+        ("Chargeable weeks", weeks),
+        ("Site", site.removeprefix("Site: ") if site else None),
+    )
+    notes = notes_with(
         "Hire is charged per week with a one-week minimum. Damage and "
         "loss are charged at replacement cost; the deposit is held "
         "against both and applied to the final invoice.",
-    ]
-    if hire["notes"]:
-        notes.append(str(hire["notes"]))
+        str(hire["notes"]) if hire["notes"] else None,
+    )
     return new_document(
         db,
         kind="hire_contract",
@@ -121,21 +119,19 @@ def quote_document(db: Database, quote_id: int, *, issued_on: date | None = None
         ]
         for line in quote["lines"]
     ]
-    meta = [
-        ("Status", str(quote["status"])),
-        ("Valid until", str(quote["valid_until"])),
-        ("Hire period", f"{quote['hire_start_date']} to {quote['hire_end_date']}"),
-        ("Hire weeks", str(quote["hire_weeks"])),
-    ]
     site = _site_line(db, quote["site_id"])
-    if site:
-        meta.append(("Site", site.removeprefix("Site: ")))
-    notes = [
+    meta = meta_pairs(
+        ("Status", quote["status"]),
+        ("Valid until", quote["valid_until"]),
+        ("Hire period", f"{quote['hire_start_date']} to {quote['hire_end_date']}"),
+        ("Hire weeks", quote["hire_weeks"]),
+        ("Site", site.removeprefix("Site: ") if site else None),
+    )
+    notes = notes_with(
         "This quote is valid until the date shown; component rates "
-        "are snapshotted and will not change for this quote."
-    ]
-    if quote["notes"]:
-        notes.append(str(quote["notes"]))
+        "are snapshotted and will not change for this quote.",
+        str(quote["notes"]) if quote["notes"] else None,
+    )
     return new_document(
         db,
         kind="quote",
@@ -174,14 +170,13 @@ def invoice_document(db: Database, invoice_id: int, *, issued_on: date | None = 
         ]
         for line in invoice["lines"]
     ]
-    meta = [
-        ("Status", str(invoice["status"])),
-        ("Issued", str(invoice["issued_on"] or "not yet issued")),
-        ("Due", str(invoice["due_on"] or "-")),
+    meta = meta_pairs(
+        ("Status", invoice["status"]),
+        ("Issued", invoice["issued_on"] or "not yet issued"),
+        ("Due", invoice["due_on"] or "-"),
         ("Payment terms", f"{invoice['payment_terms_days']} days"),
-    ]
-    if invoice["hire_reference"]:
-        meta.append(("Hire", str(invoice["hire_reference"])))
+        ("Hire", invoice["hire_reference"]),
+    )
     sections: list[Row] = [
         table_section(
             "Lines", ["Kind", "Description", "Qty", "Unit price", "Weeks", "Amount"], rows
@@ -231,7 +226,7 @@ def invoice_document(db: Database, invoice_id: int, *, issued_on: date | None = 
             ("Paid and credited", -(int(invoice["paid_cents"]) + int(invoice["credited_cents"])))
         )
         totals.append(("Balance due", int(invoice["balance_cents"])))
-    notes = [str(invoice["notes"])] if invoice["notes"] else []
+    notes = notes_with(invoice["notes"])
     return new_document(
         db,
         kind="invoice",
@@ -270,10 +265,10 @@ def statement_document(db: Database, customer_id: int, *, as_of: date | None = N
         party_name=name,
         party_lines=lines,
         issued_on=as_of,
-        meta=[
-            ("As of", str(statement["as_of"] or "today")),
-            ("Open invoices", str(statement["open_invoice_count"])),
-        ],
+        meta=meta_pairs(
+            ("As of", statement["as_of"] or "today"),
+            ("Open invoices", statement["open_invoice_count"]),
+        ),
         sections=[
             table_section(
                 "Entries", ["Date", "Kind", "Reference", "Debit", "Credit", "Balance"], rows
@@ -303,18 +298,17 @@ def framework_contract_document(
         ]
         for tier in contract["rebate_tiers"]
     ]
-    meta = [
-        ("Title", str(contract["title"])),
-        ("Status", str(contract["derived_status"])),
+    meta = meta_pairs(
+        ("Title", contract["title"]),
+        ("Status", contract["derived_status"]),
         ("Term", f"{contract['starts_on']} to {contract['ends_on']}"),
         ("Committed minimum spend", format_money(int(contract["committed_min_spend_cents"]))),
-        ("Committed minimum units", str(contract["committed_min_units"])),
+        ("Committed minimum units", contract["committed_min_units"]),
         ("Net spend to date", format_money(int(commitment["net_spend_cents"]))),
-        ("Units to date", str(commitment["units"])),
-        ("Pace", str(commitment["pace"])),
-    ]
-    if contract["price_list_name"]:
-        meta.append(("Rate card", str(contract["price_list_name"])))
+        ("Units to date", commitment["units"]),
+        ("Pace", commitment["pace"]),
+        ("Rate card", contract["price_list_name"]),
+    )
     return new_document(
         db,
         kind="framework_contract",
@@ -329,9 +323,9 @@ def framework_contract_document(
             ("Net spend to date (ex-tax)", int(commitment["net_spend_cents"])),
             ("Spend remaining to commitment", int(commitment["spend_remaining_cents"])),
         ],
-        notes=[
+        notes=notes_with(
             "Spend is net ex-tax invoiced value under this contract. "
             "Rebate tiers apply to a period's net spend at the highest "
             "threshold reached."
-        ],
+        ),
     )

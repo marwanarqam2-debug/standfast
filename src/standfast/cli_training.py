@@ -263,17 +263,15 @@ def _matrix(
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("training", "record"): bind(
-        record_training, dates=("expires_on",), required_dates=("completed_on",)
-    ),
+    ("training", "record"): bind(record_training, required_dates=("completed_on",)),
     ("training", "list"): bind(list_training),
-    ("training", "expiring"): bind(expiring_training, dates=("as_of",)),
+    ("training", "expiring"): bind(expiring_training),
     ("training", "course-add"): bind(create_course),
     ("training", "courses"): bind(list_courses),
     ("training", "course"): bind(get_course),
     ("training", "course-status"): bind(set_course_status),
     ("training", "session-add"): bind(schedule_session, required_dates=("starts_on",)),
-    ("training", "sessions"): bind(list_sessions, dates=("from_date", "to_date")),
+    ("training", "sessions"): bind(list_sessions),
     ("training", "session"): bind(get_session),
     ("training", "session-publish"): bind(publish_session),
     ("training", "session-cancel"): bind(cancel_session),
@@ -284,8 +282,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("training", "complete"): _complete,
     ("training", "matrix"): _matrix,
     ("report", "training-matrix"): _matrix,
-    ("report", "training-expiry"): bind(expiry_forecast, dates=("as_of",)),
-    ("report", "training-sessions"): bind(session_fill_report, dates=("from_date",)),
+    ("report", "training-expiry"): bind(expiry_forecast),
+    ("report", "training-sessions"): bind(session_fill_report),
 }
 
 

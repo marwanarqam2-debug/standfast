@@ -71,11 +71,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
     ("gate", "exit"): bind(record_exit, now_datetimes=("exited_at",), rename={"exited_at": "at"}),
     ("gate", "on-site"): bind(on_site),
-    ("gate", "list"): bind(list_movements, datetimes=("from_at", "to_at")),
+    ("gate", "list"): bind(list_movements),
     ("report", "gate-overstays"): bind(
         overstay_report, now_datetimes=("as_of",), rename={"as_of": "at"}
     ),
-    ("report", "gate-summary"): bind(gate_summary, datetimes=("from_at", "to_at")),
+    ("report", "gate-summary"): bind(gate_summary),
 }
 
 

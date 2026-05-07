@@ -90,7 +90,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("cross-hire", "create"): bind(
         create_cross_hire,
         required_dates=("period_from", "period_to"),
-        money=("weekly_rate_cents",),
         rename={"supplier_name": "supplier", "weekly_rate_cents": "weekly_rate"},
     ),
     ("cross-hire", "show"): bind(get_cross_hire, today_dates=("as_of",)),

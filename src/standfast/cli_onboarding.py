@@ -92,7 +92,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("onboarding", "open"): bind(
         open_case,
         required_dates=("opened_on",),
-        money=("requested_credit_limit_cents",),
         rename={"requested_credit_limit_cents": "credit_limit"},
     ),
     ("onboarding", "list"): bind(list_cases),

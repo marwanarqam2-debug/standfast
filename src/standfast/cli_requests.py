@@ -102,19 +102,17 @@ _REPORTS: tuple[CommandSpec, ...] = (
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("request", "add"): bind(create_request, dates=("requested_on", "extend_to_date")),
-    ("request", "list"): bind(list_requests, dates=("as_of",)),
-    ("request", "show"): bind(get_request, dates=("as_of",)),
+    ("request", "add"): bind(create_request),
+    ("request", "list"): bind(list_requests),
+    ("request", "show"): bind(get_request),
     ("request", "triage"): bind(triage_request),
-    ("request", "convert"): bind(convert_request, dates=("scheduled_date",)),
-    ("request", "complete"): bind(complete_request, dates=("completed_on",)),
+    ("request", "convert"): bind(convert_request),
+    ("request", "complete"): bind(complete_request),
     ("request", "cancel"): bind(cancel_request),
     ("request", "reject"): bind(reject_request),
-    ("report", "request-ageing"): bind(ageing_report, dates=("as_of",)),
-    ("report", "request-ageing-summary"): bind(ageing_summary, dates=("as_of",)),
-    ("report", "request-sla"): bind(
-        sla_report, required_dates=("period_start", "period_end"), dates=("as_of",)
-    ),
+    ("report", "request-ageing"): bind(ageing_report),
+    ("report", "request-ageing-summary"): bind(ageing_summary),
+    ("report", "request-sla"): bind(sla_report, required_dates=("period_start", "period_end")),
 }
 
 register, register_reports, dispatch = cli_module(

@@ -15,7 +15,7 @@ import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row, transition_row
 from standfast.validate import (
     clean_email,
     contact_updates,
@@ -193,33 +193,39 @@ def set_supplier_status(db: Database, *, actor: str, supplier_id: int, status: s
     cancelled first, so nothing is stranded with a supplier the yard
     no longer deals with.
     """
-    actor = require_actor(actor)
     clean_status = require_choice(status, SUPPLIER_STATUSES, field="supplier status")
-    with db.transaction() as conn:
-        supplier = supplier_row(conn, supplier_id)
-        if clean_status == "inactive" and supplier["status"] != "inactive":
-            open_orders = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM purchase_orders WHERE supplier_id = ?"
-                " AND status IN ('draft', 'sent', 'part_received')",
-                (supplier_id,),
-            )
-            if open_orders is not None and int(open_orders["n"]) > 0:
-                raise ConflictError(
-                    f"supplier {supplier['name']!r} still has {open_orders['n']} "
-                    "open purchase order(s)",
-                    code="supplier_has_open_orders",
-                )
-        conn.execute("UPDATE suppliers SET status = ? WHERE id = ?", (clean_status, supplier_id))
-        db.audit(
+
+    def no_open_orders(conn, supplier: Row) -> None:
+        if clean_status != "inactive" or supplier["status"] == "inactive":
+            return
+        open_orders = fetch_one(
             conn,
-            actor,
-            "supplier.status",
-            "supplier",
-            supplier_id,
-            {"from": supplier["status"], "to": clean_status},
+            "SELECT COUNT(*) AS n FROM purchase_orders WHERE supplier_id = ?"
+            " AND status IN ('draft', 'sent', 'part_received')",
+            (supplier_id,),
         )
-        return supplier_row(conn, supplier_id)
+        if open_orders is not None and int(open_orders["n"]) > 0:
+            raise ConflictError(
+                f"supplier {supplier['name']!r} still has {open_orders['n']} "
+                "open purchase order(s)",
+                code="supplier_has_open_orders",
+            )
+
+    return transition_row(
+        db,
+        actor,
+        "suppliers",
+        supplier_id,
+        supplier_row,
+        SUPPLIER_STATUSES,
+        {"status": clean_status},
+        action="supplier.status",
+        entity_type="supplier",
+        code="supplier_state_invalid",
+        message=lambda row: f"supplier {supplier_id} is {row['status']}",
+        detail=lambda row: {"from": row["status"], "to": clean_status},
+        guard=no_open_orders,
+    )
 
 
 def set_supplier_price(

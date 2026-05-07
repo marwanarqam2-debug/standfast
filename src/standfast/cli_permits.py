@@ -204,19 +204,16 @@ _REPORTS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("permit", "create"): bind(create_permit, dates=("expires_on",), required_dates=("issued_on",)),
-    ("permit", "list"): bind(list_permits, dates=("as_of",)),
+    ("permit", "create"): bind(create_permit, required_dates=("issued_on",)),
+    ("permit", "list"): bind(list_permits),
     ("permit", "show"): bind(get_permit),
-    ("permit", "approve"): bind(
-        approve_permit, dates=("approved_on",), rename={"approved_on": "date"}
-    ),
+    ("permit", "approve"): bind(approve_permit, rename={"approved_on": "date"}),
     ("permit", "cancel"): bind(cancel_permit),
     ("permit", "revoke"): bind(revoke_permit),
-    ("permit", "expiry"): bind(permit_expiry_report, dates=("as_of",)),
+    ("permit", "expiry"): bind(permit_expiry_report),
     ("risk-assessment", "create"): bind(
         create_risk_assessment,
         required_dates=("assessed_on",),
-        dates=("review_due_on",),
         rename={"hazards": "hazard"},
         transforms={"hazards": lambda values: tuple(_parse_hazard(v) for v in values or [])},
     ),
@@ -224,16 +221,13 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("risk-assessment", "show"): bind(get_risk_assessment),
     ("risk-assessment", "hazard-add"): bind(add_hazard, transforms={"hazard": _parse_hazard}),
     ("risk-assessment", "hazard-remove"): bind(remove_hazard),
-    ("risk-assessment", "approve"): bind(
-        approve_risk_assessment, dates=("approved_on",), rename={"approved_on": "date"}
-    ),
+    ("risk-assessment", "approve"): bind(approve_risk_assessment, rename={"approved_on": "date"}),
     ("risk-assessment", "review"): bind(
         record_rams_review,
-        dates=("review_due_on",),
         required_dates=("reviewed_on",),
         rename={"reviewed_on": "date"},
     ),
-    ("report", "permit-expiry"): bind(permit_expiry_report, dates=("as_of",)),
+    ("report", "permit-expiry"): bind(permit_expiry_report),
 }
 
 

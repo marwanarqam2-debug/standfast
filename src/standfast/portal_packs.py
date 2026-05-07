@@ -25,7 +25,7 @@ from standfast.money import format_money
 from standfast.portal_access import denial_reason, grant_row, permitted_sections, record_access
 from standfast.portal_sections import PACK_SECTIONS, parse_sections
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -155,18 +155,21 @@ def get_pack(db: Database, pack_id: int) -> Row:
 def _set_status(
     db: Database, *, actor: str, pack_id: int, status: str, allowed: tuple[str, ...]
 ) -> Row:
-    actor = require_actor(actor)
-    with db.transaction() as conn:
-        pack = _pack_row(conn, pack_id)
-        require_status(
-            pack,
-            allowed,
-            f"pack {pack['reference']} is {pack['status']}; it cannot become {status}",
-            code="portal_pack_transition_invalid",
-        )
-        conn.execute("UPDATE portal_packs SET status = ? WHERE id = ?", (status, pack_id))
-        db.audit(conn, actor, f"portal.pack_{status}", "portal_pack", pack_id)
-        return _pack_row(conn, pack_id)
+    return transition_row(
+        db,
+        actor,
+        "portal_packs",
+        pack_id,
+        _pack_row,
+        allowed,
+        {"status": status},
+        action=f"portal.pack_{status}",
+        entity_type="portal_pack",
+        code="portal_pack_transition_invalid",
+        message=lambda row: (
+            f"pack {row['reference']} is {row['status']}; it cannot become {status}"
+        ),
+    )
 
 
 def pause_pack(db: Database, *, actor: str, pack_id: int) -> Row:

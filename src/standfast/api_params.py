@@ -287,9 +287,11 @@ def bind_service(
     The service functions already state everything the registry
     table used to repeat: parameter names, types, optionality and
     defaults, whether an actor is required (a mutation), and
-    whether the record id is positional. ``rename`` maps a
-    service parameter to the public param name where they differ
-    (``audit_id`` exposed as ``id``); ``exclude`` leaves a
+    whether the record id is positional. A positional ``*_id``
+    parameter is the record the method acts on, so it is exposed
+    as ``id`` without restating that in every table row;
+    ``rename`` maps a service parameter to a different public
+    name where that rule does not apply; ``exclude`` leaves a
     defaulted parameter unexposed. Anything the inference cannot
     state exactly -- an unannotated parameter, an exotic type --
     fails at import, never at request time.
@@ -311,17 +313,18 @@ def bind_service(
         if parameter.name not in hints:
             raise AssertionError(f"API service {fn.__name__} param {parameter.name} unannotated")
         kind = _inferred_kind(hints[parameter.name], parameter.default, name=parameter.name)
-        public = (rename or {}).get(parameter.name, parameter.name)
+        positional = parameter.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        )
+        inferred = "id" if positional and parameter.name.endswith("_id") else parameter.name
+        public = (rename or {}).get(parameter.name, inferred)
         if public != parameter.name:
             kind = f"{kind}:{parameter.name}" if ":" not in kind else kind
             if ":" in kind and not kind.endswith(f":{parameter.name}"):
                 raise AssertionError(
                     f"renamed API param {parameter.name} with default kind {kind} is ambiguous"
                 )
-        positional = parameter.kind in (
-            inspect.Parameter.POSITIONAL_ONLY,
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-        )
         declared.append((f"!{public}" if positional else public, kind))
     return bind_method(
         fn,

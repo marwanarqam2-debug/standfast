@@ -26,7 +26,7 @@ from standfast.roster_patterns import (
 )
 from standfast.roster_validation import validate_assignments
 from standfast.settings import setting_values
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, transition_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
@@ -391,28 +391,20 @@ def apply_rotation(
 
 def archive_period(db: Database, *, actor: str, period_id: int, archived_on: date) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        period = period_row(conn, period_id)
-        require_status(
-            period,
-            ("draft", "published"),
-            f"roster period {period['reference']} is {period['status']}",
-            code="roster_period_not_archivable",
-        )
-        conn.execute(
-            "UPDATE roster_periods SET status = 'archived', archived_by = ?,"
-            " archived_on = ? WHERE id = ?",
-            (actor, archived_on.isoformat(), period_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "roster.archive",
-            "roster_period",
-            period_id,
-            {"reference": period["reference"]},
-        )
-        return period_row(conn, period_id)
+    return transition_row(
+        db,
+        actor,
+        "roster_periods",
+        period_id,
+        period_row,
+        ("draft", "published"),
+        {"status": "archived", "archived_by": actor, "archived_on": archived_on.isoformat()},
+        action="roster.archive",
+        entity_type="roster_period",
+        code="roster_period_not_archivable",
+        label="roster period",
+        detail=lambda row: {"reference": row["reference"]},
+    )
 
 
 def publish_period(db: Database, *, actor: str, period_id: int, published_on: date) -> Row:

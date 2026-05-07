@@ -22,7 +22,7 @@ from datetime import date
 from standfast.dates import add_months
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, filtered_rows, require_row
+from standfast.store import Database, Row, filtered_rows, require_row, transition_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
@@ -269,24 +269,22 @@ def cancel_obligation(
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
     effective = as_of or date.today()
-    with db.transaction() as conn:
-        row = obligation_row(conn, obligation_id, as_of=effective)
-        if row["status"] != "open":
-            raise StateError(
-                f"obligation {row['reference']} is {row['status']}, not open",
-                code="compliance_not_open",
-            )
-        conn.execute(
-            "UPDATE compliance_obligations SET status = 'cancelled', cancelled_by = ?,"
-            " cancelled_at = ?, cancel_reason = ? WHERE id = ?",
-            (actor, db.now_iso(), clean_reason, obligation_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "compliance.cancel",
-            "compliance_obligation",
-            obligation_id,
-            {"reason": clean_reason},
-        )
-        return obligation_row(conn, obligation_id, as_of=effective)
+    return transition_row(
+        db,
+        actor,
+        "compliance_obligations",
+        obligation_id,
+        lambda conn, row_id: obligation_row(conn, row_id, as_of=effective),
+        ("open",),
+        {
+            "status": "cancelled",
+            "cancelled_by": actor,
+            "cancelled_at": db.now_iso(),
+            "cancel_reason": clean_reason,
+        },
+        action="compliance.cancel",
+        entity_type="compliance_obligation",
+        code="compliance_not_open",
+        message=lambda row: f"obligation {row['reference']} is {row['status']}, not open",
+        detail={"reason": clean_reason},
+    )

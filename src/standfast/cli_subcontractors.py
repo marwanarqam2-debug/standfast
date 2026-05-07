@@ -207,8 +207,6 @@ _REPORTS: tuple[CommandSpec, ...] = (
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "create"): bind(
         create_subcontractor,
-        money=("day_rate_cents",),
-        dates=("insurance_expires_on", "certification_expires_on"),
         rename={
             "day_rate_cents": "day_rate",
             "insurance_expires_on": "insurance_expires",
@@ -219,8 +217,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "list"): bind(list_subcontractors, today_dates=("as_of",)),
     ("subcontractor", "update"): bind(
         update_subcontractor,
-        optional_money_params=("day_rate_cents",),
-        dates=("insurance_expires_on", "certification_expires_on"),
         rename={
             "day_rate_cents": "day_rate",
             "insurance_expires_on": "insurance_expires",
@@ -230,7 +226,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "suspend"): bind(suspend_subcontractor),
     ("work-order", "issue"): bind(
         issue_work_order,
-        money=("agreed_price_cents",),
         required_dates=("scheduled_date",),
         rename={"agreed_price_cents": "agreed_price", "scheduled_date": "scheduled"},
     ),
@@ -245,15 +240,12 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("work-order", "cancel"): bind(cancel_work_order),
     ("sub-invoice", "receive"): bind(
         receive_invoice,
-        money=("amount_cents",),
         required_dates=("received_on", "due_on"),
         rename={"amount_cents": "amount", "received_on": "received", "due_on": "due"},
     ),
     ("sub-invoice", "show"): bind(get_invoice),
     ("sub-invoice", "list"): bind(list_invoices),
-    ("sub-invoice", "match"): bind(
-        match_invoice, money=("tolerance_cents",), rename={"tolerance_cents": "tolerance"}
-    ),
+    ("sub-invoice", "match"): bind(match_invoice, rename={"tolerance_cents": "tolerance"}),
     ("sub-invoice", "approve"): bind(approve_invoice),
     ("sub-invoice", "pay"): bind(
         pay_invoice, required_dates=("paid_on",), rename={"paid_on": "paid"}

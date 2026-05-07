@@ -174,7 +174,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("policy", "create"): bind(
         create_policy,
         required_dates=("valid_from", "valid_to"),
-        money=("cover_limit_cents", "excess_cents", "premium_cents"),
         rename={
             "cover_limit_cents": "cover_limit",
             "excess_cents": "excess",
@@ -187,7 +186,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("policy", "renew"): bind(
         renew_policy,
         required_dates=("valid_from", "valid_to"),
-        optional_money_params=("premium_cents", "cover_limit_cents", "excess_cents"),
         rename={
             "premium_cents": "premium",
             "cover_limit_cents": "cover_limit",
@@ -197,7 +195,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("claim", "notify"): bind(
         notify_claim,
         required_dates=("occurred_on", "notified_on"),
-        money=("amount_claimed_cents",),
         rename={
             "occurred_on": "occurred",
             "notified_on": "notified",
@@ -210,8 +207,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("claim", "settle"): bind(
         settle_claim,
         required_dates=("settled_on",),
-        money=("amount_settled_cents",),
-        optional_money_params=("excess_applied_cents",),
         rename={"amount_settled_cents": "amount", "excess_applied_cents": "excess"},
     ),
     ("claim", "reject"): bind(reject_claim),
@@ -221,7 +216,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "cover-check"): bind(
         cover_check,
         today_dates=("as_of",),
-        money=("value_cents",),
         rename={"value_cents": "value"},
     ),
     ("report", "hire-cover"): bind(hire_cover_check, today_dates=("as_of",)),

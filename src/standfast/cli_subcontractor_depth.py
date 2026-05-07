@@ -132,8 +132,6 @@ DEPTH_HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("subcontractor", "rate-add"): bind(
         add_rate,
         required_dates=("valid_from",),
-        dates=("valid_to",),
-        money=("rate_cents",),
         rename={"rate_cents": "rate"},
     ),
     ("subcontractor", "rates"): bind(list_rates),

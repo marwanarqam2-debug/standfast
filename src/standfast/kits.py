@@ -19,7 +19,15 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -193,25 +201,23 @@ def set_kit_status(db: Database, *, actor: str, kit_id: int, status: str) -> Row
         raise ValidationError(
             f"status must be one of {', '.join(KIT_STATUSES)}", code="status_invalid"
         )
-    with db.transaction() as conn:
-        kit = kit_row(conn, kit_id)
-        if kit["status"] == status:
-            raise ConflictError(
-                f"kit {kit['code']} is already {status}", code="kit_status_unchanged"
-            )
-        conn.execute(
-            "UPDATE kits SET status = ?, updated_by = ?, updated_at = ? WHERE id = ?",
-            (status, actor, db.now_iso(), kit_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "kit.status",
-            "kit",
-            kit_id,
-            {"code": kit["code"], "from": kit["status"], "to": status},
-        )
-        return _enrich(conn, kit_row(conn, kit_id))
+    kit = transition_row(
+        db,
+        actor,
+        "kits",
+        kit_id,
+        kit_row,
+        tuple(item for item in KIT_STATUSES if item != status),
+        {"status": status, "updated_by": actor, "updated_at": db.now_iso()},
+        action="kit.status",
+        entity_type="kit",
+        code="kit_status_unchanged",
+        message=lambda row: f"kit {row['code']} is already {status}",
+        detail=lambda row: {"code": row["code"], "from": row["status"], "to": status},
+        error=ConflictError,
+    )
+    with db.read() as conn:
+        return _enrich(conn, kit)
 
 
 def require_active_kit(conn: sqlite3.Connection, kit_id: int) -> Row:

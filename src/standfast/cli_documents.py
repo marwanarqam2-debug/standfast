@@ -28,6 +28,7 @@ from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
+from standfast.documents.extension import extension_request_document
 from standfast.documents.governance import (
     approval_document,
     competency_statement_document,
@@ -233,6 +234,13 @@ _BUILDERS = (
         portal_grant_document,
         "issued_on",
         "portal access grant letter with access log",
+    ),
+    (
+        "extension-request",
+        "request_id",
+        extension_request_document,
+        "issued_on",
+        "hire extension request with pricing and rechecks",
     ),
     (
         "handover-pack",

@@ -158,21 +158,17 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("certification-requirement", "list"): bind(list_certification_requirements),
     ("certification-requirement", "remove"): bind(remove_certification_requirement),
     ("certification-requirement", "install-standard"): bind(install_standard_requirements),
-    ("certification", "grant"): bind(
-        grant_certification, dates=("expires_on",), required_dates=("issued_on",)
-    ),
-    ("certification", "renew"): bind(
-        renew_certification, dates=("expires_on",), required_dates=("issued_on",)
-    ),
+    ("certification", "grant"): bind(grant_certification, required_dates=("issued_on",)),
+    ("certification", "renew"): bind(renew_certification, required_dates=("issued_on",)),
     ("certification", "revoke"): bind(
         revoke_certification, dates=("revoked_on",), rename={"revoked_on": "date"}
     ),
-    ("certification", "list"): bind(list_certifications, dates=("as_of",)),
-    ("certification", "show"): bind(get_certification, dates=("as_of",)),
+    ("certification", "list"): bind(list_certifications),
+    ("certification", "show"): bind(get_certification),
     ("certification", "eligibility"): bind(
         crew_eligibility, dates=("on_date",), rename={"on_date": "date"}
     ),
-    ("report", "expiring-certifications"): bind(expiring_certifications, dates=("as_of",)),
+    ("report", "expiring-certifications"): bind(expiring_certifications),
 }
 
 

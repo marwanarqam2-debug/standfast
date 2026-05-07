@@ -12,7 +12,13 @@ from datetime import date
 
 from standfast.budget_reports import forecast_report, variance_report
 from standfast.documents.builders import _party
-from standfast.documents.core import lines_section, new_document, table_section
+from standfast.documents.core import (
+    lines_section,
+    meta_pairs,
+    new_document,
+    notes_with,
+    table_section,
+)
 from standfast.hire_purchase import get_agreement
 from standfast.money import format_money
 from standfast.store import Database, Row
@@ -65,21 +71,21 @@ def tender_bid_document(db: Database, tender_id: int, *, issued_on: date | None 
         party_name=name,
         party_lines=lines,
         issued_on=issued_on,
-        meta=[
+        meta=meta_pairs(
             ("Tender", f"{tender['reference']} -- {tender['title']}"),
-            ("Status", str(tender["status"])),
-            ("Deadline", str(tender["deadline_date"])),
+            ("Status", tender["status"]),
+            ("Deadline", tender["deadline_date"]),
             ("Win probability", _bp_text(int(tender["win_probability_bp"]))),
-        ],
+        ),
         sections=sections,
         totals=[
             ("Estimated value", int(tender["estimated_value_cents"])),
             ("Probability-weighted value", int(tender["weighted_value_cents"])),
         ],
-        notes=[
+        notes=notes_with(
             "Internal bid record generated from live records. "
             "The weighted value is an expectation, not revenue."
-        ],
+        ),
     )
 
 
@@ -119,12 +125,12 @@ def budget_variance_document(db: Database, budget_id: int, *, issued_on: date | 
         reference=str(variance["reference"]),
         party_name="Internal",
         issued_on=effective,
-        meta=[
-            ("Budget", str(variance["reference"])),
-            ("Status", str(variance["status"])),
+        meta=meta_pairs(
+            ("Budget", variance["reference"]),
+            ("Status", variance["status"]),
             ("Months", ", ".join(variance["months"])),
             ("As of", effective.isoformat()),
-        ],
+        ),
         sections=[
             table_section(
                 "Variance by category and month",
@@ -148,10 +154,10 @@ def budget_variance_document(db: Database, budget_id: int, *, issued_on: date | 
             ("Budget surplus", int(variance["budget_surplus_cents"])),
             ("Actual surplus", int(variance["actual_surplus_cents"])),
         ],
-        notes=[
+        notes=notes_with(
             "Actuals are operational records, not accounting entries; "
             "unmeasured categories say so rather than showing zero."
-        ],
+        ),
     )
 
 
@@ -198,13 +204,13 @@ def hp_statement_document(db: Database, agreement_id: int, *, issued_on: date | 
         party_name=name,
         party_lines=lines,
         issued_on=issued_on,
-        meta=[
-            ("Status", str(agreement["status"])),
-            ("Start", str(agreement["start_on"])),
-            ("Term (months)", str(agreement["term_months"])),
+        meta=meta_pairs(
+            ("Status", agreement["status"]),
+            ("Start", agreement["start_on"]),
+            ("Term (months)", agreement["term_months"]),
             ("Annual interest", _bp_text(int(agreement["interest_rate_bp"]))),
             ("Arrears", format_money(int(agreement["arrears_cents"]))),
-        ],
+        ),
         sections=[
             table_section(
                 "Components", ["SKU", "Component", "Qty", "Unit price", "Line total"], line_rows
@@ -222,9 +228,9 @@ def hp_statement_document(db: Database, agreement_id: int, *, issued_on: date | 
             ("Total interest", int(agreement["total_interest_cents"])),
             ("Remaining on schedule", int(agreement["remaining_cents"])),
         ],
-        notes=[
+        notes=notes_with(
             "Ownership transfers when the schedule is paid in full or "
             "the agreement is settled early; early settlement rebates "
             "unearned interest."
-        ],
+        ),
     )

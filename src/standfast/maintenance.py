@@ -23,7 +23,7 @@ from datetime import date, timedelta
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one
+from standfast.store import Database, Row, fetch_all, fetch_one, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -246,43 +246,45 @@ def list_maintenance_schedules(
 def set_maintenance_schedule_status(
     db: Database, *, actor: str, schedule_id: int, status: str
 ) -> Row:
-    actor = require_actor(actor)
     clean_status = require_choice(status, SCHEDULE_STATUSES, field="schedule status")
-    with db.transaction() as conn:
-        schedule = schedule_row(conn, schedule_id)
-        if clean_status == "active" and schedule["status"] != "active":
-            duplicate = fetch_one(
-                conn,
-                "SELECT id FROM maintenance_schedules WHERE status = 'active' AND id != ?"
-                " AND service_kind = ?"
-                " AND ((vehicle_id IS NOT NULL AND vehicle_id = ?)"
-                "      OR (equipment_name IS NOT NULL AND equipment_name = ?))",
-                (
-                    schedule_id,
-                    schedule["service_kind"],
-                    schedule["vehicle_id"],
-                    schedule["equipment_name"],
-                ),
-            )
-            if duplicate is not None:
-                raise ConflictError(
-                    f"an active {schedule['service_kind']!r} schedule already exists "
-                    "for this asset",
-                    code="maintenance_schedule_exists",
-                )
-        conn.execute(
-            "UPDATE maintenance_schedules SET status = ? WHERE id = ?",
-            (clean_status, schedule_id),
-        )
-        db.audit(
+
+    def no_duplicate_active(conn, schedule: Row) -> None:
+        if clean_status != "active" or schedule["status"] == "active":
+            return
+        duplicate = fetch_one(
             conn,
-            actor,
-            "maintenance_schedule.status",
-            "maintenance_schedule",
-            schedule_id,
-            {"from": schedule["status"], "to": clean_status},
+            "SELECT id FROM maintenance_schedules WHERE status = 'active' AND id != ?"
+            " AND service_kind = ?"
+            " AND ((vehicle_id IS NOT NULL AND vehicle_id = ?)"
+            "      OR (equipment_name IS NOT NULL AND equipment_name = ?))",
+            (
+                schedule_id,
+                schedule["service_kind"],
+                schedule["vehicle_id"],
+                schedule["equipment_name"],
+            ),
         )
-        return schedule_row(conn, schedule_id)
+        if duplicate is not None:
+            raise ConflictError(
+                f"an active {schedule['service_kind']!r} schedule already exists for this asset",
+                code="maintenance_schedule_exists",
+            )
+
+    return transition_row(
+        db,
+        actor,
+        "maintenance_schedules",
+        schedule_id,
+        schedule_row,
+        SCHEDULE_STATUSES,
+        {"status": clean_status},
+        action="maintenance_schedule.status",
+        entity_type="maintenance_schedule",
+        code="maintenance_schedule_state_invalid",
+        message=lambda row: f"maintenance schedule {schedule_id} is {row['status']}",
+        detail=lambda row: {"from": row["status"], "to": clean_status},
+        guard=no_duplicate_active,
+    )
 
 
 def record_service(

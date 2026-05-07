@@ -86,7 +86,6 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("maintenance", "add"): bind(
         create_maintenance_schedule,
-        dates=("last_done_on", "next_due_on"),
         rename={
             "service_kind": "service",
             "equipment_name": "equipment",
@@ -103,11 +102,10 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("maintenance", "service"): bind(
         record_service,
         required_dates=("serviced_on",),
-        money=("cost_cents",),
         rename={"serviced_on": "date", "cost_cents": "cost"},
     ),
     ("maintenance", "records"): bind(list_service_records),
-    ("maintenance", "due"): bind(maintenance_due, dates=("as_of",), rename={"include_all": "all"}),
+    ("maintenance", "due"): bind(maintenance_due, rename={"include_all": "all"}),
 }
 
 register, register_reports, dispatch = cli_module(

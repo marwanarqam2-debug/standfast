@@ -196,20 +196,17 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("quote", "create"): bind(create_quote, **_QUOTE_BIND),
     ("quote", "add-line"): bind(
         add_quote_line,
-        optional_money_params=("weekly_rate_cents",),
         rename={"weekly_rate_cents": "weekly_rate"},
     ),
     ("quote", "remove-line"): bind(remove_quote_line),
     ("quote", "show"): bind(get_quote),
     ("quote", "list"): bind(list_quotes),
-    ("quote", "send"): bind(send_quote, dates=("sent_on",), rename={"sent_on": "date"}),
-    ("quote", "accept"): bind(accept_quote, dates=("accepted_on",), rename={"accepted_on": "date"}),
-    ("quote", "reject"): bind(reject_quote, dates=("rejected_on",), rename={"rejected_on": "date"}),
-    ("quote", "expire"): bind(expire_quote, dates=("as_of",), rename={"as_of": "date"}),
-    ("quote", "convert"): bind(
-        convert_quote, dates=("converted_on",), rename={"converted_on": "date"}
-    ),
-    ("quote", "expire-sweep"): bind(expire_quotes, dates=("as_of",), rename={"as_of": "date"}),
+    ("quote", "send"): bind(send_quote, rename={"sent_on": "date"}),
+    ("quote", "accept"): bind(accept_quote, rename={"accepted_on": "date"}),
+    ("quote", "reject"): bind(reject_quote, rename={"rejected_on": "date"}),
+    ("quote", "expire"): bind(expire_quote, rename={"as_of": "date"}),
+    ("quote", "convert"): bind(convert_quote, rename={"converted_on": "date"}),
+    ("quote", "expire-sweep"): bind(expire_quotes, rename={"as_of": "date"}),
     ("quote", "from-design"): bind(
         create_quote_from_design,
         required_dates=_QUOTE_BIND["required_dates"],
@@ -227,7 +224,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
         transforms={"sku_mapping": _sku_mapping},
     ),
     ("quote", "report"): bind(conversion_report),
-    ("metrics", None): bind(collect_metrics, dates=("as_of",)),
+    ("metrics", None): bind(collect_metrics),
 }
 
 

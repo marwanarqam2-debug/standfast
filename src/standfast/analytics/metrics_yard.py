@@ -430,6 +430,21 @@ _SPECS: dict[str, SectionSpec] = {
         "   (SELECT 1 FROM design_template_uses u WHERE u.template_id = t.id))"
         "   AS never_used_templates",
     ),
+    "extensions": SectionSpec(
+        "hire_extension_requests",
+        "SELECT (SELECT COUNT(*) FROM hire_extension_requests"
+        "   WHERE status = 'pending' AND expires_on IS NOT NULL AND expires_on < ?)"
+        "   AS expired_pending,"
+        " (SELECT COALESCE(SUM(extension_charge_cents), 0)"
+        "   FROM hire_extension_requests WHERE status = 'pending')"
+        "   AS pending_charge_cents,"
+        " (SELECT COALESCE(SUM(extension_charge_cents), 0)"
+        "   FROM hire_extension_requests WHERE status = 'applied')"
+        "   AS applied_charge_cents,"
+        " (SELECT COALESCE(SUM(extra_weeks), 0) FROM hire_extension_requests"
+        "   WHERE status = 'applied') AS applied_extra_weeks",
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
 }
 
 testing_section = build_section(_SPECS["testing"])
@@ -462,3 +477,4 @@ yard_audits_section = build_section(_SPECS["yard_audits"])
 portal_access_section = build_section(_SPECS["portal_access"])
 telematics_section = build_section(_SPECS["telematics"])
 design_library_section = build_section(_SPECS["design_library"])
+extensions_section = build_section(_SPECS["extensions"])

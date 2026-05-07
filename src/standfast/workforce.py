@@ -14,7 +14,15 @@ import sqlite3
 from collections.abc import Sequence
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    fetch_required,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -242,42 +250,48 @@ def set_member_rate(
 
 
 def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> Row:
-    actor = require_actor(actor)
     clean_status = require_choice(status, CREW_STATUSES, field="crew status")
-    with db.transaction() as conn:
-        crew = _crew_row(conn, crew_id)
-        if clean_status == "inactive":
-            _refuse_live_work(
-                conn,
-                label=f"crew {crew['name']!r}",
-                entity_id=crew_id,
-                checks=(
-                    (
-                        "SELECT COUNT(*) AS n FROM jobs WHERE crew_id = ?"
-                        " AND status IN ('scheduled', 'in_progress')",
-                        "crew_has_live_jobs",
-                        "job(s)",
-                    ),
-                    (
-                        "SELECT COUNT(*) AS n FROM deliveries d"
-                        " JOIN crew_members m ON m.id = d.driver_member_id"
-                        " WHERE m.crew_id = ?"
-                        " AND d.status IN ('planned', 'loaded', 'in_transit')",
-                        "crew_has_live_deliveries",
-                        "delivery(ies) with a driver from this crew",
-                    ),
-                ),
-            )
-        conn.execute("UPDATE crews SET status = ? WHERE id = ?", (clean_status, crew_id))
-        db.audit(
+
+    def no_live_work(conn, crew: Row) -> None:
+        if clean_status != "inactive":
+            return
+        _refuse_live_work(
             conn,
-            actor,
-            "crew.status",
-            "crew",
-            crew_id,
-            {"from": crew["status"], "to": clean_status},
+            label=f"crew {crew['name']!r}",
+            entity_id=crew_id,
+            checks=(
+                (
+                    "SELECT COUNT(*) AS n FROM jobs WHERE crew_id = ?"
+                    " AND status IN ('scheduled', 'in_progress')",
+                    "crew_has_live_jobs",
+                    "job(s)",
+                ),
+                (
+                    "SELECT COUNT(*) AS n FROM deliveries d"
+                    " JOIN crew_members m ON m.id = d.driver_member_id"
+                    " WHERE m.crew_id = ?"
+                    " AND d.status IN ('planned', 'loaded', 'in_transit')",
+                    "crew_has_live_deliveries",
+                    "delivery(ies) with a driver from this crew",
+                ),
+            ),
         )
-        return _crew_row(conn, crew_id)
+
+    return transition_row(
+        db,
+        actor,
+        "crews",
+        crew_id,
+        _crew_row,
+        CREW_STATUSES,
+        {"status": clean_status},
+        action="crew.status",
+        entity_type="crew",
+        code="crew_state_invalid",
+        message=lambda row: f"crew {crew_id} is {row['status']}",
+        detail=lambda row: {"from": row["status"], "to": clean_status},
+        guard=no_live_work,
+    )
 
 
 def list_crews(db: Database, *, status: str | None = None) -> list[Row]:
@@ -369,43 +383,52 @@ def create_vehicle(
 
 
 def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str) -> Row:
-    actor = require_actor(actor)
     clean_status = require_choice(status, VEHICLE_STATUSES, field="vehicle status")
-    with db.transaction() as conn:
-        vehicle = fetch_one(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
-        if vehicle is None:
-            raise NotFoundError(f"vehicle {vehicle_id} does not exist", code="vehicle_not_found")
-        if clean_status != "active":
-            _refuse_live_work(
-                conn,
-                label=f"vehicle {vehicle['registration']}",
-                entity_id=vehicle_id,
-                checks=(
-                    (
-                        "SELECT COUNT(*) AS n FROM jobs WHERE vehicle_id = ?"
-                        " AND status IN ('scheduled', 'in_progress')",
-                        "vehicle_has_live_jobs",
-                        "job(s)",
-                    ),
-                    (
-                        "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
-                        " AND status IN ('planned', 'loaded', 'in_transit')",
-                        "vehicle_has_live_deliveries",
-                        "delivery(ies)",
-                    ),
-                ),
-            )
-        conn.execute("UPDATE vehicles SET status = ? WHERE id = ?", (clean_status, vehicle_id))
-        db.audit(
+
+    def no_live_work(conn, vehicle: Row) -> None:
+        if clean_status == "active":
+            return
+        _refuse_live_work(
             conn,
-            actor,
-            "vehicle.status",
-            "vehicle",
-            vehicle_id,
-            {"from": vehicle["status"], "to": clean_status},
+            label=f"vehicle {vehicle['registration']}",
+            entity_id=vehicle_id,
+            checks=(
+                (
+                    "SELECT COUNT(*) AS n FROM jobs WHERE vehicle_id = ?"
+                    " AND status IN ('scheduled', 'in_progress')",
+                    "vehicle_has_live_jobs",
+                    "job(s)",
+                ),
+                (
+                    "SELECT COUNT(*) AS n FROM deliveries WHERE vehicle_id = ?"
+                    " AND status IN ('planned', 'loaded', 'in_transit')",
+                    "vehicle_has_live_deliveries",
+                    "delivery(ies)",
+                ),
+            ),
         )
-        updated = fetch_required(conn, "SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
-    return updated
+
+    return transition_row(
+        db,
+        actor,
+        "vehicles",
+        vehicle_id,
+        lambda conn, row_id: require_row(
+            conn,
+            "SELECT * FROM vehicles WHERE id = ?",
+            (row_id,),
+            f"vehicle {row_id} does not exist",
+            code="vehicle_not_found",
+        ),
+        VEHICLE_STATUSES,
+        {"status": clean_status},
+        action="vehicle.status",
+        entity_type="vehicle",
+        code="vehicle_state_invalid",
+        message=lambda row: f"vehicle {vehicle_id} is {row['status']}",
+        detail=lambda row: {"from": row["status"], "to": clean_status},
+        guard=no_live_work,
+    )
 
 
 def list_vehicles(db: Database, *, status: str | None = None) -> list[Row]:

@@ -145,16 +145,16 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("fleet", "inspections"): bind(list_inspections),
     ("fleet", "defects"): bind(list_defects),
     ("fleet", "defect-link"): bind(link_defect_maintenance),
-    ("fleet", "defect-rectify"): bind(rectify_defect, dates=("rectified_on",)),
+    ("fleet", "defect-rectify"): bind(rectify_defect),
     ("fleet", "licence-add"): bind(record_licence, required_dates=("issued_on", "expires_on")),
     ("fleet", "licences"): bind(list_licences),
     ("fleet", "licence-revoke"): bind(revoke_licence),
     ("report", "vehicle-cost"): bind(
         vehicle_cost_report, required_dates=("period_start", "period_end")
     ),
-    ("report", "licences"): bind(licence_report, dates=("as_of",)),
-    ("report", "vehicle-defects"): bind(defect_report, dates=("as_of",)),
-    ("report", "inspection-age"): bind(inspection_age_report, dates=("as_of",)),
+    ("report", "licences"): bind(licence_report),
+    ("report", "vehicle-defects"): bind(defect_report),
+    ("report", "inspection-age"): bind(inspection_age_report),
 }
 
 register, register_reports, dispatch = cli_module(

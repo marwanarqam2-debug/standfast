@@ -14,7 +14,15 @@ from datetime import date, timedelta
 
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.subcontractor_work import issue_work_order
 from standfast.subcontractors import subcontractor_row
 from standfast.validate import (
@@ -141,24 +149,20 @@ def list_rates(
 
 def retire_rate(db: Database, *, actor: str, rate_id: int) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        rate = _rate_row(conn, rate_id)
-        require_status(
-            rate,
-            ("active",),
-            f"rate {rate_id} is {rate['status']}; only an active rate can retire",
-            code="sub_rate_state_invalid",
-        )
-        conn.execute("UPDATE subcontractor_rates SET status = 'retired' WHERE id = ?", (rate_id,))
-        db.audit(
-            conn,
-            actor,
-            "sub_rate.retire",
-            "subcontractor_rate",
-            rate_id,
-            {"subcontractor_id": int(rate["subcontractor_id"])},
-        )
-        return _rate_row(conn, rate_id)
+    return transition_row(
+        db,
+        actor,
+        "subcontractor_rates",
+        rate_id,
+        _rate_row,
+        ("active",),
+        {"status": "retired"},
+        action="sub_rate.retire",
+        entity_type="subcontractor_rate",
+        code="sub_rate_state_invalid",
+        message=lambda row: f"rate {rate_id} is {row['status']}; only an active rate can retire",
+        detail=lambda row: {"subcontractor_id": int(row["subcontractor_id"])},
+    )
 
 
 def rate_lookup(

@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlite3
 
 from standfast.errors import ConflictError, NotFoundError, ValidationError
-from standfast.store import Database, Row, fetch_all, fetch_one, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -101,38 +101,44 @@ def set_yard_status(db: Database, *, actor: str, yard_id: int, status: str) -> R
     is booked from or to it: both would strand physical units or a
     vehicle movement with nowhere to go.
     """
-    actor = require_actor(actor)
     clean_status = require_choice(status, YARD_STATUSES, field="yard status")
-    with db.transaction() as conn:
-        yard = _yard_row(conn, yard_id)
-        if clean_status == "closed" and yard["status"] != "closed":
-            if int(yard["units_stored"]) > 0:
-                raise ConflictError(
-                    f"yard {yard['name']!r} still stores {yard['units_stored']} unit(s)",
-                    code="yard_has_stock",
-                )
-            live = fetch_one(
-                conn,
-                "SELECT COUNT(*) AS n FROM deliveries"
-                " WHERE (from_yard_id = ? OR to_yard_id = ?)"
-                " AND status IN ('planned', 'loaded', 'in_transit')",
-                (yard_id, yard_id),
+
+    def closable(conn, yard: Row) -> None:
+        if clean_status != "closed" or yard["status"] == "closed":
+            return
+        if int(yard["units_stored"]) > 0:
+            raise ConflictError(
+                f"yard {yard['name']!r} still stores {yard['units_stored']} unit(s)",
+                code="yard_has_stock",
             )
-            if live is not None and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"yard {yard['name']!r} still has {live['n']} live delivery(ies)",
-                    code="yard_has_live_deliveries",
-                )
-        conn.execute("UPDATE yards SET status = ? WHERE id = ?", (clean_status, yard_id))
-        db.audit(
+        live = fetch_one(
             conn,
-            actor,
-            "yard.status",
-            "yard",
-            yard_id,
-            {"from": yard["status"], "to": clean_status},
+            "SELECT COUNT(*) AS n FROM deliveries"
+            " WHERE (from_yard_id = ? OR to_yard_id = ?)"
+            " AND status IN ('planned', 'loaded', 'in_transit')",
+            (yard_id, yard_id),
         )
-        return _yard_row(conn, yard_id)
+        if live is not None and int(live["n"]) > 0:
+            raise ConflictError(
+                f"yard {yard['name']!r} still has {live['n']} live delivery(ies)",
+                code="yard_has_live_deliveries",
+            )
+
+    return transition_row(
+        db,
+        actor,
+        "yards",
+        yard_id,
+        _yard_row,
+        YARD_STATUSES,
+        {"status": clean_status},
+        action="yard.status",
+        entity_type="yard",
+        code="yard_state_invalid",
+        message=lambda row: f"yard {yard_id} is {row['status']}",
+        detail=lambda row: {"from": row["status"], "to": clean_status},
+        guard=closable,
+    )
 
 
 def require_active_yard(conn: sqlite3.Connection, yard_id: int) -> Row:
@@ -257,27 +263,30 @@ def set_location_status(db: Database, *, actor: str, location_id: int, status: s
     A location holding stock cannot leave service: the units would
     become unfindable. Pick or move them first.
     """
-    actor = require_actor(actor)
     clean_status = require_choice(status, LOCATION_STATUSES, field="location status")
-    with db.transaction() as conn:
-        location = _location_row(conn, location_id)
+
+    def empty(conn, location: Row) -> None:
         if clean_status != "active" and int(location["units_stored"]) > 0:
             raise ConflictError(
                 f"location {location['code']} still holds {location['units_stored']} unit(s)",
                 code="location_has_stock",
             )
-        conn.execute(
-            "UPDATE yard_locations SET status = ? WHERE id = ?", (clean_status, location_id)
-        )
-        db.audit(
-            conn,
-            actor,
-            "location.status",
-            "yard_location",
-            location_id,
-            {"code": location["code"], "from": location["status"], "to": clean_status},
-        )
-        return _location_row(conn, location_id)
+
+    return transition_row(
+        db,
+        actor,
+        "yard_locations",
+        location_id,
+        _location_row,
+        LOCATION_STATUSES,
+        {"status": clean_status},
+        action="location.status",
+        entity_type="yard_location",
+        code="location_state_invalid",
+        message=lambda row: f"location {location_id} is {row['status']}",
+        detail=lambda row: {"code": row["code"], "from": row["status"], "to": clean_status},
+        guard=empty,
+    )
 
 
 def require_usable_location(conn: sqlite3.Connection, location_id: int) -> Row:

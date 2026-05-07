@@ -68,6 +68,7 @@ _NUMBER_PREFIX = {
     "competency_statement": "COMPDOC",
     "yard_audit": "YADOC",
     "portal_grant": "PGRDOC",
+    "extension_request": "EXTDOC",
 }
 
 DOCUMENT_KINDS = tuple(_NUMBER_PREFIX)
@@ -110,6 +111,22 @@ def new_document(
 def table_section(heading: str, headers: list[str], rows: list[list[str]]) -> Row:
     """A document section with a table; the one shape builders use."""
     return {"heading": heading, "table": {"headers": headers, "rows": rows}}
+
+
+def meta_pairs(*pairs: tuple[str, object | None]) -> list[tuple[str, str]]:
+    """Document meta from stated pairs, absent values omitted.
+
+    Builders used to assemble a meta list then append each optional
+    pair behind its own ``if``; the rule -- a pair with no value is
+    not printed -- is stated once here. Values are stringified at
+    this edge, like every other document field.
+    """
+    return [(label, str(value)) for label, value in pairs if value is not None]
+
+
+def notes_with(*notes: str | None) -> list[str]:
+    """Document notes with absent/blank entries omitted, order kept."""
+    return [note for note in notes if note]
 
 
 def lines_section(heading: str, lines: list[str]) -> Row:

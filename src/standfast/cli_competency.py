@@ -92,9 +92,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("competency", "requirement-set"): bind(set_requirement),
     ("competency", "requirements"): bind(list_requirements),
     ("competency", "requirement-remove"): bind(remove_requirement),
-    ("competency", "assess"): bind(
-        record_assessment, required_dates=("assessed_on",), dates=("expires_on",)
-    ),
+    ("competency", "assess"): bind(record_assessment, required_dates=("assessed_on",)),
     ("competency", "assessments"): bind(list_assessments),
     ("competency", "gaps"): bind(gap_report, today_dates=("as_of",)),
     ("competency", "expiry"): bind(expiry_forecast, today_dates=("as_of",)),

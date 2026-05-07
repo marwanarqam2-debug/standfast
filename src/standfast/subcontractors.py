@@ -14,7 +14,15 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import (
+    Database,
+    Row,
+    fetch_all,
+    fetch_one,
+    filtered_rows,
+    require_row,
+    transition_row,
+)
 from standfast.validate import (
     choice_or_none,
     clean_email,
@@ -233,15 +241,9 @@ def update_subcontractor(
 
 
 def suspend_subcontractor(db: Database, *, actor: str, subcontractor_id: int, reason: str) -> Row:
-    actor = require_actor(actor)
     clean_reason = require_text(reason, field="suspend reason")
-    with db.transaction() as conn:
-        row = subcontractor_row(conn, subcontractor_id)
-        if row["status"] == "suspended":
-            raise StateError(
-                f"{row['reference']} is already suspended",
-                code="subcontractor_already_suspended",
-            )
+
+    def no_open_orders(conn, row: Row) -> None:
         open_orders = fetch_one(
             conn,
             "SELECT COUNT(*) AS n FROM subcontractor_work_orders"
@@ -254,19 +256,23 @@ def suspend_subcontractor(db: Database, *, actor: str, subcontractor_id: int, re
                 " complete or cancel them before suspending",
                 code="subcontractor_open_work_orders",
             )
-        conn.execute(
-            "UPDATE subcontractors SET status = 'suspended' WHERE id = ?",
-            (subcontractor_id,),
-        )
-        db.audit(
-            conn,
-            actor,
-            "subcontractor.suspend",
-            "subcontractor",
-            subcontractor_id,
-            {"reference": row["reference"], "reason": clean_reason},
-        )
-        return _decorate(subcontractor_row(conn, subcontractor_id), date.today())
+
+    row = transition_row(
+        db,
+        actor,
+        "subcontractors",
+        subcontractor_id,
+        subcontractor_row,
+        ("active",),
+        {"status": "suspended"},
+        action="subcontractor.suspend",
+        entity_type="subcontractor",
+        code="subcontractor_already_suspended",
+        message=lambda row: f"{row['reference']} is already suspended",
+        detail=lambda row: {"reference": row["reference"], "reason": clean_reason},
+        guard=no_open_orders,
+    )
+    return _decorate(row, date.today())
 
 
 def require_workable(row: Row, *, on_date: date) -> None:

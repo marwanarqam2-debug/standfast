@@ -48,3 +48,26 @@ def test_format_row_safety_nested_records() -> None:
     assert "hazard hazard=Fall from height" in text
     assert "action description=Brief crew" in text
     assert "gap member_name=Pat Doyle" in text
+
+
+def test_format_row_hire_lines_and_scalar_lists() -> None:
+    text = format_row(
+        {
+            "reference": "HIRE-000001",
+            "tags": ["urgent", "weekend"],
+            "lines": [
+                {
+                    "sku": "TUBE-3",
+                    "quantity": 10,
+                    "outstanding": 8,
+                    "weekly_rate_cents": 125,
+                }
+            ],
+            "notes": [],
+            "meta": {},
+        }
+    )
+    assert "tags=urgent; weekend" in text
+    assert "line TUBE-3 x10 outstanding=8 rate=1.25/week" in text
+    assert "notes=[]" in text
+    assert "meta:" in text

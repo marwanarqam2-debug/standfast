@@ -59,6 +59,20 @@ def _nested_label(key: str) -> str:
     return key
 
 
+def _pairs(row: Row, *, exclude: str | None = None) -> str:
+    return " ".join(f"{key}={value}" for key, value in row.items() if key != exclude)
+
+
+def _hire_lines(key: str, value: Any) -> bool:
+    return (
+        key == "lines"
+        and isinstance(value, list)
+        and bool(value)
+        and "sku" in value[0]
+        and "outstanding" in value[0]
+    )
+
+
 def format_row(row: Row) -> str:
     """One record as ``key=value`` pairs, nested records indented below.
 
@@ -70,18 +84,9 @@ def format_row(row: Row) -> str:
     parts = []
     for key, value in row.items():
         if key == "inspection" and isinstance(value, dict):
-            details = " ".join(f"{k}={v}" for k, v in value.items() if k != "defects")
-            parts.append(f"\n  inspection {details}")
-            for defect in value.get("defects", []):
-                details = " ".join(f"{k}={v}" for k, v in defect.items())
-                parts.append(f"\n  defect {details}")
-        elif (
-            key == "lines"
-            and isinstance(value, list)
-            and value
-            and "sku" in value[0]
-            and "outstanding" in value[0]
-        ):
+            parts.append(f"\n  inspection {_pairs(value, exclude='defects')}")
+            parts.extend(f"\n  defect {_pairs(defect)}" for defect in value.get("defects", []))
+        elif _hire_lines(key, value):
             for line in value:
                 parts.append(
                     f"\n  line {line['sku']} x{line['quantity']}"

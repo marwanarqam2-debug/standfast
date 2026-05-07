@@ -141,13 +141,12 @@ _PRICING_COMMANDS: tuple[CommandSpec, ...] = (
 
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
-    ("pricing", "list-create"): bind(create_price_list, dates=("valid_from", "valid_to")),
+    ("pricing", "list-create"): bind(create_price_list),
     ("pricing", "lists"): bind(list_price_lists),
     ("pricing", "list-show"): bind(get_price_list),
     ("pricing", "list-status"): bind(set_price_list_status),
     ("pricing", "item-set"): bind(
         set_price_list_item,
-        money=("weekly_rate_cents",),
         rename={"weekly_rate_cents": "weekly_rate"},
     ),
     ("pricing", "item-remove"): bind(remove_price_list_item),
@@ -164,14 +163,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("pricing", "bulk-adjust"): bind(
         bulk_adjust_rates, rename={"change_basis_points": "change_bp"}
     ),
-    ("pricing", "list-validity"): bind(
-        update_price_list_validity, dates=("valid_from", "valid_to")
-    ),
+    ("pricing", "list-validity"): bind(update_price_list_validity),
     ("pricing", "list-clone"): bind(clone_price_list),
     ("pricing", "resolve"): bind(
         preview_rate,
         today_dates=("on_date",),
-        optional_money_params=("explicit_rate_cents",),
         rename={"on_date": "date", "explicit_rate_cents": "weekly_rate"},
     ),
     ("pricing", "tiers"): bind(customer_tier_report),

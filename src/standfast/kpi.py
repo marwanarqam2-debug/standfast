@@ -359,6 +359,12 @@ KPIS: tuple[Kpi, ...] = (
         "design library template instantiations",
         "design_library.uses",
     ),
+    _plain_kpi(
+        "extension_requests_pending",
+        "requests",
+        "hire extension requests awaiting a decision",
+        "extensions.by_status.pending",
+    ),
 )
 
 

@@ -37,6 +37,7 @@ _TABLES = frozenset(
         "designs",
         "goods_receipts",
         "hires",
+        "hire_extension_requests",
         "hp_agreements",
         "incidents",
         "incident_investigations",
