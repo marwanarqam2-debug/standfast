@@ -373,3 +373,32 @@ def test_fetch_required_returns_row_and_asserts_when_missing(db: Database) -> No
         assert fetch_required(conn, "SELECT name FROM customers") == {"name": "Acme"}
         with pytest.raises(AssertionError, match="expected row missing"):
             fetch_required(conn, "SELECT name FROM customers WHERE id = ?", (999,))
+
+
+def test_rollback_after_storage_abort_does_not_mask_original_error(db: Database) -> None:
+    """Regression (round 35 gate): a storage error aborted the
+    transaction, then ROLLBACK raised "no transaction is active"
+    and hid the real failure. Committing underneath the context
+    manager reproduces the no-open-transaction state."""
+    with pytest.raises(ValueError, match="original failure"), db.transaction() as conn:
+        conn.execute("COMMIT")
+        raise ValueError("original failure")
+    # The database is still usable afterwards.
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES (?, ?)",
+            ("Acme", db.now_iso()),
+        )
+    with db.read() as conn:
+        assert fetch_one(conn, "SELECT name FROM customers") == {"name": "Acme"}
+
+
+def test_transaction_rollback_still_discards_writes(db: Database) -> None:
+    with pytest.raises(ValueError, match="boom"), db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO customers (name, created_at) VALUES (?, ?)",
+            ("Ghost", db.now_iso()),
+        )
+        raise ValueError("boom")
+    with db.read() as conn:
+        assert fetch_all(conn, "SELECT name FROM customers") == []

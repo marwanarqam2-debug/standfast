@@ -142,13 +142,13 @@ class Database:
                         )
                     conn.execute("COMMIT")
                 except sqlite3.Error as exc:
-                    conn.execute("ROLLBACK")
+                    _rollback_if_open(conn)
                     raise DatabaseError(
                         f"migration {version} failed and was rolled back: {exc}",
                         code="migration_failed",
                     ) from exc
                 except BaseException:
-                    conn.execute("ROLLBACK")
+                    _rollback_if_open(conn)
                     raise
                 finally:
                     conn.execute("PRAGMA foreign_keys = ON")
@@ -195,7 +195,7 @@ class Database:
             try:
                 yield conn
             except BaseException:
-                conn.execute("ROLLBACK")
+                _rollback_if_open(conn)
                 raise
             conn.execute("COMMIT")
         finally:
@@ -242,6 +242,19 @@ class Database:
                 self.now_iso(),
             ),
         )
+
+
+def _rollback_if_open(conn: sqlite3.Connection) -> None:
+    """Roll back only when a transaction is actually open.
+
+    A storage failure can abort the transaction underneath us
+    (the round-35 gate saw a disk I/O error do exactly that);
+    issuing ROLLBACK then raises "no transaction is active" and
+    masks the real error. The original failure is the one the
+    operator needs, so the rollback is conditional.
+    """
+    if conn.in_transaction:
+        conn.execute("ROLLBACK")
 
 
 def _split_statements(script: str) -> list[str]:
