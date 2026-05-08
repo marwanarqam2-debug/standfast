@@ -27,7 +27,7 @@ import hashlib
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import basis_points
 from standfast.pricing import _price_list_row
 from standfast.references import assign_reference
@@ -232,3 +232,184 @@ def bucket_bp(salt: str, experiment_id: int, customer_id: int) -> int:
     """The stated assignment hash: sha256 of salt:experiment:customer."""
     digest = hashlib.sha256(f"{salt}:{experiment_id}:{customer_id}".encode()).digest()
     return int.from_bytes(digest[:8], "big") % 10_000
+
+
+def _arm_for(experiment: Row, customer_id: int) -> tuple[int, str]:
+    bucket = bucket_bp(str(experiment["salt"]), int(experiment["id"]), customer_id)
+    return bucket, "variant" if bucket < int(experiment["allocation_bp"]) else "control"
+
+
+def preview_assignment(db: Database, experiment_id: int, customer_id: int) -> Row:
+    """What arm a customer would land in; writes nothing."""
+    with db.read() as conn:
+        experiment = experiment_row(conn, experiment_id)
+        customer = require_row(
+            conn,
+            "SELECT id, name, status, price_list_id FROM customers WHERE id = ?",
+            (customer_id,),
+            f"customer {customer_id} does not exist",
+            code="customer_not_found",
+        )
+        existing = fetch_one(
+            conn,
+            "SELECT * FROM pricing_experiment_assignments"
+            " WHERE experiment_id = ? AND customer_id = ?",
+            (experiment_id, customer_id),
+        )
+    bucket, arm = _arm_for(experiment, customer_id)
+    return {
+        "experiment_id": experiment_id,
+        "experiment_reference": experiment["reference"],
+        "customer_id": customer_id,
+        "customer_name": customer["name"],
+        "bucket_bp": bucket,
+        "allocation_bp": experiment["allocation_bp"],
+        "arm": arm,
+        "already_assigned": existing is not None,
+        "assigned_arm": existing["arm"] if existing else None,
+        "hash": "sha256(salt:experiment_id:customer_id) first 8 bytes mod 10000",
+    }
+
+
+def _assign_in_tx(
+    conn: sqlite3.Connection,
+    db: Database,
+    *,
+    actor: str,
+    experiment: Row,
+    customer_id: int,
+    assigned_on: date,
+) -> Row | None:
+    """Insert one assignment; ``None`` when already assigned."""
+    existing = fetch_one(
+        conn,
+        "SELECT * FROM pricing_experiment_assignments WHERE experiment_id = ? AND customer_id = ?",
+        (experiment["id"], customer_id),
+    )
+    if existing is not None:
+        return None
+    bucket, arm = _arm_for(experiment, customer_id)
+    cursor = conn.execute(
+        "INSERT INTO pricing_experiment_assignments (experiment_id, customer_id,"
+        " arm, bucket_bp, assigned_by, assigned_on, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (experiment["id"], customer_id, arm, bucket, actor, assigned_on.isoformat(), db.now_iso()),
+    )
+    return require_row(
+        conn,
+        "SELECT a.*, cu.name AS customer_name FROM pricing_experiment_assignments a"
+        " JOIN customers cu ON cu.id = a.customer_id WHERE a.id = ?",
+        (int(cursor.lastrowid or 0),),
+        "assignment vanished",
+        code="experiment_assignment_not_found",
+    )
+
+
+def assign_customer(
+    db: Database,
+    *,
+    actor: str,
+    experiment_id: int,
+    customer_id: int,
+    assigned_on: date | None = None,
+) -> Row:
+    """Assign one customer to their hashed arm (draft or running)."""
+    actor = require_actor(actor)
+    effective = assigned_on or date.today()
+    with db.transaction() as conn:
+        experiment = experiment_row(conn, experiment_id)
+        if experiment["status"] not in ("draft", "running"):
+            raise StateError(
+                f"experiment {experiment['reference']} is {experiment['status']};"
+                " assignments are closed",
+                code="experiment_assignments_closed",
+            )
+        customer = require_row(
+            conn,
+            "SELECT id, name, status FROM customers WHERE id = ?",
+            (customer_id,),
+            f"customer {customer_id} does not exist",
+            code="customer_not_found",
+        )
+        if customer["status"] == "closed":
+            raise ConflictError(
+                f"customer {customer['name']} is closed and cannot be assigned",
+                code="experiment_customer_closed",
+            )
+        row = _assign_in_tx(
+            conn,
+            db,
+            actor=actor,
+            experiment=experiment,
+            customer_id=customer_id,
+            assigned_on=effective,
+        )
+        if row is None:
+            raise ConflictError(
+                f"customer {customer_id} is already assigned to"
+                f" experiment {experiment['reference']}",
+                code="experiment_customer_assigned",
+            )
+        db.audit(
+            conn,
+            actor,
+            "experiment.assign",
+            "pricing_experiment",
+            experiment_id,
+            {"customer_id": customer_id, "arm": row["arm"], "bucket_bp": row["bucket_bp"]},
+        )
+        return row
+
+
+def assign_all_customers(
+    db: Database,
+    *,
+    actor: str,
+    experiment_id: int,
+    assigned_on: date | None = None,
+) -> Row:
+    """Assign every non-closed customer not yet assigned, in one go."""
+    actor = require_actor(actor)
+    effective = assigned_on or date.today()
+    with db.transaction() as conn:
+        experiment = experiment_row(conn, experiment_id)
+        if experiment["status"] not in ("draft", "running"):
+            raise StateError(
+                f"experiment {experiment['reference']} is {experiment['status']};"
+                " assignments are closed",
+                code="experiment_assignments_closed",
+            )
+        customers = fetch_all(
+            conn,
+            "SELECT id FROM customers WHERE status != 'closed' ORDER BY id",
+        )
+        assigned = {"control": 0, "variant": 0}
+        skipped = 0
+        for customer in customers:
+            row = _assign_in_tx(
+                conn,
+                db,
+                actor=actor,
+                experiment=experiment,
+                customer_id=int(customer["id"]),
+                assigned_on=effective,
+            )
+            if row is None:
+                skipped += 1
+            else:
+                assigned[str(row["arm"])] += 1
+        db.audit(
+            conn,
+            actor,
+            "experiment.assign_all",
+            "pricing_experiment",
+            experiment_id,
+            {**assigned, "already_assigned": skipped},
+        )
+        return {
+            "experiment_id": experiment_id,
+            "experiment_reference": experiment["reference"],
+            "assigned_control": assigned["control"],
+            "assigned_variant": assigned["variant"],
+            "already_assigned": skipped,
+        }

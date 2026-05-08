@@ -94,3 +94,43 @@ def test_bucket_is_deterministic_and_spread(db: Database, actor: str) -> None:
     assert 70 <= variant_share <= 130
     customer = create_customer(db, actor=actor, name="Acme")
     assert customer["price_list_id"] is None
+
+
+def test_assignment_matches_preview_and_changes_no_price(db: Database, actor: str) -> None:
+    from standfast.experiments import assign_all_customers, assign_customer, preview_assignment
+
+    experiment = make_experiment(db, actor)
+    customers = [create_customer(db, actor=actor, name=f"Customer {n}") for n in range(20)]
+    for customer in customers:
+        preview = preview_assignment(db, int(experiment["id"]), int(customer["id"]))
+        assert preview["already_assigned"] is False
+        row = assign_customer(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            customer_id=int(customer["id"]),
+            assigned_on=START,
+        )
+        assert row["arm"] == preview["arm"]
+        assert row["bucket_bp"] == preview["bucket_bp"]
+        # Assignment alone reprices nobody.
+        shown = preview_assignment(db, int(experiment["id"]), int(customer["id"]))
+        assert shown["already_assigned"] is True
+    with db.read() as conn:
+        priced = conn.execute(
+            "SELECT COUNT(*) FROM customers WHERE price_list_id IS NOT NULL"
+        ).fetchone()[0]
+    assert priced == 0
+    with pytest.raises(ConflictError) as exc:
+        assign_customer(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            customer_id=int(customers[0]["id"]),
+        )
+    assert exc.value.code == "experiment_customer_assigned"
+    extra = create_customer(db, actor=actor, name="Latecomer")
+    result = assign_all_customers(db, actor=actor, experiment_id=int(experiment["id"]))
+    assert result["assigned_control"] + result["assigned_variant"] == 1
+    assert result["already_assigned"] == 20
+    assert extra["id"] is not None
