@@ -30,6 +30,7 @@ from datetime import date
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import basis_points
 from standfast.pricing import _price_list_row
+from standfast.pricing_resolve import resolve_rate
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
@@ -37,6 +38,9 @@ from standfast.validate import (
     optional_text,
     require_actor,
     require_date_range,
+    require_positive_int,
+    require_sku,
+    require_status,
     require_text,
 )
 
@@ -413,3 +417,152 @@ def assign_all_customers(
             "assigned_variant": assigned["variant"],
             "already_assigned": skipped,
         }
+
+
+def start_experiment(
+    db: Database, *, actor: str, experiment_id: int, started_on: date | None = None
+) -> Row:
+    """Start observing: both lists must be active, someone assigned."""
+    actor = require_actor(actor)
+    effective = started_on or date.today()
+    with db.transaction() as conn:
+        experiment = experiment_row(conn, experiment_id)
+        require_status(
+            experiment,
+            ("draft",),
+            f"experiment {experiment['reference']} is {experiment['status']}, not draft",
+            code="experiment_not_draft",
+        )
+        for label, list_id in (
+            ("control", experiment["control_price_list_id"]),
+            ("variant", experiment["variant_price_list_id"]),
+        ):
+            price_list = _price_list_row(conn, int(list_id))
+            if price_list["status"] != "active":
+                raise ConflictError(
+                    f"{label} price list {price_list['name']!r} is"
+                    f" {price_list['status']}, not active",
+                    code="experiment_list_not_active",
+                )
+        if not int(experiment["assigned_customers"]):
+            raise ConflictError(
+                f"experiment {experiment['reference']} has no assigned customers",
+                code="experiment_no_assignments",
+            )
+        conn.execute(
+            "UPDATE pricing_experiments SET status = 'running', started_by = ?,"
+            " started_on = ? WHERE id = ?",
+            (actor, effective.isoformat(), experiment_id),
+        )
+        db.audit(
+            conn,
+            actor,
+            "experiment.start",
+            "pricing_experiment",
+            experiment_id,
+            {"assigned_customers": experiment["assigned_customers"]},
+        )
+        return experiment_row(conn, experiment_id)
+
+
+def cancel_experiment(
+    db: Database,
+    *,
+    actor: str,
+    experiment_id: int,
+    reason: str,
+    cancelled_on: date | None = None,
+) -> Row:
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="cancel reason")
+    effective = cancelled_on or date.today()
+    with db.transaction() as conn:
+        experiment = experiment_row(conn, experiment_id)
+        require_status(
+            experiment,
+            ("draft", "running"),
+            f"experiment {experiment['reference']} is {experiment['status']}"
+            " and cannot be cancelled",
+            code="experiment_not_cancellable",
+        )
+        conn.execute(
+            "UPDATE pricing_experiments SET status = 'cancelled', cancelled_by = ?,"
+            " cancelled_on = ?, cancel_reason = ? WHERE id = ?",
+            (actor, effective.isoformat(), clean_reason, experiment_id),
+        )
+        db.audit(
+            conn,
+            actor,
+            "experiment.cancel",
+            "pricing_experiment",
+            experiment_id,
+            {"reason": clean_reason},
+        )
+        return experiment_row(conn, experiment_id)
+
+
+def preview_experiment_rate(
+    db: Database,
+    experiment_id: int,
+    customer_id: int,
+    *,
+    sku: str,
+    on_date: date,
+    weeks: int,
+) -> Row:
+    """What each arm would charge this customer; a preview only.
+
+    Resolution itself never consults experiments, so this states
+    both arms' rates without changing what a real line resolves.
+    """
+    require_positive_int(weeks, field="weeks")
+    clean_sku = require_sku(sku)
+    with db.read() as conn:
+        experiment = experiment_row(conn, experiment_id)
+        customer = require_row(
+            conn,
+            "SELECT id, name FROM customers WHERE id = ?",
+            (customer_id,),
+            f"customer {customer_id} does not exist",
+            code="customer_not_found",
+        )
+        component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
+        if component is None:
+            raise ValidationError(
+                f"component {clean_sku} does not exist", code="component_not_found"
+            )
+        assignment = fetch_one(
+            conn,
+            "SELECT arm FROM pricing_experiment_assignments"
+            " WHERE experiment_id = ? AND customer_id = ?",
+            (experiment_id, customer_id),
+        )
+        arms = {}
+        for arm, list_id in (
+            ("control", experiment["control_price_list_id"]),
+            ("variant", experiment["variant_price_list_id"]),
+        ):
+            arms[arm] = resolve_rate(
+                conn,
+                customer_id=customer_id,
+                component=component,
+                on_date=on_date,
+                weeks=weeks,
+                price_list_id_override=int(list_id),
+            )
+    bucket, hashed_arm = _arm_for(experiment, customer_id)
+    return {
+        "experiment_id": experiment_id,
+        "experiment_reference": experiment["reference"],
+        "customer_id": customer_id,
+        "customer_name": customer["name"],
+        "sku": clean_sku,
+        "on_date": on_date.isoformat(),
+        "weeks": weeks,
+        "bucket_bp": bucket,
+        "hashed_arm": hashed_arm,
+        "assigned_arm": assignment["arm"] if assignment else None,
+        "control": arms["control"],
+        "variant": arms["variant"],
+        "preview_only": True,
+    }

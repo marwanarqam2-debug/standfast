@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 
 from standfast.catalogue import create_customer
-from standfast.errors import ConflictError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.experiments import (
     bucket_bp,
     create_experiment,
@@ -134,3 +134,78 @@ def test_assignment_matches_preview_and_changes_no_price(db: Database, actor: st
     assert result["assigned_control"] + result["assigned_variant"] == 1
     assert result["already_assigned"] == 20
     assert extra["id"] is not None
+
+
+def test_start_requires_active_lists_and_assignments(db: Database, actor: str) -> None:
+    from standfast.experiments import assign_customer, cancel_experiment, start_experiment
+
+    experiment = make_experiment(db, actor)
+    with pytest.raises(ConflictError) as exc:
+        start_experiment(db, actor=actor, experiment_id=int(experiment["id"]))
+    assert exc.value.code == "experiment_no_assignments"
+    customer = create_customer(db, actor=actor, name="Acme")
+    assign_customer(
+        db, actor=actor, experiment_id=int(experiment["id"]), customer_id=int(customer["id"])
+    )
+    started = start_experiment(
+        db, actor=actor, experiment_id=int(experiment["id"]), started_on=START
+    )
+    assert started["status"] == "running"
+    with pytest.raises(StateError) as exc:
+        start_experiment(db, actor=actor, experiment_id=int(experiment["id"]))
+    assert exc.value.code == "experiment_not_draft"
+    cancelled = cancel_experiment(
+        db, actor=actor, experiment_id=int(experiment["id"]), reason="window moved"
+    )
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(StateError) as exc:
+        assign_customer(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            customer_id=int(create_customer(db, actor=actor, name="Beta")["id"]),
+        )
+    assert exc.value.code == "experiment_assignments_closed"
+
+
+def test_preview_rate_states_both_arms_without_repricing(db: Database, actor: str) -> None:
+    from standfast.components import create_component
+    from standfast.experiments import preview_experiment_rate
+    from standfast.pricing import set_price_list_item
+    from standfast.pricing_resolve import preview_rate
+
+    experiment = make_experiment(db, actor)
+    component = create_component(
+        db,
+        actor=actor,
+        sku="TUBE-1",
+        name="Tube",
+        category="tube",
+        weekly_hire_rate_cents=1000,
+        stock_total=10,
+        replacement_cost_cents=5000,
+    )
+    assert component["sku"] == "TUBE-1"
+    set_price_list_item(
+        db,
+        actor=actor,
+        price_list_id=int(experiment["variant_price_list_id"]),
+        sku="TUBE-1",
+        weekly_rate_cents=800,
+        reason="variant",
+    )
+    customer = create_customer(db, actor=actor, name="Acme")
+    preview = preview_experiment_rate(
+        db,
+        int(experiment["id"]),
+        int(customer["id"]),
+        sku="TUBE-1",
+        on_date=START,
+        weeks=1,
+    )
+    assert preview["preview_only"] is True
+    assert preview["variant"]["weekly_rate_cents"] == 800
+    assert preview["control"]["weekly_rate_cents"] == 1000
+    # Real resolution is untouched by the experiment.
+    real = preview_rate(db, customer_id=int(customer["id"]), sku="TUBE-1", on_date=START, weeks=1)
+    assert real["weekly_rate_cents"] == 1000

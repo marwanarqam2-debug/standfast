@@ -42,7 +42,7 @@ CREATE TABLE pricing_experiments (
     created_at TEXT NOT NULL,
     CHECK (control_price_list_id != variant_price_list_id),
     CHECK (ends_on >= starts_on),
-    CHECK ((status IN ('running', 'concluded', 'applied')) = (started_by IS NOT NULL)),
+    CHECK (status NOT IN ('running', 'concluded', 'applied') OR started_by IS NOT NULL),
     CHECK ((status IN ('concluded', 'applied')) = (concluded_by IS NOT NULL)),
     CHECK ((status IN ('concluded', 'applied')) = (decision IS NOT NULL)),
     CHECK (status != 'applied' OR decision = 'adopt'),
