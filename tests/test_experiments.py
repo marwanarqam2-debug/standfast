@@ -209,3 +209,122 @@ def test_preview_rate_states_both_arms_without_repricing(db: Database, actor: st
     # Real resolution is untouched by the experiment.
     real = preview_rate(db, customer_id=int(customer["id"]), sku="TUBE-1", on_date=START, weeks=1)
     assert real["weekly_rate_cents"] == 1000
+
+
+def running_experiment(db: Database, actor: str, customers: int = 20) -> tuple[dict, list[dict]]:
+    from standfast.experiments import assign_all_customers, start_experiment
+
+    experiment = make_experiment(db, actor)
+    made = [create_customer(db, actor=actor, name=f"Customer {n}") for n in range(customers)]
+    assign_all_customers(db, actor=actor, experiment_id=int(experiment["id"]), assigned_on=START)
+    start_experiment(db, actor=actor, experiment_id=int(experiment["id"]), started_on=START)
+    return experiment, made
+
+
+def test_outcomes_exact_arm_metrics(db: Database, actor: str) -> None:
+    from standfast.experiments import record_outcome
+
+    experiment, _made = running_experiment(db, actor)
+    shown = get_experiment(db, int(experiment["id"]))
+    variant = [a for a in shown["assignments"] if a["arm"] == "variant"]
+    control = [a for a in shown["assignments"] if a["arm"] == "control"]
+    assert variant and control
+    for assignment in variant[:2]:
+        outcome = record_outcome(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            customer_id=int(assignment["customer_id"]),
+            revenue_cents=10_000,
+            recorded_on=date(2027, 2, 1),
+        )
+        assert outcome["arm"] == "variant"
+    record_outcome(
+        db,
+        actor=actor,
+        experiment_id=int(experiment["id"]),
+        customer_id=int(control[0]["customer_id"]),
+        revenue_cents=5_000,
+        recorded_on=date(2027, 2, 1),
+    )
+    arms = {row["arm"]: row for row in get_experiment(db, int(experiment["id"]))["arms"]}
+    assert arms["variant"]["customers_with_outcome"] == 2
+    assert arms["variant"]["revenue_cents"] == 20_000
+    assert arms["variant"]["conversion_bp"] is not None
+    assert arms["control"]["revenue_cents"] == 5_000
+    assert arms["variant"]["conversion_lift_bp"] is not None
+    outsider = create_customer(db, actor=actor, name="Outsider")
+    with pytest.raises(ConflictError) as exc:
+        record_outcome(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            customer_id=int(outsider["id"]),
+            revenue_cents=1,
+            recorded_on=date(2027, 2, 1),
+        )
+    assert exc.value.code == "experiment_customer_unassigned"
+    with pytest.raises(ValidationError) as exc:
+        record_outcome(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            customer_id=int(variant[0]["customer_id"]),
+            revenue_cents=1,
+            recorded_on=date(2027, 4, 1),
+        )
+    assert exc.value.code == "experiment_outcome_outside_window"
+
+
+def test_conclude_segregated_and_apply_moves_variant_once(db: Database, actor: str) -> None:
+    from standfast.experiments import apply_experiment, conclude_experiment
+
+    experiment, _made = running_experiment(db, actor)
+    with pytest.raises(ConflictError) as exc:
+        conclude_experiment(
+            db,
+            actor=actor,
+            experiment_id=int(experiment["id"]),
+            decision="adopt",
+            conclusion="variant wins",
+        )
+    assert exc.value.code == "experiment_conclusion_segregation"
+    concluded = conclude_experiment(
+        db,
+        actor="pat",
+        experiment_id=int(experiment["id"]),
+        decision="adopt",
+        conclusion="variant wins",
+        concluded_on=END,
+    )
+    assert concluded["status"] == "concluded"
+    variant_count = int(concluded["variant_customers"])
+    assert variant_count > 0
+    applied = apply_experiment(db, actor="pat", experiment_id=int(experiment["id"]))
+    assert applied["status"] == "applied"
+    assert applied["applied_customer_count"] == variant_count
+    with db.read() as conn:
+        moved = conn.execute(
+            "SELECT COUNT(*) FROM customers WHERE price_list_id = ?",
+            (experiment["variant_price_list_id"],),
+        ).fetchone()[0]
+    assert moved == variant_count
+    with pytest.raises(StateError):
+        apply_experiment(db, actor="pat", experiment_id=int(experiment["id"]))
+
+
+def test_reject_decision_cannot_apply(db: Database, actor: str) -> None:
+    from standfast.experiments import apply_experiment, conclude_experiment
+
+    experiment, _made = running_experiment(db, actor, customers=4)
+    conclude_experiment(
+        db,
+        actor="pat",
+        experiment_id=int(experiment["id"]),
+        decision="reject",
+        conclusion="no lift",
+        concluded_on=END,
+    )
+    with pytest.raises(ConflictError) as exc:
+        apply_experiment(db, actor="pat", experiment_id=int(experiment["id"]))
+    assert exc.value.code == "experiment_not_adopted"
