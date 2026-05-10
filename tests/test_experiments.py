@@ -328,3 +328,29 @@ def test_reject_decision_cannot_apply(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as exc:
         apply_experiment(db, actor="pat", experiment_id=int(experiment["id"]))
     assert exc.value.code == "experiment_not_adopted"
+
+
+def test_experiment_reports_due_and_summary(db: Database, actor: str) -> None:
+    from standfast.experiment_reports import experiment_due, experiment_summary
+    from standfast.experiments import record_outcome
+
+    experiment, _made = running_experiment(db, actor, customers=6)
+    assert experiment_due(db, as_of=END) == []
+    due = experiment_due(db, as_of=date(2027, 4, 15))
+    assert [row["id"] for row in due] == [experiment["id"]]
+    assert due[0]["days_overdue"] == 15
+    shown = get_experiment(db, int(experiment["id"]))
+    record_outcome(
+        db,
+        actor=actor,
+        experiment_id=int(experiment["id"]),
+        customer_id=int(shown["assignments"][0]["customer_id"]),
+        revenue_cents=700,
+        recorded_on=date(2027, 2, 1),
+    )
+    summary = experiment_summary(db, as_of=date(2027, 4, 15))
+    assert summary["counts"]["running"] == 1
+    assert summary["due_for_conclusion"] == 1
+    assert summary["adoption_rate_bp"] is None
+    assert summary["assignments"] == 6
+    assert summary["variant_revenue_cents"] + summary["control_revenue_cents"] == 700

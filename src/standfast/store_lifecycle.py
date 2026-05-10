@@ -102,6 +102,8 @@ _STATUS_COUNT_TABLES = frozenset(
         "waste_streams",
         "maintenance_schedules",
         "certification_types",
+        "pricing_experiments",
+        "dismantle_plans",
     }
 )
 _STATUS_AMOUNT_COLUMNS = frozenset({"amount_cents", "total_cents"})
