@@ -176,3 +176,104 @@ def test_reverse_erection_steps(db: Database, actor: str) -> None:
     with pytest.raises(ConflictError) as exc:
         reverse_erection_steps(db, actor=actor, plan_id=int(plan["id"]))
     assert exc.value.code == "dismantle_steps_exist"
+
+
+def active_plan(db: Database, actor: str) -> dict:
+    from standfast.dismantle import add_step
+    from standfast.dismantle_lifecycle import activate_plan
+
+    hire_id = seed_hire(db, actor)
+    plan = make_plan(db, actor, hire_id)
+    add_step(
+        db,
+        actor=actor,
+        plan_id=int(plan["id"]),
+        title="Strike guardrails",
+        kind="guardrails",
+        planned_start=START,
+        planned_end=date(2026, 2, 3),
+        weight_bp=4000,
+    )
+    add_step(
+        db,
+        actor=actor,
+        plan_id=int(plan["id"]),
+        title="Strike standards",
+        kind="standards",
+        planned_start=date(2026, 2, 4),
+        planned_end=END,
+        weight_bp=6000,
+    )
+    return activate_plan(db, actor=actor, plan_id=int(plan["id"]), as_of=START)
+
+
+def test_lifecycle_sequence_and_completion(db: Database, actor: str) -> None:
+    from standfast.dismantle_lifecycle import (
+        complete_plan,
+        complete_step,
+        record_recovery,
+        start_step,
+    )
+    from standfast.errors import ConflictError, ValidationError
+
+    plan = active_plan(db, actor)
+    first, second = plan["steps"]
+    with pytest.raises(ConflictError) as exc:
+        start_step(db, actor=actor, step_id=int(second["id"]), as_of=START)
+    assert exc.value.code == "dismantle_step_blocked"
+    start_step(db, actor=actor, step_id=int(first["id"]), as_of=START)
+    with pytest.raises(ValidationError) as exc:
+        complete_step(db, actor=actor, step_id=int(first["id"]), as_of=date(2026, 2, 5))
+    assert exc.value.code == "dismantle_delay_reason_required"
+    complete_step(
+        db,
+        actor=actor,
+        step_id=int(first["id"]),
+        as_of=date(2026, 2, 5),
+        delay_reason="wind",
+    )
+    start_step(db, actor=actor, step_id=int(second["id"]), as_of=date(2026, 2, 5))
+    complete_step(db, actor=actor, step_id=int(second["id"]), as_of=END)
+    with pytest.raises(ConflictError) as exc:
+        complete_plan(db, actor=actor, plan_id=int(plan["id"]), as_of=END)
+    assert exc.value.code == "dismantle_recovery_unrecorded"
+    with pytest.raises(ValidationError) as exc:
+        record_recovery(
+            db,
+            actor=actor,
+            plan_id=int(plan["id"]),
+            sku="TUBE-48",
+            recovered_quantity=39,
+            damaged_quantity=1,
+            lost_quantity=1,
+        )
+    assert exc.value.code == "dismantle_recovery_exceeds_issued"
+    updated = record_recovery(
+        db,
+        actor=actor,
+        plan_id=int(plan["id"]),
+        sku="TUBE-48",
+        recovered_quantity=37,
+        damaged_quantity=2,
+        lost_quantity=1,
+        recorded_on=END,
+    )
+    line = {row["sku"]: row for row in updated["recovery_lines"]}["TUBE-48"]
+    assert line["accounted_quantity"] == 40
+    assert line["variance_quantity"] == -3
+    assert line["shortfall_quantity"] == 0
+    record_recovery(
+        db,
+        actor=actor,
+        plan_id=int(plan["id"]),
+        sku="BOARD-1",
+        recovered_quantity=18,
+        damaged_quantity=0,
+        lost_quantity=0,
+        recorded_on=END,
+    )
+    completed = complete_plan(db, actor=actor, plan_id=int(plan["id"]), as_of=END)
+    assert completed["status"] == "completed"
+    assert completed["recovery"]["recovered_quantity"] == 55
+    assert completed["recovery"]["shortfall_quantity"] == 2
+    assert completed["progress_bp"] == 10_000
