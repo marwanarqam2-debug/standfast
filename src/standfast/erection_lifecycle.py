@@ -15,6 +15,11 @@ from datetime import date
 
 from standfast.erection import plan_row, step_row
 from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.plan_steps import (
+    require_all_resolved,
+    require_exact_weights,
+    require_sequence_clear,
+)
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import (
     optional_text,
@@ -35,16 +40,11 @@ def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
                 f"plan {plan['reference']} is {plan['status']}, not draft",
                 code="erection_plan_not_draft",
             )
-        if not plan["steps"]:
-            raise ConflictError(
-                f"plan {plan['reference']} has no steps", code="erection_plan_no_steps"
-            )
-        if plan["total_weight_bp"] != 10_000:
-            raise ConflictError(
-                f"plan {plan['reference']} step weights sum to"
-                f" {plan['total_weight_bp']}bp, not 10000bp; progress must be exact",
-                code="erection_weights_not_10000",
-            )
+        require_exact_weights(
+            plan,
+            no_steps_code="erection_plan_no_steps",
+            weights_code="erection_weights_not_10000",
+        )
         conn.execute(
             "UPDATE erection_plans SET status = 'active', actual_start = ? WHERE id = ?",
             (effective.isoformat(), plan_id),
@@ -81,18 +81,7 @@ def start_step(db: Database, *, actor: str, step_id: int, as_of: date | None = N
                 f"step {step['sequence']} is {step['status']}, not pending",
                 code="erection_step_not_pending",
             )
-        blockers = [
-            s
-            for s in plan["steps"]
-            if int(s["sequence"]) < int(step["sequence"])
-            and s["status"] not in ("completed", "skipped")
-        ]
-        if blockers:
-            names = ", ".join(f"{s['sequence']}. {s['title']} ({s['status']})" for s in blockers)
-            raise ConflictError(
-                f"earlier steps are unresolved: {names}",
-                code="erection_step_blocked",
-            )
+        require_sequence_clear(plan, step, code="erection_step_blocked")
         conn.execute(
             "UPDATE erection_steps SET status = 'in_progress', actual_start = ? WHERE id = ?",
             (effective.isoformat(), step_id),
@@ -245,12 +234,7 @@ def complete_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
     effective = as_of or date.today()
     with db.transaction() as conn:
         plan = _active_plan(conn, plan_id, as_of=effective)
-        unresolved = [s for s in plan["steps"] if s["status"] not in ("completed", "skipped")]
-        if unresolved:
-            names = ", ".join(f"{s['sequence']}. {s['title']}" for s in unresolved)
-            raise ConflictError(
-                f"unresolved steps remain: {names}", code="erection_plan_unresolved"
-            )
+        require_all_resolved(plan, code="erection_plan_unresolved")
         conn.execute(
             "UPDATE erection_plans SET status = 'completed', actual_end = ?,"
             " completed_by = ?, completed_at = ? WHERE id = ?",

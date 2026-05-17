@@ -15,8 +15,9 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, ValidationError
+from standfast.plan_steps import decorate_plan, fetch_step, fetch_steps
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
@@ -65,26 +66,6 @@ def _require_link(conn: sqlite3.Connection, field: str, value: int | None) -> No
     )
 
 
-def decorate_plan(row: Row, steps: list[Row], *, as_of: date) -> Row:
-    total_weight = sum(int(step["weight_bp"]) for step in steps)
-    progress = sum(int(step["weight_bp"]) for step in steps if step["status"] == "completed")
-    resolved = sum(
-        int(step["weight_bp"]) for step in steps if step["status"] in ("completed", "skipped")
-    )
-    row["steps"] = steps
-    row["step_count"] = len(steps)
-    row["total_weight_bp"] = total_weight
-    row["progress_bp"] = progress
-    row["resolved_bp"] = resolved
-    row["overdue_steps"] = sum(
-        1
-        for step in steps
-        if step["status"] in ("pending", "in_progress")
-        and date.fromisoformat(str(step["planned_end"])) < as_of
-    )
-    return row
-
-
 def plan_row(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
     row = require_row(
         conn,
@@ -93,21 +74,12 @@ def plan_row(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
         f"erection plan {plan_id} does not exist",
         code="erection_plan_not_found",
     )
-    steps = fetch_all(
-        conn,
-        "SELECT * FROM erection_steps WHERE plan_id = ? ORDER BY sequence, id",
-        (plan_id,),
-    )
-    return decorate_plan(row, steps, as_of=as_of)
+    return decorate_plan(row, fetch_steps(conn, "erection_steps", plan_id), as_of=as_of)
 
 
 def step_row(conn: sqlite3.Connection, step_id: int) -> Row:
-    return require_row(
-        conn,
-        "SELECT * FROM erection_steps WHERE id = ?",
-        (step_id,),
-        f"erection step {step_id} does not exist",
-        code="erection_step_not_found",
+    return fetch_step(
+        conn, "erection_steps", step_id, label="erection", code="erection_step_not_found"
     )
 
 
