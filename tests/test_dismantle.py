@@ -92,3 +92,87 @@ def test_create_plan_refuses_draft_hire(db: Database, actor: str) -> None:
     with pytest.raises(StateError) as exc:
         make_plan(db, actor, int(hire["id"]))
     assert exc.value.code == "dismantle_hire_not_live"
+
+
+def test_add_steps_and_forecast(db: Database, actor: str) -> None:
+    from standfast.dismantle import add_step, set_forecast
+    from standfast.errors import ConflictError, ValidationError
+
+    hire_id = seed_hire(db, actor)
+    plan = make_plan(db, actor, hire_id)
+    step = add_step(
+        db,
+        actor=actor,
+        plan_id=int(plan["id"]),
+        title="Strike guardrails",
+        kind="guardrails",
+        planned_start=START,
+        planned_end=date(2026, 2, 3),
+        weight_bp=4000,
+    )
+    assert step["sequence"] == 1
+    with pytest.raises(ConflictError) as exc:
+        add_step(
+            db,
+            actor=actor,
+            plan_id=int(plan["id"]),
+            title="Again",
+            planned_start=START,
+            planned_end=END,
+            weight_bp=1000,
+            sequence=1,
+        )
+    assert exc.value.code == "dismantle_sequence_taken"
+    updated = set_forecast(
+        db, actor=actor, plan_id=int(plan["id"]), sku="TUBE-48", forecast_quantity=38
+    )
+    line = {row["sku"]: row for row in updated["recovery_lines"]}["TUBE-48"]
+    assert line["forecast_quantity"] == 38
+    with pytest.raises(ValidationError) as exc:
+        set_forecast(db, actor=actor, plan_id=int(plan["id"]), sku="TUBE-48", forecast_quantity=41)
+    assert exc.value.code == "dismantle_forecast_exceeds_issued"
+
+
+def test_reverse_erection_steps(db: Database, actor: str) -> None:
+    from standfast.dismantle import reverse_erection_steps
+    from standfast.erection import add_step as erection_add_step
+    from standfast.erection import create_plan as erection_create_plan
+    from standfast.errors import ConflictError
+
+    hire_id = seed_hire(db, actor)
+    erection = erection_create_plan(
+        db,
+        actor=actor,
+        name="Build",
+        hire_id=hire_id,
+        planned_start=date(2026, 1, 5),
+        planned_end=date(2026, 1, 9),
+    )
+    erection_add_step(
+        db,
+        actor=actor,
+        plan_id=int(erection["id"]),
+        title="Base out",
+        kind="base",
+        planned_start=date(2026, 1, 5),
+        planned_end=date(2026, 1, 6),
+        weight_bp=3000,
+    )
+    erection_add_step(
+        db,
+        actor=actor,
+        plan_id=int(erection["id"]),
+        title="Guardrails",
+        kind="guardrails",
+        planned_start=date(2026, 1, 8),
+        planned_end=date(2026, 1, 9),
+        weight_bp=7000,
+    )
+    plan = make_plan(db, actor, hire_id, erection_plan_id=int(erection["id"]))
+    reversed_plan = reverse_erection_steps(db, actor=actor, plan_id=int(plan["id"]))
+    titles = [step["title"] for step in reversed_plan["steps"]]
+    assert titles == ["Strike: Guardrails", "Strike: Base out"]
+    assert reversed_plan["total_weight_bp"] == 10_000
+    with pytest.raises(ConflictError) as exc:
+        reverse_erection_steps(db, actor=actor, plan_id=int(plan["id"]))
+    assert exc.value.code == "dismantle_steps_exist"

@@ -17,15 +17,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError
+from standfast.errors import ConflictError, ValidationError
 from standfast.hires import hire_row
 from standfast.plan_steps import decorate_plan, fetch_step, fetch_steps
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
     require_actor,
+    require_choice,
     require_date_range,
     require_status,
     require_text,
@@ -271,3 +272,183 @@ def list_plans(
     )
     with db.read() as conn:
         return [plan_row(conn, int(plan["id"]), as_of=effective) for plan in plans]
+
+
+def _draft_plan(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
+    plan = plan_row(conn, plan_id, as_of=as_of)
+    require_status(
+        plan,
+        ("draft",),
+        f"plan {plan['reference']} is {plan['status']}, not draft",
+        code="dismantle_plan_not_draft",
+    )
+    return plan
+
+
+def add_step(
+    db: Database,
+    *,
+    actor: str,
+    plan_id: int,
+    title: str,
+    planned_start: date,
+    planned_end: date,
+    weight_bp: int,
+    kind: str = "other",
+    sequence: int | None = None,
+    as_of: date | None = None,
+) -> Row:
+    """Add one strike step to a draft plan."""
+    actor = require_actor(actor)
+    clean_title = require_text(title, field="step title")
+    clean_kind = require_choice(kind, STEP_KINDS, field="step kind")
+    require_date_range(
+        planned_start, planned_end, start_field="planned start", end_field="planned end"
+    )
+    if not 1 <= weight_bp <= 10_000:
+        raise ValidationError(
+            f"weight_bp must be 1-10000: {weight_bp}", code="dismantle_weight_invalid"
+        )
+    if sequence is not None and sequence <= 0:
+        raise ValidationError(
+            f"sequence must be positive: {sequence}", code="dismantle_sequence_invalid"
+        )
+    effective = as_of or date.today()
+    with db.transaction() as conn:
+        plan = _draft_plan(conn, plan_id, as_of=effective)
+        chosen = sequence
+        if chosen is None:
+            chosen = max((int(step["sequence"]) for step in plan["steps"]), default=0) + 1
+        elif any(int(step["sequence"]) == chosen for step in plan["steps"]):
+            raise ConflictError(
+                f"plan {plan['reference']} already has a step at sequence {chosen}",
+                code="dismantle_sequence_taken",
+            )
+        cursor = conn.execute(
+            "INSERT INTO dismantle_steps (plan_id, sequence, kind, title, weight_bp,"
+            " planned_start, planned_end, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                plan_id,
+                chosen,
+                clean_kind,
+                clean_title,
+                weight_bp,
+                planned_start.isoformat(),
+                planned_end.isoformat(),
+                db.now_iso(),
+            ),
+        )
+        step_id = int(cursor.lastrowid or 0)
+        db.audit(
+            conn,
+            actor,
+            "dismantle.step_add",
+            "dismantle_plan",
+            plan_id,
+            {"step_id": step_id, "sequence": chosen, "kind": clean_kind},
+        )
+        return step_row(conn, step_id)
+
+
+def reverse_erection_steps(
+    db: Database, *, actor: str, plan_id: int, as_of: date | None = None
+) -> Row:
+    """Seed strike steps by reversing the linked erection sequence.
+
+    The last thing built is the first thing struck: erection steps
+    in reverse order, same weights (so they still sum exactly),
+    titles prefixed "Strike:". Draft plans with no steps only --
+    reversing over hand-written steps would double the sequence.
+    """
+    actor = require_actor(actor)
+    effective = as_of or date.today()
+    with db.transaction() as conn:
+        plan = _draft_plan(conn, plan_id, as_of=effective)
+        if plan["erection_plan_id"] is None:
+            raise ConflictError(
+                f"plan {plan['reference']} has no linked erection plan to reverse",
+                code="dismantle_no_erection_plan",
+            )
+        if plan["steps"]:
+            raise ConflictError(
+                f"plan {plan['reference']} already has steps; reverse seeds an empty plan",
+                code="dismantle_steps_exist",
+            )
+        erection_steps = fetch_steps(conn, "erection_steps", int(plan["erection_plan_id"]))
+        if not erection_steps:
+            raise ConflictError(
+                "linked erection plan has no steps to reverse",
+                code="dismantle_erection_no_steps",
+            )
+        for sequence, step in enumerate(reversed(erection_steps), start=1):
+            conn.execute(
+                "INSERT INTO dismantle_steps (plan_id, sequence, kind, title, weight_bp,"
+                " planned_start, planned_end, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    plan_id,
+                    sequence,
+                    _REVERSE_KIND.get(str(step["kind"]), "other"),
+                    f"Strike: {step['title']}",
+                    step["weight_bp"],
+                    plan["planned_start"],
+                    plan["planned_end"],
+                    db.now_iso(),
+                ),
+            )
+        db.audit(
+            conn,
+            actor,
+            "dismantle.reverse_erection",
+            "dismantle_plan",
+            plan_id,
+            {"erection_plan_id": plan["erection_plan_id"], "steps": len(erection_steps)},
+        )
+        return plan_row(conn, plan_id, as_of=effective)
+
+
+def set_forecast(
+    db: Database,
+    *,
+    actor: str,
+    plan_id: int,
+    sku: str,
+    forecast_quantity: int,
+    as_of: date | None = None,
+) -> Row:
+    """Adjust one recovery forecast before recording starts."""
+    actor = require_actor(actor)
+    if forecast_quantity < 0:
+        raise ValidationError("forecast must not be negative", code="int_negative")
+    effective = as_of or date.today()
+    with db.transaction() as conn:
+        plan = _draft_plan(conn, plan_id, as_of=effective)
+        line = fetch_one(
+            conn,
+            "SELECT r.* FROM dismantle_recovery_lines r"
+            " JOIN components c ON c.id = r.component_id"
+            " WHERE r.plan_id = ? AND c.sku = ?",
+            (plan_id, sku),
+        )
+        if line is None:
+            raise ValidationError(
+                f"plan {plan['reference']} has no recovery line for {sku}",
+                code="dismantle_recovery_line_not_found",
+            )
+        if forecast_quantity > int(line["issued_quantity"]):
+            raise ValidationError(
+                f"forecast {forecast_quantity} exceeds issued {line['issued_quantity']} for {sku}",
+                code="dismantle_forecast_exceeds_issued",
+            )
+        conn.execute(
+            "UPDATE dismantle_recovery_lines SET forecast_quantity = ? WHERE id = ?",
+            (forecast_quantity, line["id"]),
+        )
+        db.audit(
+            conn,
+            actor,
+            "dismantle.forecast",
+            "dismantle_plan",
+            plan_id,
+            {"sku": sku, "forecast_quantity": forecast_quantity},
+        )
+        return plan_row(conn, plan_id, as_of=effective)
