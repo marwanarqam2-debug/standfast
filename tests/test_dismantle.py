@@ -277,3 +277,29 @@ def test_lifecycle_sequence_and_completion(db: Database, actor: str) -> None:
     assert completed["recovery"]["recovered_quantity"] == 55
     assert completed["recovery"]["shortfall_quantity"] == 2
     assert completed["progress_bp"] == 10_000
+
+
+def test_dismantle_reports(db: Database, actor: str) -> None:
+    from standfast.dismantle_lifecycle import record_recovery
+    from standfast.dismantle_reports import dismantle_recovery, dismantle_summary
+
+    plan = active_plan(db, actor)
+    record_recovery(
+        db,
+        actor=actor,
+        plan_id=int(plan["id"]),
+        sku="TUBE-48",
+        recovered_quantity=35,
+        damaged_quantity=2,
+        lost_quantity=1,
+        recorded_on=END,
+    )
+    rows = dismantle_recovery(db, as_of=END)
+    assert len(rows) == 1
+    assert rows[0]["shortfall_quantity"] == 2
+    assert rows[0]["variance_quantity"] == -5
+    summary = dismantle_summary(db, as_of=date(2026, 2, 20))
+    assert summary["counts"]["active"] == 1
+    assert summary["overdue_active"] == 1
+    assert summary["issued_quantity"] == 60
+    assert summary["recovered_quantity"] == 35
