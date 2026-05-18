@@ -25,9 +25,9 @@ AS_OF = date(2026, 6, 1)
 
 
 def test_round34_counts(db: Database, actor: str) -> None:
-    assert MIGRATIONS[-1][0] == 66
+    assert MIGRATIONS[-1][0] == 68
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 162
+    assert len(envelope["counts"]) == 168
     for entity in (
         "portal_access_grants",
         "portal_access_log",
