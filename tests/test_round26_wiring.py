@@ -93,7 +93,7 @@ def test_export_includes_round26(db: Database, actor: str) -> None:
 def test_doctor_round26_checks(db: Database, actor: str) -> None:
     seed(db, actor)
     report = doctor_report(db)
-    assert len(report["checks"]) == 92
+    assert len(report["checks"]) == 94
     codes = {check["name"] for check in report["checks"]}
     assert {
         "scaffold_tag_history_current",
