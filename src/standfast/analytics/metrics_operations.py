@@ -111,6 +111,8 @@ _STATUS_TABLES: dict[str, tuple[str, ...]] = {
     "portal_access_grants": ("active", "revoked"),
     "design_templates": ("active", "archived"),
     "hire_extension_requests": ("pending", "approved", "rejected", "withdrawn", "applied"),
+    "pricing_experiments": ("draft", "running", "concluded", "applied", "cancelled"),
+    "dismantle_plans": ("draft", "active", "completed", "cancelled"),
 }
 
 

@@ -27,6 +27,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast import __version__
+from standfast.analytics.metrics_experiments import dismantle_section, experiments_section
 from standfast.analytics.metrics_operations import (
     SectionSpec,
     _by_status,
@@ -456,6 +457,8 @@ _SECTION_BUILDERS = (
     ("telematics", telematics_section),
     ("design_library", design_library_section),
     ("extensions", extensions_section),
+    ("experiments", experiments_section),
+    ("dismantle", dismantle_section),
 )
 
 

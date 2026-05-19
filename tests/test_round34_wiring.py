@@ -40,7 +40,7 @@ def test_round34_counts(db: Database, actor: str) -> None:
     assert len(doctor_report(db)["checks"]) == 94
     install_default_templates(db, actor=actor)
     assert len(list_templates(db)) == 49
-    assert len(KPI_KEYS) == 57
+    assert len(KPI_KEYS) == 59
     assert "portal_grants_expiring_30_days" in KPI_KEYS
     assert "telematics_stale_vehicles_7_days" in KPI_KEYS
     assert "design_template_uses" in KPI_KEYS
