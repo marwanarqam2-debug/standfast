@@ -391,4 +391,22 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "only as current as the pings behind them."
         "\n\n{company_name}",
     ),
+    _email(
+        "experiment_due_conclusion",
+        "Experiment due a conclusion: {experiment_reference} {experiment_name}",
+        "Pricing experiment {experiment_reference} ({experiment_name}) ended "
+        "{ends_on}, {days_overdue} day(s) ago, with {assigned_customers} "
+        "assigned customer(s). Record the segregated conclusion; nothing "
+        "is repriced until an adopted experiment is explicitly applied."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "dismantle_plan_overdue",
+        "Dismantle plan overdue: {plan_reference} {hire_reference}",
+        "Dismantle plan {plan_reference} ({plan_name}) for hire "
+        "{hire_reference} ({customer_name}) planned to end {planned_end}, "
+        "{days_overdue} day(s) ago, with {overdue_steps} overdue step(s). "
+        "Finish the strike and record recovery, or replan deliberately."
+        "\n\n{company_name}",
+    ),
 )
