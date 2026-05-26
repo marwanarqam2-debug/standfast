@@ -11,10 +11,8 @@ and a plain-language detail; problems make the exit code 1 (a
 negative answer), an unusable database makes it 2.
 
 Most checks are one counting query, so they are data: a spec table
-of (name, SQL, ok detail, problem detail with ``{n}``). Adding a
-check is one row. The three checks that are not a single query
-(pending references across tables, foreign-key pragma, design
-recomputation) stay as functions.
+of (name, SQL, ok detail, problem detail with ``{n}``); adding a
+check is one row. Non-query checks stay as functions.
 """
 
 from __future__ import annotations

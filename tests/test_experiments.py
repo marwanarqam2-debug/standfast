@@ -137,7 +137,8 @@ def test_assignment_matches_preview_and_changes_no_price(db: Database, actor: st
 
 
 def test_start_requires_active_lists_and_assignments(db: Database, actor: str) -> None:
-    from standfast.experiments import assign_customer, cancel_experiment, start_experiment
+    from standfast.experiment_lifecycle import cancel_experiment, start_experiment
+    from standfast.experiments import assign_customer
 
     experiment = make_experiment(db, actor)
     with pytest.raises(ConflictError) as exc:
@@ -170,7 +171,7 @@ def test_start_requires_active_lists_and_assignments(db: Database, actor: str) -
 
 def test_preview_rate_states_both_arms_without_repricing(db: Database, actor: str) -> None:
     from standfast.components import create_component
-    from standfast.experiments import preview_experiment_rate
+    from standfast.experiment_lifecycle import preview_experiment_rate
     from standfast.pricing import set_price_list_item
     from standfast.pricing_resolve import preview_rate
 
@@ -212,7 +213,8 @@ def test_preview_rate_states_both_arms_without_repricing(db: Database, actor: st
 
 
 def running_experiment(db: Database, actor: str, customers: int = 20) -> tuple[dict, list[dict]]:
-    from standfast.experiments import assign_all_customers, start_experiment
+    from standfast.experiment_lifecycle import start_experiment
+    from standfast.experiments import assign_all_customers
 
     experiment = make_experiment(db, actor)
     made = [create_customer(db, actor=actor, name=f"Customer {n}") for n in range(customers)]
@@ -222,7 +224,7 @@ def running_experiment(db: Database, actor: str, customers: int = 20) -> tuple[d
 
 
 def test_outcomes_exact_arm_metrics(db: Database, actor: str) -> None:
-    from standfast.experiments import record_outcome
+    from standfast.experiment_lifecycle import record_outcome
 
     experiment, _made = running_experiment(db, actor)
     shown = get_experiment(db, int(experiment["id"]))
@@ -277,7 +279,7 @@ def test_outcomes_exact_arm_metrics(db: Database, actor: str) -> None:
 
 
 def test_conclude_segregated_and_apply_moves_variant_once(db: Database, actor: str) -> None:
-    from standfast.experiments import apply_experiment, conclude_experiment
+    from standfast.experiment_lifecycle import apply_experiment, conclude_experiment
 
     experiment, _made = running_experiment(db, actor)
     with pytest.raises(ConflictError) as exc:
@@ -314,7 +316,7 @@ def test_conclude_segregated_and_apply_moves_variant_once(db: Database, actor: s
 
 
 def test_reject_decision_cannot_apply(db: Database, actor: str) -> None:
-    from standfast.experiments import apply_experiment, conclude_experiment
+    from standfast.experiment_lifecycle import apply_experiment, conclude_experiment
 
     experiment, _made = running_experiment(db, actor, customers=4)
     conclude_experiment(
@@ -331,8 +333,8 @@ def test_reject_decision_cannot_apply(db: Database, actor: str) -> None:
 
 
 def test_experiment_reports_due_and_summary(db: Database, actor: str) -> None:
+    from standfast.experiment_lifecycle import record_outcome
     from standfast.experiment_reports import experiment_due, experiment_summary
-    from standfast.experiments import record_outcome
 
     experiment, _made = running_experiment(db, actor, customers=6)
     assert experiment_due(db, as_of=END) == []

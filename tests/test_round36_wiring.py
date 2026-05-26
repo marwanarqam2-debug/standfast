@@ -17,7 +17,8 @@ from standfast.dismantle_lifecycle import activate_plan
 from standfast.doctor import doctor_report
 from standfast.documents.core import DOCUMENT_KINDS, render_document
 from standfast.documents.experiment import dismantle_plan_document, experiment_document
-from standfast.experiments import assign_customer, start_experiment
+from standfast.experiment_lifecycle import start_experiment
+from standfast.experiments import assign_customer
 from standfast.kpi import KPI_KEYS, capture_snapshot
 from standfast.migrations import MIGRATIONS
 from standfast.notification_experiments import run_dismantle_reminders, run_experiment_reminders
