@@ -333,6 +333,8 @@ unhealthy).
 - [Training competency matrix](docs/competency.md)
 - [Yard safety audits](docs/yard-audits.md)
 - [Hire extension requests](docs/extensions.md)
+- [Pricing experiments](docs/experiments.md)
+- [Dismantle planning](docs/dismantle.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

@@ -6,6 +6,31 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Pricing experiments (migration 67): control and variant price
+  lists, deterministic salted-hash customer assignment stated in
+  docs/experiments.md, outcomes booked to the assigned arm with
+  exact per-arm conversion and revenue, segregated conclusion,
+  and explicit exactly-once apply of an adopted experiment.
+  Assignment and rate preview reprice nobody.
+- Dismantle planning (migration 68): strike plans for live hires
+  with a recovery snapshot of outstanding components, sequenced
+  weighted steps sharing the erection step core (including
+  reverse-erection generation), recovery forecasts within issued,
+  exact variance and shortfall on completion, crew and vehicle
+  links.
+- Both wired through CLI text/JSON and reports, export (168
+  entities), metrics sections and KPIs (59), doctor coherence
+  checks (94), reminder templates (51, record only), documents
+  (38 kinds) and local API methods.
+
+### Fixed
+
+- Store rollback guard: a storage abort that already closed the
+  transaction no longer masks the original error with a
+  no-transaction rollback failure.
+
 ## [0.35.0] - 2023-12-27
 
 ### Added

@@ -95,7 +95,7 @@ decided), and pending/applied exact-cent value. Pending and
 expired requests queue internal reminders (record only, never
 sent), deduped per ISO week.
 
-Extension requests are in data export (162 entities), the
+Extension requests are in data export (168 entities), the
 metrics snapshot carries an extensions section, the
 `extension_requests_pending` KPI freezes the pending count, the
 doctor checks charge arithmetic and live-request coherence, the
