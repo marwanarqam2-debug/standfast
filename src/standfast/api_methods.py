@@ -11,6 +11,7 @@ from __future__ import annotations
 from standfast.analytics.metrics import collect_metrics
 from standfast.api_methods_access import ACCESS_METHODS
 from standfast.api_methods_commercial import COMMERCIAL_METHODS
+from standfast.api_methods_experiments import EXPERIMENT_METHODS
 from standfast.api_methods_operations import OPERATIONS_METHODS
 from standfast.api_params import MethodTable, bind_service
 from standfast.audit_analytics import (
@@ -91,4 +92,5 @@ METHODS: MethodTable = {
     **OPERATIONS_METHODS,
     **COMMERCIAL_METHODS,
     **ACCESS_METHODS,
+    **EXPERIMENT_METHODS,
 }
