@@ -45,7 +45,7 @@ def test_round34_counts(db: Database, actor: str) -> None:
     assert "telematics_stale_vehicles_7_days" in KPI_KEYS
     assert "design_template_uses" in KPI_KEYS
     assert len(list_settings(db)) == 33
-    assert len(DOCUMENT_KINDS) == 36
+    assert len(DOCUMENT_KINDS) == 38
     assert "portal_grant" in DOCUMENT_KINDS
 
 
