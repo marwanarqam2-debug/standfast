@@ -195,7 +195,7 @@ def set_supplier_status(db: Database, *, actor: str, supplier_id: int, status: s
     """
     clean_status = require_choice(status, SUPPLIER_STATUSES, field="supplier status")
 
-    def no_open_orders(conn, supplier: Row) -> None:
+    def no_open_orders(conn: sqlite3.Connection, supplier: Row) -> None:
         if clean_status != "inactive" or supplier["status"] == "inactive":
             return
         open_orders = fetch_one(

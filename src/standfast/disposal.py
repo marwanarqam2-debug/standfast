@@ -332,7 +332,7 @@ def open_lot(db: Database, *, actor: str, lot_id: int, opens_on: date, closes_on
     if closes_on < opens_on:
         raise ValidationError("lot closes before it opens", code="disposal_dates_invalid")
 
-    def has_items(conn, lot: Row) -> None:
+    def has_items(conn: sqlite3.Connection, lot: Row) -> None:
         if not lot_items(conn, lot_id):
             raise StateError(
                 f"{lot['reference']} has no items; an empty lot cannot open",

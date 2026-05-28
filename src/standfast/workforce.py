@@ -252,7 +252,7 @@ def set_member_rate(
 def set_crew_status(db: Database, *, actor: str, crew_id: int, status: str) -> Row:
     clean_status = require_choice(status, CREW_STATUSES, field="crew status")
 
-    def no_live_work(conn, crew: Row) -> None:
+    def no_live_work(conn: sqlite3.Connection, crew: Row) -> None:
         if clean_status != "inactive":
             return
         _refuse_live_work(
@@ -385,7 +385,7 @@ def create_vehicle(
 def set_vehicle_status(db: Database, *, actor: str, vehicle_id: int, status: str) -> Row:
     clean_status = require_choice(status, VEHICLE_STATUSES, field="vehicle status")
 
-    def no_live_work(conn, vehicle: Row) -> None:
+    def no_live_work(conn: sqlite3.Connection, vehicle: Row) -> None:
         if clean_status == "active":
             return
         _refuse_live_work(

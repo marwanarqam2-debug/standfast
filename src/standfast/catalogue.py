@@ -6,6 +6,8 @@ public names are re-exported here so existing imports keep working.
 
 from __future__ import annotations
 
+import sqlite3
+
 from standfast.components import (
     CATEGORIES,
     COMPONENT_STATUSES,
@@ -176,7 +178,7 @@ def set_customer_status(db: Database, *, actor: str, customer_id: int, status: s
             f"status must be one of {', '.join(CUSTOMER_STATUSES)}", code="status_invalid"
         )
 
-    def closable(conn, row: Row) -> None:
+    def closable(conn: sqlite3.Connection, row: Row) -> None:
         if status != "closed":
             return
         live = fetch_one(
