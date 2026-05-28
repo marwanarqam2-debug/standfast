@@ -50,5 +50,4 @@ _SPECS: dict[str, SectionSpec] = {
     ),
 }
 
-experiments_section = build_section(_SPECS["experiments"])
-dismantle_section = build_section(_SPECS["dismantle"])
+SECTIONS = {name: build_section(spec) for name, spec in _SPECS.items()}

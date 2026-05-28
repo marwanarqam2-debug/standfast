@@ -244,7 +244,7 @@ _SPECS: dict[str, _SectionSpec] = {
         "   AND NOT EXISTS (SELECT 1 FROM kit_items ki WHERE ki.kit_id = k.id))"
         "   AS active_empty_kits",
     ),
-    "tagged": _SectionSpec(
+    "tagged_units": _SectionSpec(
         "tagged_units",
         "SELECT (SELECT COUNT(*) FROM scan_events) AS scan_events,"
         " (SELECT COUNT(*) FROM tagged_units t JOIN hires h ON h.id = t.hire_id"
@@ -410,27 +410,4 @@ def build_section(spec: _SectionSpec) -> Callable[[sqlite3.Connection, date], Ro
     return section
 
 
-def _make_section(name: str) -> Callable[[sqlite3.Connection, date], Row]:
-    section = build_section(_SPECS[name])
-    section.__name__ = f"{name}_section"
-    return section
-
-
-dispatch_section = _make_section("dispatch")
-sites_section = _make_section("sites")
-budgets_section = _make_section("budgets")
-tenders_section = _make_section("tenders")
-kits_section = _make_section("kits")
-tagged_section = _make_section("tagged")
-credit_section = _make_section("credit")
-hire_purchase_section = _make_section("hire_purchase")
-environment_section = _make_section("environment")
-gate_section = _make_section("gate")
-intake_section = _make_section("intake")
-kpi_section = _make_section("kpi")
-reports_section = _make_section("reports")
-webhooks_section = _make_section("webhooks")
-compliance_section = _make_section("compliance")
-accounting_section = _make_section("accounting")
-payroll_section = _make_section("payroll")
-erection_section = _make_section("erection")
+SECTIONS = {name: build_section(spec) for name, spec in _SPECS.items()}

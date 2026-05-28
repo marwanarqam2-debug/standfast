@@ -27,63 +27,13 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast import __version__
-from standfast.analytics.metrics_experiments import dismantle_section, experiments_section
+from standfast.analytics import metrics_experiments, metrics_operations, metrics_yard
 from standfast.analytics.metrics_operations import (
     SectionSpec,
     _by_status,
     _one,
     _section,
-    accounting_section,
-    budgets_section,
     build_section,
-    compliance_section,
-    credit_section,
-    dispatch_section,
-    environment_section,
-    erection_section,
-    gate_section,
-    hire_purchase_section,
-    intake_section,
-    kits_section,
-    kpi_section,
-    payroll_section,
-    reports_section,
-    sites_section,
-    tagged_section,
-    tenders_section,
-    webhooks_section,
-)
-from standfast.analytics.metrics_yard import (
-    approvals_section,
-    capacity_section,
-    checklists_section,
-    competency_section,
-    data_quality_section,
-    design_library_section,
-    disposal_section,
-    disputes_section,
-    extensions_section,
-    fleet_section,
-    investigations_section,
-    lifecycle_section,
-    load_checks_section,
-    onboarding_section,
-    optimisation_section,
-    portal_access_section,
-    portal_section,
-    programmes_section,
-    quality_audits_section,
-    requests_section,
-    roster_section,
-    scaffold_tags_section,
-    simulation_section,
-    subcontractor_depth_section,
-    telematics_section,
-    testing_section,
-    training_section,
-    waivers_section,
-    weather_section,
-    yard_audits_section,
 )
 from standfast.audit_analytics import audit_summary
 from standfast.inspections import inspection_due
@@ -386,80 +336,12 @@ _SECTIONS: dict[str, SectionSpec] = {
     ),
 }
 
-_pricing = build_section(_SECTIONS["pricing"])
-_notifications = build_section(_SECTIONS["notifications"])
-_labour = build_section(_SECTIONS["labour"])
-_transfers = build_section(_SECTIONS["transfers"])
-_contracts = build_section(_SECTIONS["contracts"])
-_assets = build_section(_SECTIONS["assets"])
-_designs = build_section(_SECTIONS["designs"])
-_insurance = build_section(_SECTIONS["insurance"])
-_subcontractors = build_section(_SECTIONS["subcontractors"])
-_cross_hire = build_section(_SECTIONS["cross_hire"])
-
-
-_SECTION_BUILDERS = (
-    ("pricing", _pricing),
-    ("notifications", _notifications),
-    ("labour", _labour),
-    ("transfers", _transfers),
-    ("contracts", _contracts),
-    ("assets", _assets),
-    ("designs", _designs),
-    ("insurance", _insurance),
-    ("subcontractors", _subcontractors),
-    ("cross_hire", _cross_hire),
-    ("dispatch", dispatch_section),
-    ("sites", sites_section),
-    ("budgets", budgets_section),
-    ("tenders", tenders_section),
-    ("kits", kits_section),
-    ("tagged_units", tagged_section),
-    ("credit", credit_section),
-    ("hire_purchase", hire_purchase_section),
-    ("environment", environment_section),
-    ("gate", gate_section),
-    ("intake", intake_section),
-    ("kpi", kpi_section),
-    ("reports", reports_section),
-    ("webhooks", webhooks_section),
-    ("training", training_section),
-    ("compliance", compliance_section),
-    ("accounting", accounting_section),
-    ("payroll", payroll_section),
-    ("erection", erection_section),
-    ("testing", testing_section),
-    ("fleet", fleet_section),
-    ("requests", requests_section),
-    ("simulation", simulation_section),
-    ("optimisation", optimisation_section),
-    ("checklists", checklists_section),
-    ("portal", portal_section),
-    ("scaffold_tags", scaffold_tags_section),
-    ("capacity", capacity_section),
-    ("disputes", disputes_section),
-    ("weather", weather_section),
-    ("subcontractor_depth", subcontractor_depth_section),
-    ("disposal", disposal_section),
-    ("quality_audits", quality_audits_section),
-    ("onboarding", onboarding_section),
-    ("programmes", programmes_section),
-    ("waivers", waivers_section),
-    ("load_checks", load_checks_section),
-    ("investigations", investigations_section),
-    ("approvals", approvals_section),
-    ("data_quality", data_quality_section),
-    ("roster", roster_section),
-    ("lifecycle", lifecycle_section),
-    ("competency", competency_section),
-    ("yard_audits", yard_audits_section),
-    ("portal_access", portal_access_section),
-    ("telematics", telematics_section),
-    ("design_library", design_library_section),
-    ("extensions", extensions_section),
-    ("experiments", experiments_section),
-    ("dismantle", dismantle_section),
-)
+_SECTION_BUILDERS = {
+    **{name: build_section(spec) for name, spec in _SECTIONS.items()},
+    **metrics_operations.SECTIONS,
+    **metrics_yard.SECTIONS,
+    **metrics_experiments.SECTIONS,
+}
 
 
 def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
@@ -483,7 +365,7 @@ def collect_metrics(db: Database, *, as_of: date | None = None) -> Row:
             "inspections": _inspections(db, conn, effective),
             "invoices": _invoices(conn, effective),
         }
-        for name, builder in _SECTION_BUILDERS:
+        for name, builder in _SECTION_BUILDERS.items():
             result[name] = builder(conn, effective)
         result["audit"] = {
             **_audit(conn, effective),
