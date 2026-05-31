@@ -14,15 +14,22 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.errors import ConflictError, ValidationError
-from standfast.plan_steps import decorate_plan, fetch_step, fetch_steps
+from standfast.errors import ConflictError
+from standfast.plan_steps import (
+    PlanKind,
+    bind_list,
+    choose_sequence,
+    decorate_plan,
+    fetch_step,
+    fetch_steps,
+    require_link,
+    validate_step_fields,
+)
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, require_row
 from standfast.validate import (
-    choice_or_none,
     optional_text,
     require_actor,
-    require_choice,
     require_date_range,
     require_text,
 )
@@ -53,19 +60,6 @@ _LINKS = {
 }
 
 
-def _require_link(conn: sqlite3.Connection, field: str, value: int | None) -> None:
-    if value is None:
-        return
-    table, label, code = _LINKS[field]
-    require_row(
-        conn,
-        f"SELECT id FROM {table} WHERE id = ?",  # noqa: S608
-        (value,),
-        f"{label} {value} does not exist",
-        code=code,
-    )
-
-
 def plan_row(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
     row = require_row(
         conn,
@@ -81,6 +75,9 @@ def step_row(conn: sqlite3.Connection, step_id: int) -> Row:
     return fetch_step(
         conn, "erection_steps", step_id, label="erection", code="erection_step_not_found"
     )
+
+
+KIND = PlanKind("erection", "erection_plans", "erection_steps", plan_row, step_row)
 
 
 def create_plan(
@@ -109,7 +106,7 @@ def create_plan(
             ("site_id", site_id),
             ("crew_id", crew_id),
         ):
-            _require_link(conn, field, value)
+            require_link(_LINKS, conn, field, value)
         cursor = conn.execute(
             "INSERT INTO erection_plans (reference, name, design_id, hire_id,"
             " site_id, crew_id, planned_start, planned_end, notes, created_by,"
@@ -145,25 +142,7 @@ def get_plan(db: Database, plan_id: int, *, as_of: date | None = None) -> Row:
         return plan_row(conn, plan_id, as_of=as_of or date.today())
 
 
-def list_plans(
-    db: Database,
-    *,
-    status: str | None = None,
-    hire_id: int | None = None,
-    as_of: date | None = None,
-) -> list[Row]:
-    effective = as_of or date.today()
-    plans = filtered_rows(
-        db,
-        "SELECT * FROM erection_plans",
-        filters={
-            "status = ?": choice_or_none(status, PLAN_STATUSES, field="plan status"),
-            "hire_id = ?": hire_id,
-        },
-        suffix=" ORDER BY planned_start, id",
-    )
-    with db.read() as conn:
-        return [plan_row(conn, int(plan["id"]), as_of=effective) for plan in plans]
+list_plans = bind_list(KIND, PLAN_STATUSES)
 
 
 def add_step(
@@ -184,19 +163,16 @@ def add_step(
     as_of: date | None = None,
 ) -> Row:
     actor = require_actor(actor)
-    clean_title = require_text(title, field="step title")
-    clean_kind = require_choice(kind, STEP_KINDS, field="step kind")
-    require_date_range(
-        planned_start, planned_end, start_field="planned start", end_field="planned end"
+    clean_title, clean_kind = validate_step_fields(
+        "erection",
+        title=title,
+        kind=kind,
+        kinds=STEP_KINDS,
+        planned_start=planned_start,
+        planned_end=planned_end,
+        weight_bp=weight_bp,
+        sequence=sequence,
     )
-    if not 1 <= weight_bp <= 10_000:
-        raise ValidationError(
-            f"weight_bp must be 1-10000: {weight_bp}", code="erection_weight_invalid"
-        )
-    if sequence is not None and sequence <= 0:
-        raise ValidationError(
-            f"sequence must be positive: {sequence}", code="erection_sequence_invalid"
-        )
     with db.transaction() as conn:
         plan = plan_row(conn, plan_id, as_of=as_of or date.today())
         if plan["status"] not in ("draft", "active"):
@@ -204,26 +180,9 @@ def add_step(
                 f"plan {plan['reference']} is {plan['status']}; steps cannot be added",
                 code="erection_plan_closed",
             )
-        _require_link(conn, "crew_id", crew_id)
-        _require_link(conn, "kit_id", kit_id)
-        if sequence is None:
-            row = fetch_one(
-                conn,
-                "SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM erection_steps"
-                " WHERE plan_id = ?",
-                (plan_id,),
-            )
-            sequence = int(row["next"]) if row else 1
-        clash = fetch_one(
-            conn,
-            "SELECT id FROM erection_steps WHERE plan_id = ? AND sequence = ?",
-            (plan_id, sequence),
-        )
-        if clash is not None:
-            raise ConflictError(
-                f"plan {plan['reference']} already has a step at sequence {sequence}",
-                code="erection_sequence_taken",
-            )
+        require_link(_LINKS, conn, "crew_id", crew_id)
+        require_link(_LINKS, conn, "kit_id", kit_id)
+        sequence = choose_sequence(plan, sequence, code="erection_sequence_taken")
         cursor = conn.execute(
             "INSERT INTO erection_steps (plan_id, sequence, title, kind,"
             " planned_start, planned_end, weight_bp, hold_point, crew_id,"

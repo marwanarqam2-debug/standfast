@@ -19,14 +19,21 @@ from datetime import date
 
 from standfast.errors import ConflictError, ValidationError
 from standfast.hires import hire_row
-from standfast.plan_steps import decorate_plan, fetch_step, fetch_steps
+from standfast.plan_steps import (
+    PlanKind,
+    bind_list,
+    choose_sequence,
+    decorate_plan,
+    fetch_step,
+    fetch_steps,
+    require_link,
+    validate_step_fields,
+)
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, require_row
 from standfast.validate import (
-    choice_or_none,
     optional_text,
     require_actor,
-    require_choice,
     require_date_range,
     require_status,
     require_text,
@@ -68,19 +75,6 @@ _LINKS = {
     "crew_id": ("crews", "crew", "crew_not_found"),
     "vehicle_id": ("vehicles", "vehicle", "vehicle_not_found"),
 }
-
-
-def _require_link(conn: sqlite3.Connection, field: str, value: int | None) -> None:
-    if value is None:
-        return
-    table, label, code = _LINKS[field]
-    require_row(
-        conn,
-        f"SELECT id FROM {table} WHERE id = ?",  # noqa: S608
-        (value,),
-        f"{label} {value} does not exist",
-        code=code,
-    )
 
 
 def _decorate_recovery(lines: list[Row]) -> list[Row]:
@@ -152,6 +146,9 @@ def step_row(conn: sqlite3.Connection, step_id: int) -> Row:
     )
 
 
+KIND = PlanKind("dismantle", "dismantle_plans", "dismantle_steps", plan_row, step_row)
+
+
 def create_plan(
     db: Database,
     *,
@@ -200,7 +197,7 @@ def create_plan(
             ("crew_id", crew_id),
             ("vehicle_id", vehicle_id),
         ):
-            _require_link(conn, field, value)
+            require_link(_LINKS, conn, field, value)
         cursor = conn.execute(
             "INSERT INTO dismantle_plans (reference, name, hire_id, erection_plan_id,"
             " site_id, crew_id, vehicle_id, planned_start, planned_end, notes,"
@@ -253,25 +250,7 @@ def get_plan(db: Database, plan_id: int, *, as_of: date | None = None) -> Row:
         return plan_row(conn, plan_id, as_of=as_of or date.today())
 
 
-def list_plans(
-    db: Database,
-    *,
-    status: str | None = None,
-    hire_id: int | None = None,
-    as_of: date | None = None,
-) -> list[Row]:
-    effective = as_of or date.today()
-    plans = filtered_rows(
-        db,
-        "SELECT id FROM dismantle_plans",
-        filters={
-            "status = ?": choice_or_none(status, PLAN_STATUSES, field="plan status"),
-            "hire_id = ?": hire_id,
-        },
-        suffix=" ORDER BY planned_start, id",
-    )
-    with db.read() as conn:
-        return [plan_row(conn, int(plan["id"]), as_of=effective) for plan in plans]
+list_plans = bind_list(KIND, PLAN_STATUSES)
 
 
 def _draft_plan(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
@@ -300,30 +279,20 @@ def add_step(
 ) -> Row:
     """Add one strike step to a draft plan."""
     actor = require_actor(actor)
-    clean_title = require_text(title, field="step title")
-    clean_kind = require_choice(kind, STEP_KINDS, field="step kind")
-    require_date_range(
-        planned_start, planned_end, start_field="planned start", end_field="planned end"
+    clean_title, clean_kind = validate_step_fields(
+        "dismantle",
+        title=title,
+        kind=kind,
+        kinds=STEP_KINDS,
+        planned_start=planned_start,
+        planned_end=planned_end,
+        weight_bp=weight_bp,
+        sequence=sequence,
     )
-    if not 1 <= weight_bp <= 10_000:
-        raise ValidationError(
-            f"weight_bp must be 1-10000: {weight_bp}", code="dismantle_weight_invalid"
-        )
-    if sequence is not None and sequence <= 0:
-        raise ValidationError(
-            f"sequence must be positive: {sequence}", code="dismantle_sequence_invalid"
-        )
     effective = as_of or date.today()
     with db.transaction() as conn:
         plan = _draft_plan(conn, plan_id, as_of=effective)
-        chosen = sequence
-        if chosen is None:
-            chosen = max((int(step["sequence"]) for step in plan["steps"]), default=0) + 1
-        elif any(int(step["sequence"]) == chosen for step in plan["steps"]):
-            raise ConflictError(
-                f"plan {plan['reference']} already has a step at sequence {chosen}",
-                code="dismantle_sequence_taken",
-            )
+        chosen = choose_sequence(plan, sequence, code="dismantle_sequence_taken")
         cursor = conn.execute(
             "INSERT INTO dismantle_steps (plan_id, sequence, kind, title, weight_bp,"
             " planned_start, planned_end, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

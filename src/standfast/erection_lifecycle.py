@@ -1,100 +1,32 @@
 """Erection lifecycle: activate, start, complete, skip, close.
 
-Sequence is enforced: a step starts only when every earlier step
-is completed or skipped. Hold points complete only with an
+Transitions live in the shared plan-step core; this module keeps
+the erection-only rules: hold points complete only with an
 inspection sign-off -- a linked inspection that passed or was
 advisory (a failed inspection signs off nothing), or a named
-sign-off by someone other than the completing actor. Late
-completion requires a delay reason recorded at the time.
+sign-off by someone other than the completing actor -- and hold
+points cannot be skipped.
 """
 
 from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from typing import Any
 
-from standfast.erection import plan_row, step_row
-from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.plan_steps import (
-    require_all_resolved,
-    require_exact_weights,
-    require_sequence_clear,
-)
+from standfast import plan_steps
+from standfast.erection import KIND
+from standfast.errors import ConflictError, ValidationError
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import (
-    optional_text,
-    require_actor,
-    require_segregated,
-    require_status,
-    require_text,
-)
+from standfast.validate import optional_text, require_segregated
 
 
 def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        plan = plan_row(conn, plan_id, as_of=effective)
-        if plan["status"] != "draft":
-            raise StateError(
-                f"plan {plan['reference']} is {plan['status']}, not draft",
-                code="erection_plan_not_draft",
-            )
-        require_exact_weights(
-            plan,
-            no_steps_code="erection_plan_no_steps",
-            weights_code="erection_weights_not_10000",
-        )
-        conn.execute(
-            "UPDATE erection_plans SET status = 'active', actual_start = ? WHERE id = ?",
-            (effective.isoformat(), plan_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "erection.plan_activate",
-            "erection_plan",
-            plan_id,
-            {"steps": plan["step_count"]},
-        )
-        return plan_row(conn, plan_id, as_of=effective)
-
-
-def _active_plan(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
-    plan = plan_row(conn, plan_id, as_of=as_of)
-    if plan["status"] != "active":
-        raise StateError(
-            f"plan {plan['reference']} is {plan['status']}, not active",
-            code="erection_plan_not_active",
-        )
-    return plan
+    return plan_steps.activate_plan(KIND, db, actor=actor, plan_id=plan_id, as_of=as_of)
 
 
 def start_step(db: Database, *, actor: str, step_id: int, as_of: date | None = None) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        step = step_row(conn, step_id)
-        plan = _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        if step["status"] != "pending":
-            raise StateError(
-                f"step {step['sequence']} is {step['status']}, not pending",
-                code="erection_step_not_pending",
-            )
-        require_sequence_clear(plan, step, code="erection_step_blocked")
-        conn.execute(
-            "UPDATE erection_steps SET status = 'in_progress', actual_start = ? WHERE id = ?",
-            (effective.isoformat(), step_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "erection.step_start",
-            "erection_plan",
-            int(step["plan_id"]),
-            {"step_id": step_id, "sequence": step["sequence"]},
-        )
-        return step_row(conn, step_id)
+    return plan_steps.start_step(KIND, db, actor=actor, step_id=step_id, as_of=as_of)
 
 
 def complete_step(
@@ -107,16 +39,9 @@ def complete_step(
     signoff_by: str | None = None,
     delay_reason: str | None = None,
 ) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        step = step_row(conn, step_id)
-        plan = _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        if step["status"] != "in_progress":
-            raise StateError(
-                f"step {step['sequence']} is {step['status']}, not in progress",
-                code="erection_step_not_in_progress",
-            )
+    def hold_point(
+        conn: sqlite3.Connection, plan: Row, step: Row, completing_actor: str
+    ) -> tuple[str, tuple[Any, ...], Row]:
         clean_signoff = optional_text(signoff_by, field="sign-off by", max_length=100)
         if step["hold_point"]:
             if inspection_id is not None:
@@ -149,131 +74,56 @@ def complete_step(
                 )
             else:
                 require_segregated(
-                    actor,
+                    completing_actor,
                     clean_signoff,
                     "hold-point sign-off must come from someone other than"
-                    f" the completing actor ({actor})",
+                    f" the completing actor ({completing_actor})",
                     code="erection_hold_point_segregation",
                 )
-        planned_end = date.fromisoformat(str(step["planned_end"]))
-        clean_delay = optional_text(delay_reason, field="delay reason")
-        if effective > planned_end and clean_delay is None:
-            raise ValidationError(
-                f"step {step['sequence']} planned to end {planned_end.isoformat()};"
-                " completing late requires a delay_reason",
-                code="erection_delay_reason_required",
-            )
-        conn.execute(
-            "UPDATE erection_steps SET status = 'completed', actual_end = ?,"
-            " inspection_id = ?, signoff_by = ?, signoff_at = ?,"
-            " delay_reason = ? WHERE id = ?",
-            (
-                effective.isoformat(),
-                inspection_id,
-                clean_signoff,
-                db.now_iso() if clean_signoff else None,
-                clean_delay,
-                step_id,
-            ),
+        return (
+            "inspection_id = ?, signoff_by = ?, signoff_at = ?,",
+            (inspection_id, clean_signoff, db.now_iso() if clean_signoff else None),
+            {"hold_point": bool(step["hold_point"]), "signoff_by": clean_signoff},
         )
-        db.audit(
-            conn,
-            actor,
-            "erection.step_complete",
-            "erection_plan",
-            int(step["plan_id"]),
-            {
-                "step_id": step_id,
-                "sequence": step["sequence"],
-                "hold_point": bool(step["hold_point"]),
-                "signoff_by": clean_signoff,
-                "late": effective > planned_end,
-            },
-        )
-        return step_row(conn, step_id)
+
+    return plan_steps.complete_step(
+        KIND,
+        db,
+        actor=actor,
+        step_id=step_id,
+        as_of=as_of,
+        delay_reason=delay_reason,
+        hook=hold_point,
+    )
 
 
 def skip_step(
     db: Database, *, actor: str, step_id: int, reason: str, as_of: date | None = None
 ) -> Row:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="skip reason")
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        step = step_row(conn, step_id)
-        _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        require_status(
-            step,
-            ("pending", "in_progress"),
-            f"step {step['sequence']} is {step['status']} and cannot be skipped",
-            code="erection_step_not_skippable",
-        )
+    def no_hold_point(step: Row) -> None:
         if step["hold_point"]:
             raise ConflictError(
                 f"step {step['sequence']} is a hold point and cannot be skipped",
                 code="erection_hold_point_not_skippable",
             )
-        conn.execute(
-            "UPDATE erection_steps SET status = 'skipped', skip_reason = ?,"
-            " actual_end = ? WHERE id = ?",
-            (clean_reason, effective.isoformat(), step_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "erection.step_skip",
-            "erection_plan",
-            int(step["plan_id"]),
-            {"step_id": step_id, "reason": clean_reason},
-        )
-        return step_row(conn, step_id)
+
+    return plan_steps.skip_step(
+        KIND, db, actor=actor, step_id=step_id, reason=reason, as_of=as_of, guard=no_hold_point
+    )
 
 
 def complete_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        plan = _active_plan(conn, plan_id, as_of=effective)
-        require_all_resolved(plan, code="erection_plan_unresolved")
-        conn.execute(
-            "UPDATE erection_plans SET status = 'completed', actual_end = ?,"
-            " completed_by = ?, completed_at = ? WHERE id = ?",
-            (effective.isoformat(), actor, db.now_iso(), plan_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "erection.plan_complete",
-            "erection_plan",
-            plan_id,
-            {
-                "progress_bp": plan["progress_bp"],
-                "resolved_bp": plan["resolved_bp"],
-            },
-        )
-        return plan_row(conn, plan_id, as_of=effective)
+    return plan_steps.complete_plan(
+        KIND,
+        db,
+        actor=actor,
+        plan_id=plan_id,
+        as_of=as_of,
+        audit_extra=lambda plan: {
+            "progress_bp": plan["progress_bp"],
+            "resolved_bp": plan["resolved_bp"],
+        },
+    )
 
 
-def cancel_plan(
-    db: Database, *, actor: str, plan_id: int, reason: str, as_of: date | None = None
-) -> Row:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="cancel reason")
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        plan = plan_row(conn, plan_id, as_of=effective)
-        require_status(
-            plan,
-            ("draft", "active"),
-            f"plan {plan['reference']} is {plan['status']} and cannot be cancelled",
-            code="erection_plan_not_cancellable",
-        )
-        conn.execute(
-            "UPDATE erection_plans SET status = 'cancelled', cancelled_by = ?,"
-            " cancelled_at = ?, cancel_reason = ? WHERE id = ?",
-            (actor, db.now_iso(), clean_reason, plan_id),
-        )
-        db.audit(
-            conn, actor, "erection.plan_cancel", "erection_plan", plan_id, {"reason": clean_reason}
-        )
-        return plan_row(conn, plan_id, as_of=effective)
+cancel_plan = plan_steps.bind_cancel(KIND)

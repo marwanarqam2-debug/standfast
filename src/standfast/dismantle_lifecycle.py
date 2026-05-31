@@ -1,13 +1,11 @@
 """Dismantle lifecycle: activate, strike, record recovery, close.
 
-Sequence is enforced through the shared plan-step core: a step
-starts only when every earlier step is resolved, and late
-completion requires a delay reason recorded at the time.
-Recovery is recorded against the creation snapshot -- accounted
+Transitions live in the shared plan-step core; this module keeps
+the dismantle-only rules: activation needs recovery lines, a
+plan completes only when every recovery line is recorded, and
+recovery is recorded against the creation snapshot -- accounted
 units (recovered + damaged + lost) can never exceed issued
-units -- and a plan completes only when every step is resolved
-and every recovery line is recorded, so the variance report is
-never built on partial counts.
+units, so the variance report is never built on partial counts.
 """
 
 from __future__ import annotations
@@ -15,20 +13,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from standfast.dismantle import plan_row, step_row
+from standfast import plan_steps
+from standfast.dismantle import KIND, plan_row
 from standfast.errors import ConflictError, ValidationError
-from standfast.plan_steps import (
-    require_all_resolved,
-    require_exact_weights,
-    require_sequence_clear,
-)
 from standfast.store import Database, Row, fetch_one
-from standfast.validate import (
-    optional_text,
-    require_actor,
-    require_status,
-    require_text,
-)
+from standfast.validate import optional_text, require_actor, require_status
 
 
 def _active_plan(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
@@ -43,68 +32,21 @@ def _active_plan(conn: sqlite3.Connection, plan_id: int, *, as_of: date) -> Row:
 
 
 def activate_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        plan = plan_row(conn, plan_id, as_of=effective)
-        require_status(
-            plan,
-            ("draft",),
-            f"plan {plan['reference']} is {plan['status']}, not draft",
-            code="dismantle_plan_not_draft",
-        )
-        require_exact_weights(
-            plan,
-            no_steps_code="dismantle_plan_no_steps",
-            weights_code="dismantle_weights_not_10000",
-        )
+    def has_recovery_lines(plan: Row) -> None:
         if not plan["recovery_lines"]:
             raise ConflictError(
                 f"plan {plan['reference']} has no recovery lines; the hire"
                 " had nothing outstanding at creation",
                 code="dismantle_no_recovery_lines",
             )
-        conn.execute(
-            "UPDATE dismantle_plans SET status = 'active', actual_start = ? WHERE id = ?",
-            (effective.isoformat(), plan_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "dismantle.plan_activate",
-            "dismantle_plan",
-            plan_id,
-            {"steps": plan["step_count"]},
-        )
-        return plan_row(conn, plan_id, as_of=effective)
+
+    return plan_steps.activate_plan(
+        KIND, db, actor=actor, plan_id=plan_id, as_of=as_of, extra_check=has_recovery_lines
+    )
 
 
 def start_step(db: Database, *, actor: str, step_id: int, as_of: date | None = None) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        step = step_row(conn, step_id)
-        plan = _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        require_status(
-            step,
-            ("pending",),
-            f"step {step['sequence']} is {step['status']}, not pending",
-            code="dismantle_step_not_pending",
-        )
-        require_sequence_clear(plan, step, code="dismantle_step_blocked")
-        conn.execute(
-            "UPDATE dismantle_steps SET status = 'in_progress', actual_start = ? WHERE id = ?",
-            (effective.isoformat(), step_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "dismantle.step_start",
-            "dismantle_plan",
-            int(step["plan_id"]),
-            {"step_id": step_id, "sequence": step["sequence"]},
-        )
-        return step_row(conn, step_id)
+    return plan_steps.start_step(KIND, db, actor=actor, step_id=step_id, as_of=as_of)
 
 
 def complete_step(
@@ -115,70 +57,15 @@ def complete_step(
     as_of: date | None = None,
     delay_reason: str | None = None,
 ) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        step = step_row(conn, step_id)
-        _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        require_status(
-            step,
-            ("in_progress",),
-            f"step {step['sequence']} is {step['status']}, not in progress",
-            code="dismantle_step_not_in_progress",
-        )
-        planned_end = date.fromisoformat(str(step["planned_end"]))
-        clean_delay = optional_text(delay_reason, field="delay reason")
-        if effective > planned_end and clean_delay is None:
-            raise ValidationError(
-                f"step {step['sequence']} planned to end {planned_end.isoformat()};"
-                " completing late requires a delay_reason",
-                code="dismantle_delay_reason_required",
-            )
-        conn.execute(
-            "UPDATE dismantle_steps SET status = 'completed', actual_end = ?,"
-            " delay_reason = ? WHERE id = ?",
-            (effective.isoformat(), clean_delay, step_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "dismantle.step_complete",
-            "dismantle_plan",
-            int(step["plan_id"]),
-            {"step_id": step_id, "sequence": step["sequence"], "late": effective > planned_end},
-        )
-        return step_row(conn, step_id)
+    return plan_steps.complete_step(
+        KIND, db, actor=actor, step_id=step_id, as_of=as_of, delay_reason=delay_reason
+    )
 
 
 def skip_step(
     db: Database, *, actor: str, step_id: int, reason: str, as_of: date | None = None
 ) -> Row:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="skip reason")
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        step = step_row(conn, step_id)
-        _active_plan(conn, int(step["plan_id"]), as_of=effective)
-        require_status(
-            step,
-            ("pending", "in_progress"),
-            f"step {step['sequence']} is {step['status']} and cannot be skipped",
-            code="dismantle_step_not_skippable",
-        )
-        conn.execute(
-            "UPDATE dismantle_steps SET status = 'skipped', skip_reason = ?,"
-            " actual_end = ? WHERE id = ?",
-            (clean_reason, effective.isoformat(), step_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "dismantle.step_skip",
-            "dismantle_plan",
-            int(step["plan_id"]),
-            {"step_id": step_id, "reason": clean_reason},
-        )
-        return step_row(conn, step_id)
+    return plan_steps.skip_step(KIND, db, actor=actor, step_id=step_id, reason=reason, as_of=as_of)
 
 
 def record_recovery(
@@ -264,11 +151,7 @@ def record_recovery(
 
 
 def complete_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None = None) -> Row:
-    actor = require_actor(actor)
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        plan = _active_plan(conn, plan_id, as_of=effective)
-        require_all_resolved(plan, code="dismantle_plan_unresolved")
+    def all_recorded(plan: Row) -> None:
         unrecorded = [
             line["sku"] for line in plan["recovery_lines"] if line["recovered_quantity"] is None
         ]
@@ -277,47 +160,19 @@ def complete_plan(db: Database, *, actor: str, plan_id: int, as_of: date | None 
                 f"recovery not recorded for: {', '.join(unrecorded)}",
                 code="dismantle_recovery_unrecorded",
             )
-        conn.execute(
-            "UPDATE dismantle_plans SET status = 'completed', actual_end = ?,"
-            " completed_by = ?, completed_at = ? WHERE id = ?",
-            (effective.isoformat(), actor, db.now_iso(), plan_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "dismantle.plan_complete",
-            "dismantle_plan",
-            plan_id,
-            {"progress_bp": plan["progress_bp"], "recovery": plan["recovery"]},
-        )
-        return plan_row(conn, plan_id, as_of=effective)
+
+    return plan_steps.complete_plan(
+        KIND,
+        db,
+        actor=actor,
+        plan_id=plan_id,
+        as_of=as_of,
+        extra_check=all_recorded,
+        audit_extra=lambda plan: {
+            "progress_bp": plan["progress_bp"],
+            "recovery": plan["recovery"],
+        },
+    )
 
 
-def cancel_plan(
-    db: Database, *, actor: str, plan_id: int, reason: str, as_of: date | None = None
-) -> Row:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="cancel reason")
-    effective = as_of or date.today()
-    with db.transaction() as conn:
-        plan = plan_row(conn, plan_id, as_of=effective)
-        require_status(
-            plan,
-            ("draft", "active"),
-            f"plan {plan['reference']} is {plan['status']} and cannot be cancelled",
-            code="dismantle_plan_not_cancellable",
-        )
-        conn.execute(
-            "UPDATE dismantle_plans SET status = 'cancelled', cancelled_by = ?,"
-            " cancelled_at = ?, cancel_reason = ? WHERE id = ?",
-            (actor, db.now_iso(), clean_reason, plan_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "dismantle.plan_cancel",
-            "dismantle_plan",
-            plan_id,
-            {"reason": clean_reason},
-        )
-        return plan_row(conn, plan_id, as_of=effective)
+cancel_plan = plan_steps.bind_cancel(KIND)
