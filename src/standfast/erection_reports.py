@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from standfast.erection import decorate_plan
+from standfast.plan_steps import decorate_plan
 from standfast.store import Database, Row, fetch_all
 
 

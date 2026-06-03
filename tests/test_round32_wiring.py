@@ -17,19 +17,19 @@ from standfast.store import Database
 
 
 def test_round32_counts(db: Database, actor: str) -> None:
-    assert MIGRATIONS[-1][0] == 66
+    assert MIGRATIONS[-1][0] == 68
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 162
+    assert len(envelope["counts"]) == 168
     assert "component_lifecycle_events" in envelope["counts"]
     assert "audit_log" not in envelope["counts"]
-    assert len(doctor_report(db)["checks"]) == 92
+    assert len(doctor_report(db)["checks"]) == 94
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 49
-    assert len(KPI_KEYS) == 57
+    assert len(list_templates(db)) == 51
+    assert len(KPI_KEYS) == 59
     assert "contracts_expiring_within_90_days" in KPI_KEYS
     assert "components_past_expected_life" in KPI_KEYS
     assert len(list_settings(db)) == 33
-    assert len(DOCUMENT_KINDS) == 36
+    assert len(DOCUMENT_KINDS) == 38
 
 
 def test_round32_metrics_sections(db: Database) -> None:

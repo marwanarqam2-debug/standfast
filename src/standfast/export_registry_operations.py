@@ -350,4 +350,33 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "rate_variance_bp credit_ok stock_ok decided_by decided_on decision_reason "
         "applied_by applied_on notes created_at"
     ),
+    "pricing_experiments": (
+        "id reference name hypothesis status control_price_list_id "
+        "variant_price_list_id allocation_bp salt starts_on ends_on created_by "
+        "started_by started_on concluded_by concluded_on decision conclusion "
+        "applied_by applied_on applied_customer_count cancelled_by cancelled_on "
+        "cancel_reason notes created_at"
+    ),
+    "pricing_experiment_assignments": (
+        "id experiment_id customer_id arm bucket_bp assigned_by assigned_on created_at"
+    ),
+    "pricing_experiment_outcomes": (
+        "id experiment_id customer_id arm hire_id revenue_cents recorded_by "
+        "recorded_on notes created_at"
+    ),
+    "dismantle_plans": (
+        "id reference name hire_id erection_plan_id site_id crew_id vehicle_id "
+        "status planned_start planned_end actual_start actual_end created_by "
+        "completed_by completed_at cancelled_by cancelled_at cancel_reason "
+        "notes created_at"
+    ),
+    "dismantle_steps": (
+        "id plan_id sequence kind title weight_bp planned_start planned_end "
+        "status actual_start actual_end delay_reason skip_reason created_at"
+    ),
+    "dismantle_recovery_lines": (
+        "id plan_id component_id issued_quantity forecast_quantity "
+        "recovered_quantity damaged_quantity lost_quantity recorded_by "
+        "recorded_on notes created_at"
+    ),
 }

@@ -248,7 +248,7 @@ def set_maintenance_schedule_status(
 ) -> Row:
     clean_status = require_choice(status, SCHEDULE_STATUSES, field="schedule status")
 
-    def no_duplicate_active(conn, schedule: Row) -> None:
+    def no_duplicate_active(conn: sqlite3.Connection, schedule: Row) -> None:
         if clean_status != "active" or schedule["status"] == "active":
             return
         duplicate = fetch_one(

@@ -11,10 +11,8 @@ and a plain-language detail; problems make the exit code 1 (a
 negative answer), an unusable database makes it 2.
 
 Most checks are one counting query, so they are data: a spec table
-of (name, SQL, ok detail, problem detail with ``{n}``). Adding a
-check is one row. The three checks that are not a single query
-(pending references across tables, foreign-key pragma, design
-recomputation) stay as functions.
+of (name, SQL, ok detail, problem detail with ``{n}``); adding a
+check is one row. Non-query checks stay as functions.
 """
 
 from __future__ import annotations
@@ -23,6 +21,7 @@ import json
 import sqlite3
 
 from standfast.design_kinds import compute_design
+from standfast.doctor_experiments import EXPERIMENT_SPECS
 from standfast.doctor_finance import FINANCE_SPECS
 from standfast.doctor_operations import OPERATIONS_SPECS
 from standfast.errors import StandfastError
@@ -479,6 +478,7 @@ def doctor_report(db: Database) -> Row:
                 *_run_specs(conn, _SPECS_AFTER_DESIGNS),
                 *_run_specs(conn, FINANCE_SPECS),
                 *_run_specs(conn, OPERATIONS_SPECS),
+                *_run_specs(conn, EXPERIMENT_SPECS),
             ]
     except sqlite3.Error as exc:
         return {

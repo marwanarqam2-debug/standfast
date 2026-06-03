@@ -28,6 +28,7 @@ from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
+from standfast.documents.experiment import dismantle_plan_document, experiment_document
 from standfast.documents.extension import extension_request_document
 from standfast.documents.governance import (
     approval_document,
@@ -241,6 +242,20 @@ _BUILDERS = (
         extension_request_document,
         "issued_on",
         "hire extension request with pricing and rechecks",
+    ),
+    (
+        "experiment",
+        "experiment_id",
+        experiment_document,
+        "issued_on",
+        "pricing experiment with arm metrics and decision",
+    ),
+    (
+        "dismantle-plan",
+        "plan_id",
+        dismantle_plan_document,
+        "issued_on",
+        "dismantle plan with strike sequence and recovery variance",
     ),
     (
         "handover-pack",

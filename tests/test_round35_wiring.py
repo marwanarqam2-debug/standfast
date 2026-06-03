@@ -24,19 +24,19 @@ AS_OF = date(2026, 1, 12)
 
 
 def test_round35_counts(db: Database, actor: str) -> None:
-    assert MIGRATIONS[-1][0] == 66
+    assert MIGRATIONS[-1][0] == 68
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 162
+    assert len(envelope["counts"]) == 168
     assert "hire_extension_requests" in envelope["counts"]
     assert "audit_log" not in envelope["counts"]
     checks = doctor_report(db)["checks"]
-    assert len(checks) == 92
+    assert len(checks) == 94
     assert "extension_request_coherence" in {check["name"] for check in checks}
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 49
-    assert len(KPI_KEYS) == 57
+    assert len(list_templates(db)) == 51
+    assert len(KPI_KEYS) == 59
     assert "extension_requests_pending" in KPI_KEYS
-    assert len(DOCUMENT_KINDS) == 36
+    assert len(DOCUMENT_KINDS) == 38
     assert "extension_request" in DOCUMENT_KINDS
 
 

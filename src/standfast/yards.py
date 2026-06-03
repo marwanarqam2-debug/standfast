@@ -103,7 +103,7 @@ def set_yard_status(db: Database, *, actor: str, yard_id: int, status: str) -> R
     """
     clean_status = require_choice(status, YARD_STATUSES, field="yard status")
 
-    def closable(conn, yard: Row) -> None:
+    def closable(conn: sqlite3.Connection, yard: Row) -> None:
         if clean_status != "closed" or yard["status"] == "closed":
             return
         if int(yard["units_stored"]) > 0:
@@ -265,7 +265,7 @@ def set_location_status(db: Database, *, actor: str, location_id: int, status: s
     """
     clean_status = require_choice(status, LOCATION_STATUSES, field="location status")
 
-    def empty(conn, location: Row) -> None:
+    def empty(conn: sqlite3.Connection, location: Row) -> None:
         if clean_status != "active" and int(location["units_stored"]) > 0:
             raise ConflictError(
                 f"location {location['code']} still holds {location['units_stored']} unit(s)",

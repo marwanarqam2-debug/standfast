@@ -243,7 +243,7 @@ def update_subcontractor(
 def suspend_subcontractor(db: Database, *, actor: str, subcontractor_id: int, reason: str) -> Row:
     clean_reason = require_text(reason, field="suspend reason")
 
-    def no_open_orders(conn, row: Row) -> None:
+    def no_open_orders(conn: sqlite3.Connection, row: Row) -> None:
         open_orders = fetch_one(
             conn,
             "SELECT COUNT(*) AS n FROM subcontractor_work_orders"

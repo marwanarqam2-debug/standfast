@@ -248,6 +248,13 @@ adding a row is a data change, not a new code path.
   allowlists and an in-transaction guard for transition-specific
   rules; the store's row and lifecycle helpers live in their own
   modules under the size cap, re-exported from `store`.
+- Pricing experiments assign customers by a stated salted hash
+  and reprice nobody until a segregated adopt conclusion is
+  explicitly applied exactly once; dismantle plans snapshot
+  outstanding components at creation and share the sequenced-step
+  core with erection, so strike sequences reverse erection
+  weights exactly and recovery variance is measured against the
+  snapshot (see experiments.md and dismantle.md).
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift

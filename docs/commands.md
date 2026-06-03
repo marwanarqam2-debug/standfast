@@ -1300,3 +1300,40 @@ and the design library section of [design.md](design.md).
 | `document extension-request REQUEST_ID` | Request document with both rates and rechecks |
 
 See [extensions.md](extensions.md).
+
+## Pricing experiments
+
+| Command | Purpose |
+|---|---|
+| `experiment add --name NAME --hypothesis TEXT --control-price-list-id ID --variant-price-list-id ID --allocation-bp BP --starts-on DATE --ends-on DATE [--salt TEXT]` | Record a pricing experiment |
+| `experiment list [--status STATUS]` / `show ID` | Experiments; one with exact arm metrics |
+| `experiment preview-assignment ID --customer-id ID` | Stated-hash bucket and arm, writing nothing |
+| `experiment assign ID --customer-id ID` / `assign-all ID` | Assign one / every non-closed customer |
+| `experiment start ID` / `cancel ID --reason TEXT` | Start a ready draft; cancel with a reason |
+| `experiment preview-rate ID --component-id ID` | Both arms' rates, preview only |
+| `experiment outcome ID --customer-id ID --revenue MONEY [--hire-id ID] [--recorded-on DATE]` | Record outcome on the assigned arm |
+| `experiment conclude ID --decision adopt\|reject\|inconclusive --conclusion TEXT` | Segregated conclusion |
+| `experiment apply ID` | Explicitly apply an adopted experiment exactly once |
+| `report experiment-due [--as-of DATE]` / `experiment-summary [--as-of DATE]` | Past-window running experiments; counts and exact revenue by arm |
+| `notify experiment-reminders [--as-of DATE]` | Queue due-for-conclusion reminders (idempotent) |
+| `document experiment EXPERIMENT_ID` | Experiment document with arm metrics and decision |
+
+See [experiments.md](experiments.md).
+
+## Dismantle planning
+
+| Command | Purpose |
+|---|---|
+| `dismantle add --hire-id ID --name NAME --planned-start DATE --planned-end DATE [--erection-plan-id ID] [--site-id ID] [--crew-id ID] [--vehicle-id ID]` | Record a plan with recovery snapshot |
+| `dismantle list [--status STATUS] [--hire-id ID]` / `show ID` | Plans; one with steps and recovery variance |
+| `dismantle step-add ID --kind KIND --title TEXT --weight-bp BP --planned-start DATE --planned-end DATE` | Add a strike step to a draft |
+| `dismantle reverse-erection ID` | Strike steps reversing the erection sequence |
+| `dismantle forecast ID --component-id ID --quantity N` | Set recovery forecast within issued |
+| `dismantle activate ID` / `complete ID` / `cancel ID --reason TEXT` | Plan lifecycle gates |
+| `dismantle step-start STEP_ID` / `step-complete STEP_ID [--delay-reason TEXT]` / `step-skip STEP_ID --reason TEXT` | Strike step lifecycle |
+| `dismantle recovery ID --component-id ID --recovered N --damaged N --lost N` | Record recovery within issued |
+| `report dismantle-recovery [--as-of DATE]` / `dismantle-summary [--as-of DATE]` | Variance worst first; counts and exact unit totals |
+| `notify dismantle-reminders [--as-of DATE]` | Queue overdue-plan reminders (idempotent) |
+| `document dismantle-plan PLAN_ID` | Plan document with sequence and variance |
+
+See [dismantle.md](dismantle.md).

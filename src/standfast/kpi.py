@@ -365,6 +365,18 @@ KPIS: tuple[Kpi, ...] = (
         "hire extension requests awaiting a decision",
         "extensions.by_status.pending",
     ),
+    _plain_kpi(
+        "experiments_due_for_conclusion",
+        "experiments",
+        "running pricing experiments past their window",
+        "experiments.due_for_conclusion",
+    ),
+    _plain_kpi(
+        "dismantle_plans_overdue",
+        "plans",
+        "active dismantle plans past their planned end",
+        "dismantle.overdue_active",
+    ),
 )
 
 
