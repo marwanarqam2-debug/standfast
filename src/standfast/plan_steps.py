@@ -123,14 +123,8 @@ def require_all_resolved(plan: Row, *, code: str) -> None:
         raise ConflictError(f"unresolved steps remain: {names}", code=code)
 
 
-# -- Shared lifecycle ---------------------------------------------------
-# Erection and dismantle plans differ in tables, error-code prefix
-# and two hooks (hold-point sign-off, recovery recording); the
-# transitions themselves -- guards, updates, audit, re-read -- are
-# one implementation parameterised by PlanKind.
-
-PlanRow = Callable[[sqlite3.Connection, int], Row]
-StepRow = Callable[[sqlite3.Connection, int], Row]
+# Shared lifecycle: erection and dismantle differ in tables,
+# error-code prefix and hooks; transitions are one implementation.
 # (extra SET clause with ? placeholders, params, audit extras)
 CompleteHook = Callable[[sqlite3.Connection, Row, Row, str], tuple[str, tuple[Any, ...], Row]]
 
