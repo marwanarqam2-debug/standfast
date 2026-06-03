@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.36.0] - 2023-12-27
+
 ### Added
 
 - Pricing experiments (migration 67): control and variant price
