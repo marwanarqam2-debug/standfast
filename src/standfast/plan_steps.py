@@ -143,7 +143,11 @@ class PlanKind:
     plan_table: str
     step_table: str
     plan_row: Callable[..., Row]
-    step_row: StepRow
+
+    def step_row(self, conn: sqlite3.Connection, step_id: int) -> Row:
+        return fetch_step(
+            conn, self.step_table, step_id, label=self.name, code=self.code("step_not_found")
+        )
 
     @property
     def entity(self) -> str:
@@ -489,3 +493,13 @@ def bind_list(kind: PlanKind, statuses: tuple[str, ...]) -> Callable[..., list[R
         )
 
     return list_plans
+
+
+def bind_get(kind: PlanKind) -> Callable[..., Row]:
+    """The kind's get_plan with the public signature intact."""
+
+    def get_plan(db: Database, plan_id: int, *, as_of: date | None = None) -> Row:
+        with db.read() as conn:
+            return kind.plan_row(conn, plan_id, as_of=as_of or date.today())
+
+    return get_plan

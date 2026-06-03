@@ -21,10 +21,10 @@ from standfast.errors import ConflictError, ValidationError
 from standfast.hires import hire_row
 from standfast.plan_steps import (
     PlanKind,
+    bind_get,
     bind_list,
     choose_sequence,
     decorate_plan,
-    fetch_step,
     fetch_steps,
     require_link,
     validate_step_fields,
@@ -140,13 +140,8 @@ def _recovery_totals(lines: list[Row]) -> Row:
     }
 
 
-def step_row(conn: sqlite3.Connection, step_id: int) -> Row:
-    return fetch_step(
-        conn, "dismantle_steps", step_id, label="dismantle", code="dismantle_step_not_found"
-    )
-
-
-KIND = PlanKind("dismantle", "dismantle_plans", "dismantle_steps", plan_row, step_row)
+KIND = PlanKind("dismantle", "dismantle_plans", "dismantle_steps", plan_row)
+step_row = KIND.step_row
 
 
 def create_plan(
@@ -245,9 +240,7 @@ def create_plan(
         return plan_row(conn, plan_id, as_of=as_of or date.today())
 
 
-def get_plan(db: Database, plan_id: int, *, as_of: date | None = None) -> Row:
-    with db.read() as conn:
-        return plan_row(conn, plan_id, as_of=as_of or date.today())
+get_plan = bind_get(KIND)
 
 
 list_plans = bind_list(KIND, PLAN_STATUSES)

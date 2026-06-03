@@ -33,19 +33,15 @@ _SPECS: dict[str, SectionSpec] = {
         "dismantle_plans",
         "SELECT (SELECT COUNT(*) FROM dismantle_plans"
         "   WHERE status = 'active' AND planned_end < ?) AS overdue_active,"
-        " (SELECT COALESCE(SUM(issued_quantity), 0)"
-        "   FROM dismantle_recovery_lines) AS issued_quantity,"
-        " (SELECT COALESCE(SUM(forecast_quantity), 0)"
-        "   FROM dismantle_recovery_lines) AS forecast_quantity,"
-        " (SELECT COALESCE(SUM(recovered_quantity), 0)"
-        "   FROM dismantle_recovery_lines) AS recovered_quantity,"
-        " (SELECT COALESCE(SUM(damaged_quantity), 0)"
-        "   FROM dismantle_recovery_lines) AS damaged_quantity,"
-        " (SELECT COALESCE(SUM(lost_quantity), 0)"
-        "   FROM dismantle_recovery_lines) AS lost_quantity,"
+        " COALESCE(SUM(r.issued_quantity), 0) AS issued_quantity,"
+        " COALESCE(SUM(r.forecast_quantity), 0) AS forecast_quantity,"
+        " COALESCE(SUM(r.recovered_quantity), 0) AS recovered_quantity,"
+        " COALESCE(SUM(r.damaged_quantity), 0) AS damaged_quantity,"
+        " COALESCE(SUM(r.lost_quantity), 0) AS lost_quantity,"
         " (SELECT COUNT(*) FROM dismantle_steps"
         "   WHERE status IN ('pending', 'in_progress') AND planned_end < ?)"
-        "   AS overdue_steps",
+        "   AS overdue_steps"
+        " FROM dismantle_recovery_lines r",
         params=lambda as_of: (as_of.isoformat(), as_of.isoformat()),
     ),
 }
