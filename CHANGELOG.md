@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.36.1] - 2023-12-27
+
+### Fixed
+
+- plan_steps trimmed back under the 500-line module cap.
+
 ## [0.36.0] - 2023-12-27
 
 ### Added
