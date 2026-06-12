@@ -237,6 +237,44 @@ def run_internal_reminders(
     return result
 
 
+def queue_internal(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    rows: Any,
+    template_code: str,
+    variables: tuple[str | tuple[str, Any], ...],
+    dedupe_key: Callable[[Row], str],
+    entity_type: str | Callable[[Row], str],
+    entity_id: str | Callable[[Row], int | None] | None = "id",
+    due_on: str | Callable[[Row], str | None] | None = None,
+) -> Row:
+    """Declare and queue one internal reminder set in one call.
+
+    Most generators scan rows, declare items, then hand them to
+    the internal runner -- three statements restating the same
+    actor/as_of pair. This is that shape stated once; ``due_on``
+    defaults to the run date, the common case the generators
+    used to spell as a lambda ignoring its row. Multi-set
+    generators still declare items and call the runner directly.
+    """
+    return run_internal_reminders(
+        db,
+        actor=actor,
+        as_of=as_of,
+        items=reminder_items(
+            rows,
+            template_code=template_code,
+            variables=variables,
+            dedupe_key=dedupe_key,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            due_on=due_on if due_on is not None else lambda row: as_of.isoformat(),
+        ),
+    )
+
+
 def run_customer_reminders(
     db: Database,
     *,
