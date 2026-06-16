@@ -11,7 +11,12 @@ from datetime import date, timedelta
 from standfast.competency_reports import expiry_forecast
 from standfast.lifecycle_reports import age_profile
 from standfast.money import format_money
-from standfast.notification_generators import reminder_items, run_internal_reminders, week_key
+from standfast.notification_generators import (
+    queue_internal,
+    reminder_items,
+    run_internal_reminders,
+    week_key,
+)
 from standfast.onboarding import onboarding_summary
 from standfast.portal_packs import due_packs
 from standfast.quality_audit_findings import overdue_actions
@@ -24,8 +29,11 @@ STALE_CHECKLIST_DAYS = 7
 
 
 def run_portal_reminders(db: Database, *, actor: str, as_of: date) -> Row:
-    items = reminder_items(
-        due_packs(db, as_of=as_of),
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=due_packs(db, as_of=as_of),
         template_code="portal_pack_due",
         variables=(
             ("pack_reference", "reference"),
@@ -35,9 +43,7 @@ def run_portal_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         ),
         dedupe_key=lambda row: f"portal:due:{row['id']}:{row['next_due_on']}",
         entity_type="portal_pack",
-        due_on=lambda row: as_of.isoformat(),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_checklist_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -54,8 +60,11 @@ def run_checklist_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         )
     week = as_of.isocalendar()
     week_key = f"{week.year}-W{week.week:02d}"
-    items = reminder_items(
-        stale,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=stale,
         template_code="checklist_stale",
         variables=(
             ("checklist_reference", "reference"),
@@ -65,9 +74,7 @@ def run_checklist_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         ),
         dedupe_key=lambda row: f"checklist:stale:{row['id']}:{week_key}",
         entity_type="checklist_inspection",
-        due_on=lambda row: as_of.isoformat(),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_tag_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -79,8 +86,11 @@ def run_tag_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " JOIN hires h ON h.id = t.hire_id"
             " WHERE t.status = 'active' AND t.current_kind = 'red' ORDER BY t.id",
         )
-    items = reminder_items(
-        red,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=red,
         template_code="tag_red",
         variables=(
             ("tag_reference", "reference"),
@@ -90,9 +100,7 @@ def run_tag_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         ),
         dedupe_key=lambda row: f"tag:red:{row['id']}:{week_key(as_of)}",
         entity_type="scaffold_tag",
-        due_on=lambda row: as_of.isoformat(),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_capacity_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -106,21 +114,25 @@ def run_capacity_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " WHERE p.status = 'draft' GROUP BY p.id"
             " HAVING SUM(l.overflow_units) > 0 ORDER BY p.id",
         )
-    items = reminder_items(
-        plans,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=plans,
         template_code="capacity_overflow",
         variables=(("plan_reference", "reference"), ("plan_name", "name"), "overflow_units"),
         dedupe_key=lambda row: f"capacity:overflow:{row['id']}:{week_key(as_of)}",
         entity_type="capacity_plan",
-        due_on=lambda row: as_of.isoformat(),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_weather_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     report = job_weather_risk(db, date_from=as_of, date_to=as_of + timedelta(days=2))
-    items = reminder_items(
-        [row for row in report["jobs"] if row["risk"] == "at_risk"],
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=[row for row in report["jobs"] if row["risk"] == "at_risk"],
         template_code="weather_risk",
         variables=(
             "job_reference",
@@ -134,13 +146,15 @@ def run_weather_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="job_id",
         due_on="scheduled_date",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_capacity_overcommit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     calendar = capacity_calendar(db, date_from=as_of, date_to=as_of + timedelta(days=13))
-    items = reminder_items(
-        [entry for entry in calendar["calendar"] if entry["overcommitted"]],
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=[entry for entry in calendar["calendar"] if entry["overcommitted"]],
         template_code="subcontractor_overcommit",
         variables=(
             "subcontractor_name",
@@ -153,7 +167,6 @@ def run_capacity_overcommit_reminders(db: Database, *, actor: str, as_of: date) 
         entity_id="subcontractor_id",
         due_on="date",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_disposal_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -166,8 +179,11 @@ def run_disposal_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " AND l.closes_on BETWEEN ? AND ? ORDER BY l.closes_on, l.id",
             (as_of.isoformat(), (as_of + timedelta(days=2)).isoformat()),
         )
-    items = reminder_items(
-        lots,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=lots,
         template_code="disposal_closing",
         variables=(
             ("lot_reference", "reference"),
@@ -187,12 +203,14 @@ def run_disposal_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_type="disposal_lot",
         due_on="closes_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_corrective_action_reminders(db: Database, *, actor: str, as_of: date) -> Row:
-    items = reminder_items(
-        overdue_actions(db, as_of=as_of),
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=overdue_actions(db, as_of=as_of),
         template_code="corrective_action_overdue",
         variables=(
             "finding_reference",
@@ -207,13 +225,15 @@ def run_corrective_action_reminders(db: Database, *, actor: str, as_of: date) ->
         entity_id="audit_id",
         due_on="due_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_onboarding_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     summary = onboarding_summary(db, as_of=as_of)
-    items = reminder_items(
-        [row for row in summary["live_cases"] if int(row["age_days"]) >= 14],
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=[row for row in summary["live_cases"] if int(row["age_days"]) >= 14],
         template_code="onboarding_stale",
         variables=(
             ("case_reference", "reference"),
@@ -223,9 +243,7 @@ def run_onboarding_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         ),
         dedupe_key=lambda row: f"onboarding:stale:{row['reference']}:{row['opened_on']}",
         entity_type="onboarding_case",
-        due_on=lambda row: as_of.isoformat(),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_programme_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -242,8 +260,11 @@ def run_programme_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " AND ph.planned_end_on < ? ORDER BY ph.planned_end_on, ph.id",
             (as_of.isoformat(), as_of.isoformat()),
         )
-    items = reminder_items(
-        late,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=late,
         template_code="programme_phase_late",
         variables=(
             "programme_reference",
@@ -256,7 +277,6 @@ def run_programme_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="programme_id",
         due_on="planned_end_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_load_check_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -269,8 +289,11 @@ def run_load_check_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " ORDER BY checked_on, id",
             (since, as_of.isoformat()),
         )
-    items = reminder_items(
-        failed,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=failed,
         template_code="load_check_failed",
         variables=(
             ("check_reference", "reference"),
@@ -281,7 +304,6 @@ def run_load_check_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_type="load_check",
         due_on="checked_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_investigation_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -354,8 +376,11 @@ def run_approval_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " ORDER BY expires_on, id",
             (as_of.isoformat(), as_of.isoformat()),
         )
-    items = reminder_items(
-        rows,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=rows,
         template_code="approval_expiring",
         variables=(
             ("chain_reference", "reference"),
@@ -370,7 +395,6 @@ def run_approval_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_type="approval_chain",
         due_on="expires_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_data_quality_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -383,8 +407,11 @@ def run_data_quality_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " ORDER BY run_on DESC, id DESC LIMIT 1",
             (as_of.isoformat(),),
         )
-    items = reminder_items(
-        rows,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=rows,
         template_code="data_quality_violations",
         variables=(
             ("run_reference", "reference"),
@@ -400,7 +427,6 @@ def run_data_quality_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_type="data_quality_run",
         due_on="run_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_lifecycle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -411,8 +437,11 @@ def run_lifecycle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         for row in profile["components"]
         if row["life_status"] in ("past_expected_life", "due_within_window")
     ]
-    items = reminder_items(
-        rows,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=rows,
         template_code="lifecycle_replacement_due",
         variables=(
             "sku",
@@ -428,15 +457,17 @@ def run_lifecycle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="component_id",
         due_on="end_of_expected_life",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_competency_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     """Assessments expiring within 90 days whose expiry opens a gap."""
     forecast = expiry_forecast(db, as_of=as_of, within_days=90)
     rows = [row for row in forecast["expiring"] if row["creates_gap"]]
-    items = reminder_items(
-        rows,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=rows,
         template_code="competency_expiry",
         variables=(
             "member_name",
@@ -455,14 +486,16 @@ def run_competency_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="member_id",
         due_on="expires_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_yard_audit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     """Open yard-audit actions past their due date."""
     rows = [row for row in open_actions(db, as_of=as_of) if row["overdue"]]
-    items = reminder_items(
-        rows,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=rows,
         template_code="yard_audit_action_overdue",
         variables=(
             "audit_reference",
@@ -478,4 +511,3 @@ def run_yard_audit_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="id",
         due_on="action_due_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
