@@ -8,7 +8,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.money import format_money
-from standfast.notification_generators import reminder_items, run_internal_reminders
+from standfast.notification_generators import (
+    queue_internal,
+    reminder_items,
+    run_internal_reminders,
+)
 from standfast.store import Database, Row, fetch_all
 
 DISPUTE_AGEING_STAGES_DAYS = (14, 30)
@@ -64,8 +68,11 @@ def run_waiver_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " HAVING COALESCE(SUM(c.offset_cents), 0) >= w.aggregate_cap_cents"
             " ORDER BY w.id",
         )
-    items = reminder_items(
-        exhausted,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=exhausted,
         template_code="waiver_aggregate_exhausted",
         variables=(
             ("waiver_reference", "reference"),
@@ -75,6 +82,4 @@ def run_waiver_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         ),
         dedupe_key=lambda row: f"waiver:exhausted:{row['id']}:{month}",
         entity_type="hire_waiver",
-        due_on=lambda row: as_of.isoformat(),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
