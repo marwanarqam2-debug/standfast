@@ -12,14 +12,17 @@ from datetime import date
 
 from standfast.dismantle_reports import dismantle_recovery
 from standfast.experiment_reports import experiment_due
-from standfast.notification_generators import reminder_items, run_internal_reminders, week_key
+from standfast.notification_generators import queue_internal, week_key
 from standfast.store import Database, Row
 
 
 def run_experiment_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     """Queue due-for-conclusion experiment reminders."""
-    items = reminder_items(
-        experiment_due(db, as_of=as_of),
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=experiment_due(db, as_of=as_of),
         template_code="experiment_due_conclusion",
         variables=(
             ("experiment_reference", "reference"),
@@ -33,7 +36,6 @@ def run_experiment_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="id",
         due_on="ends_on",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_dismantle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
@@ -45,8 +47,11 @@ def run_dismantle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     ]
     for row in rows:
         row["days_overdue"] = (as_of - date.fromisoformat(str(row["planned_end"]))).days
-    items = reminder_items(
-        rows,
+    return queue_internal(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=rows,
         template_code="dismantle_plan_overdue",
         variables=(
             ("plan_reference", "reference"),
@@ -62,4 +67,3 @@ def run_dismantle_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         entity_id="plan_id",
         due_on="planned_end",
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
