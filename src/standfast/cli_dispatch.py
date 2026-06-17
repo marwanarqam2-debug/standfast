@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
-
 from standfast.cli_args import (
+    CommandSpec,
+    GroupSpec,
     Handler,
-    add_group,
-    add_reports,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
     reason_arg,
 )
 from standfast.dispatch import (
@@ -38,10 +36,10 @@ def _ids(text: str) -> list[int]:
     return [int(part) for part in text.split(",") if part.strip()]
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    date_arg = {"required": True, "help": "ISO YYYY-MM-DD"}
-    add_group(
-        sub,
+_DATE = {"required": True, "help": "ISO YYYY-MM-DD"}
+
+_GROUPS: tuple[GroupSpec, ...] = (
+    (
         "grid",
         "grid coordinates for routing",
         (
@@ -56,9 +54,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 ),
             ),
         ),
-    )
-    add_group(
-        sub,
+    ),
+    (
         "route",
         "dispatch route plans",
         (
@@ -66,7 +63,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "plan",
                 "sequence deliveries into a draft route",
                 (
-                    ("--date", date_arg),
+                    ("--date", _DATE),
                     int_arg("--yard-id", required=True),
                     (
                         "--deliveries",
@@ -81,7 +78,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "optimise",
                 "best vehicle assignment for a day (read-only)",
                 (
-                    ("--date", date_arg),
+                    ("--date", _DATE),
                     int_arg("--yard-id", required=True),
                     (
                         "--deliveries",
@@ -135,9 +132,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 (("--date", {"help": "ISO YYYY-MM-DD (default: today)"}),),
             ),
         ),
-    )
-    add_group(
-        sub,
+    ),
+    (
         "fuel",
         "fuel and mileage log",
         (
@@ -146,7 +142,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "record a fuel fill",
                 (
                     int_arg("--vehicle-id", required=True),
-                    ("--date", date_arg),
+                    ("--date", _DATE),
                     int_arg("--odometer-km", required=True),
                     ("--litres", {"required": True, "help": "decimal litres, e.g. 42.5"}),
                     ("--cost", {"required": True, "help": "decimal amount"}),
@@ -156,30 +152,26 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
             ),
             ("list", "list fuel fills", (int_arg("--vehicle-id"),)),
         ),
-    )
+    ),
+)
 
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(
-        report,
-        (
-            (
-                "driver-hours",
-                "driving minutes vs daily cap",
-                (("--date", {"help": "ISO YYYY-MM-DD (default: today)"}),),
-            ),
-            (
-                "fuel",
-                "fuel cost and consumption per vehicle",
-                (int_arg("--vehicle-id"),),
-            ),
-            (
-                "fuel-monthly",
-                "fuel cost by month for a year",
-                (int_arg("--year", required=True),),
-            ),
-        ),
-    )
+_REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "driver-hours",
+        "driving minutes vs daily cap",
+        (("--date", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+    ),
+    (
+        "fuel",
+        "fuel cost and consumption per vehicle",
+        (int_arg("--vehicle-id"),),
+    ),
+    (
+        "fuel-monthly",
+        "fuel cost by month for a year",
+        (int_arg("--year", required=True),),
+    ),
+)
 
 
 def _litres_millilitres(text: str) -> int:
@@ -234,4 +226,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "fuel-monthly"): bind(fuel_monthly_report),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=_GROUPS, reports=_REPORTS, handlers=_HANDLERS
+)
