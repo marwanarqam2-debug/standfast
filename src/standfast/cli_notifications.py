@@ -6,22 +6,19 @@ records that a human or external tool delivered it.
 
 from __future__ import annotations
 
-import argparse
-import json
 from typing import Any
 
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
+    json_object,
     reason_arg,
     text_arg,
 )
-from standfast.errors import ValidationError
 from standfast.notification_access import run_portal_grant_reminders, run_telematics_reminders
 from standfast.notification_audit import run_audit_reminders
 from standfast.notification_commercial import (
@@ -293,30 +290,6 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(
-        sub, "notify", "notification templates and outbox (record only, never sends)", _COMMANDS
-    )
-
-
-def _queue(db: Any, args: Any, actor: Any) -> Any:
-    try:
-        variables = json.loads(args.variables)
-    except json.JSONDecodeError as exc:
-        raise ValidationError(
-            f"--variables is not valid JSON: {exc}", code="variables_json_invalid"
-        ) from exc
-    if not isinstance(variables, dict):
-        raise ValidationError("--variables must be a JSON object", code="variables_json_invalid")
-    return queue_manual_notification(
-        db,
-        actor=actor(args),
-        template_code=args.template,
-        customer_id=args.customer_id,
-        variables=variables,
-    )
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "install-defaults"): bind(install_default_templates),
     ("notify", "templates"): bind(list_templates),
@@ -329,7 +302,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "render"): bind(render_notification),
     ("notify", "mark-sent"): bind(mark_sent),
     ("notify", "cancel"): bind(cancel_notification),
-    ("notify", "queue"): _queue,
+    ("notify", "queue"): bind(
+        queue_manual_notification,
+        rename={"template_code": "template"},
+        transforms={"variables": json_object},
+    ),
     ("notify", "invoice-issued"): bind(queue_invoice_issued),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     **{("notify", name): bind(run, today_dates=("as_of",)) for name, _help_text, run in _REMINDERS},
@@ -339,4 +316,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(("notify", "notification templates and outbox (record only, never sends)", _COMMANDS),),
+    reports=None,
+    handlers=_HANDLERS,
+)

@@ -11,12 +11,14 @@ cents, so handler tables stop restating ``parse_money`` per lambda.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import date, datetime
 from inspect import signature
 from typing import Any
 
 from standfast.dates import parse_datetime
+from standfast.errors import ValidationError
 from standfast.money import parse_money
 from standfast.settings import (
     default_payment_terms_days,
@@ -68,6 +70,23 @@ def optional_datetime(value: str | None, field: str) -> datetime | None:
 def datetime_or_now(value: str | None, field: str) -> datetime:
     """Parse an optional ISO datetime argument, defaulting to now."""
     return optional_datetime(value, field) or datetime.now().replace(second=0, microsecond=0)
+
+
+def json_object(value: str) -> dict[str, Any]:
+    """Parse a JSON-object argument; anything else is refused.
+
+    A ``transforms`` value for ``bind``: the manual queue command
+    used to carry its own handler only to parse ``--variables``.
+    """
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(
+            f"--variables is not valid JSON: {exc}", code="variables_json_invalid"
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise ValidationError("--variables must be a JSON object", code="variables_json_invalid")
+    return parsed
 
 
 def optional_money(value: str | None, field: str) -> int | None:
