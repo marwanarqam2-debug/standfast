@@ -3,12 +3,8 @@ diary, weather delays and snags."""
 
 from __future__ import annotations
 
-from standfast.cli_args import (
-    Handler,
-    bind,
-    make_dispatch,
-)
-from standfast.cli_sites_register import register, register_reports
+from standfast.cli_args import Handler, bind, cli_module
+from standfast.cli_sites_register import GROUPS, REPORTS
 from standfast.errors import ValidationError
 from standfast.site_access import (
     access_overdue_report,
@@ -138,4 +134,6 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "snags"): bind(snag_report, today_dates=("as_of",)),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=GROUPS, reports=REPORTS, handlers=_HANDLERS
+)
