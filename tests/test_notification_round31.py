@@ -19,7 +19,7 @@ from standfast.store import Database
 def test_templates_installed(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     codes = {t["code"] for t in list_templates(db)}
-    assert len(codes) == 51
+    assert len(codes) == 53
     assert {"approval_expiring", "data_quality_violations"} <= codes
 
 

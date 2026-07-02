@@ -60,6 +60,7 @@ from standfast.notification_operations import (
     run_weather_reminders,
     run_yard_audit_reminders,
 )
+from standfast.notification_renewals import run_health_reminders, run_renewal_reminders
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -213,6 +214,16 @@ _REMINDERS: tuple[tuple[str, str, Any], ...] = (
         "policy-reminders",
         "queue 90/30/7-day policy expiry reminders (idempotent)",
         run_policy_reminders,
+    ),
+    (
+        "renewal-reminders",
+        "queue renewal cases due within thirty days (idempotent)",
+        run_renewal_reminders,
+    ),
+    (
+        "health-reminders",
+        "queue customer-health watchlist reminders (idempotent)",
+        run_health_reminders,
     ),
     (
         "tender-reminders",
