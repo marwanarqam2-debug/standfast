@@ -71,6 +71,7 @@ _NUMBER_PREFIX = {
     "extension_request": "EXTDOC",
     "pricing_experiment": "PRXDOC",
     "dismantle_plan": "DISDOC",
+    "renewal_case": "RENDOC",
 }
 
 DOCUMENT_KINDS = tuple(_NUMBER_PREFIX)

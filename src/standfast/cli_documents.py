@@ -53,6 +53,7 @@ from standfast.documents.operations import (
 )
 from standfast.documents.payslip import payslip_document
 from standfast.documents.programme import programme_document
+from standfast.documents.renewal import renewal_case_document
 from standfast.documents.scaffold_tag import scaffold_tag_document
 from standfast.documents.simulation import simulation_summary_document
 from standfast.documents.test_certificate import test_certificate_document
@@ -256,6 +257,13 @@ _BUILDERS = (
         dismantle_plan_document,
         "issued_on",
         "dismantle plan with strike sequence and recovery variance",
+    ),
+    (
+        "renewal-case",
+        "case_id",
+        renewal_case_document,
+        "issued_on",
+        "insurance renewal case with quotes and decision",
     ),
     (
         "handover-pack",
