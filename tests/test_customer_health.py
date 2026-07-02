@@ -101,3 +101,21 @@ def test_snapshot_replace_trend_and_watchlist(db: Database, actor: str) -> None:
     assert [row["customer_id"] for row in watch] == [customer_id]
     result = snapshot_all_health(db, actor=actor, as_of=TODAY)
     assert result == {"as_of": TODAY.isoformat(), "created": 0, "skipped_existing": 1}
+
+
+def test_health_cli_flow(cli) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    assert cli("init")[0] == 0
+    assert cli("customer", "add", "--name", "Acme")[0] == 0
+    code, out, _ = cli("customer-health", "score", "1", as_json=True)
+    assert code == 0, out
+    assert json.loads(out)["components_bp"]["payment"] is None
+    code, out, _ = cli("customer-health", "snapshot", "1", as_json=True)
+    assert code == 0, out
+    code, out, _ = cli("customer-health", "trend", "1", as_json=True)
+    assert code == 0, out
+    assert len(json.loads(out)) == 1
+    code, out, _ = cli("report", "health-watchlist", as_json=True)
+    assert code == 0, out
+    assert json.loads(out)[0]["customer_id"] == 1
