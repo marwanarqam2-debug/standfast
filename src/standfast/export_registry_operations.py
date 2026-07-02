@@ -379,4 +379,17 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "recovered_quantity damaged_quantity lost_quantity recorded_by "
         "recorded_on notes created_at"
     ),
+    "insurance_renewal_cases": (
+        "id reference policy_id status opened_on opened_by due_on "
+        "accepted_quote_id successor_policy_id decided_on decided_by "
+        "decision_reason notes created_at"
+    ),
+    "insurance_renewal_quotes": (
+        "id case_id insurer policy_number cover_limit_cents excess_cents "
+        "premium_cents valid_from valid_to received_on recorded_by notes created_at"
+    ),
+    "customer_health_snapshots": (
+        "id customer_id as_of score_bp band payment_bp disputes_bp "
+        "utilisation_bp tenure_bp created_by created_at"
+    ),
 }

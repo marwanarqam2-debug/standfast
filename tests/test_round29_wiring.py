@@ -14,7 +14,7 @@ from standfast.store import Database
 def test_round29_counts(db: Database, actor: str) -> None:
     assert MIGRATIONS[-1][0] == 70
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 168
+    assert len(envelope["counts"]) == 171
     assert "audit_log" not in envelope["counts"]
     report = doctor_report(db)
     assert len(report["checks"]) == 94
