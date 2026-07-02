@@ -14,7 +14,7 @@ from standfast.store import Database
 
 def _problems(db: Database) -> set[str]:
     report = doctor_report(db)
-    assert len(report["checks"]) == 94
+    assert len(report["checks"]) == 96
     return {c["name"] for c in report["checks"] if c["status"] == "problem"}
 
 

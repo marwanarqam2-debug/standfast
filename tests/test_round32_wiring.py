@@ -22,7 +22,7 @@ def test_round32_counts(db: Database, actor: str) -> None:
     assert len(envelope["counts"]) == 171
     assert "component_lifecycle_events" in envelope["counts"]
     assert "audit_log" not in envelope["counts"]
-    assert len(doctor_report(db)["checks"]) == 94
+    assert len(doctor_report(db)["checks"]) == 96
     install_default_templates(db, actor=actor)
     assert len(list_templates(db)) == 51
     assert len(KPI_KEYS) == 59

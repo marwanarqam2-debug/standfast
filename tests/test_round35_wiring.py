@@ -30,7 +30,7 @@ def test_round35_counts(db: Database, actor: str) -> None:
     assert "hire_extension_requests" in envelope["counts"]
     assert "audit_log" not in envelope["counts"]
     checks = doctor_report(db)["checks"]
-    assert len(checks) == 94
+    assert len(checks) == 96
     assert "extension_request_coherence" in {check["name"] for check in checks}
     install_default_templates(db, actor=actor)
     assert len(list_templates(db)) == 51
