@@ -335,6 +335,8 @@ unhealthy).
 - [Hire extension requests](docs/extensions.md)
 - [Pricing experiments](docs/experiments.md)
 - [Dismantle planning](docs/dismantle.md)
+- [Insurance renewal cases](docs/renewals.md)
+- [Customer health score](docs/customer-health.md)
 - [Architecture](docs/architecture.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

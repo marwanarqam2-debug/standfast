@@ -255,6 +255,13 @@ adding a row is a data change, not a new code path.
   core with erection, so strike sequences reverse erection
   weights exactly and recovery variance is measured against the
   snapshot (see experiments.md and dismantle.md).
+- Renewal cases make insurance renewal a recorded, segregated
+  decision: quotes must start after expiry and acceptance creates
+  the successor policy in the same transaction, so a refusal
+  leaves the case open. Customer health is an exact-fraction
+  score (payment, utilisation, disputes, tenure at stated
+  weights) renormalised over present components, with daily
+  snapshots (see renewals.md and customer-health.md).
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift
