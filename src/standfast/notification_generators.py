@@ -257,7 +257,7 @@ def queue_internal(
     actor/as_of pair. This is that shape stated once; ``due_on``
     defaults to the run date, the common case the generators
     used to spell as a lambda ignoring its row. Multi-set
-    generators still declare items and call the runner directly.
+    generators use :func:`queue_internal_sets`.
     """
     return run_internal_reminders(
         db,
@@ -273,6 +273,31 @@ def queue_internal(
             due_on=due_on if due_on is not None else lambda row: as_of.isoformat(),
         ),
     )
+
+
+def queue_internal_sets(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    sets: tuple[dict[str, Any], ...],
+) -> Row:
+    """Declare and queue several internal reminder sets in one call.
+
+    Multi-set generators (pending + expired, findings + dormant
+    actors) used to build an items list set by set and hand it to
+    the runner; each set here is the ``reminder_items`` declaration
+    as a dict, with ``due_on`` defaulting to the run date exactly
+    as in :func:`queue_internal`. One runner call, one transaction,
+    one result tally across every set.
+    """
+    items: list[Row] = []
+    for spec in sets:
+        spec = dict(spec)
+        if spec.get("due_on") is None:
+            spec["due_on"] = lambda row: as_of.isoformat()
+        items += reminder_items(**spec)
+    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
 
 
 def run_customer_reminders(

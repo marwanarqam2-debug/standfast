@@ -12,7 +12,7 @@ from datetime import date
 
 from standfast.extension_reports import extension_ageing
 from standfast.money import format_money
-from standfast.notification_generators import reminder_items, run_internal_reminders, week_key
+from standfast.notification_generators import queue_internal_sets, week_key
 from standfast.store import Database, Row
 
 _VARIABLES = (
@@ -31,21 +31,26 @@ def run_extension_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     rows = extension_ageing(db, as_of=as_of)
     pending = [row for row in rows if row["derived_status"] == "pending"]
     expired = [row for row in rows if row["derived_status"] == "expired"]
-    items = reminder_items(
-        pending,
-        template_code="extension_request_pending",
-        variables=_VARIABLES,
-        dedupe_key=lambda row: f"extension:pending:{row['id']}:{week_key(as_of)}",
-        entity_type="hire_extension_request",
-        entity_id="id",
-        due_on="requested_end",
-    ) + reminder_items(
-        expired,
-        template_code="extension_request_expired",
-        variables=_VARIABLES,
-        dedupe_key=lambda row: f"extension:expired:{row['id']}:{week_key(as_of)}",
-        entity_type="hire_extension_request",
-        entity_id="id",
-        due_on="expires_on",
+    return queue_internal_sets(
+        db,
+        actor=actor,
+        as_of=as_of,
+        sets=(
+            {
+                "rows": pending,
+                "template_code": "extension_request_pending",
+                "variables": _VARIABLES,
+                "dedupe_key": lambda row: f"extension:pending:{row['id']}:{week_key(as_of)}",
+                "entity_type": "hire_extension_request",
+                "due_on": "requested_end",
+            },
+            {
+                "rows": expired,
+                "template_code": "extension_request_expired",
+                "variables": _VARIABLES,
+                "dedupe_key": lambda row: f"extension:expired:{row['id']}:{week_key(as_of)}",
+                "entity_type": "hire_extension_request",
+                "due_on": "expires_on",
+            },
+        ),
     )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
