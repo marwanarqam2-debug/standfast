@@ -46,18 +46,20 @@ from standfast.notification_operations import (
     run_capacity_overcommit_reminders,
     run_capacity_reminders,
     run_checklist_reminders,
-    run_competency_reminders,
     run_corrective_action_reminders,
-    run_data_quality_reminders,
     run_disposal_reminders,
     run_investigation_reminders,
-    run_lifecycle_reminders,
     run_load_check_reminders,
     run_onboarding_reminders,
     run_portal_reminders,
     run_programme_reminders,
     run_tag_reminders,
     run_weather_reminders,
+)
+from standfast.notification_quality import (
+    run_competency_reminders,
+    run_data_quality_reminders,
+    run_lifecycle_reminders,
     run_yard_audit_reminders,
 )
 from standfast.notification_renewals import run_health_reminders, run_renewal_reminders

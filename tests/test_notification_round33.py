@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.competency import record_assessment, set_requirement
-from standfast.notification_operations import (
+from standfast.notification_quality import (
     run_competency_reminders,
     run_yard_audit_reminders,
 )

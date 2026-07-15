@@ -7,10 +7,8 @@ from datetime import date
 from standfast.approvals import create_chain
 from standfast.catalogue import create_customer
 from standfast.data_quality import create_rule, run_rules
-from standfast.notification_operations import (
-    run_approval_reminders,
-    run_data_quality_reminders,
-)
+from standfast.notification_operations import run_approval_reminders
+from standfast.notification_quality import run_data_quality_reminders
 from standfast.notification_templates import install_default_templates, list_templates
 from standfast.settings import set_setting
 from standfast.store import Database

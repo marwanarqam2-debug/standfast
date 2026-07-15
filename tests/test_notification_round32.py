@@ -9,7 +9,7 @@ from tests.conftest import CliRunner
 
 from standfast.catalogue import create_component
 from standfast.lifecycle import record_lifecycle_event, set_expected_life
-from standfast.notification_operations import run_lifecycle_reminders
+from standfast.notification_quality import run_lifecycle_reminders
 from standfast.notification_template_defaults import DEFAULT_TEMPLATES
 from standfast.notification_templates import install_default_templates
 from standfast.settings import set_setting
