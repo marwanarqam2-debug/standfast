@@ -350,6 +350,43 @@ def run_customer_reminders(
     return result
 
 
+def queue_customer(
+    db: Database,
+    *,
+    actor: str,
+    as_of: date,
+    rows: Any,
+    template_code: str,
+    variables: tuple[str | tuple[str, Any], ...],
+    dedupe_key: Callable[[Row], str],
+    entity_type: str | Callable[[Row], str],
+    entity_id: str | Callable[[Row], int | None] | None = "id",
+    due_on: str | Callable[[Row], str | None] | None = None,
+    customer_id: str = "customer_id",
+) -> Row:
+    """Declare and queue one customer reminder set in one call.
+
+    The customer-facing twin of :func:`queue_internal`: same
+    declaration shape, ``due_on`` defaulting to the run date,
+    opt-outs and missing recipients counted by the runner.
+    """
+    return run_customer_reminders(
+        db,
+        actor=actor,
+        as_of=as_of,
+        items=reminder_items(
+            rows,
+            template_code=template_code,
+            variables=variables,
+            dedupe_key=dedupe_key,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            due_on=due_on if due_on is not None else lambda row: as_of.isoformat(),
+            customer_id=customer_id,
+        ),
+    )
+
+
 # Expiry generators live in notification_expiry; re-exported here so
 # existing imports keep working.
 from standfast.notification_credit import run_credit_reminders  # noqa: E402

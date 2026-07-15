@@ -11,14 +11,17 @@ from datetime import date
 
 from standfast.hire_purchase_reports import arrears_report
 from standfast.money import format_money
-from standfast.notification_generators import reminder_items, run_customer_reminders
+from standfast.notification_generators import queue_customer
 from standfast.store import Database, Row
 
 
 def run_hp_reminders(db: Database, *, actor: str, as_of: date) -> Row:
     month = as_of.isoformat()[:7]
-    items = reminder_items(
-        arrears_report(db, as_of=as_of),
+    return queue_customer(
+        db,
+        actor=actor,
+        as_of=as_of,
+        rows=arrears_report(db, as_of=as_of),
         template_code="hp_arrears",
         variables=(
             ("agreement_reference", "reference"),
@@ -28,7 +31,4 @@ def run_hp_reminders(db: Database, *, actor: str, as_of: date) -> Row:
         dedupe_key=lambda row: f"hp:{row['agreement_id']}:arrears:{month}",
         entity_type="hp_agreement",
         entity_id="agreement_id",
-        due_on=lambda row: as_of.isoformat(),
-        customer_id="customer_id",
     )
-    return run_customer_reminders(db, actor=actor, as_of=as_of, items=items)
