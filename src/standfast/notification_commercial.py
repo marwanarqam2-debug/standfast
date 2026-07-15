@@ -8,11 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from standfast.money import format_money
-from standfast.notification_generators import (
-    queue_internal,
-    reminder_items,
-    run_internal_reminders,
-)
+from standfast.notification_generators import queue_internal, queue_internal_sets
 from standfast.store import Database, Row, fetch_all
 
 DISPUTE_AGEING_STAGES_DAYS = (14, 30)
@@ -30,27 +26,28 @@ def run_dispute_reminders(db: Database, *, actor: str, as_of: date) -> Row:
             " ORDER BY d.opened_on, d.id",
             (cutoff,),
         )
-    items: list[Row] = []
+    sets: list[dict[str, object]] = []
     for row in disputes:
         age = (as_of - date.fromisoformat(str(row["opened_on"]))).days
         for stage in DISPUTE_AGEING_STAGES_DAYS:
             if age < stage:
                 continue
-            items += reminder_items(
-                [{**row, "age_days": age, "stage": stage}],
-                template_code="dispute_ageing",
-                variables=(
-                    ("dispute_reference", "reference"),
-                    "customer_name",
-                    ("amount", lambda r: format_money(int(r["amount_cents"]))),
-                    "opened_on",
-                    "age_days",
-                ),
-                dedupe_key=lambda r: f"dispute:ageing:{r['id']}:{r['stage']}",
-                entity_type="dispute",
-                due_on=lambda r: as_of.isoformat(),
+            sets.append(
+                {
+                    "rows": [{**row, "age_days": age, "stage": stage}],
+                    "template_code": "dispute_ageing",
+                    "variables": (
+                        ("dispute_reference", "reference"),
+                        "customer_name",
+                        ("amount", lambda r: format_money(int(r["amount_cents"]))),
+                        "opened_on",
+                        "age_days",
+                    ),
+                    "dedupe_key": lambda r: f"dispute:ageing:{r['id']}:{r['stage']}",
+                    "entity_type": "dispute",
+                }
             )
-    return run_internal_reminders(db, actor=actor, as_of=as_of, items=items)
+    return queue_internal_sets(db, actor=actor, as_of=as_of, sets=tuple(sets))
 
 
 def run_waiver_reminders(db: Database, *, actor: str, as_of: date) -> Row:
