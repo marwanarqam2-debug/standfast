@@ -1347,7 +1347,7 @@ See [dismantle.md](dismantle.md).
 | `renewal quote ID --insurer NAME --policy-number TEXT --cover-limit MONEY --valid-from DATE --valid-to DATE [--excess MONEY] [--premium MONEY]` | Record a quote starting after expiry |
 | `renewal compare ID [--as-of DATE]` | Quotes against the expiring policy, exact deltas and gap days |
 | `renewal accept ID --quote-id ID [--decided-on DATE]` | Segregated accept creating the successor policy atomically |
-| `renewal decline ID --reason TEXT` / `lapse ID --reason TEXT` / `cancel ID --reason TEXT` | Recorded decisions; lapse only on/after due date |
+| `renewal decline ID --reason TEXT` / `lapse ID --reason TEXT` / `cancel ID --reason TEXT` | Recorded decisions; lapse only after due date |
 | `renewal expiring [--as-of DATE] [--within-days N]` | Policies expiring with no open case or successor |
 | `report renewal-ageing [--as-of DATE]` / `renewal-summary [--as-of DATE]` | Open cases worst first; counts and premium movement |
 | `notify renewal-reminders [--as-of DATE]` | Queue cases due within thirty days (idempotent) |

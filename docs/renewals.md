@@ -36,7 +36,7 @@ standfast document renewal-case 1
   same transaction, so a duplicate-policy refusal rolls the whole
   accept back and the case stays open. Exactly one quote can be
   accepted; decided cases refuse further decisions.
-- Lapse can only be recorded on or after the due date
+- Lapse can only be recorded after the due date
   (`renewal_lapse_early`); decline and cancel need a reason.
 - `renewal expiring` lists active policies expiring inside the
   window with neither an open case nor a later same-kind
