@@ -57,6 +57,36 @@ def _policy_row(conn: sqlite3.Connection, policy_id: int) -> Row:
     )
 
 
+def validate_policy_terms(
+    *,
+    insurer: str,
+    policy_number: str,
+    cover_limit_cents: int,
+    excess_cents: int,
+    premium_cents: int,
+    valid_from: date,
+    valid_to: date,
+) -> tuple[str, str]:
+    """One validation rule for policy and renewal-quote terms.
+
+    Returns the cleaned insurer and policy number; money is exact
+    cents, excess stays below the cover limit, dates form a range.
+    """
+    clean_insurer = require_text(insurer, field="insurer")
+    clean_number = require_text(policy_number, field="policy number", max_length=100)
+    require_non_negative_cents(cover_limit_cents, field="cover limit")
+    require_non_negative_cents(excess_cents, field="excess")
+    require_non_negative_cents(premium_cents, field="premium")
+    if cover_limit_cents == 0:
+        raise ValidationError("cover limit must be positive", code="policy_cover_invalid")
+    if excess_cents >= cover_limit_cents:
+        raise ValidationError(
+            "excess must stay below the cover limit", code="policy_excess_invalid"
+        )
+    require_date_range(valid_from, valid_to, start_field="valid from", end_field="valid to")
+    return clean_insurer, clean_number
+
+
 def create_policy(
     db: Database,
     *,
@@ -73,18 +103,15 @@ def create_policy(
 ) -> Row:
     actor = require_actor(actor)
     clean_kind = require_choice(kind, POLICY_KINDS, field="policy kind")
-    clean_insurer = require_text(insurer, field="insurer")
-    clean_number = require_text(policy_number, field="policy number", max_length=100)
-    require_non_negative_cents(cover_limit_cents, field="cover limit")
-    require_non_negative_cents(excess_cents, field="excess")
-    require_non_negative_cents(premium_cents, field="premium")
-    if cover_limit_cents == 0:
-        raise ValidationError("cover limit must be positive", code="policy_cover_invalid")
-    if excess_cents >= cover_limit_cents:
-        raise ValidationError(
-            "excess must stay below the cover limit", code="policy_excess_invalid"
-        )
-    require_date_range(valid_from, valid_to, start_field="valid from", end_field="valid to")
+    clean_insurer, clean_number = validate_policy_terms(
+        insurer=insurer,
+        policy_number=policy_number,
+        cover_limit_cents=cover_limit_cents,
+        excess_cents=excess_cents,
+        premium_cents=premium_cents,
+        valid_from=valid_from,
+        valid_to=valid_to,
+    )
     with db.transaction() as conn:
         duplicate = fetch_one(
             conn,

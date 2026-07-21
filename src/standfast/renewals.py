@@ -17,15 +17,13 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.insurance import create_policy, policy_state
-from standfast.money import require_non_negative_cents
+from standfast.insurance import create_policy, policy_state, validate_policy_terms
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
     choice_or_none,
     optional_text,
     require_actor,
-    require_date_range,
     require_segregated,
     require_status,
     require_text,
@@ -174,18 +172,15 @@ def add_renewal_quote(
 ) -> Row:
     """Record one quote exactly as offered against an open case."""
     actor = require_actor(actor)
-    clean_insurer = require_text(insurer, field="insurer")
-    clean_number = require_text(policy_number, field="policy number", max_length=100)
-    require_non_negative_cents(cover_limit_cents, field="cover limit")
-    require_non_negative_cents(excess_cents, field="excess")
-    require_non_negative_cents(premium_cents, field="premium")
-    if cover_limit_cents == 0:
-        raise ValidationError("cover limit must be positive", code="policy_cover_invalid")
-    if excess_cents >= cover_limit_cents:
-        raise ValidationError(
-            "excess must stay below the cover limit", code="policy_excess_invalid"
-        )
-    require_date_range(valid_from, valid_to, start_field="valid from", end_field="valid to")
+    clean_insurer, clean_number = validate_policy_terms(
+        insurer=insurer,
+        policy_number=policy_number,
+        cover_limit_cents=cover_limit_cents,
+        excess_cents=excess_cents,
+        premium_cents=premium_cents,
+        valid_from=valid_from,
+        valid_to=valid_to,
+    )
     received = received_on or date.today()
     with db.transaction() as conn:
         case = _case_row(conn, case_id)
