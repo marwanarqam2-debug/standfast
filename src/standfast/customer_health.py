@@ -17,6 +17,7 @@ import sqlite3
 from datetime import date, timedelta
 from fractions import Fraction
 
+from standfast.customers import customer_row
 from standfast.errors import ConflictError
 from standfast.store import Database, Row, fetch_all, require_row
 from standfast.validate import require_actor
@@ -107,13 +108,7 @@ def customer_health(db: Database, customer_id: int, *, as_of: date | None = None
     """Live health score with every component and weight stated."""
     effective = as_of or date.today()
     with db.read() as conn:
-        customer = require_row(
-            conn,
-            "SELECT * FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer = customer_row(conn, customer_id)
         components: dict[str, Fraction | None] = {
             "payment": _payment_component(conn, customer_id, effective),
             "utilisation": _utilisation_component(conn, customer_id, effective),
@@ -259,13 +254,7 @@ def snapshot_all_health(
 def health_trend(db: Database, customer_id: int) -> list[Row]:
     """Stored snapshots oldest first with exact score deltas."""
     with db.read() as conn:
-        require_row(
-            conn,
-            "SELECT id FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer_row(conn, customer_id)
         rows = fetch_all(
             conn,
             "SELECT * FROM customer_health_snapshots WHERE customer_id = ? ORDER BY as_of, id",

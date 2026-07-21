@@ -27,6 +27,7 @@ import hashlib
 import sqlite3
 from datetime import date
 
+from standfast.customers import customer_row
 from standfast.errors import ConflictError, StateError, ValidationError
 from standfast.money import basis_points
 from standfast.pricing import _price_list_row
@@ -243,13 +244,7 @@ def preview_assignment(db: Database, experiment_id: int, customer_id: int) -> Ro
     """What arm a customer would land in; writes nothing."""
     with db.read() as conn:
         experiment = experiment_row(conn, experiment_id)
-        customer = require_row(
-            conn,
-            "SELECT id, name, status, price_list_id FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer = customer_row(conn, customer_id)
         existing = fetch_one(
             conn,
             "SELECT * FROM pricing_experiment_assignments"
@@ -324,13 +319,7 @@ def assign_customer(
                 " assignments are closed",
                 code="experiment_assignments_closed",
             )
-        customer = require_row(
-            conn,
-            "SELECT id, name, status FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer = customer_row(conn, customer_id)
         if customer["status"] == "closed":
             raise ConflictError(
                 f"customer {customer['name']} is closed and cannot be assigned",

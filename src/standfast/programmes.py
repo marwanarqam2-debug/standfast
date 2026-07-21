@@ -14,6 +14,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from standfast.customers import customer_row
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
@@ -80,13 +81,7 @@ def create_programme(
             code="programme_dates_invalid",
         )
     with db.transaction() as conn:
-        customer = require_row(
-            conn,
-            "SELECT * FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer = customer_row(conn, customer_id)
         if customer["status"] == "closed":
             raise StateError(
                 f"customer {customer['name']} is closed; programmes need a live customer",

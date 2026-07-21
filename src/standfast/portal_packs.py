@@ -18,6 +18,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from standfast.customers import customer_row
 from standfast.dates import add_months
 from standfast.documents.portal import portal_pack_document
 from standfast.errors import ConflictError, ValidationError
@@ -80,13 +81,7 @@ def create_pack(
     clean_sections = parse_sections(sections)
     clean_cadence = require_choice(cadence, CADENCES, field="pack cadence")
     with db.transaction() as conn:
-        require_row(
-            conn,
-            "SELECT id FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer_row(conn, customer_id)
         duplicate = fetch_all(
             conn,
             "SELECT id FROM portal_packs WHERE customer_id = ? AND name = ?",

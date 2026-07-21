@@ -15,6 +15,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from standfast.customers import customer_row
 from standfast.dates import window_state
 from standfast.errors import ConflictError, ValidationError
 from standfast.portal_sections import PACK_SECTIONS, parse_sections
@@ -84,13 +85,7 @@ def create_grant(
     clean_sections = parse_sections(sections)
     require_date_range(valid_from, valid_to, start_field="valid from", end_field="valid to")
     with db.transaction() as conn:
-        require_row(
-            conn,
-            "SELECT id, status FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer_row(conn, customer_id)
         overlap = fetch_all(
             conn,
             "SELECT id, reference FROM portal_access_grants"
