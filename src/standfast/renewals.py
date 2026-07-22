@@ -17,7 +17,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, StateError, ValidationError
-from standfast.insurance import create_policy, policy_state, validate_policy_terms
+from standfast.insurance import create_policy, policy_row, policy_state, validate_policy_terms
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
 from standfast.validate import (
@@ -70,13 +70,7 @@ def open_renewal_case(
     actor = require_actor(actor)
     opened = opened_on or date.today()
     with db.transaction() as conn:
-        policy = require_row(
-            conn,
-            "SELECT * FROM insurance_policies WHERE id = ?",
-            (policy_id,),
-            f"insurance policy {policy_id} does not exist",
-            code="policy_not_found",
-        )
+        policy = policy_row(conn, policy_id)
         if policy["status"] == "cancelled":
             raise StateError(
                 f"policy {policy['reference']} is cancelled and cannot be renewed",
@@ -173,13 +167,13 @@ def add_renewal_quote(
     """Record one quote exactly as offered against an open case."""
     actor = require_actor(actor)
     clean_insurer, clean_number = validate_policy_terms(
-        insurer=insurer,
-        policy_number=policy_number,
-        cover_limit_cents=cover_limit_cents,
-        excess_cents=excess_cents,
-        premium_cents=premium_cents,
-        valid_from=valid_from,
-        valid_to=valid_to,
+        insurer,
+        policy_number,
+        cover_limit_cents,
+        excess_cents,
+        premium_cents,
+        valid_from,
+        valid_to,
     )
     received = received_on or date.today()
     with db.transaction() as conn:

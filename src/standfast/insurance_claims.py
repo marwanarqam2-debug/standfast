@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import NotFoundError, StateError, ValidationError
-from standfast.insurance import _policy_row
+from standfast.insurance import policy_row
 from standfast.money import require_non_negative_cents
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_one, filtered_rows
@@ -77,7 +77,7 @@ def notify_claim(
             "a claim cannot be notified before it occurred", code="claim_dates_invalid"
         )
     with db.transaction() as conn:
-        policy = _policy_row(conn, policy_id)
+        policy = policy_row(conn, policy_id)
         if policy["status"] == "cancelled":
             raise StateError(
                 f"policy {policy['reference']} is cancelled; no new claims",
