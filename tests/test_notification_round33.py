@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.competency import record_assessment, set_requirement
-from standfast.notification_operations import (
+from standfast.notification_quality import (
     run_competency_reminders,
     run_yard_audit_reminders,
 )
@@ -21,7 +21,7 @@ from standfast.yards import create_yard
 def test_templates_installed(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     codes = {row["code"] for row in list_templates(db)}
-    assert len(codes) == 51
+    assert len(codes) == 53
     assert {"competency_expiry", "yard_audit_action_overdue"} <= codes
 
 

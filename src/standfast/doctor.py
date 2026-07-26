@@ -1,8 +1,7 @@
 """Doctor: deep consistency checks beyond the health report.
 
-``health`` answers "is this database openable and at the right
-schema". ``doctor`` answers "does the data still agree with
-itself": stock pools that cannot exceed what the yard owns,
+``health`` answers "is this database openable"; ``doctor`` answers
+"does the data still agree with itself": stock pools within owned,
 availability that cannot go negative, invoice and quote totals
 that reconcile, references that were never left pending, audit
 rows that name an actor, and saved designs whose stored result
@@ -11,8 +10,7 @@ and a plain-language detail; problems make the exit code 1 (a
 negative answer), an unusable database makes it 2.
 
 Most checks are one counting query, so they are data: a spec table
-of (name, SQL, ok detail, problem detail with ``{n}``); adding a
-check is one row. Non-query checks stay as functions.
+of (name, SQL, ok detail, problem detail with ``{n}``).
 """
 
 from __future__ import annotations
@@ -24,6 +22,7 @@ from standfast.design_kinds import compute_design
 from standfast.doctor_experiments import EXPERIMENT_SPECS
 from standfast.doctor_finance import FINANCE_SPECS
 from standfast.doctor_operations import OPERATIONS_SPECS
+from standfast.doctor_renewals import RENEWAL_SPECS
 from standfast.errors import StandfastError
 from standfast.health import health_check
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -479,6 +478,7 @@ def doctor_report(db: Database) -> Row:
                 *_run_specs(conn, FINANCE_SPECS),
                 *_run_specs(conn, OPERATIONS_SPECS),
                 *_run_specs(conn, EXPERIMENT_SPECS),
+                *_run_specs(conn, RENEWAL_SPECS),
             ]
     except sqlite3.Error as exc:
         return {

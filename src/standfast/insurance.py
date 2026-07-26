@@ -47,7 +47,7 @@ def _decorate(row: Row, as_of: date) -> Row:
     return row
 
 
-def _policy_row(conn: sqlite3.Connection, policy_id: int) -> Row:
+def policy_row(conn: sqlite3.Connection, policy_id: int) -> Row:
     return require_row(
         conn,
         "SELECT * FROM insurance_policies WHERE id = ?",
@@ -55,6 +55,35 @@ def _policy_row(conn: sqlite3.Connection, policy_id: int) -> Row:
         f"insurance policy {policy_id} does not exist",
         code="policy_not_found",
     )
+
+
+def validate_policy_terms(
+    insurer: str,
+    policy_number: str,
+    cover_limit_cents: int,
+    excess_cents: int,
+    premium_cents: int,
+    valid_from: date,
+    valid_to: date,
+) -> tuple[str, str]:
+    """One validation rule for policy and renewal-quote terms.
+
+    Returns the cleaned insurer and policy number; money is exact
+    cents, excess stays below the cover limit, dates form a range.
+    """
+    clean_insurer = require_text(insurer, field="insurer")
+    clean_number = require_text(policy_number, field="policy number", max_length=100)
+    require_non_negative_cents(cover_limit_cents, field="cover limit")
+    require_non_negative_cents(excess_cents, field="excess")
+    require_non_negative_cents(premium_cents, field="premium")
+    if cover_limit_cents == 0:
+        raise ValidationError("cover limit must be positive", code="policy_cover_invalid")
+    if excess_cents >= cover_limit_cents:
+        raise ValidationError(
+            "excess must stay below the cover limit", code="policy_excess_invalid"
+        )
+    require_date_range(valid_from, valid_to, start_field="valid from", end_field="valid to")
+    return clean_insurer, clean_number
 
 
 def create_policy(
@@ -73,18 +102,15 @@ def create_policy(
 ) -> Row:
     actor = require_actor(actor)
     clean_kind = require_choice(kind, POLICY_KINDS, field="policy kind")
-    clean_insurer = require_text(insurer, field="insurer")
-    clean_number = require_text(policy_number, field="policy number", max_length=100)
-    require_non_negative_cents(cover_limit_cents, field="cover limit")
-    require_non_negative_cents(excess_cents, field="excess")
-    require_non_negative_cents(premium_cents, field="premium")
-    if cover_limit_cents == 0:
-        raise ValidationError("cover limit must be positive", code="policy_cover_invalid")
-    if excess_cents >= cover_limit_cents:
-        raise ValidationError(
-            "excess must stay below the cover limit", code="policy_excess_invalid"
-        )
-    require_date_range(valid_from, valid_to, start_field="valid from", end_field="valid to")
+    clean_insurer, clean_number = validate_policy_terms(
+        insurer,
+        policy_number,
+        cover_limit_cents,
+        excess_cents,
+        premium_cents,
+        valid_from,
+        valid_to,
+    )
     with db.transaction() as conn:
         duplicate = fetch_one(
             conn,
@@ -127,12 +153,12 @@ def create_policy(
             policy_id,
             {"reference": reference, "kind": clean_kind, "insurer": clean_insurer},
         )
-        return _decorate(_policy_row(conn, policy_id), date.today())
+        return _decorate(policy_row(conn, policy_id), date.today())
 
 
 def get_policy(db: Database, policy_id: int, *, as_of: date | None = None) -> Row:
     with db.read() as conn:
-        row = _decorate(_policy_row(conn, policy_id), as_of or date.today())
+        row = _decorate(policy_row(conn, policy_id), as_of or date.today())
         claims = fetch_all(
             conn,
             "SELECT * FROM insurance_claims WHERE policy_id = ? ORDER BY id",
@@ -169,7 +195,7 @@ def cancel_policy(db: Database, *, actor: str, policy_id: int, reason: str) -> R
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
     with db.transaction() as conn:
-        row = _policy_row(conn, policy_id)
+        row = policy_row(conn, policy_id)
         if row["status"] == "cancelled":
             raise StateError(
                 f"policy {row['reference']} is already cancelled",
@@ -200,7 +226,7 @@ def cancel_policy(db: Database, *, actor: str, policy_id: int, reason: str) -> R
             policy_id,
             {"reference": row["reference"], "reason": clean_reason},
         )
-        return _decorate(_policy_row(conn, policy_id), date.today())
+        return _decorate(policy_row(conn, policy_id), date.today())
 
 
 def renew_policy(
@@ -216,7 +242,7 @@ def renew_policy(
 ) -> Row:
     """Renew as a new policy row; the old period stays of record."""
     with db.read() as conn:
-        old = _policy_row(conn, policy_id)
+        old = policy_row(conn, policy_id)
     return create_policy(
         db,
         actor=actor,

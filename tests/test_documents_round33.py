@@ -18,7 +18,7 @@ from standfast.yards import create_yard
 
 
 def test_document_kinds(db: Database) -> None:
-    assert len(DOCUMENT_KINDS) == 38
+    assert len(DOCUMENT_KINDS) == 39
     assert {"competency_statement", "yard_audit"} <= set(DOCUMENT_KINDS)
 
 

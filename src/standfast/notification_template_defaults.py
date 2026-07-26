@@ -409,4 +409,22 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "Finish the strike and record recovery, or replan deliberately."
         "\n\n{company_name}",
     ),
+    _email(
+        "renewal_case_due",
+        "Renewal due: {renewal_reference} {policy_reference}",
+        "Renewal case {renewal_reference} for {policy_kind} policy "
+        "{policy_reference} with {policy_insurer} is due {due_on} "
+        "({days_to_due} day(s) to due, {quote_count} quote(s) recorded). "
+        "Accept a quote segregated from whoever opened the case, or "
+        "record the decline; cover must not lapse by oversight."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "customer_health_watch",
+        "Customer health watch: {customer_name}",
+        "{customer_name} scores {score_bp}bp ({band}) on the customer "
+        "health score. Review payment, disputes, utilisation and "
+        "tenure before extending further credit."
+        "\n\n{company_name}",
+    ),
 )

@@ -47,7 +47,7 @@ def test_round31_sections(db: Database, actor: str) -> None:
     assert metrics["data_quality"]["enabled_rules"] == 1
     assert metrics["data_quality"]["latest_run_violations"] == 1
     assert metrics["roster"]["draft_periods"] == 1
-    assert len(KPI_KEYS) == 59
+    assert len(KPI_KEYS) == 61
     assert {
         "pending_approvals_past_expiry",
         "latest_data_quality_violations",

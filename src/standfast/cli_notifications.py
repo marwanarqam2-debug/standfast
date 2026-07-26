@@ -6,22 +6,19 @@ records that a human or external tool delivered it.
 
 from __future__ import annotations
 
-import argparse
-import json
 from typing import Any
 
 from standfast.cli_args import (
     CommandSpec,
     Handler,
-    add_group,
     bind,
+    cli_module,
     id_arg,
     int_arg,
-    make_dispatch,
+    json_object,
     reason_arg,
     text_arg,
 )
-from standfast.errors import ValidationError
 from standfast.notification_access import run_portal_grant_reminders, run_telematics_reminders
 from standfast.notification_audit import run_audit_reminders
 from standfast.notification_commercial import (
@@ -49,20 +46,23 @@ from standfast.notification_operations import (
     run_capacity_overcommit_reminders,
     run_capacity_reminders,
     run_checklist_reminders,
-    run_competency_reminders,
     run_corrective_action_reminders,
-    run_data_quality_reminders,
     run_disposal_reminders,
     run_investigation_reminders,
-    run_lifecycle_reminders,
     run_load_check_reminders,
     run_onboarding_reminders,
     run_portal_reminders,
     run_programme_reminders,
     run_tag_reminders,
     run_weather_reminders,
+)
+from standfast.notification_quality import (
+    run_competency_reminders,
+    run_data_quality_reminders,
+    run_lifecycle_reminders,
     run_yard_audit_reminders,
 )
+from standfast.notification_renewals import run_health_reminders, run_renewal_reminders
 from standfast.notification_templates import (
     create_template,
     install_default_templates,
@@ -218,6 +218,16 @@ _REMINDERS: tuple[tuple[str, str, Any], ...] = (
         run_policy_reminders,
     ),
     (
+        "renewal-reminders",
+        "queue renewal cases due within thirty days (idempotent)",
+        run_renewal_reminders,
+    ),
+    (
+        "health-reminders",
+        "queue customer-health watchlist reminders (idempotent)",
+        run_health_reminders,
+    ),
+    (
         "tender-reminders",
         "queue 14/7/1-day tender deadline reminders (idempotent)",
         run_tender_reminders,
@@ -293,30 +303,6 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(
-        sub, "notify", "notification templates and outbox (record only, never sends)", _COMMANDS
-    )
-
-
-def _queue(db: Any, args: Any, actor: Any) -> Any:
-    try:
-        variables = json.loads(args.variables)
-    except json.JSONDecodeError as exc:
-        raise ValidationError(
-            f"--variables is not valid JSON: {exc}", code="variables_json_invalid"
-        ) from exc
-    if not isinstance(variables, dict):
-        raise ValidationError("--variables must be a JSON object", code="variables_json_invalid")
-    return queue_manual_notification(
-        db,
-        actor=actor(args),
-        template_code=args.template,
-        customer_id=args.customer_id,
-        variables=variables,
-    )
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "install-defaults"): bind(install_default_templates),
     ("notify", "templates"): bind(list_templates),
@@ -329,7 +315,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("notify", "render"): bind(render_notification),
     ("notify", "mark-sent"): bind(mark_sent),
     ("notify", "cancel"): bind(cancel_notification),
-    ("notify", "queue"): _queue,
+    ("notify", "queue"): bind(
+        queue_manual_notification,
+        rename={"template_code": "template"},
+        transforms={"variables": json_object},
+    ),
     ("notify", "invoice-issued"): bind(queue_invoice_issued),
     ("notify", "due-reminders"): bind(run_due_reminders, today_dates=("as_of",)),
     **{("notify", name): bind(run, today_dates=("as_of",)) for name, _help_text, run in _REMINDERS},
@@ -339,4 +329,8 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(("notify", "notification templates and outbox (record only, never sends)", _COMMANDS),),
+    reports=None,
+    handlers=_HANDLERS,
+)

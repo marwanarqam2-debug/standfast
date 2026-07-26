@@ -6,6 +6,34 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.37.0] - 2023-12-27
+
+### Added
+
+- Insurance renewal cases (migration 69): open a case against an
+  expiring policy, record quotes exactly as offered (starting
+  after expiry), compare exact deltas, and accept segregated
+  from the opener creating the successor policy atomically;
+  decline, lapse and cancel are recorded decisions, with an
+  expiring-without-case warning list, ageing/summary reports,
+  reminders, a renewal-case document, metrics/KPI and API.
+- Customer health score (migration 70): exact-fraction
+  components (payment, utilisation, disputes, tenure at stated
+  weights) renormalised over present components, bands,
+  watchlist, daily snapshots with trend, reminders, metrics/KPI
+  and API. No payment history is `None`, never invented.
+
+### Changed
+
+- Reminder generators share one declaration shape:
+  `queue_internal`, `queue_internal_sets` and `queue_customer`
+  replace hand-built item lists across operations, audit,
+  credit, commercial, extension, hire-purchase and dunning
+  generators; quality generators split to their own module.
+- One policy-terms validation rule and the shared `customer_row`
+  lookup replace duplicated copies; duplication back under the
+  0.20% ceiling.
+
 ## [0.36.1] - 2023-12-27
 
 ### Fixed

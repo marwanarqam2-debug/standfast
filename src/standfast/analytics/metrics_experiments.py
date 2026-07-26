@@ -1,4 +1,4 @@
-"""Metrics sections for pricing experiments and dismantle plans.
+"""Metrics sections for experiments, dismantle, renewals, health.
 
 Split from :mod:`standfast.analytics.metrics_yard` at the same
 seam so neither module grows past the size cap; sections are
@@ -43,6 +43,37 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS overdue_steps"
         " FROM dismantle_recovery_lines r",
         params=lambda as_of: (as_of.isoformat(), as_of.isoformat()),
+    ),
+    "renewals": SectionSpec(
+        "insurance_renewal_cases",
+        "SELECT (SELECT COUNT(*) FROM insurance_renewal_cases"
+        "   WHERE status = 'open' AND due_on < ?) AS overdue_open,"
+        " (SELECT COUNT(*) FROM insurance_renewal_cases"
+        "   WHERE status = 'open'"
+        "     AND due_on >= ? AND due_on <= date(?, '+30 days'))"
+        "   AS due_30_days,"
+        " (SELECT COUNT(*) FROM insurance_renewal_quotes) AS quotes,"
+        " (SELECT COUNT(*) FROM insurance_policies p"
+        "   WHERE p.status = 'active' AND p.valid_to >= ?"
+        "     AND p.valid_to <= date(?, '+60 days')"
+        "     AND NOT EXISTS (SELECT 1 FROM insurance_renewal_cases c"
+        "       WHERE c.policy_id = p.id AND c.status = 'open')"
+        "     AND NOT EXISTS (SELECT 1 FROM insurance_policies s"
+        "       WHERE s.kind = p.kind AND s.id != p.id"
+        "         AND s.valid_from > p.valid_to))"
+        "   AS expiring_without_case",
+        params=lambda as_of: (as_of.isoformat(),) * 5,
+    ),
+    "customer_health": SectionSpec(
+        None,
+        "SELECT (SELECT COUNT(*) FROM customer_health_snapshots)"
+        "   AS snapshots,"
+        " (SELECT COUNT(*) FROM customer_health_snapshots s"
+        "   WHERE s.as_of = (SELECT MAX(as_of) FROM customer_health_snapshots"
+        "     WHERE customer_id = s.customer_id)"
+        "     AND s.band IN ('watch', 'at_risk')) AS latest_watch_or_worse,"
+        " (SELECT COUNT(DISTINCT customer_id) FROM customer_health_snapshots)"
+        "   AS customers_snapshotted",
     ),
 }
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from standfast.customers import require_site_for_customer
+from standfast.customers import customer_row, require_site_for_customer
 from standfast.errors import StateError, ValidationError
 from standfast.hire_variations import extend_hire
 from standfast.jobs import JOB_KINDS, schedule_job
@@ -138,13 +138,7 @@ def create_request(
     requested = requested_on or date.today()
     due = requested + timedelta(days=effective_sla)
     with db.transaction() as conn:
-        customer = require_row(
-            conn,
-            "SELECT * FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer = customer_row(conn, customer_id)
         if hire_id is not None:
             hire = require_row(
                 conn,

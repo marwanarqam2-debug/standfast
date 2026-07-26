@@ -1,15 +1,8 @@
 """KPI snapshots: the headline numbers, frozen per day.
 
-The registry below is the contract: every KPI key, its unit, what
-it means, and how it is extracted from the live metrics snapshot.
-Ratio KPIs are basis points computed exactly (half-up) from the
-stored numerator and denominator, and are ``None`` when the
-denominator is zero -- a yard with no serviceable stock has no
-utilisation, not 0% utilisation.
-
-Capture is idempotent per day: capturing again returns the stored
-snapshot untouched unless ``replace`` is explicit, because a
-snapshot that silently changes is not a snapshot.
+The registry is the contract: key, unit, meaning, extraction from
+live metrics. Ratio KPIs are exact basis points, ``None`` on a zero
+denominator. Capture is idempotent per day unless ``replace``.
 """
 
 from __future__ import annotations
@@ -73,9 +66,7 @@ def _ratio_kpi(
     return Kpi(key, "bp", description, extract)
 
 
-# Plain KPIs are one metrics path each; ratio KPIs name their
-# numerator and denominator paths so the stored snapshot always
-# shows the exact numbers behind the basis points.
+# Plain KPIs are one metrics path; ratios name numerator/denominator.
 KPIS: tuple[Kpi, ...] = (
     _plain_kpi("hires_on_hire", "hires", "hires currently out", "hires.by_status.on_hire"),
     _plain_kpi("hires_overdue", "hires", "on-hire hires past expected end", "hires.overdue"),
@@ -376,6 +367,18 @@ KPIS: tuple[Kpi, ...] = (
         "plans",
         "active dismantle plans past their planned end",
         "dismantle.overdue_active",
+    ),
+    _plain_kpi(
+        "renewal_cases_overdue",
+        "cases",
+        "open insurance renewal cases past their due date",
+        "renewals.overdue_open",
+    ),
+    _plain_kpi(
+        "customers_health_watch",
+        "customers",
+        "customers whose latest health snapshot is watch or at risk",
+        "customer_health.latest_watch_or_worse",
     ),
 )
 

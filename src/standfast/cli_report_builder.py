@@ -2,21 +2,11 @@
 
 from __future__ import annotations
 
-import argparse
 import json
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from standfast.cli_args import (
-    CommandSpec,
-    Handler,
-    add_group,
-    bind,
-    id_arg,
-    make_dispatch,
-    text_arg,
-)
+from standfast.cli_args import CommandSpec, Handler, bind, cli_module, id_arg, text_arg
 from standfast.errors import DatabaseError, ValidationError
 from standfast.report_builder import (
     create_definition,
@@ -28,7 +18,6 @@ from standfast.report_builder import (
     update_definition,
 )
 from standfast.report_run import run_definition
-from standfast.store import Database, Row
 
 _SPEC_ARGS = (
     ("--spec-json", {"help": "report spec as inline JSON"}),
@@ -61,11 +50,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 )
 
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_group(sub, "report-builder", "saved report definitions", _COMMANDS)
-
-
-def _spec(args: argparse.Namespace) -> Any:
+def _spec(_db: Any, args: Any) -> Any:
+    """The report spec from exactly one source, as a db_transform."""
     if bool(args.spec_json) == bool(args.spec_file):
         raise ValidationError(
             "pass exactly one of --spec-json or --spec-file", code="report_spec_source"
@@ -90,30 +76,20 @@ def _spec(args: argparse.Namespace) -> Any:
         ) from exc
 
 
-def _create(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Row:
-    return create_definition(db, actor=actor(args), name=args.name, spec=_spec(args))
-
-
-def _update(
-    db: Database, args: argparse.Namespace, actor: Callable[[argparse.Namespace], str]
-) -> Row:
-    return update_definition(
-        db, actor=actor(args), definition_id=args.definition_id, spec=_spec(args)
-    )
-
-
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report-builder", "catalogue"): bind(report_catalogue, pass_db=False),
-    ("report-builder", "create"): _create,
+    ("report-builder", "create"): bind(create_definition, db_transforms={"spec": _spec}),
     ("report-builder", "list"): bind(list_definitions),
     ("report-builder", "show"): bind(get_definition),
-    ("report-builder", "update"): _update,
+    ("report-builder", "update"): bind(update_definition, db_transforms={"spec": _spec}),
     ("report-builder", "archive"): bind(set_definition_status, consts={"status": "archived"}),
     ("report-builder", "restore"): bind(set_definition_status, consts={"status": "active"}),
     ("report-builder", "history"): bind(definition_history),
     ("report-builder", "run"): bind(run_definition, rename={"output_path": "output"}),
 }
 
-dispatch = make_dispatch(_HANDLERS)
+register, register_reports, dispatch = cli_module(
+    groups=(("report-builder", "saved report definitions", _COMMANDS),),
+    reports=None,
+    handlers=_HANDLERS,
+)

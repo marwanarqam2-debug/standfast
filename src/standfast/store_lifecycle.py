@@ -56,6 +56,7 @@ _STATUS_COUNT_TABLES = frozenset(
         "incident_investigations",
         "insurance_claims",
         "insurance_policies",
+        "insurance_renewal_cases",
         "intake_orders",
         "investigation_recommendations",
         "jobs",

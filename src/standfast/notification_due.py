@@ -22,6 +22,7 @@ from standfast.money import format_money
 from standfast.notification_generators import (
     _queue_for_customer,
     _result,
+    reminder_items,
     run_customer_reminders,
 )
 from standfast.settings import company_profile
@@ -92,7 +93,7 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
             " WHERE i.status = 'issued' AND i.due_on < ? ORDER BY i.due_on, i.id",
             (as_of.isoformat(),),
         )
-    items: list[Row] = []
+    staged: list[Row] = []
     paused_disputed = 0
     for invoice in invoices:
         balance = int(invoice["balance_cents"])
@@ -102,24 +103,22 @@ def run_dunning(db: Database, *, actor: str, as_of: date) -> Row:
             paused_disputed += 1
             continue
         days_overdue = (as_of - date.fromisoformat(str(invoice["due_on"]))).days
-        for stage in DUNNING_STAGES_DAYS:
-            if days_overdue < stage:
-                continue
-            items.append(
-                {
-                    "customer_id": int(invoice["customer_id"]),
-                    "template_code": "invoice_overdue",
-                    "variables": {
-                        "invoice_reference": invoice["reference"],
-                        "due_on": invoice["due_on"],
-                        "balance": format_money(balance),
-                    },
-                    "dedupe_key": f"invoice:{invoice['id']}:overdue:{stage}",
-                    "entity_type": "invoice",
-                    "entity_id": int(invoice["id"]),
-                    "due_on": str(invoice["due_on"]),
-                }
-            )
+        staged += [
+            {**invoice, "stage": stage} for stage in DUNNING_STAGES_DAYS if days_overdue >= stage
+        ]
+    items = reminder_items(
+        staged,
+        template_code="invoice_overdue",
+        variables=(
+            ("invoice_reference", "reference"),
+            "due_on",
+            ("balance", lambda row: format_money(int(row["balance_cents"]))),
+        ),
+        dedupe_key=lambda row: f"invoice:{row['id']}:overdue:{row['stage']}",
+        entity_type="invoice",
+        due_on="due_on",
+        customer_id="customer_id",
+    )
     return run_customer_reminders(
         db,
         actor=actor,

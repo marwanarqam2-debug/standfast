@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from standfast.customers import customer_row
 from standfast.errors import ConflictError, ValidationError
 from standfast.experiments import EXPERIMENT_DECISIONS, arm_for, experiment_row
 from standfast.pricing import _price_list_row
@@ -127,13 +128,7 @@ def preview_experiment_rate(
     clean_sku = require_sku(sku)
     with db.read() as conn:
         experiment = experiment_row(conn, experiment_id)
-        customer = require_row(
-            conn,
-            "SELECT id, name FROM customers WHERE id = ?",
-            (customer_id,),
-            f"customer {customer_id} does not exist",
-            code="customer_not_found",
-        )
+        customer = customer_row(conn, customer_id)
         component = fetch_one(conn, "SELECT * FROM components WHERE sku = ?", (clean_sku,))
         if component is None:
             raise ValidationError(

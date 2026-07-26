@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-import argparse
-
-from standfast.cli_args import add_group, add_reports, int_arg
+from standfast.cli_args import CommandSpec, GroupSpec, int_arg
 from standfast.site_access import ACCESS_KINDS
 from standfast.site_snags import SNAG_SEVERITIES, SNAG_STATUSES, WEATHER_CONDITIONS
 from standfast.site_talks import DIARY_CATEGORIES
 
+_I = {"type": int}
+_IR = {"type": int, "required": True}
+_R = {"required": True}
+_D = {"required": True, "help": "ISO YYYY-MM-DD"}
+_AS_OF = {"help": "ISO YYYY-MM-DD (default: today)"}
+_ON = ("--on", _D)
+_REASON = ("--reason", _R)
+_SNAG_TRANSITION = (("snag_id", _I), _ON)
 
-def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    i = {"type": int}
-    ir = {"type": int, "required": True}
-    r = {"required": True}
-    d = {"required": True, "help": "ISO YYYY-MM-DD"}
-    as_of = {"help": "ISO YYYY-MM-DD (default: today)"}
-    on = ("--on", d)
-    reason = ("--reason", r)
-    add_group(
-        sub,
+GROUPS: tuple[GroupSpec, ...] = (
+    (
         "induction",
         "site inductions for crew members",
         (
@@ -27,39 +25,38 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "record",
                 "record a site induction",
                 (
-                    ("--site-id", ir),
-                    ("--member-id", ir),
-                    ("--inducted", d),
-                    ("--expires", d),
+                    ("--site-id", _IR),
+                    ("--member-id", _IR),
+                    ("--inducted", _D),
+                    ("--expires", _D),
                     ("--by", {"required": True, "help": "who gave the induction"}),
                     ("--reference", {}),
                 ),
             ),
-            ("show", "show an induction", (("induction_id", i), ("--as-of", as_of))),
+            ("show", "show an induction", (("induction_id", _I), ("--as-of", _AS_OF))),
             (
                 "list",
                 "list inductions",
-                (("--site-id", i), ("--member-id", i), ("--as-of", as_of)),
+                (("--site-id", _I), ("--member-id", _I), ("--as-of", _AS_OF)),
             ),
-            ("revoke", "revoke an induction", (("induction_id", i), on, reason)),
+            ("revoke", "revoke an induction", (("induction_id", _I), _ON, _REASON)),
             (
                 "renew",
                 "renew an induction without a gap",
                 (
-                    ("induction_id", i),
-                    ("--expires", d),
+                    ("induction_id", _I),
+                    ("--expires", _D),
                     ("--by", {"required": True, "help": "who gave the induction"}),
                 ),
             ),
             (
                 "check-crew",
                 "is a crew inducted for a site?",
-                (("--site-id", ir), ("--crew-id", ir), ("--date", as_of)),
+                (("--site-id", _IR), ("--crew-id", _IR), ("--date", _AS_OF)),
             ),
         ),
-    )
-    add_group(
-        sub,
+    ),
+    (
         "access",
         "site keys, fobs and passes",
         (
@@ -67,35 +64,34 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "register",
                 "register an access item",
                 (
-                    ("--site-id", ir),
+                    ("--site-id", _IR),
                     ("--kind", {"choices": list(ACCESS_KINDS), "required": True}),
-                    ("--label", r),
+                    ("--label", _R),
                     ("--reference", {}),
                     ("--notes", {}),
                 ),
             ),
-            ("show", "show an access item", (("item_id", i),)),
+            ("show", "show an access item", (("item_id", _I),)),
             (
                 "list",
                 "list access items",
-                (("--site-id", i), ("--as-of", as_of)),
+                (("--site-id", _I), ("--as-of", _AS_OF)),
             ),
             (
                 "issue",
                 "issue an item to a crew member",
                 (
-                    ("item_id", i),
-                    ("--member-id", ir),
-                    on,
+                    ("item_id", _I),
+                    ("--member-id", _IR),
+                    _ON,
                     ("--due-back", {"help": "ISO YYYY-MM-DD"}),
                 ),
             ),
-            ("return", "record an item returned", (("item_id", i), on)),
-            ("lost", "record an item lost", (("item_id", i), on, reason)),
+            ("return", "record an item returned", (("item_id", _I), _ON)),
+            ("lost", "record an item lost", (("item_id", _I), _ON, _REASON)),
         ),
-    )
-    add_group(
-        sub,
+    ),
+    (
         "toolbox",
         "toolbox talks",
         (
@@ -103,28 +99,27 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "record",
                 "record a toolbox talk",
                 (
-                    ("--date", d),
-                    ("--topic", r),
-                    ("--presenter", r),
+                    ("--date", _D),
+                    ("--topic", _R),
+                    ("--presenter", _R),
                     (
                         "--attendees",
                         {"required": True, "help": "comma-separated member ids"},
                     ),
-                    ("--site-id", i),
-                    ("--job-id", i),
+                    ("--site-id", _I),
+                    ("--job-id", _I),
                     ("--notes", {}),
                 ),
             ),
-            ("show", "show a toolbox talk", (("talk_id", i),)),
+            ("show", "show a toolbox talk", (("talk_id", _I),)),
             (
                 "list",
                 "list toolbox talks",
-                (("--site-id", i), ("--member-id", i)),
+                (("--site-id", _I), ("--member-id", _I)),
             ),
         ),
-    )
-    add_group(
-        sub,
+    ),
+    (
         "diary",
         "site diary entries",
         (
@@ -132,30 +127,29 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "add",
                 "add a diary entry",
                 (
-                    ("--site-id", ir),
-                    ("--date", d),
-                    ("--entry", r),
+                    ("--site-id", _IR),
+                    ("--date", _D),
+                    ("--entry", _R),
                     (
                         "--category",
                         {"choices": list(DIARY_CATEGORIES), "default": "general"},
                     ),
-                    ("--hire-id", i),
-                    ("--job-id", i),
+                    ("--hire-id", _I),
+                    ("--job-id", _I),
                 ),
             ),
             (
                 "list",
                 "list diary entries",
                 (
-                    ("--site-id", i),
-                    ("--hire-id", i),
+                    ("--site-id", _I),
+                    ("--hire-id", _I),
                     ("--category", {"choices": list(DIARY_CATEGORIES)}),
                 ),
             ),
         ),
-    )
-    add_group(
-        sub,
+    ),
+    (
         "weather",
         "weather delays",
         (
@@ -163,23 +157,21 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "record",
                 "record time lost to weather",
                 (
-                    ("--job-id", ir),
-                    ("--date", d),
+                    ("--job-id", _IR),
+                    ("--date", _D),
                     (
                         "--condition",
                         {"choices": list(WEATHER_CONDITIONS), "required": True},
                     ),
-                    ("--lost-minutes", ir),
+                    ("--lost-minutes", _IR),
                     ("--notes", {}),
                 ),
             ),
-            ("list", "list weather delays", (("--job-id", i),)),
-            ("apply", "move the job by the lost time", (("delay_id", i),)),
+            ("list", "list weather delays", (("--job-id", _I),)),
+            ("apply", "move the job by the lost time", (("delay_id", _I),)),
         ),
-    )
-    snag_transition = (("snag_id", i), on)
-    add_group(
-        sub,
+    ),
+    (
         "snag",
         "snagging / punch list",
         (
@@ -187,9 +179,9 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                 "raise",
                 "raise a snag on a hire",
                 (
-                    ("--hire-id", ir),
-                    ("--title", r),
-                    on,
+                    ("--hire-id", _IR),
+                    ("--title", _R),
+                    _ON,
                     (
                         "--severity",
                         {"choices": list(SNAG_SEVERITIES), "default": "minor"},
@@ -199,90 +191,86 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
                     ("--assigned-to", {}),
                 ),
             ),
-            ("show", "show a snag", (("snag_id", i),)),
+            ("show", "show a snag", (("snag_id", _I),)),
             (
                 "list",
                 "list snags",
                 (
-                    ("--hire-id", i),
+                    ("--hire-id", _I),
                     ("--status", {"choices": list(SNAG_STATUSES)}),
-                    ("--as-of", as_of),
+                    ("--as-of", _AS_OF),
                 ),
             ),
-            ("start", "start rectifying a snag", snag_transition),
+            ("start", "start rectifying a snag", _SNAG_TRANSITION),
             (
                 "rectify",
                 "mark a snag rectified",
-                (*snag_transition, ("--notes", {})),
+                (*_SNAG_TRANSITION, ("--notes", {})),
             ),
             (
                 "verify",
                 "verify a rectified snag (not the rectifier)",
-                snag_transition,
+                _SNAG_TRANSITION,
             ),
-            ("reopen", "reopen a snag", snag_transition),
-            ("reject", "reject a snag with a reason", (*snag_transition, reason)),
+            ("reopen", "reopen a snag", _SNAG_TRANSITION),
+            ("reject", "reject a snag with a reason", (*_SNAG_TRANSITION, _REASON)),
         ),
-    )
+    ),
+)
 
-
-def register_reports(report: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    add_reports(
-        report,
+REPORTS: tuple[CommandSpec, ...] = (
+    (
+        "induction-expiry",
+        "inductions expiring soon",
+        (
+            ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
+            int_arg("--within-days", default=30),
+        ),
+    ),
+    (
+        "access-overdue",
+        "access items overdue back",
+        (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+    ),
+    (
+        "weather-delays",
+        "time lost to weather",
         (
             (
-                "induction-expiry",
-                "inductions expiring soon",
-                (
-                    ("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),
-                    int_arg("--within-days", default=30),
-                ),
+                "--from",
+                {
+                    "dest": "date_from",
+                    "required": True,
+                    "help": "ISO YYYY-MM-DD",
+                },
             ),
             (
-                "access-overdue",
-                "access items overdue back",
-                (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
-            ),
-            (
-                "weather-delays",
-                "time lost to weather",
-                (
-                    (
-                        "--from",
-                        {
-                            "dest": "date_from",
-                            "required": True,
-                            "help": "ISO YYYY-MM-DD",
-                        },
-                    ),
-                    (
-                        "--to",
-                        {"dest": "date_to", "required": True, "help": "ISO YYYY-MM-DD"},
-                    ),
-                ),
-            ),
-            (
-                "toolbox-attendance",
-                "talks attended per crew member",
-                (
-                    (
-                        "--from",
-                        {
-                            "dest": "date_from",
-                            "required": True,
-                            "help": "ISO YYYY-MM-DD",
-                        },
-                    ),
-                    (
-                        "--to",
-                        {"dest": "date_to", "required": True, "help": "ISO YYYY-MM-DD"},
-                    ),
-                ),
-            ),
-            (
-                "snags",
-                "snag counts and overdue list",
-                (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+                "--to",
+                {"dest": "date_to", "required": True, "help": "ISO YYYY-MM-DD"},
             ),
         ),
-    )
+    ),
+    (
+        "toolbox-attendance",
+        "talks attended per crew member",
+        (
+            (
+                "--from",
+                {
+                    "dest": "date_from",
+                    "required": True,
+                    "help": "ISO YYYY-MM-DD",
+                },
+            ),
+            (
+                "--to",
+                {"dest": "date_to", "required": True, "help": "ISO YYYY-MM-DD"},
+            ),
+        ),
+    ),
+    (
+        "snags",
+        "snag counts and overdue list",
+        (("--as-of", {"help": "ISO YYYY-MM-DD (default: today)"}),),
+    ),
+)

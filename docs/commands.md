@@ -1337,3 +1337,32 @@ See [experiments.md](experiments.md).
 | `document dismantle-plan PLAN_ID` | Plan document with sequence and variance |
 
 See [dismantle.md](dismantle.md).
+
+## Insurance renewal cases
+
+| Command | Purpose |
+|---|---|
+| `renewal open --policy-id ID [--opened-on DATE] [--notes TEXT]` | Open a case against a live policy, due on its expiry |
+| `renewal list [--status STATUS] [--policy-id ID] [--as-of DATE]` / `show ID` | Cases; one with its quotes |
+| `renewal quote ID --insurer NAME --policy-number TEXT --cover-limit MONEY --valid-from DATE --valid-to DATE [--excess MONEY] [--premium MONEY]` | Record a quote starting after expiry |
+| `renewal compare ID [--as-of DATE]` | Quotes against the expiring policy, exact deltas and gap days |
+| `renewal accept ID --quote-id ID [--decided-on DATE]` | Segregated accept creating the successor policy atomically |
+| `renewal decline ID --reason TEXT` / `lapse ID --reason TEXT` / `cancel ID --reason TEXT` | Recorded decisions; lapse only after due date |
+| `renewal expiring [--as-of DATE] [--within-days N]` | Policies expiring with no open case or successor |
+| `report renewal-ageing [--as-of DATE]` / `renewal-summary [--as-of DATE]` | Open cases worst first; counts and premium movement |
+| `notify renewal-reminders [--as-of DATE]` | Queue cases due within thirty days (idempotent) |
+| `document renewal-case CASE_ID` | Case document with quotes and decision |
+
+See [renewals.md](renewals.md).
+
+## Customer health
+
+| Command | Purpose |
+|---|---|
+| `customer-health score ID [--as-of DATE]` | Exact score, band, components and weights |
+| `customer-health snapshot ID [--as-of DATE] [--replace]` / `snapshot-all [--as-of DATE] [--replace]` | Freeze one / every non-closed customer's score |
+| `customer-health trend ID` | Stored snapshots with exact deltas |
+| `report health-watchlist [--as-of DATE] [--below-bp BP]` | Customers below the threshold, worst first |
+| `notify health-reminders [--as-of DATE]` | Queue watchlist reminders (idempotent) |
+
+See [customer-health.md](customer-health.md).
