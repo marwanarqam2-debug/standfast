@@ -32,6 +32,7 @@ from standfast.checklist_templates import (
     retire_template,
 )
 from standfast.errors import StateError, ValidationError
+from standfast.hire_lookup import hire_row
 from standfast.inspections import record_inspection
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, fetch_one, filtered_rows, require_row
@@ -97,13 +98,7 @@ def start_checklist(
             f"template {template['code']} is retired and cannot start inspections",
             code="checklist_template_retired",
         )
-        hire = require_row(
-            conn,
-            "SELECT * FROM hires WHERE id = ?",
-            (hire_id,),
-            f"hire {hire_id} does not exist",
-            code="hire_not_found",
-        )
+        hire = hire_row(conn, hire_id)
         if hire["status"] != "on_hire":
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; checklists need an on-hire hire",

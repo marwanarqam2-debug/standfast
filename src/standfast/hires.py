@@ -25,13 +25,14 @@ from standfast.contracts import contract_price_list_id, require_live_contract
 from standfast.credit import credit_advisory
 from standfast.customers import require_site_for_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.hire_lookup import hire_row
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
 from standfast.receivables import outstanding_balance_cents
 from standfast.references import assign_reference
 from standfast.settings import setting_value
-from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required, require_row
+from standfast.store import Database, Row, fetch_all, fetch_one, fetch_required
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -51,21 +52,6 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "closed": (),
     "cancelled": (),
 }
-
-
-def hire_row(conn: sqlite3.Connection, hire_id: int) -> Row:
-    """The hire with ``hire_id`` or a typed not-found; one home.
-
-    A dozen services carried the same fetch-or-raise copy; they
-    call this instead, so the error code cannot drift.
-    """
-    return require_row(
-        conn,
-        "SELECT * FROM hires WHERE id = ?",
-        (hire_id,),
-        f"hire {hire_id} does not exist",
-        code="hire_not_found",
-    )
 
 
 def _lines(conn: sqlite3.Connection, hire_id: int) -> list[Row]:

@@ -14,6 +14,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from standfast.errors import StateError, ValidationError
+from standfast.hire_lookup import hire_row
 from standfast.programmes import LIVE_PROGRAMME_STATUSES, phase_row, programme_row
 from standfast.store import Database, Row, require_row
 from standfast.validate import (
@@ -226,13 +227,7 @@ def link_phase_hire(db: Database, *, actor: str, phase_id: int, hire_id: int) ->
     with db.transaction() as conn:
         phase = phase_row(conn, phase_id)
         programme = _live_programme(conn, int(phase["programme_id"]))
-        hire = require_row(
-            conn,
-            "SELECT * FROM hires WHERE id = ?",
-            (hire_id,),
-            f"hire {hire_id} does not exist",
-            code="hire_not_found",
-        )
+        hire = hire_row(conn, hire_id)
         if int(hire["customer_id"]) != int(programme["customer_id"]):
             raise ValidationError(
                 "hire belongs to a different customer than the programme",
