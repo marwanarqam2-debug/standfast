@@ -56,6 +56,7 @@ def receipt_row(conn: sqlite3.Connection, receipt_id: int) -> Row:
         (receipt_id,),
     )
     row["total_quantity"] = sum(int(line["quantity"]) for line in row["lines"])
+    row["total_rejected_quantity"] = sum(int(line["rejected_quantity"]) for line in row["lines"])
     return row
 
 
@@ -241,6 +242,81 @@ def receive_purchase_order(
                 "receipt": reference,
                 "from": order["status"],
                 "to": new_status,
+            },
+        )
+        return receipt_row(conn, receipt_id)
+
+
+def record_receipt_rejects(
+    db: Database,
+    *,
+    actor: str,
+    receipt_id: int,
+    lines: Sequence[tuple[str, int]],
+    reason: str,
+) -> Row:
+    """Record units turned away at the gate against a receipt.
+
+    Rejects are quality evidence, not stock movement: the units
+    were booked in when the delivery arrived, so recording a
+    reject never touches the pools -- it states, per line, how
+    many of the received units failed inspection, capped at what
+    the line received. Supplier scorecards read this; a yard
+    that records no rejects has no quality signal, stated as
+    such rather than assumed perfect.
+    """
+    actor = require_actor(actor)
+    clean_reason = optional_text(reason, field="reject reason")
+    if clean_reason is None:
+        raise ValidationError("a reject needs a reason", code="receipt_reject_reason")
+    if not lines:
+        raise ValidationError("a reject needs at least one line", code="receipt_reject_empty")
+    cleaned: list[tuple[str, int]] = []
+    seen: set[str] = set()
+    for sku, quantity in lines:
+        clean_sku = require_sku(sku)
+        require_positive_int(quantity, field="rejected quantity")
+        if clean_sku in seen:
+            raise ValidationError(
+                f"{clean_sku} appears twice; combine the quantities",
+                code="receipt_line_duplicate",
+            )
+        seen.add(clean_sku)
+        cleaned.append((clean_sku, quantity))
+    with db.transaction() as conn:
+        receipt = receipt_row(conn, receipt_id)
+        by_sku = {str(line["sku"]): line for line in receipt["lines"]}
+        for clean_sku, quantity in cleaned:
+            line = by_sku.get(clean_sku)
+            if line is None:
+                raise ValidationError(
+                    f"{clean_sku} is not on receipt {receipt['reference']}",
+                    code="receipt_line_not_on_receipt",
+                )
+            already = int(line["rejected_quantity"])
+            if already + quantity > int(line["quantity"]):
+                raise ConflictError(
+                    f"rejecting {quantity} more unit(s) of {clean_sku} would exceed"
+                    f" the {line['quantity']} received on {receipt['reference']}"
+                    f" ({already} already rejected)",
+                    code="receipt_reject_exceeds_received",
+                )
+        for clean_sku, quantity in cleaned:
+            conn.execute(
+                "UPDATE goods_receipt_lines"
+                " SET rejected_quantity = rejected_quantity + ? WHERE id = ?",
+                (quantity, int(by_sku[clean_sku]["id"])),
+            )
+        db.audit(
+            conn,
+            actor,
+            "goods_receipt.reject",
+            "goods_receipt",
+            receipt_id,
+            {
+                "reference": receipt["reference"],
+                "reason": clean_reason,
+                "lines": [{"sku": sku, "quantity": qty} for sku, qty in cleaned],
             },
         )
         return receipt_row(conn, receipt_id)
