@@ -8,7 +8,8 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.billing import damage_charge, loss_charge
-from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
+from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.hire_lookup import hire_line_for_sku
 from standfast.hires import _lines, hire_row
 from standfast.store import Database, Row, fetch_one
 from standfast.validate import require_actor, require_sku
@@ -45,12 +46,7 @@ def return_items(
                 code="hire_not_on_hire",
             )
         lines = _lines(conn, hire_id)
-        line = next((x for x in lines if x["sku"] == clean_sku), None)
-        if line is None:
-            raise NotFoundError(
-                f"hire {hire['reference']} has no line for {clean_sku}",
-                code="hire_line_not_found",
-            )
+        line = hire_line_for_sku(lines, hire, clean_sku)
         accounted = returned + damaged + lost
         if accounted > int(line["outstanding"]):
             raise ConflictError(

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from standfast.errors import NotFoundError
 from standfast.store import Row, require_row
 
 
@@ -22,3 +23,14 @@ def hire_row(conn: sqlite3.Connection, hire_id: int) -> Row:
         f"hire {hire_id} does not exist",
         code="hire_not_found",
     )
+
+
+def hire_line_for_sku(lines: list[Row], hire: Row, sku: str) -> Row:
+    """The hire line for ``sku`` or the shared typed not-found."""
+    line = next((row for row in lines if row["sku"] == sku), None)
+    if line is None:
+        raise NotFoundError(
+            f"hire {hire['reference']} has no line for {sku}",
+            code="hire_line_not_found",
+        )
+    return line
