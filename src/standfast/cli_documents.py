@@ -41,6 +41,7 @@ from standfast.documents.governance import (
     yard_audit_document,
 )
 from standfast.documents.handover_pack import handover_pack_document
+from standfast.documents.handover_record import handover_record_document
 from standfast.documents.investigation import investigation_document
 from standfast.documents.load_check import load_check_document
 from standfast.documents.operations import (
@@ -264,6 +265,13 @@ _BUILDERS = (
         renewal_case_document,
         "issued_on",
         "insurance renewal case with quotes and decision",
+    ),
+    (
+        "handover-record",
+        "certificate_id",
+        handover_record_document,
+        "issued_on",
+        "signed handover certificate record",
     ),
     (
         "handover-pack",

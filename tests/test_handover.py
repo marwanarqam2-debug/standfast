@@ -146,3 +146,20 @@ def test_second_live_certificate_refused_and_revoke(db: Database, actor: str, hi
     assert revoked["derived_status"] == "revoked"
     assert live_handover(db, int(hire["id"]), as_of=date(2026, 12, 5))["live"] is None
     _issue(db, actor, int(second["id"]), issued_on=date(2026, 12, 5))
+
+
+def test_handover_record_document(db: Database, actor: str, hire: dict) -> None:
+    from standfast.documents.core import render_text
+    from standfast.documents.handover_record import handover_record_document
+
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
+    )
+    draft = create_handover_draft(db, actor=actor, hire_id=int(hire["id"]))
+    _issue(db, actor, int(draft["id"]))
+    document = handover_record_document(db, int(draft["id"]), issued_on=date(2026, 12, 3))
+    assert document["kind"] == "handover_record"
+    text = render_text(document)
+    assert "HOV-000001" in text
+    assert "Sam Scaffolder (supervisor)" in text
+    assert "Rita Client (site_manager)" in text

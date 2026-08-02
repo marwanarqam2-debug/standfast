@@ -36,7 +36,7 @@ def test_round35_counts(db: Database, actor: str) -> None:
     assert len(list_templates(db)) == 53
     assert len(KPI_KEYS) == 61
     assert "extension_requests_pending" in KPI_KEYS
-    assert len(DOCUMENT_KINDS) == 39
+    assert len(DOCUMENT_KINDS) == 40
     assert "extension_request" in DOCUMENT_KINDS
 
 

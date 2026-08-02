@@ -45,7 +45,7 @@ def test_round37_counts(db: Database, actor: str) -> None:
     assert len(KPI_KEYS) == 61
     assert "renewal_cases_overdue" in KPI_KEYS
     assert "customers_health_watch" in KPI_KEYS
-    assert len(DOCUMENT_KINDS) == 39
+    assert len(DOCUMENT_KINDS) == 40
     assert "renewal_case" in DOCUMENT_KINDS
 
 
