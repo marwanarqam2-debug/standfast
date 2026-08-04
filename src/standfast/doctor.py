@@ -21,6 +21,7 @@ import sqlite3
 from standfast.design_kinds import compute_design
 from standfast.doctor_experiments import EXPERIMENT_SPECS
 from standfast.doctor_finance import FINANCE_SPECS
+from standfast.doctor_handover import HANDOVER_SPECS
 from standfast.doctor_operations import OPERATIONS_SPECS
 from standfast.doctor_renewals import RENEWAL_SPECS
 from standfast.errors import StandfastError
@@ -479,6 +480,7 @@ def doctor_report(db: Database) -> Row:
                 *_run_specs(conn, OPERATIONS_SPECS),
                 *_run_specs(conn, EXPERIMENT_SPECS),
                 *_run_specs(conn, RENEWAL_SPECS),
+                *_run_specs(conn, HANDOVER_SPECS),
             ]
     except sqlite3.Error as exc:
         return {
