@@ -47,7 +47,7 @@ def test_round36_counts(db: Database, actor: str) -> None:
     assert "experiment_assignment_coherence" in names
     assert "dismantle_recovery_coherence" in names
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 53
+    assert len(list_templates(db)) == 55
     assert len(KPI_KEYS) == 63
     assert "experiments_due_for_conclusion" in KPI_KEYS
     assert "dismantle_plans_overdue" in KPI_KEYS

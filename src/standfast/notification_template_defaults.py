@@ -420,6 +420,25 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "\n\n{company_name}",
     ),
     _email(
+        "handover_expiring",
+        "Handover expiring: {handover_reference} {hire_reference}",
+        "Handover certificate {handover_reference} for hire "
+        "{hire_reference} ({customer_name}), tag {tag_kind}, expires "
+        "{expires_on} ({days_to_expiry} day(s) left). Re-inspect and "
+        "re-issue, or revoke deliberately; an expired certificate "
+        "must not be relied on."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "supplier_review_open",
+        "Supplier review open: {review_reference} {supplier_name}",
+        "Supplier review {review_reference} for {supplier_name} "
+        "(score {score_bp}bp at opening) was opened {opened_on} by "
+        "{opened_by} and has waited {days_open} day(s). Decide it "
+        "segregated from the opener, or cancel it with a reason."
+        "\n\n{company_name}",
+    ),
+    _email(
         "customer_health_watch",
         "Customer health watch: {customer_name}",
         "{customer_name} scores {score_bp}bp ({band}) on the customer "

@@ -116,7 +116,7 @@ def test_metrics_round26_sections(db: Database, actor: str) -> None:
 def test_notifications_round26(db: Database, actor: str) -> None:
     seed(db, actor)
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 53
+    assert len(list_templates(db)) == 55
     set_setting(db, actor=actor, key="company.email", value="ops@example.invalid")
     tags = run_tag_reminders(db, actor=actor, as_of=DAY)
     assert tags["queued"] == 1

@@ -27,7 +27,7 @@ def test_round33_counts(db: Database, actor: str) -> None:
     assert "audit_log" not in envelope["counts"]
     assert len(doctor_report(db)["checks"]) == 96
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 53
+    assert len(list_templates(db)) == 55
     assert len(KPI_KEYS) == 63
     assert "competency_assessments_expiring_90_days" in KPI_KEYS
     assert "yard_audit_actions_overdue" in KPI_KEYS
