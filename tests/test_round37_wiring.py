@@ -42,7 +42,7 @@ def test_round37_counts(db: Database, actor: str) -> None:
     assert "customer_health_coherence" in names
     install_default_templates(db, actor=actor)
     assert len(list_templates(db)) == 53
-    assert len(KPI_KEYS) == 61
+    assert len(KPI_KEYS) == 63
     assert "renewal_cases_overdue" in KPI_KEYS
     assert "customers_health_watch" in KPI_KEYS
     assert len(DOCUMENT_KINDS) == 40

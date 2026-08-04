@@ -375,6 +375,18 @@ KPIS: tuple[Kpi, ...] = (
         "renewals.overdue_open",
     ),
     _plain_kpi(
+        "handovers_expired_live",
+        "certificates",
+        "issued handover certificates past their inspection expiry",
+        "handovers.expired_live",
+    ),
+    _plain_kpi(
+        "supplier_reviews_open_over_30_days",
+        "cases",
+        "supplier review cases open more than 30 days",
+        "supplier_reviews.open_over_30_days",
+    ),
+    _plain_kpi(
         "customers_health_watch",
         "customers",
         "customers whose latest health snapshot is watch or at risk",
