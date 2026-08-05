@@ -12,6 +12,7 @@ from standfast.analytics.metrics import collect_metrics
 from standfast.api_methods_access import ACCESS_METHODS
 from standfast.api_methods_commercial import COMMERCIAL_METHODS
 from standfast.api_methods_experiments import EXPERIMENT_METHODS
+from standfast.api_methods_handover import HANDOVER_METHODS
 from standfast.api_methods_operations import OPERATIONS_METHODS
 from standfast.api_methods_renewals import RENEWAL_METHODS
 from standfast.api_params import MethodTable, bind_service
@@ -95,4 +96,5 @@ METHODS: MethodTable = {
     **ACCESS_METHODS,
     **EXPERIMENT_METHODS,
     **RENEWAL_METHODS,
+    **HANDOVER_METHODS,
 }
