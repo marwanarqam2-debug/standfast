@@ -1366,3 +1366,34 @@ See [renewals.md](renewals.md).
 | `notify health-reminders [--as-of DATE]` | Queue watchlist reminders (idempotent) |
 
 See [customer-health.md](customer-health.md).
+
+## Handover certificates
+
+| Command | Purpose |
+|---|---|
+| `handover draft --hire-id ID [--tag-id ID] [--notes TEXT]` | Draft a certificate for a live hire |
+| `handover issue ID --issuer-name NAME --issuer-role ROLE --receiver-name NAME --receiver-role ROLE [--issued-on DATE] [--accepted-on DATE]` | Issue gated on tag colour and latest inspection; expiry is the inspection due date |
+| `handover list [--status STATUS] [--hire-id ID] [--as-of DATE]` / `show ID [--as-of DATE]` | Certificates with derived status and days to expiry |
+| `handover live --hire-id ID [--as-of DATE]` | The hire's live certificate or stated absence |
+| `handover expiring [--as-of DATE] [--within-days N]` | Issued certificates expiring in the window, soonest first |
+| `handover revoke ID --reason TEXT [--revoked-on DATE]` | Revoke an issued certificate, record kept |
+| `notify handover-reminders [--as-of DATE]` | Queue expiring/expired certificate reminders (idempotent) |
+| `document handover-record CERTIFICATE_ID` | Signed certificate record with snapshot state |
+
+See [handover.md](handover.md).
+
+## Supplier performance
+
+| Command | Purpose |
+|---|---|
+| `supplier-review scorecard SUPPLIER_ID` | Exact lead, quality and price legs with counts |
+| `supplier-review ranking [--include-inactive]` / `report supplier-ranking` | Suppliers by derived score, unscored last |
+| `goods-receipt rejects ID --line SKU:QTY --reason TEXT` | Record rejected quantities as quality evidence |
+| `supplier-review open --supplier-id ID [--opened-on DATE] [--notes TEXT]` | Open a review, snapshotting the derived score |
+| `supplier-review list [--status STATUS] [--supplier-id ID]` / `show ID` | Review cases; one with today's scorecard |
+| `supplier-review decide ID --decision DECISION --reason TEXT [--decided-on DATE]` | Segregated decision: preferred, approved, watch or suspend |
+| `supplier-review cancel ID --reason TEXT` | Cancel an open review with a reason |
+| `report supplier-reviews` | Review counts, decisions and open cases |
+| `notify supplier-review-reminders [--as-of DATE]` | Queue reviews open over thirty days (idempotent) |
+
+See [supplier-performance.md](supplier-performance.md).
