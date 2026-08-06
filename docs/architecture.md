@@ -262,6 +262,15 @@ adding a row is a data change, not a new code path.
   score (payment, utilisation, disputes, tenure at stated
   weights) renormalised over present components, with daily
   snapshots (see renewals.md and customer-health.md).
+- Handover certificates are gated at issue on the derived tag
+  colour and the latest inspection, snapshot both, and expire
+  with the inspection cycle; expiry is derived, never swept.
+  Supplier performance is derived live from orders, receipts,
+  rejects and prices as exact fractions, with missing legs
+  renormalised out rather than assumed; review cases snapshot
+  the score and record a segregated judgement that by itself
+  changes no prices and blocks no orders (see handover.md and
+  supplier-performance.md).
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift
