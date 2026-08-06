@@ -67,331 +67,412 @@ def _ratio_kpi(
 
 
 # Plain KPIs are one metrics path; ratios name numerator/denominator.
-KPIS: tuple[Kpi, ...] = (
-    _plain_kpi("hires_on_hire", "hires", "hires currently out", "hires.by_status.on_hire"),
-    _plain_kpi("hires_overdue", "hires", "on-hire hires past expected end", "hires.overdue"),
-    _plain_kpi("units_out", "units", "units outstanding on on-hire hires", "hires.units_out"),
-    _plain_kpi(
+# One row per KPI: (kind, key, unit, description, metrics path),
+# ratios adding the denominator path (or paths, summed). Order is
+# the registry order; extraction mechanics live in the builders.
+_KPI_SPECS: tuple[tuple[Any, ...], ...] = (
+    ("plain", "hires_on_hire", "hires", "hires currently out", "hires.by_status.on_hire"),
+    ("plain", "hires_overdue", "hires", "on-hire hires past expected end", "hires.overdue"),
+    ("plain", "units_out", "units", "units outstanding on on-hire hires", "hires.units_out"),
+    (
+        "plain",
         "units_committed",
         "units",
         "units promised to reserved and on-hire hires",
         "hires.units_committed",
     ),
-    _plain_kpi("serviceable_stock", "units", "owned minus damaged minus lost", "stock.serviceable"),
-    _plain_kpi("available_units", "units", "serviceable units not committed", "stock.available"),
-    _ratio_kpi(
+    ("plain", "serviceable_stock", "units", "owned minus damaged minus lost", "stock.serviceable"),
+    ("plain", "available_units", "units", "serviceable units not committed", "stock.available"),
+    (
+        "ratio",
         "utilisation_bp",
+        "bp",
         "committed units over serviceable stock",
         "hires.units_committed",
         "stock.serviceable",
     ),
-    _plain_kpi("customers_active", "customers", "active customers", "customers.by_status.active"),
-    _plain_kpi("jobs_overdue", "jobs", "open jobs scheduled before today", "jobs.overdue"),
-    _plain_kpi(
+    ("plain", "customers_active", "customers", "active customers", "customers.by_status.active"),
+    ("plain", "jobs_overdue", "jobs", "open jobs scheduled before today", "jobs.overdue"),
+    (
+        "plain",
         "inspections_overdue",
         "hires",
         "hires past their inspection due date",
         "inspections.overdue",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "open_critical_defects",
         "defects",
         "open critical inspection defects",
         "inspections.open_critical_defects",
     ),
-    _plain_kpi(
-        "outstanding_cents", "cents", "positive invoice balances owed", "invoices.outstanding_cents"
+    (
+        "plain",
+        "outstanding_cents",
+        "cents",
+        "positive invoice balances owed",
+        "invoices.outstanding_cents",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "overdue_balance_cents",
         "cents",
         "overdue invoice balances",
         "invoices.overdue_balance_cents",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "revenue_invoiced_cents",
         "cents",
         "issued invoice totals, all time",
         "invoices.revenue_invoiced_cents",
     ),
-    _plain_kpi(
-        "collected_cents", "cents", "payments collected, all time", "invoices.collected_cents"
+    (
+        "plain",
+        "collected_cents",
+        "cents",
+        "payments collected, all time",
+        "invoices.collected_cents",
     ),
-    _ratio_kpi(
+    (
+        "ratio",
         "collection_bp",
+        "bp",
         "collected over invoiced, all time",
         "invoices.collected_cents",
         "invoices.revenue_invoiced_cents",
     ),
-    _plain_kpi("quotes_total", "quotes", "quotes ever created", "quotes.quotes_total"),
-    _ratio_kpi(
+    ("plain", "quotes_total", "quotes", "quotes ever created", "quotes.quotes_total"),
+    (
+        "ratio",
         "quote_acceptance_bp",
+        "bp",
         "accepted-or-converted over decided quotes",
         "quotes.accepted_or_converted",
         "quotes.decided",
     ),
-    _ratio_kpi(
+    (
+        "ratio",
         "quote_conversion_bp",
+        "bp",
         "converted over accepted-or-converted quotes",
         "quotes.converted",
         "quotes.accepted_or_converted",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "tenders_open_weighted_cents",
         "cents",
         "probability-weighted open tender value",
         "tenders.open_weighted_value_cents",
     ),
-    _ratio_kpi(
+    (
+        "ratio",
         "tender_win_rate_bp",
+        "bp",
         "won over won-plus-lost tenders",
         "tenders.by_status.won",
         ("tenders.by_status.won", "tenders.by_status.lost"),
     ),
-    _plain_kpi(
+    (
+        "plain",
         "hp_arrears_cents",
         "cents",
         "hire-purchase instalments due and unpaid",
         "hire_purchase.arrears_cents",
     ),
-    _plain_kpi("gate_on_site", "movements", "vehicles/visitors currently on site", "gate.on_site"),
-    _plain_kpi(
-        "intake_pending", "orders", "EDI orders awaiting a decision", "intake.by_status.pending"
+    ("plain", "gate_on_site", "movements", "vehicles/visitors currently on site", "gate.on_site"),
+    (
+        "plain",
+        "intake_pending",
+        "orders",
+        "EDI orders awaiting a decision",
+        "intake.by_status.pending",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "webhook_queued_events",
         "events",
         "webhook events waiting in the outbox",
         "webhooks.by_status.queued",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "webhook_dead_events",
         "events",
         "webhook events dead-lettered after exhausting attempts",
         "webhooks.by_status.dead",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "training_waitlisted",
         "bookings",
         "members waitlisted for a training place",
         "training.waitlisted",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "units_quarantined",
         "units",
         "units held in quarantine after failed batch tests",
         "testing.units_quarantined",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "vehicles_out_of_service",
         "vehicles",
         "vehicles blocked by an open critical defect",
         "fleet.vehicles_out_of_service",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "requests_open",
         "requests",
         "customer service requests still open",
         "requests.open_requests",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "requests_sla_breached",
         "requests",
         "open service requests past their SLA due date",
         "requests.sla_breached_open",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "segregation_findings",
         "records",
         "same actor on both sides of a segregated pair",
         "audit.segregation_findings",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "dormant_actors_90d",
         "actors",
         "actors with no mutation in 90 days",
         "audit.dormant_actors_90d",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "simulation_runs_30d",
         "runs",
         "what-if projection runs in the last 30 days",
         "simulation.runs_last_30_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "red_scaffold_tags",
         "tags",
         "active red do-not-use scaffold tags",
         "scaffold_tags.red_tags",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "capacity_draft_overflow_units",
         "units",
         "projected overflow in draft capacity plans",
         "capacity.draft_overflow_units",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "open_dispute_cents",
         "cents",
         "amount contested in open customer disputes",
         "disputes.open_amount_cents",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "weather_storm_records_30d",
         "records",
         "active storm weather records in the last 30 days",
         "weather.storm_records_last_30_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "subcontractor_open_critical_defects",
         "defects",
         "open critical subcontractor defects",
         "subcontractor_depth.open_critical_defects",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "disposal_awaiting_settlement_cents",
         "cents",
         "awarded disposal proceeds not yet settled",
         "disposal.awaiting_settlement_cents",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "active_programmes",
         "programmes",
         "multi-site programmes currently active",
         "programmes.active_programmes",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "late_open_phases",
         "phases",
         "open programme phases past planned end",
         "programmes.late_open_phases",
     ),
-    _ratio_kpi(
+    (
+        "ratio",
         "waiver_loss_ratio_bp",
+        "bp",
         "waiver claim offsets over premiums written",
         "waivers.offset_cents",
         "waivers.premium_cents",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "overdue_investigations",
         "investigations",
         "live incident investigations past their due date",
         "investigations.overdue_investigations",
     ),
-    _ratio_kpi(
+    (
+        "ratio",
         "investigation_signoff_rate_bp",
+        "bp",
         "signed-off over concluded-or-signed-off investigations",
         "investigations.signed_off",
         "investigations.concluded_or_signed_off",
     ),
-    _ratio_kpi(
+    (
+        "ratio",
         "request_sla_attainment_bp",
+        "bp",
         "SLA-met over decided service requests",
         "requests.sla_met",
         ("requests.sla_met", "requests.sla_missed", "requests.sla_breached_open"),
     ),
-    _plain_kpi(
+    (
+        "plain",
         "pending_approvals_past_expiry",
         "chains",
         "pending approval chains past their expiry date",
         "approvals.pending_past_expiry",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "latest_data_quality_violations",
         "violations",
         "violations in the latest data-quality run",
         "data_quality.latest_run_violations",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "components_past_expected_life",
         "lines",
         "component lines past their expected life still in service",
         "lifecycle.past_expected_life",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "contracts_expiring_within_90_days",
         "contracts",
         "active framework contracts ending within 90 days",
         "contracts.expiring_within_90_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "published_roster_periods",
         "periods",
         "published crew roster periods",
         "roster.published_periods",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "competency_assessments_expiring_90_days",
         "assessments",
         "competency assessments expiring within 90 days",
         "competency.assessments_expiring_90_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "yard_audit_actions_overdue",
         "actions",
         "open yard-audit actions past their due date",
         "yard_audits.overdue_actions",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "portal_grants_expiring_30_days",
         "grants",
         "active portal access grants expiring within 30 days",
         "portal_access.grants_expiring_30_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "telematics_stale_vehicles_7_days",
         "vehicles",
         "active vehicles with no telematics ping in 7 days",
         "telematics.stale_vehicles_7_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "design_template_uses",
         "uses",
         "design library template instantiations",
         "design_library.uses",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "extension_requests_pending",
         "requests",
         "hire extension requests awaiting a decision",
         "extensions.by_status.pending",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "experiments_due_for_conclusion",
         "experiments",
         "running pricing experiments past their window",
         "experiments.due_for_conclusion",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "dismantle_plans_overdue",
         "plans",
         "active dismantle plans past their planned end",
         "dismantle.overdue_active",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "renewal_cases_overdue",
         "cases",
         "open insurance renewal cases past their due date",
         "renewals.overdue_open",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "handovers_expired_live",
         "certificates",
         "issued handover certificates past their inspection expiry",
         "handovers.expired_live",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "supplier_reviews_open_over_30_days",
         "cases",
         "supplier review cases open more than 30 days",
         "supplier_reviews.open_over_30_days",
     ),
-    _plain_kpi(
+    (
+        "plain",
         "customers_health_watch",
         "customers",
         "customers whose latest health snapshot is watch or at risk",
         "customer_health.latest_watch_or_worse",
     ),
+)
+
+KPIS: tuple[Kpi, ...] = tuple(
+    _plain_kpi(spec[1], spec[2], spec[3], spec[4])
+    if spec[0] == "plain"
+    else _ratio_kpi(spec[1], spec[3], spec[4], spec[5])
+    for spec in _KPI_SPECS
 )
 
 
