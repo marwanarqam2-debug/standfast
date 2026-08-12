@@ -229,6 +229,9 @@ _TRANSITION_COLUMNS = frozenset(
         "updated_at",
         "opens_on",
         "closes_on",
+        "started_on",
+        "started_by",
+        "closure_notes",
     }
 )
 
