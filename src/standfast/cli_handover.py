@@ -20,6 +20,7 @@ from standfast.handover import (
     create_handover_draft,
     get_handover,
     handover_expiring,
+    handover_summary,
     issue_handover,
     list_handovers,
     live_handover,
@@ -70,6 +71,10 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     ),
 )
 
+_REPORTS: tuple[CommandSpec, ...] = (
+    ("handover-summary", "certificates by derived state and uncovered hires", (as_of_arg(),)),
+)
+
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("handover", "draft"): bind(create_handover_draft),
     ("handover", "list"): bind(list_handovers, today_dates=("as_of",)),
@@ -78,10 +83,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("handover", "revoke"): bind(revoke_handover, today_dates=("revoked_on",)),
     ("handover", "live"): bind(live_handover, today_dates=("as_of",)),
     ("handover", "expiring"): bind(handover_expiring, today_dates=("as_of",)),
+    ("report", "handover-summary"): bind(handover_summary, today_dates=("as_of",)),
 }
 
 register, register_reports, dispatch = cli_module(
     groups=(("handover", "handover certificates", _COMMANDS),),
-    reports=(),
+    reports=_REPORTS,
     handlers=_HANDLERS,
 )

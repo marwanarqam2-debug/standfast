@@ -14,6 +14,7 @@ def test_handover_and_supplier_methods_registered() -> None:
         "handover.revoke",
         "handover.live",
         "handover.expiring",
+        "handover.summary",
         "supplier.scorecard",
         "supplier.ranking",
         "supplier_review.open",
@@ -24,4 +25,4 @@ def test_handover_and_supplier_methods_registered() -> None:
         "supplier_review.summary",
     }
     assert expected <= set(METHODS)
-    assert len(METHODS) == 326
+    assert len(METHODS) == 327

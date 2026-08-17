@@ -97,3 +97,12 @@ def test_handover_cli_round_trip(cli) -> None:  # type: ignore[no-untyped-def]
     assert code == 0 and json.loads(out)["derived_status"] == "revoked"
     code, out, _ = cli("handover", "show", "999", as_json=True)
     assert code == 1
+
+
+def test_handover_summary_report_cli(cli) -> None:  # type: ignore[no-untyped-def]
+    seed(cli)
+    code, out, _ = cli("report", "handover-summary", "--as-of", "2026-12-05", as_json=True)
+    assert code == 0, out
+    summary = json.loads(out)
+    assert summary["on_hire_without_live"] == 1
+    assert summary["live"] == 0
