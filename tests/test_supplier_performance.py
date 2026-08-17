@@ -139,3 +139,17 @@ def test_review_cancel(db: Database, actor: str) -> None:
         db, actor=actor, case_id=int(case["id"]), reason="opened in error"
     )
     assert cancelled["status"] == "cancelled"
+
+
+def test_review_ageing_buckets(db: Database, actor: str) -> None:
+    from standfast.supplier_performance import supplier_review_ageing
+
+    supplier = create_supplier(db, actor=actor, name="TubeCo")
+    open_supplier_review(
+        db, actor=actor, supplier_id=int(supplier["id"]), opened_on=date(2026, 1, 1)
+    )
+    ageing = supplier_review_ageing(db, as_of=date(2026, 3, 15))
+    assert ageing["buckets"] == {"0_7": 0, "8_30": 0, "31_60": 0, "over_60": 1}
+    assert ageing["open_cases"][0]["days_open"] == 73
+    young = supplier_review_ageing(db, as_of=date(2026, 1, 5))
+    assert young["buckets"]["0_7"] == 1

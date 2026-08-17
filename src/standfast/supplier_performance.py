@@ -35,6 +35,7 @@ import sqlite3
 from datetime import date
 from fractions import Fraction
 
+from standfast.dates import age_bucket
 from standfast.errors import ConflictError, ValidationError
 from standfast.money import basis_points, round_half_up
 from standfast.references import assign_reference
@@ -403,3 +404,24 @@ def supplier_review_summary(db: Database) -> Row:
         "by_decision": by_decision,
         "open_cases": open_cases,
     }
+
+
+def supplier_review_ageing(db: Database, *, as_of: date | None = None) -> Row:
+    """Open reviews by age bucket, oldest first.
+
+    Buckets are stated edges (0-7, 8-30, 31-60, over 60 days);
+    a review opened in the future relative to ``as_of`` counts
+    in the youngest bucket with its negative age stated, never
+    silently clamped to zero.
+    """
+    effective = as_of or date.today()
+    rows = list_supplier_reviews(db, status="open")
+    buckets = {"0_7": 0, "8_30": 0, "31_60": 0, "over_60": 0}
+    aged = []
+    for row in rows:
+        days = (effective - date.fromisoformat(str(row["opened_on"]))).days
+        bucket = age_bucket(days, (("0_7", 7), ("8_30", 30), ("31_60", 60), ("over_60", None)))
+        buckets[bucket] += 1
+        aged.append({**row, "days_open": days, "ageing_bucket": bucket})
+    aged.sort(key=lambda r: (-int(r["days_open"]), int(r["id"])))
+    return {"as_of": effective.isoformat(), "buckets": buckets, "open_cases": aged}
