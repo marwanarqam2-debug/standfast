@@ -375,3 +375,35 @@ def handover_expiring(
             (effective.isoformat(), effective.isoformat(), within_days),
         )
     return [_decorate(row, effective) for row in rows]
+
+
+def handover_summary(db: Database, *, as_of: date | None = None) -> Row:
+    """Certificate counts by derived state, plus uncovered hires.
+
+    Derived states are counted as of the stated day, so an
+    issued certificate past its inspection expiry counts as
+    expired here exactly as it does on the certificate itself.
+    On-hire hires with no live certificate are named by count:
+    the gap a manager must close before relying on a handover.
+    """
+    effective = as_of or date.today()
+    with db.read() as conn:
+        row = fetch_one(
+            conn,
+            "SELECT"
+            " (SELECT COUNT(*) FROM handover_certificates WHERE status = 'draft') AS draft,"
+            " (SELECT COUNT(*) FROM handover_certificates WHERE status = 'issued'"
+            "   AND expires_on >= ?) AS live,"
+            " (SELECT COUNT(*) FROM handover_certificates WHERE status = 'issued'"
+            "   AND expires_on < ?) AS expired,"
+            " (SELECT COUNT(*) FROM handover_certificates WHERE status = 'revoked') AS revoked,"
+            " (SELECT COUNT(*) FROM handover_certificates WHERE status = 'issued'"
+            "   AND tag_kind = 'amber' AND expires_on >= ?) AS amber_live,"
+            " (SELECT COUNT(*) FROM hires h WHERE h.status = 'on_hire'"
+            "   AND NOT EXISTS (SELECT 1 FROM handover_certificates hc"
+            "     WHERE hc.hire_id = h.id AND hc.status = 'issued'"
+            "       AND hc.expires_on >= ?)) AS on_hire_without_live",
+            (effective.isoformat(),) * 4,
+        )
+    assert row is not None
+    return {"as_of": effective.isoformat(), **row}

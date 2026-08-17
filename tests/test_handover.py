@@ -163,3 +163,20 @@ def test_handover_record_document(db: Database, actor: str, hire: dict) -> None:
     assert "HOV-000001" in text
     assert "Sam Scaffolder (supervisor)" in text
     assert "Rita Client (site_manager)" in text
+
+
+def test_handover_summary_counts_derived_states(db: Database, actor: str, hire: dict) -> None:
+    from standfast.handover import handover_summary
+
+    assert handover_summary(db, as_of=date(2026, 12, 5))["on_hire_without_live"] == 1
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
+    )
+    draft = create_handover_draft(db, actor=actor, hire_id=int(hire["id"]))
+    _issue(db, actor, int(draft["id"]))
+    live = handover_summary(db, as_of=date(2026, 12, 5))
+    assert live["live"] == 1 and live["expired"] == 0
+    assert live["on_hire_without_live"] == 0
+    later = handover_summary(db, as_of=date(2026, 12, 10))
+    assert later["live"] == 0 and later["expired"] == 1
+    assert later["on_hire_without_live"] == 1
