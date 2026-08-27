@@ -20,6 +20,7 @@ from standfast.supplier_performance import (
     list_supplier_reviews,
     open_supplier_review,
     supplier_ranking,
+    supplier_review_ageing,
     supplier_review_summary,
     supplier_scorecard,
 )
@@ -43,4 +44,5 @@ HANDOVER_METHODS: MethodTable = {
     "supplier_review.decide": m(decide_supplier_review, "segregated decision with a reason"),
     "supplier_review.cancel": m(cancel_supplier_review, "cancel an open review with a reason"),
     "supplier_review.summary": m(supplier_review_summary, "review counts and open cases"),
+    "supplier_review.ageing": m(supplier_review_ageing, "open reviews by age bucket"),
 }

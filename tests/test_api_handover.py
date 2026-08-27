@@ -23,6 +23,7 @@ def test_handover_and_supplier_methods_registered() -> None:
         "supplier_review.decide",
         "supplier_review.cancel",
         "supplier_review.summary",
+        "supplier_review.ageing",
     }
     assert expected <= set(METHODS)
-    assert len(METHODS) == 327
+    assert len(METHODS) == 328

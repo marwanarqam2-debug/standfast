@@ -5,6 +5,7 @@ from __future__ import annotations
 from standfast.cli_args import (
     CommandSpec,
     Handler,
+    as_of_arg,
     bind,
     cli_module,
     id_arg,
@@ -20,6 +21,7 @@ from standfast.supplier_performance import (
     list_supplier_reviews,
     open_supplier_review,
     supplier_ranking,
+    supplier_review_ageing,
     supplier_review_summary,
     supplier_scorecard,
 )
@@ -68,6 +70,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
 _REPORTS: tuple[CommandSpec, ...] = (
     ("supplier-ranking", "suppliers ranked by derived score", ()),
     ("supplier-reviews", "review counts and open cases", ()),
+    ("supplier-review-ageing", "open reviews by age bucket", (as_of_arg(),)),
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {
@@ -80,6 +83,7 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("supplier-review", "cancel"): bind(cancel_supplier_review),
     ("report", "supplier-ranking"): bind(supplier_ranking),
     ("report", "supplier-reviews"): bind(supplier_review_summary),
+    ("report", "supplier-review-ageing"): bind(supplier_review_ageing, today_dates=("as_of",)),
 }
 
 register, register_reports, dispatch = cli_module(
