@@ -180,3 +180,29 @@ def test_handover_summary_counts_derived_states(db: Database, actor: str, hire: 
     later = handover_summary(db, as_of=date(2026, 12, 10))
     assert later["live"] == 0 and later["expired"] == 1
     assert later["on_hire_without_live"] == 1
+
+
+def test_draft_and_issue_edge_refusals(db: Database, actor: str, hire: dict) -> None:
+    record_inspection(
+        db, actor=actor, hire_id=int(hire["id"]), inspected_on=date(2026, 12, 2), result="pass"
+    )
+    draft = create_handover_draft(db, actor=actor, hire_id=int(hire["id"]))
+    with pytest.raises(ValidationError) as caught:
+        _issue(db, actor, int(draft["id"]), accepted_on=date(2026, 12, 2))
+    assert caught.value.code == "handover_accepted_before_issue"
+    with pytest.raises(Exception) as caught:
+        revoke_handover(db, actor=actor, certificate_id=int(draft["id"]), reason="too soon")
+    assert getattr(caught.value, "code", "") == "handover_transition_invalid"
+    _issue(db, actor, int(draft["id"]))
+    with pytest.raises(ValidationError) as caught:
+        revoke_handover(
+            db,
+            actor=actor,
+            certificate_id=int(draft["id"]),
+            reason="backdated",
+            revoked_on=date(2026, 12, 1),
+        )
+    assert caught.value.code == "handover_revoke_before_issue"
+    with pytest.raises(ValidationError) as caught:
+        handover_expiring(db, as_of=date(2026, 12, 5), within_days=-1)
+    assert caught.value.code == "within_days_invalid"
