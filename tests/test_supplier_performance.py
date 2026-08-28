@@ -153,3 +153,31 @@ def test_review_ageing_buckets(db: Database, actor: str) -> None:
     assert ageing["open_cases"][0]["days_open"] == 73
     young = supplier_review_ageing(db, as_of=date(2026, 1, 5))
     assert young["buckets"]["0_7"] == 1
+
+
+def test_review_edge_refusals(db: Database, actor: str) -> None:
+    from standfast.errors import ValidationError
+
+    supplier = create_supplier(db, actor=actor, name="TubeCo")
+    case = open_supplier_review(
+        db, actor=actor, supplier_id=int(supplier["id"]), opened_on=date(2026, 2, 1)
+    )
+    with pytest.raises(ValidationError) as caught:
+        decide_supplier_review(
+            db,
+            actor="pat",
+            case_id=int(case["id"]),
+            decision="approved",
+            reason="early",
+            decided_on=date(2026, 1, 31),
+        )
+    assert caught.value.code == "supplier_review_decided_before_open"
+    with pytest.raises(ValidationError):
+        decide_supplier_review(
+            db, actor="pat", case_id=int(case["id"]), decision="blacklist", reason="no"
+        )
+    with pytest.raises(ValidationError):
+        cancel_supplier_review(db, actor=actor, case_id=int(case["id"]), reason="  ")
+    card = supplier_scorecard(db, int(supplier["id"]))
+    assert card["score_bp"] is None and card["band"] is None
+    assert card["quality_bp"] is None and card["lead_bp"] is None
