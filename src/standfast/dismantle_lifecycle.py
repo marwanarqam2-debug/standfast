@@ -14,9 +14,9 @@ import sqlite3
 from datetime import date
 
 from standfast import plan_steps
-from standfast.dismantle import KIND, plan_row
+from standfast.dismantle import KIND, plan_row, recovery_line
 from standfast.errors import ConflictError, ValidationError
-from standfast.store import Database, Row, fetch_one
+from standfast.store import Database, Row
 from standfast.validate import optional_text, require_actor, require_status
 
 
@@ -99,18 +99,7 @@ def record_recovery(
     clean_notes = optional_text(notes, field="notes")
     with db.transaction() as conn:
         plan = _active_plan(conn, plan_id, as_of=effective)
-        line = fetch_one(
-            conn,
-            "SELECT r.* FROM dismantle_recovery_lines r"
-            " JOIN components c ON c.id = r.component_id"
-            " WHERE r.plan_id = ? AND c.sku = ?",
-            (plan_id, sku),
-        )
-        if line is None:
-            raise ValidationError(
-                f"plan {plan['reference']} has no recovery line for {sku}",
-                code="dismantle_recovery_line_not_found",
-            )
+        line = recovery_line(conn, plan, sku)
         accounted = recovered_quantity + damaged_quantity + lost_quantity
         if accounted > int(line["issued_quantity"]):
             raise ValidationError(
