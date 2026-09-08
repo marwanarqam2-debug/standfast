@@ -17,6 +17,7 @@ standfast document handover --hire-id 7            # latest inspection
 standfast document statement 3 --date 2026-03-31   # as of a date
 standfast document customer-pack 3                 # everything current
 standfast document handover-pack 7                 # pack manifest with hashes
+standfast document handover-record 1              # signed certificate record
 ```
 
 ## Rendering
@@ -57,6 +58,15 @@ inspection yet, no RAMS, no deliveries — is listed under
 "Missing from pack" rather than silently omitted, and the pack
 states whether it is complete. Signature lines close the
 manifest.
+
+## Handover record
+
+`document handover-record CERTIFICATE_ID` prints the signed
+handover certificate as recorded: both signatories and roles,
+the tag colour and inspection result snapshotted at issue, and
+the expiry tied to the inspection cycle. An expired or revoked
+certificate states that plainly; the document never presents a
+withdrawn handover as live. See [handover.md](handover.md).
 
 ## Settings and the company profile
 
