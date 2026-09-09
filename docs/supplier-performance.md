@@ -51,6 +51,8 @@ unscored suppliers last and no rank invented for them.
 One open case per supplier; opening snapshots the score.
 Deciding — preferred, approved, watch or suspend — is
 segregated from the opener in the service and the schema,
+with `report supplier-review-ageing` bucketing open reviews
+by age,
 needs a reason, and cannot predate opening. Cancelling needs
 a reason. Reminders queue reviews still open after thirty
 days once per ISO week; nothing is sent anywhere.

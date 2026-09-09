@@ -1377,6 +1377,7 @@ See [customer-health.md](customer-health.md).
 | `handover live --hire-id ID [--as-of DATE]` | The hire's live certificate or stated absence |
 | `handover expiring [--as-of DATE] [--within-days N]` | Issued certificates expiring in the window, soonest first |
 | `handover revoke ID --reason TEXT [--revoked-on DATE]` | Revoke an issued certificate, record kept |
+| `report handover-summary [--as-of DATE]` | Certificates by derived state and uncovered hires |
 | `notify handover-reminders [--as-of DATE]` | Queue expiring/expired certificate reminders (idempotent) |
 | `document handover-record CERTIFICATE_ID` | Signed certificate record with snapshot state |
 
@@ -1394,6 +1395,7 @@ See [handover.md](handover.md).
 | `supplier-review decide ID --decision DECISION --reason TEXT [--decided-on DATE]` | Segregated decision: preferred, approved, watch or suspend |
 | `supplier-review cancel ID --reason TEXT` | Cancel an open review with a reason |
 | `report supplier-reviews` | Review counts, decisions and open cases |
+| `report supplier-review-ageing [--as-of DATE]` | Open reviews by age bucket, oldest first |
 | `notify supplier-review-reminders [--as-of DATE]` | Queue reviews open over thirty days (idempotent) |
 
 See [supplier-performance.md](supplier-performance.md).

@@ -52,6 +52,8 @@ standfast document handover-record 1
 
 ## Reports and wiring
 
+`report handover-summary` counts certificates by derived
+state and on-hire hires without a live certificate.
 `handover list` and `show` decorate each certificate with its
 derived status and days to expiry; `live` states the hire's
 live certificate or its absence; `expiring` lists issued
