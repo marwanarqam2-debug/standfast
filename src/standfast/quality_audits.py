@@ -17,7 +17,9 @@ filing exercise, not assurance.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
@@ -223,7 +225,17 @@ def list_audits(
     )
 
 
-def _transition(db, actor, audit_id, allowed, updates, action, message, guard=None, detail=None):
+def _transition(
+    db: Database,
+    actor: str,
+    audit_id: int,
+    allowed: tuple[str, ...],
+    updates: dict[str, Any],
+    action: str,
+    message: Callable[[Row], str],
+    guard: Callable[[sqlite3.Connection, Row], None] | None = None,
+    detail: dict[str, Any] | Callable[[Row], dict[str, Any]] | None = None,
+) -> Row:
     return transition_row(
         db,
         actor,

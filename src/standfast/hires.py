@@ -25,7 +25,7 @@ from standfast.contracts import contract_price_list_id, require_live_contract
 from standfast.credit import credit_advisory
 from standfast.customers import require_site_for_customer
 from standfast.errors import ConflictError, NotFoundError, StateError, ValidationError
-from standfast.hire_lookup import hire_row
+from standfast.hire_lookup import hire_row as hire_row
 from standfast.inspections import assert_no_open_critical_defects
 from standfast.money import require_non_negative_cents
 from standfast.pricing_resolve import resolve_rate
