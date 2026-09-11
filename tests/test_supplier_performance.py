@@ -181,3 +181,15 @@ def test_review_edge_refusals(db: Database, actor: str) -> None:
     card = supplier_scorecard(db, int(supplier["id"]))
     assert card["score_bp"] is None and card["band"] is None
     assert card["quality_bp"] is None and card["lead_bp"] is None
+
+
+def test_scorecard_unpriced_lines_excluded(db: Database, actor: str) -> None:
+    from standfast.suppliers import remove_supplier_price
+
+    supplier_id = _supplier_with_order(db, actor, received_on=date(2026, 1, 10))
+    remove_supplier_price(db, actor=actor, supplier_id=supplier_id, sku="TUBE-48")
+    card = supplier_scorecard(db, supplier_id)
+    assert card["price_bp"] is None
+    assert card["unpriced_lines"] == 1
+    # Lead and quality renormalise: both perfect, score perfect.
+    assert card["score_bp"] == 10000
