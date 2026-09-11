@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.38.0] - 2023-12-27
+
 ### Added
 
 - Handover certificates (migration 71): draft and issue gated
