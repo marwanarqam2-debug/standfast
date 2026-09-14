@@ -163,3 +163,31 @@ def test_purchasing_reports_cli(cli) -> None:
     suppliers = json.loads(out)
     assert suppliers[0]["ordered_value_cents"] == 30000
     assert suppliers[0]["open_orders"] == 1
+
+
+def test_goods_receipt_rejects_cli(cli) -> None:
+    seed(cli)
+    assert cli("purchase-order", "create", "--supplier-id", "1")[0] == 0
+    assert cli("purchase-order", "add-line", "1", "--sku", "TUBE-48", "--quantity", "10")[0] == 0
+    assert cli("purchase-order", "send", "1", "--date", "2026-01-05")[0] == 0
+    assert (
+        cli("purchase-order", "receive", "1", "--line", "TUBE-48:10", "--date", "2026-01-09")[0]
+        == 0
+    )
+    code, out, _ = cli(
+        "goods-receipt",
+        "rejects",
+        "1",
+        "--line",
+        "TUBE-48:2",
+        "--reason",
+        "bent at the gate",
+        as_json=True,
+    )
+    assert code == 0, out
+    assert json.loads(out)["total_rejected_quantity"] == 2
+    code, _, err = cli(
+        "goods-receipt", "rejects", "1", "--line", "TUBE-48:9", "--reason", "too many"
+    )
+    assert code == 1
+    assert "receipt_reject_exceeds_received" in err

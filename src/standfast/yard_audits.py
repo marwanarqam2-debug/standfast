@@ -17,12 +17,14 @@ signs it away.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from standfast.errors import StateError, ValidationError
 from standfast.money import basis_points
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, require_row
+from standfast.store import Database, Row, fetch_all, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
@@ -182,31 +184,44 @@ def list_audits(
         )
 
 
+def _transition(
+    db: Database,
+    actor: str,
+    audit_id: int,
+    allowed: tuple[str, ...],
+    updates: dict[str, Any],
+    action: str,
+    message: Callable[[Row], str],
+    detail: dict[str, Any] | Callable[[Row], dict[str, Any]] | None = None,
+) -> Row:
+    return transition_row(
+        db,
+        actor,
+        "yard_audits",
+        audit_id,
+        audit_row,
+        allowed,
+        updates,
+        action=action,
+        entity_type="yard_audit",
+        code="yard_audit_transition_invalid",
+        message=message,
+        detail=detail,
+    )
+
+
 def start_audit(db: Database, *, actor: str, audit_id: int, started_on: date) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        audit = audit_row(conn, audit_id)
-        require_status(
-            audit,
-            ("scheduled",),
-            f"yard audit {audit['reference']} is {audit['status']}; only a scheduled"
-            " audit can start",
-            code="yard_audit_transition_invalid",
-        )
-        conn.execute(
-            "UPDATE yard_audits SET status = 'in_progress', started_on = ?,"
-            " started_by = ? WHERE id = ?",
-            (started_on.isoformat(), actor, audit_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "yard_audit.start",
-            "yard_audit",
-            audit_id,
-            {"reference": audit["reference"], "started_on": started_on.isoformat()},
-        )
-        return audit_row(conn, audit_id)
+    return _transition(
+        db,
+        actor,
+        audit_id,
+        ("scheduled",),
+        {"status": "in_progress", "started_on": started_on.isoformat(), "started_by": actor},
+        "yard_audit.start",
+        lambda a: f"yard audit {a['reference']} is {a['status']}; only a scheduled audit can start",
+        detail=lambda a: {"reference": a["reference"], "started_on": started_on.isoformat()},
+    )
 
 
 def add_item(
@@ -460,24 +475,13 @@ def complete_audit(db: Database, *, actor: str, audit_id: int, completed_on: dat
 def cancel_audit(db: Database, *, actor: str, audit_id: int, reason: str) -> Row:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
-    with db.transaction() as conn:
-        audit = audit_row(conn, audit_id)
-        require_status(
-            audit,
-            ("scheduled", "in_progress"),
-            f"yard audit {audit['reference']} is {audit['status']} and cannot be cancelled",
-            code="yard_audit_transition_invalid",
-        )
-        conn.execute(
-            "UPDATE yard_audits SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
-            (clean_reason, audit_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "yard_audit.cancel",
-            "yard_audit",
-            audit_id,
-            {"reference": audit["reference"], "reason": clean_reason},
-        )
-        return audit_row(conn, audit_id)
+    return _transition(
+        db,
+        actor,
+        audit_id,
+        ("scheduled", "in_progress"),
+        {"status": "cancelled", "cancel_reason": clean_reason},
+        "yard_audit.cancel",
+        lambda a: f"yard audit {a['reference']} is {a['status']} and cannot be cancelled",
+        detail=lambda a: {"reference": a["reference"], "reason": clean_reason},
+    )

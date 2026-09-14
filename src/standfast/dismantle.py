@@ -368,6 +368,23 @@ def reverse_erection_steps(
         return plan_row(conn, plan_id, as_of=effective)
 
 
+def recovery_line(conn: sqlite3.Connection, plan: Row, sku: str) -> Row:
+    """The plan's recovery line for one SKU, or a typed refusal."""
+    line = fetch_one(
+        conn,
+        "SELECT r.* FROM dismantle_recovery_lines r"
+        " JOIN components c ON c.id = r.component_id"
+        " WHERE r.plan_id = ? AND c.sku = ?",
+        (plan["id"], sku),
+    )
+    if line is None:
+        raise ValidationError(
+            f"plan {plan['reference']} has no recovery line for {sku}",
+            code="dismantle_recovery_line_not_found",
+        )
+    return line
+
+
 def set_forecast(
     db: Database,
     *,
@@ -384,18 +401,7 @@ def set_forecast(
     effective = as_of or date.today()
     with db.transaction() as conn:
         plan = _draft_plan(conn, plan_id, as_of=effective)
-        line = fetch_one(
-            conn,
-            "SELECT r.* FROM dismantle_recovery_lines r"
-            " JOIN components c ON c.id = r.component_id"
-            " WHERE r.plan_id = ? AND c.sku = ?",
-            (plan_id, sku),
-        )
-        if line is None:
-            raise ValidationError(
-                f"plan {plan['reference']} has no recovery line for {sku}",
-                code="dismantle_recovery_line_not_found",
-            )
+        line = recovery_line(conn, plan, sku)
         if forecast_quantity > int(line["issued_quantity"]):
             raise ValidationError(
                 f"forecast {forecast_quantity} exceeds issued {line['issued_quantity']} for {sku}",

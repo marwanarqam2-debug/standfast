@@ -317,3 +317,33 @@ def test_receipt_unknown_and_putaway_drift_refused(db: Database, actor: str) -> 
         )
     assert exc.value.code == "location_exceeds_stock"
     assert get_component(db, "TUBE-48")["stock_total"] == 5
+
+
+def test_record_receipt_rejects_capped_at_received(db: Database, actor: str) -> None:
+    from standfast.goods_receipts import record_receipt_rejects
+
+    order_id = _sent_order(db, actor)
+    receipt = receive_purchase_order(
+        db,
+        actor=actor,
+        purchase_order_id=order_id,
+        lines=[("TUBE-48", 20), ("BOARD-225", 10)],
+        received_on=date(2026, 1, 9),
+    )
+    updated = record_receipt_rejects(
+        db,
+        actor=actor,
+        receipt_id=int(receipt["id"]),
+        lines=[("TUBE-48", 2)],
+        reason="bent tubes",
+    )
+    assert updated["total_rejected_quantity"] == 2
+    with pytest.raises(ConflictError) as caught:
+        record_receipt_rejects(
+            db,
+            actor=actor,
+            receipt_id=int(receipt["id"]),
+            lines=[("TUBE-48", 19)],
+            reason="more bent tubes",
+        )
+    assert caught.value.code == "receipt_reject_exceeds_received"

@@ -139,3 +139,9 @@ date: `not_due`, `overdue_1_7`, `overdue_8_30`, `overdue_31_plus`.
 An order expected today is not yet overdue. Most overdue first, so
 the top of the list is who to chase, with outstanding quantity and
 value per order.
+
+Supplier performance is derived from this same record: lead
+adherence, gate rejects recorded against receipts
+(`goods-receipt rejects`), and price variance against the
+current price list, with segregated review cases. See
+[supplier-performance.md](supplier-performance.md).

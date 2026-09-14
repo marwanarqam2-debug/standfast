@@ -8,7 +8,7 @@ from standfast.store import Database
 
 def test_doctor_round29_checks_present_and_green(db: Database) -> None:
     report = doctor_report(db)
-    assert len(report["checks"]) == 96
+    assert len(report["checks"]) == 98
     names = {check["name"] for check in report["checks"]}
     assert {
         "programme_phase_coherence",

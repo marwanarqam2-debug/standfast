@@ -57,6 +57,8 @@ _STATUS_COUNT_TABLES = frozenset(
         "insurance_claims",
         "insurance_policies",
         "insurance_renewal_cases",
+        "handover_certificates",
+        "supplier_review_cases",
         "intake_orders",
         "investigation_recommendations",
         "jobs",
@@ -227,6 +229,9 @@ _TRANSITION_COLUMNS = frozenset(
         "updated_at",
         "opens_on",
         "closes_on",
+        "started_on",
+        "started_by",
+        "closure_notes",
     }
 )
 

@@ -30,6 +30,7 @@ import sqlite3
 from datetime import date
 
 from standfast.errors import ConflictError, StateError
+from standfast.hire_lookup import hire_row
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
@@ -66,13 +67,7 @@ def derive_tag_kind(
     setting = fetch_all(conn, "SELECT value FROM settings WHERE key = 'tags.amber_due_within_days'")
     if setting:
         amber_window = int(setting[0]["value"])
-    hire = require_row(
-        conn,
-        "SELECT * FROM hires WHERE id = ?",
-        (hire_id,),
-        f"hire {hire_id} does not exist",
-        code="hire_not_found",
-    )
+    hire = hire_row(conn, hire_id)
     latest = fetch_all(
         conn,
         "SELECT * FROM inspections WHERE hire_id = ? AND inspected_on <= ?"
@@ -155,13 +150,7 @@ def create_tag(
     actor = require_actor(actor)
     clean_label = require_text(label, field="tag label")
     with db.transaction() as conn:
-        hire = require_row(
-            conn,
-            "SELECT * FROM hires WHERE id = ?",
-            (hire_id,),
-            f"hire {hire_id} does not exist",
-            code="hire_not_found",
-        )
+        hire = hire_row(conn, hire_id)
         if str(hire["status"]) in ("closed", "cancelled"):
             raise StateError(
                 f"hire {hire['reference']} is {hire['status']}; it cannot be tagged",

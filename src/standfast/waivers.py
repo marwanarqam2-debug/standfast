@@ -18,6 +18,7 @@ from fractions import Fraction
 
 from standfast.billing import quote_hire
 from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.hire_lookup import hire_row
 from standfast.money import round_half_up
 from standfast.references import assign_reference
 from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
@@ -184,13 +185,7 @@ def attach_waiver(
     """Attach cover to a live hire, snapshotting terms and value."""
     actor = require_actor(actor)
     with db.transaction() as conn:
-        hire = require_row(
-            conn,
-            "SELECT * FROM hires WHERE id = ?",
-            (hire_id,),
-            f"hire {hire_id} does not exist",
-            code="hire_not_found",
-        )
+        hire = hire_row(conn, hire_id)
         require_status(
             hire,
             ATTACHABLE_HIRE_STATUSES,

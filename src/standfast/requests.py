@@ -17,6 +17,7 @@ from datetime import date, timedelta
 
 from standfast.customers import customer_row, require_site_for_customer
 from standfast.errors import StateError, ValidationError
+from standfast.hire_lookup import hire_row
 from standfast.hire_variations import extend_hire
 from standfast.jobs import JOB_KINDS, schedule_job
 from standfast.references import assign_reference
@@ -140,13 +141,7 @@ def create_request(
     with db.transaction() as conn:
         customer = customer_row(conn, customer_id)
         if hire_id is not None:
-            hire = require_row(
-                conn,
-                "SELECT * FROM hires WHERE id = ?",
-                (hire_id,),
-                f"hire {hire_id} does not exist",
-                code="hire_not_found",
-            )
+            hire = hire_row(conn, hire_id)
             if int(hire["customer_id"]) != customer_id:
                 raise ValidationError(
                     f"hire {hire['reference']} belongs to customer"

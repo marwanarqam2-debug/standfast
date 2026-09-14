@@ -17,7 +17,7 @@ from standfast.store import Database
 
 
 def test_document_kinds_round32() -> None:
-    assert len(DOCUMENT_KINDS) == 39
+    assert len(DOCUMENT_KINDS) == 40
     assert "lifecycle" in DOCUMENT_KINDS
     assert "contract_profitability" in DOCUMENT_KINDS
 

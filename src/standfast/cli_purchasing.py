@@ -32,6 +32,7 @@ from standfast.goods_receipts import (
     get_goods_receipt,
     list_goods_receipts,
     receive_purchase_order,
+    record_receipt_rejects,
 )
 from standfast.purchasing import (
     add_purchase_order_line,
@@ -203,6 +204,15 @@ _ORDER_COMMANDS: tuple[CommandSpec, ...] = (
 _RECEIPT_COMMANDS: tuple[CommandSpec, ...] = (
     ("show", "show one goods receipt", (id_arg("receipt_id"),)),
     ("list", "list goods receipts", (int_arg("--purchase-order-id"),)),
+    (
+        "rejects",
+        "record rejected quantities as quality evidence",
+        (
+            id_arg("receipt_id"),
+            ("--line", {"action": "append", "required": True, "help": "SKU:QTY, repeatable"}),
+            reason_arg(),
+        ),
+    ),
 )
 
 _REPORTS: tuple[CommandSpec, ...] = (
@@ -256,6 +266,11 @@ _HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("report", "purchase-order-ageing"): bind(purchase_order_ageing),
     ("goods-receipt", "show"): bind(get_goods_receipt),
     ("goods-receipt", "list"): bind(list_goods_receipts),
+    ("goods-receipt", "rejects"): bind(
+        record_receipt_rejects,
+        rename={"lines": "line"},
+        transforms={"lines": _parse_receipt_lines},
+    ),
 }
 
 

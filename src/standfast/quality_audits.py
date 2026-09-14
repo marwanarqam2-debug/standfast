@@ -17,18 +17,19 @@ filing exercise, not assurance.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from standfast.errors import StateError, ValidationError
 from standfast.references import assign_reference
-from standfast.store import Database, Row, fetch_all, filtered_rows, require_row
+from standfast.store import Database, Row, fetch_all, filtered_rows, require_row, transition_row
 from standfast.validate import (
     optional_text,
     require_actor,
     require_choice,
     require_date_not_before,
     require_segregated,
-    require_status,
     require_text,
 )
 
@@ -224,16 +225,38 @@ def list_audits(
     )
 
 
+def _transition(
+    db: Database,
+    actor: str,
+    audit_id: int,
+    allowed: tuple[str, ...],
+    updates: dict[str, Any],
+    action: str,
+    message: Callable[[Row], str],
+    guard: Callable[[sqlite3.Connection, Row], None] | None = None,
+    detail: dict[str, Any] | Callable[[Row], dict[str, Any]] | None = None,
+) -> Row:
+    return transition_row(
+        db,
+        actor,
+        "quality_audits",
+        audit_id,
+        audit_row,
+        allowed,
+        updates,
+        action=action,
+        entity_type="quality_audit",
+        code="quality_audit_transition_invalid",
+        message=message,
+        guard=guard,
+        detail=detail,
+    )
+
+
 def start_audit(db: Database, *, actor: str, audit_id: int, started_on: date) -> Row:
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        audit = audit_row(conn, audit_id)
-        require_status(
-            audit,
-            ("scheduled",),
-            f"audit {audit['reference']} is {audit['status']}; only scheduled audits can start",
-            code="quality_audit_transition_invalid",
-        )
+
+    def guard(conn: sqlite3.Connection, audit: Row) -> None:
         require_date_not_before(
             started_on,
             audit["scheduled_on"],
@@ -241,26 +264,24 @@ def start_audit(db: Database, *, actor: str, audit_id: int, started_on: date) ->
             f" date {audit['scheduled_on']}",
             code="quality_audit_start_early",
         )
-        conn.execute(
-            "UPDATE quality_audits SET status = 'in_progress', started_on = ?,"
-            " started_by = ? WHERE id = ?",
-            (started_on.isoformat(), actor, audit_id),
-        )
-        db.audit(conn, actor, "quality_audit.start", "quality_audit", audit_id)
-        return audit_row(conn, audit_id)
+
+    return _transition(
+        db,
+        actor,
+        audit_id,
+        ("scheduled",),
+        {"status": "in_progress", "started_on": started_on.isoformat(), "started_by": actor},
+        "quality_audit.start",
+        lambda a: f"audit {a['reference']} is {a['status']}; only scheduled audits can start",
+        guard=guard,
+    )
 
 
 def complete_audit(db: Database, *, actor: str, audit_id: int, completed_on: date) -> Row:
     """Fieldwork done; findings and actions may still be live."""
     actor = require_actor(actor)
-    with db.transaction() as conn:
-        audit = audit_row(conn, audit_id)
-        require_status(
-            audit,
-            ("in_progress",),
-            f"audit {audit['reference']} is {audit['status']}; only in-progress audits complete",
-            code="quality_audit_transition_invalid",
-        )
+
+    def guard(conn: sqlite3.Connection, audit: Row) -> None:
         require_date_not_before(
             completed_on,
             audit["started_on"],
@@ -268,13 +289,17 @@ def complete_audit(db: Database, *, actor: str, audit_id: int, completed_on: dat
             f" start date {audit['started_on']}",
             code="quality_audit_complete_early",
         )
-        conn.execute(
-            "UPDATE quality_audits SET status = 'completed', completed_on = ?,"
-            " completed_by = ? WHERE id = ?",
-            (completed_on.isoformat(), actor, audit_id),
-        )
-        db.audit(conn, actor, "quality_audit.complete", "quality_audit", audit_id)
-        return audit_row(conn, audit_id)
+
+    return _transition(
+        db,
+        actor,
+        audit_id,
+        ("in_progress",),
+        {"status": "completed", "completed_on": completed_on.isoformat(), "completed_by": actor},
+        "quality_audit.complete",
+        lambda a: f"audit {a['reference']} is {a['status']}; only in-progress audits complete",
+        guard=guard,
+    )
 
 
 def close_audit(
@@ -288,14 +313,8 @@ def close_audit(
     """Close a completed audit, segregated from its completer."""
     actor = require_actor(actor)
     clean_notes = optional_text(closure_notes, field="closure notes")
-    with db.transaction() as conn:
-        audit = audit_row(conn, audit_id)
-        require_status(
-            audit,
-            ("completed",),
-            f"audit {audit['reference']} is {audit['status']}; only completed audits close",
-            code="quality_audit_transition_invalid",
-        )
+
+    def guard(conn: sqlite3.Connection, audit: Row) -> None:
         require_segregated(
             actor,
             audit["completed_by"],
@@ -317,36 +336,34 @@ def close_audit(
                 " finding(s); close or accept them first",
                 code="quality_audit_findings_open",
             )
-        conn.execute(
-            "UPDATE quality_audits SET status = 'closed', closed_on = ?,"
-            " closed_by = ?, closure_notes = ? WHERE id = ?",
-            (closed_on.isoformat(), actor, clean_notes, audit_id),
-        )
-        db.audit(conn, actor, "quality_audit.close", "quality_audit", audit_id)
-        return audit_row(conn, audit_id)
+
+    return _transition(
+        db,
+        actor,
+        audit_id,
+        ("completed",),
+        {
+            "status": "closed",
+            "closed_on": closed_on.isoformat(),
+            "closed_by": actor,
+            "closure_notes": clean_notes,
+        },
+        "quality_audit.close",
+        lambda a: f"audit {a['reference']} is {a['status']}; only completed audits close",
+        guard=guard,
+    )
 
 
 def cancel_audit(db: Database, *, actor: str, audit_id: int, reason: str) -> Row:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="cancel reason")
-    with db.transaction() as conn:
-        audit = audit_row(conn, audit_id)
-        require_status(
-            audit,
-            LIVE_AUDIT_STATUSES,
-            f"audit {audit['reference']} is {audit['status']} and cannot be cancelled",
-            code="quality_audit_transition_invalid",
-        )
-        conn.execute(
-            "UPDATE quality_audits SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
-            (clean_reason, audit_id),
-        )
-        db.audit(
-            conn,
-            actor,
-            "quality_audit.cancel",
-            "quality_audit",
-            audit_id,
-            {"reason": clean_reason},
-        )
-        return audit_row(conn, audit_id)
+    return _transition(
+        db,
+        actor,
+        audit_id,
+        LIVE_AUDIT_STATUSES,
+        {"status": "cancelled", "cancel_reason": clean_reason},
+        "quality_audit.cancel",
+        lambda a: f"audit {a['reference']} is {a['status']} and cannot be cancelled",
+        detail={"reason": clean_reason},
+    )

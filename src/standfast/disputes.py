@@ -23,6 +23,7 @@ from datetime import date
 
 from standfast.dates import age_bucket
 from standfast.errors import ConflictError, StateError, ValidationError
+from standfast.hire_lookup import hire_row
 from standfast.invoicing import load_invoice
 from standfast.money import basis_points
 from standfast.payments import issue_credit_note
@@ -116,13 +117,7 @@ def open_dispute(
             if hire_id is None and invoice["hire_id"] is not None:
                 hire_id = int(invoice["hire_id"])
         if hire_id is not None:
-            hire = require_row(
-                conn,
-                "SELECT * FROM hires WHERE id = ?",
-                (hire_id,),
-                f"hire {hire_id} does not exist",
-                code="hire_not_found",
-            )
+            hire = hire_row(conn, hire_id)
             if customer_id is not None and int(hire["customer_id"]) != customer_id:
                 raise ConflictError(
                     "invoice and hire belong to different customers",

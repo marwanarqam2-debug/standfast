@@ -64,6 +64,35 @@ _SPECS: dict[str, SectionSpec] = {
         "   AS expiring_without_case",
         params=lambda as_of: (as_of.isoformat(),) * 5,
     ),
+    "handovers": SectionSpec(
+        "handover_certificates",
+        "SELECT (SELECT COUNT(*) FROM handover_certificates"
+        "   WHERE status = 'issued' AND expires_on < ?) AS expired_live,"
+        " (SELECT COUNT(*) FROM handover_certificates"
+        "   WHERE status = 'issued' AND expires_on >= ?"
+        "     AND expires_on <= date(?, '+7 days')) AS expiring_7_days,"
+        " (SELECT COUNT(*) FROM handover_certificates"
+        "   WHERE status = 'issued' AND tag_kind = 'amber') AS amber_live,"
+        " (SELECT COUNT(*) FROM hires h WHERE h.status = 'on_hire'"
+        "   AND NOT EXISTS (SELECT 1 FROM handover_certificates hc"
+        "     WHERE hc.hire_id = h.id AND hc.status = 'issued'"
+        "       AND hc.expires_on >= ?)) AS on_hire_without_live",
+        params=lambda as_of: (as_of.isoformat(),) * 4,
+    ),
+    "supplier_reviews": SectionSpec(
+        "supplier_review_cases",
+        "SELECT (SELECT COUNT(*) FROM supplier_review_cases"
+        "   WHERE status = 'open'"
+        "     AND opened_on <= date(?, '-30 days')) AS open_over_30_days,"
+        " (SELECT COUNT(*) FROM supplier_review_cases"
+        "   WHERE status = 'decided'"
+        "     AND decision IN ('watch', 'suspend')) AS watch_or_suspend,"
+        " (SELECT COALESCE(SUM(rejected_quantity), 0)"
+        "   FROM goods_receipt_lines) AS rejected_quantity,"
+        " (SELECT COALESCE(SUM(quantity), 0)"
+        "   FROM goods_receipt_lines) AS received_quantity",
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
     "customer_health": SectionSpec(
         None,
         "SELECT (SELECT COUNT(*) FROM customer_health_snapshots)"

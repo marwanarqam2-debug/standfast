@@ -62,6 +62,12 @@ never duplicates:
   internal, record-only reminders like the tag, capacity and
   dispute generators.
 
+- `notify handover-reminders --as-of <date>` queues issued
+  handover certificates expiring within seven days, or already
+  expired, once per ISO week. `notify supplier-review-reminders`
+  queues supplier reviews still open after thirty days on the
+  same weekly dedupe. Both are internal and record-only.
+
 ## Contact preferences
 
 Each customer has a preferred channel and an opt-out flag

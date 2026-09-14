@@ -34,7 +34,7 @@ def test_round30_metrics_and_kpis(db: Database, actor: str) -> None:
     assert metrics["investigations"]["live_investigations"] == 1
     assert metrics["investigations"]["overdue_investigations"] == 1
     assert metrics["investigations"]["by_status"]["open"] == 1
-    assert len(KPI_KEYS) == 61
+    assert len(KPI_KEYS) == 63
     snapshot = capture_snapshot(db, actor=actor, as_of=date(2027, 1, 10))
     values = {key: row["value"] for key, row in snapshot["values"].items()}
     assert values["overdue_investigations"] == 1

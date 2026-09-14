@@ -27,7 +27,8 @@ from __future__ import annotations
 from datetime import date
 
 from standfast.billing import chargeable_weeks
-from standfast.errors import ConflictError, NotFoundError, ValidationError
+from standfast.errors import ConflictError, ValidationError
+from standfast.hire_lookup import hire_line_for_sku
 from standfast.hires import _lines, check_hire_credit, get_hire, hire_row
 from standfast.store import Database, Row, fetch_required
 from standfast.validate import require_actor, require_sku, require_status, require_text
@@ -95,12 +96,7 @@ def vary_line_quantity(
             code="hire_lines_locked",
         )
         lines = _lines(conn, hire_id)
-        line = next((x for x in lines if x["sku"] == clean_sku), None)
-        if line is None:
-            raise NotFoundError(
-                f"hire {hire['reference']} has no line for {clean_sku}",
-                code="hire_line_not_found",
-            )
+        line = hire_line_for_sku(lines, hire, clean_sku)
         accounted = (
             int(line["returned_quantity"])
             + int(line["damaged_quantity"])

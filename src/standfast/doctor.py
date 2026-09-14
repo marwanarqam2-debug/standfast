@@ -21,6 +21,7 @@ import sqlite3
 from standfast.design_kinds import compute_design
 from standfast.doctor_experiments import EXPERIMENT_SPECS
 from standfast.doctor_finance import FINANCE_SPECS
+from standfast.doctor_handover import HANDOVER_SPECS
 from standfast.doctor_operations import OPERATIONS_SPECS
 from standfast.doctor_renewals import RENEWAL_SPECS
 from standfast.errors import StandfastError
@@ -457,41 +458,40 @@ def _design_checks(conn: sqlite3.Connection) -> list[Row]:
     ]
 
 
+def _error_report(health: Row, detail: str | None = None) -> Row:
+    report: Row = {"status": "error", "exit_code": 2, "health": health}
+    if detail is not None:
+        report["detail"] = detail
+    return {**report, "checks": [], "problems": 0}
+
+
 def doctor_report(db: Database) -> Row:
     """Run every deep check; ``exit_code`` 0 clean, 1 problems, 2 unusable."""
     health = health_check(db)
     if health["status"] != "ok":
-        return {
-            "status": "error",
-            "exit_code": 2,
-            "health": health,
-            "checks": [],
-            "problems": 0,
-        }
+        return _error_report(health)
+    spec_groups = (
+        _SPECS_AFTER_DESIGNS,
+        FINANCE_SPECS,
+        OPERATIONS_SPECS,
+        EXPERIMENT_SPECS,
+        RENEWAL_SPECS,
+        HANDOVER_SPECS,
+    )
     try:
         with db.read() as conn:
             checks = [
                 *_run_specs(conn, _SPECS_BEFORE_RECORDS),
                 *_record_checks(conn),
                 *_design_checks(conn),
-                *_run_specs(conn, _SPECS_AFTER_DESIGNS),
-                *_run_specs(conn, FINANCE_SPECS),
-                *_run_specs(conn, OPERATIONS_SPECS),
-                *_run_specs(conn, EXPERIMENT_SPECS),
-                *_run_specs(conn, RENEWAL_SPECS),
+                *(c for specs in spec_groups for c in _run_specs(conn, specs)),
             ]
     except sqlite3.Error as exc:
-        return {
-            "status": "error",
-            "exit_code": 2,
-            "health": health,
-            "detail": str(exc),
-            "checks": [],
-            "problems": 0,
-        }
+        return _error_report(health, str(exc))
     problems = sum(int(check["problems"]) for check in checks)
+    status = "ok" if problems == 0 else "problems"
     return {
-        "status": "ok" if problems == 0 else "problems",
+        "status": status,
         "exit_code": 0 if problems == 0 else 1,
         "health": health,
         "checks": checks,

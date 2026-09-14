@@ -392,4 +392,14 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "id customer_id as_of score_bp band payment_bp disputes_bp "
         "utilisation_bp tenure_bp created_by created_at"
     ),
+    "handover_certificates": (
+        "id reference hire_id tag_id inspection_id status tag_kind "
+        "inspection_result issued_on issued_by issuer_name issuer_role "
+        "receiver_name receiver_role accepted_on expires_on revoked_on "
+        "revoked_by revoke_reason notes created_by created_at"
+    ),
+    "supplier_review_cases": (
+        "id reference supplier_id status opened_on opened_by score_bp "
+        "decision decided_on decided_by decision_reason notes created_at"
+    ),
 }

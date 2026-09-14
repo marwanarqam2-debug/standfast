@@ -41,6 +41,10 @@ from standfast.notification_generators import (
     run_policy_reminders,
     run_tender_reminders,
 )
+from standfast.notification_handover import (
+    run_handover_reminders,
+    run_supplier_review_reminders,
+)
 from standfast.notification_operations import (
     run_approval_reminders,
     run_capacity_overcommit_reminders,
@@ -221,6 +225,16 @@ _REMINDERS: tuple[tuple[str, str, Any], ...] = (
         "renewal-reminders",
         "queue renewal cases due within thirty days (idempotent)",
         run_renewal_reminders,
+    ),
+    (
+        "handover-reminders",
+        "queue expiring handover-certificate reminders (idempotent)",
+        run_handover_reminders,
+    ),
+    (
+        "supplier-review-reminders",
+        "queue long-open supplier-review reminders (idempotent)",
+        run_supplier_review_reminders,
     ),
     (
         "health-reminders",

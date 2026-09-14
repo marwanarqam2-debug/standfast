@@ -93,6 +93,11 @@ is no generic table access.
 | `waiver.list` / `get` / `income` / `exposure` | no | cover, income and exposure reads |
 | `load_check.record` | yes | run and record a load check |
 | `load_check.list` / `get` / `summary` | no | recorded checks and pass position |
+| `handover.draft` / `handover.issue` / `handover.revoke` | yes | certificate lifecycle, gated on tag and inspection |
+| `handover.list` / `handover.get` / `handover.live` / `handover.expiring` / `handover.summary` | no | derived state, live certificate, expiry and summary reads |
+| `supplier.scorecard` / `supplier.ranking` | no | exact lead, quality and price scorecard; preferred ranking |
+| `supplier_review.open` / `supplier_review.decide` / `supplier_review.cancel` | yes | segregated review cases snapshotting the derived score |
+| `supplier_review.list` / `supplier_review.get` / `supplier_review.summary` / `supplier_review.ageing` | no | review cases, counts and age buckets |
 
 Mutating methods go through the same domain services as the CLI,
 so validation, credit checks, audit rows and webhook events behave

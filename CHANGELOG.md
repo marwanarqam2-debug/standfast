@@ -6,6 +6,32 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.38.0] - 2023-12-27
+
+### Added
+
+- Handover certificates (migration 71): draft and issue gated
+  on the derived scaffold-tag colour and the latest inspection,
+  named issuer/receiver signatory roles, expiry tied to the
+  inspection cycle, revocation with reason, live/expiring
+  reports, reminders, a handover-record document, export,
+  doctor, metrics/KPI and API.
+- Supplier performance (migration 71): exact lead-time,
+  quality-reject and price-variance scorecard with missing
+  legs renormalised out, preferred ranking, receipt rejects as
+  quality evidence, and segregated review cases snapshotting
+  the derived score, with reminders, export, doctor,
+  metrics/KPI and API.
+
+### Changed
+
+- One hire lookup and one hire-line-by-SKU lookup replace
+  duplicated copies below their consumers; quality and yard
+  audit lifecycles run on the shared transition helper; the
+  KPI registry is one spec table in its own module and doctor
+  has one error-report shape. Duplication measured under the
+  0.19% ceiling, ratcheted down from 0.20%.
+
 ## [0.37.0] - 2023-12-27
 
 ### Added
@@ -32,7 +58,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   generators; quality generators split to their own module.
 - One policy-terms validation rule and the shared `customer_row`
   lookup replace duplicated copies; duplication back under the
-  0.20% ceiling.
+  0.19% ceiling, ratcheted down from 0.20%.
 
 ## [0.36.1] - 2023-12-27
 
