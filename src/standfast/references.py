@@ -84,6 +84,10 @@ _TABLES = frozenset(
         "vehicle_inspections",
         "waste_consignments",
         "weather_records",
+        "welfare_checks",
+        "near_miss_log",
+        "design_checks",
+        "slotting_plans",
     }
 )
 

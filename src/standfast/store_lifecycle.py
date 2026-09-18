@@ -107,6 +107,12 @@ _STATUS_COUNT_TABLES = frozenset(
         "certification_types",
         "pricing_experiments",
         "dismantle_plans",
+        "welfare_checks",
+        "welfare_actions",
+        "near_miss_log",
+        "design_checks",
+        "design_check_findings",
+        "slotting_plans",
     }
 )
 _STATUS_AMOUNT_COLUMNS = frozenset({"amount_cents", "total_cents"})
@@ -232,6 +238,15 @@ _TRANSITION_COLUMNS = frozenset(
         "started_on",
         "started_by",
         "closure_notes",
+        "reviewed_by",
+        "reviewed_on",
+        "review_notes",
+        "verdict",
+        "summary",
+        "evidence",
+        "resolved_by",
+        "resolved_on",
+        "resolution",
     }
 )
 
