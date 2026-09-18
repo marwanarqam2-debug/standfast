@@ -28,7 +28,7 @@ def test_round32_counts(db: Database, actor: str) -> None:
     assert len(KPI_KEYS) == 63
     assert "contracts_expiring_within_90_days" in KPI_KEYS
     assert "components_past_expected_life" in KPI_KEYS
-    assert len(list_settings(db)) == 33
+    assert len(list_settings(db)) == 36
     assert len(DOCUMENT_KINDS) == 40
 
 
