@@ -47,7 +47,7 @@ def test_round38_entities_exported_deterministically(db: Database, actor: str) -
     second = export_json(db, actor=actor)
     assert first["entities"] == second["entities"]
     assert first["counts"] == second["counts"]
-    assert len(first["counts"]) == 173
+    assert len(first["counts"]) == 180
     assert first["counts"]["handover_certificates"] == 1
     assert first["counts"]["supplier_review_cases"] == 1
     assert "audit_log" not in first["counts"]

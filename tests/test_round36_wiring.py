@@ -30,7 +30,7 @@ from standfast.store import Database
 def test_round36_counts(db: Database, actor: str) -> None:
     assert MIGRATIONS[-1][0] == 72
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 173
+    assert len(envelope["counts"]) == 180
     for entity in (
         "pricing_experiments",
         "pricing_experiment_assignments",

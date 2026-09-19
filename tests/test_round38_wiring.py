@@ -13,7 +13,7 @@ from standfast.store import Database
 
 def test_round38_counts(db: Database, actor: str) -> None:
     assert db.initialise() == 72
-    assert len(EXPORT_ENTITIES) == 173
+    assert len(EXPORT_ENTITIES) == 180
     assert "handover_certificates" in EXPORT_ENTITIES
     assert "supplier_review_cases" in EXPORT_ENTITIES
     assert "audit_log" not in EXPORT_ENTITIES
