@@ -36,7 +36,7 @@ def test_round37_counts(db: Database, actor: str) -> None:
         assert entity in envelope["counts"]
     assert "audit_log" not in envelope["counts"]
     checks = doctor_report(db)["checks"]
-    assert len(checks) == 98
+    assert len(checks) == 101
     names = {check["name"] for check in checks}
     assert "renewal_case_coherence" in names
     assert "customer_health_coherence" in names

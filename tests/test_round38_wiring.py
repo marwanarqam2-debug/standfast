@@ -23,6 +23,6 @@ def test_round38_counts(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     assert len(list_templates(db)) == 55
     report = doctor_report(db)
-    assert len(report["checks"]) == 98
+    assert len(report["checks"]) == 101
     names = {check["name"] for check in report["checks"]}
     assert {"handover_coherence", "supplier_review_coherence"} <= names

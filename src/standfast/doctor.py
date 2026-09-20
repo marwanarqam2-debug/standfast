@@ -24,6 +24,7 @@ from standfast.doctor_finance import FINANCE_SPECS
 from standfast.doctor_handover import HANDOVER_SPECS
 from standfast.doctor_operations import OPERATIONS_SPECS
 from standfast.doctor_renewals import RENEWAL_SPECS
+from standfast.doctor_welfare import WELFARE_SPECS
 from standfast.errors import StandfastError
 from standfast.health import health_check
 from standfast.store import Database, Row, fetch_all, fetch_one
@@ -477,6 +478,7 @@ def doctor_report(db: Database) -> Row:
         EXPERIMENT_SPECS,
         RENEWAL_SPECS,
         HANDOVER_SPECS,
+        WELFARE_SPECS,
     )
     try:
         with db.read() as conn:
