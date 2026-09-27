@@ -25,7 +25,7 @@ def test_round32_counts(db: Database, actor: str) -> None:
     assert len(doctor_report(db)["checks"]) == 101
     install_default_templates(db, actor=actor)
     assert len(list_templates(db)) == 55
-    assert len(KPI_KEYS) == 63
+    assert len(KPI_KEYS) == 66
     assert "contracts_expiring_within_90_days" in KPI_KEYS
     assert "components_past_expected_life" in KPI_KEYS
     assert len(list_settings(db)) == 36

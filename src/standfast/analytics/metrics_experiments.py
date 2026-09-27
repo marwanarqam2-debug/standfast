@@ -1,4 +1,5 @@
-"""Metrics sections for experiments, dismantle, renewals, health.
+"""Metrics sections for experiments, dismantle, renewals, health,
+welfare, design checks and slotting.
 
 Split from :mod:`standfast.analytics.metrics_yard` at the same
 seam so neither module grows past the size cap; sections are
@@ -103,6 +104,51 @@ _SPECS: dict[str, SectionSpec] = {
         "     AND s.band IN ('watch', 'at_risk')) AS latest_watch_or_worse,"
         " (SELECT COUNT(DISTINCT customer_id) FROM customer_health_snapshots)"
         "   AS customers_snapshotted",
+    ),
+    "welfare": SectionSpec(
+        "welfare_checks",
+        "SELECT (SELECT COUNT(*) FROM welfare_checks"
+        "   WHERE status = 'open' AND fatigue_band = 'high') AS open_high_band,"
+        " (SELECT COUNT(*) FROM welfare_checks"
+        "   WHERE status = 'open' AND fatigue_band = 'watch') AS open_watch_band,"
+        " (SELECT COUNT(*) FROM welfare_actions"
+        "   WHERE status = 'open' AND due_on < ?) AS overdue_actions,"
+        " (SELECT COUNT(*) FROM near_miss_log"
+        "   WHERE status = 'open'"
+        "     AND severity IN ('high', 'critical')) AS open_serious_near_misses,"
+        " (SELECT COUNT(*) FROM crew_members m WHERE m.active = 1"
+        "   AND NOT EXISTS (SELECT 1 FROM welfare_checks w"
+        "     WHERE w.member_id = m.id"
+        "       AND w.checked_on >= date(?, '-90 days')))"
+        "   AS members_unchecked_90_days",
+        params=lambda as_of: (as_of.isoformat(),) * 2,
+    ),
+    "design_checks": SectionSpec(
+        "design_checks",
+        "SELECT (SELECT COUNT(*) FROM design_check_findings"
+        "   WHERE status = 'open' AND severity = 'critical')"
+        "   AS open_critical_findings,"
+        " (SELECT COUNT(*) FROM design_checks"
+        "   WHERE status = 'open'"
+        "     AND requested_on <= date(?, '-14 days')) AS open_over_14_days,"
+        " (SELECT COUNT(*) FROM designs d WHERE d.status = 'final'"
+        "   AND NOT EXISTS (SELECT 1 FROM design_checks c"
+        "     WHERE c.design_id = d.id AND c.status = 'signed_off'))"
+        "   AS final_designs_without_signoff",
+        params=lambda as_of: (as_of.isoformat(),),
+    ),
+    "slotting": SectionSpec(
+        "slotting_plans",
+        "SELECT (SELECT COUNT(*) FROM slotting_plan_lines l"
+        "   JOIN slotting_plans p ON p.id = l.slotting_plan_id"
+        "   WHERE p.status = 'draft') AS draft_lines,"
+        " (SELECT COALESCE(SUM(l.quantity), 0) FROM slotting_plan_lines l"
+        "   JOIN slotting_plans p ON p.id = l.slotting_plan_id"
+        "   WHERE p.status = 'draft') AS draft_units,"
+        " (SELECT COUNT(*) FROM slotting_plans"
+        "   WHERE status = 'draft'"
+        "     AND date(created_at) <= date(?, '-14 days')) AS draft_over_14_days",
+        params=lambda as_of: (as_of.isoformat(),),
     ),
 }
 
