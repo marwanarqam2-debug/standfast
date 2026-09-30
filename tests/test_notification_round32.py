@@ -18,7 +18,7 @@ from standfast.store import Database
 
 def test_lifecycle_template_registered() -> None:
     codes = [template[0] for template in DEFAULT_TEMPLATES]
-    assert len(codes) == 55
+    assert len(codes) == 58
     assert "lifecycle_replacement_due" in codes
 
 

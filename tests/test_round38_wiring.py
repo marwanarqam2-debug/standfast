@@ -21,7 +21,7 @@ def test_round38_counts(db: Database, actor: str) -> None:
     assert len(KPI_KEYS) == 66
     assert len(METHODS) == 328
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 55
+    assert len(list_templates(db)) == 58
     report = doctor_report(db)
     assert len(report["checks"]) == 101
     names = {check["name"] for check in report["checks"]}

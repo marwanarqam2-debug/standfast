@@ -20,7 +20,7 @@ def test_round31_counts(db: Database, actor: str) -> None:
     assert "audit_log" not in envelope["counts"]
     assert len(doctor_report(db)["checks"]) == 101
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 55
+    assert len(list_templates(db)) == 58
     assert len(KPI_KEYS) == 66
     assert len(list_settings(db)) == 36
     assert len(DOCUMENT_KINDS) == 40
