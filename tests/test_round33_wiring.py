@@ -32,7 +32,7 @@ def test_round33_counts(db: Database, actor: str) -> None:
     assert "competency_assessments_expiring_90_days" in KPI_KEYS
     assert "yard_audit_actions_overdue" in KPI_KEYS
     assert len(list_settings(db)) == 36
-    assert len(DOCUMENT_KINDS) == 40
+    assert len(DOCUMENT_KINDS) == 41
 
 
 def test_round33_metrics_sections(db: Database) -> None:

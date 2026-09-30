@@ -26,6 +26,7 @@ from standfast.documents.commercial import (
 )
 from standfast.documents.core import render_document, save_document
 from standfast.documents.customer_pack import customer_pack_document
+from standfast.documents.design_check import design_check_document
 from standfast.documents.disposal import disposal_lot_document
 from standfast.documents.dispute import dispute_document
 from standfast.documents.experiment import dismantle_plan_document, experiment_document
@@ -272,6 +273,13 @@ _BUILDERS = (
         handover_record_document,
         "issued_on",
         "signed handover certificate record",
+    ),
+    (
+        "design-check-signoff",
+        "check_id",
+        design_check_document,
+        "issued_on",
+        "independent design-check sign-off record",
     ),
     (
         "handover-pack",
