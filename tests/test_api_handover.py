@@ -26,7 +26,7 @@ def test_handover_and_supplier_methods_registered() -> None:
         "supplier_review.ageing",
     }
     assert expected <= set(METHODS)
-    assert len(METHODS) == 328
+    assert len(METHODS) == 356
 
 
 def test_handover_and_supplier_rpc_dispatch(db, actor) -> None:  # type: ignore[no-untyped-def]
