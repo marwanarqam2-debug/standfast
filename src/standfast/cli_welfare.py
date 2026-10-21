@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -37,8 +38,6 @@ from standfast.welfare_near_miss import (
 )
 from standfast.welfare_reports import welfare_summary
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "check",
@@ -64,7 +63,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "complete",
         "complete a check, segregated from the checker",
-        (id_arg("check_id"), ("--completed-on", _DATE)),
+        (id_arg("check_id"), ("--completed-on", DATE_KWARGS)),
     ),
     ("cancel", "cancel an open check with a reason", (id_arg("check_id"), reason_arg())),
     (
@@ -75,7 +74,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--kind", {"required": True, "choices": list(ACTION_KINDS)}),
             text_arg("--description", required=True),
             text_arg("--owner", required=True),
-            ("--due-on", {**_DATE, "required": True}),
+            ("--due-on", {**DATE_KWARGS, "required": True}),
         ),
     ),
     (
@@ -84,7 +83,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             id_arg("action_id"),
             text_arg("--evidence", required=True),
-            ("--completed-on", _DATE),
+            ("--completed-on", DATE_KWARGS),
         ),
     ),
     (
@@ -99,7 +98,7 @@ _NEAR_MISS: tuple[CommandSpec, ...] = (
         "log",
         "log a near miss for segregated review",
         (
-            ("--occurred-on", {**_DATE, "required": True}),
+            ("--occurred-on", {**DATE_KWARGS, "required": True}),
             ("--category", {"required": True, "choices": list(NEAR_MISS_CATEGORIES)}),
             ("--severity", {"required": True, "choices": list(NEAR_MISS_SEVERITIES)}),
             text_arg("--description", required=True),
@@ -125,7 +124,7 @@ _NEAR_MISS: tuple[CommandSpec, ...] = (
         (
             id_arg("near_miss_id"),
             text_arg("--review-notes", required=True),
-            ("--reviewed-on", _DATE),
+            ("--reviewed-on", DATE_KWARGS),
             ("--close", {"action": "store_true"}),
         ),
     ),

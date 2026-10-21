@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -34,8 +35,6 @@ from standfast.dismantle_lifecycle import (
 )
 from standfast.dismantle_reports import dismantle_recovery, dismantle_summary
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "add",
@@ -43,8 +42,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             text_arg("--name", required=True),
             int_arg("--hire-id", required=True),
-            ("--planned-start", {"required": True, **_DATE}),
-            ("--planned-end", {"required": True, **_DATE}),
+            ("--planned-start", {"required": True, **DATE_KWARGS}),
+            ("--planned-end", {"required": True, **DATE_KWARGS}),
             int_arg("--erection-plan-id"),
             int_arg("--site-id"),
             int_arg("--crew-id"),
@@ -69,8 +68,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("plan_id"),
             text_arg("--title", required=True),
             ("--kind", {"choices": list(STEP_KINDS), "default": "other"}),
-            ("--planned-start", {"required": True, **_DATE}),
-            ("--planned-end", {"required": True, **_DATE}),
+            ("--planned-start", {"required": True, **DATE_KWARGS}),
+            ("--planned-end", {"required": True, **DATE_KWARGS}),
             int_arg("--weight-bp", required=True),
             int_arg("--sequence"),
         ),
@@ -114,7 +113,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             int_arg("--recovered-quantity", required=True),
             int_arg("--damaged-quantity", default=0),
             int_arg("--lost-quantity", default=0),
-            ("--recorded-on", _DATE),
+            ("--recorded-on", DATE_KWARGS),
             ("--notes", {}),
         ),
     ),

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -27,8 +28,6 @@ from standfast.handover import (
     revoke_handover,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "draft",
@@ -50,14 +49,14 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--issuer-role", {"required": True, "choices": list(ISSUER_ROLES)}),
             text_arg("--receiver-name", required=True),
             ("--receiver-role", {"required": True, "choices": list(RECEIVER_ROLES)}),
-            ("--issued-on", _DATE),
-            ("--accepted-on", _DATE),
+            ("--issued-on", DATE_KWARGS),
+            ("--accepted-on", DATE_KWARGS),
         ),
     ),
     (
         "revoke",
         "withdraw an issued certificate with a reason",
-        (id_arg("certificate_id"), reason_arg(), ("--revoked-on", _DATE)),
+        (id_arg("certificate_id"), reason_arg(), ("--revoked-on", DATE_KWARGS)),
     ),
     (
         "live",

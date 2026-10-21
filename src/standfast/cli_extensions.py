@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -26,8 +27,6 @@ from standfast.extensions import (
     withdraw_extension_request,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "add",
@@ -35,9 +34,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             int_arg("--hire-id", required=True),
             text_arg("--requested-by", required=True),
-            ("--requested-on", _DATE),
-            ("--requested-end", {"required": True, **_DATE}),
-            ("--expires-on", _DATE),
+            ("--requested-on", DATE_KWARGS),
+            ("--requested-end", {"required": True, **DATE_KWARGS}),
+            ("--expires-on", DATE_KWARGS),
             reason_arg(),
             ("--notes", {}),
         ),
@@ -57,26 +56,26 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "approve",
         "approve a pending extension request (segregated)",
-        (id_arg("request_id"), ("--decided-on", _DATE), ("--decision-reason", {})),
+        (id_arg("request_id"), ("--decided-on", DATE_KWARGS), ("--decision-reason", {})),
     ),
     (
         "reject",
         "reject a pending extension request (segregated)",
         (
             id_arg("request_id"),
-            ("--decided-on", _DATE),
+            ("--decided-on", DATE_KWARGS),
             text_arg("--decision-reason", required=True),
         ),
     ),
     (
         "withdraw",
         "withdraw a pending extension request (recorder only)",
-        (id_arg("request_id"), ("--withdrawn-on", _DATE), reason_arg()),
+        (id_arg("request_id"), ("--withdrawn-on", DATE_KWARGS), reason_arg()),
     ),
     (
         "apply",
         "apply an approved extension request exactly once",
-        (id_arg("request_id"), ("--applied-on", _DATE)),
+        (id_arg("request_id"), ("--applied-on", DATE_KWARGS)),
     ),
 )
 

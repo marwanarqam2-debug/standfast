@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -27,8 +28,6 @@ from standfast.design_checks import (
     resolve_design_finding,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "open",
@@ -36,7 +35,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             int_arg("--design-id", required=True),
             text_arg("--checker", required=True),
-            ("--requested-on", _DATE),
+            ("--requested-on", DATE_KWARGS),
             ("--notes", {}),
         ),
     ),
@@ -67,7 +66,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("finding_id"),
             text_arg("--resolution", required=True),
             ("--accept", {"action": "store_true"}),
-            ("--resolved-on", _DATE),
+            ("--resolved-on", DATE_KWARGS),
         ),
     ),
     (
@@ -77,7 +76,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("check_id"),
             text_arg("--summary", required=True),
             ("--fail", {"action": "store_true"}),
-            ("--decided-on", _DATE),
+            ("--decided-on", DATE_KWARGS),
         ),
     ),
     ("cancel", "cancel an open check with a reason", (id_arg("check_id"), reason_arg())),

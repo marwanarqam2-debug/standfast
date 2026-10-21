@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -21,8 +22,6 @@ from standfast.slotting import (
     pick_frequency,
     slotting_summary,
 )
-
-_DATE = {"help": "ISO date YYYY-MM-DD"}
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -49,7 +48,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "apply",
         "apply a draft as draft transfers, segregated from its creator",
-        (id_arg("plan_id"), ("--applied-on", _DATE)),
+        (id_arg("plan_id"), ("--applied-on", DATE_KWARGS)),
     ),
     ("archive", "archive a draft plan", (id_arg("plan_id"),)),
 )

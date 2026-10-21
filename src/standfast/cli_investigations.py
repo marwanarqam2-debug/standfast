@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -39,7 +40,6 @@ from standfast.investigations import (
     sign_off_investigation,
 )
 
-_DATE = {"required": True, "help": "ISO date"}
 _ID = id_arg("investigation_id")
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -50,8 +50,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             int_arg("--incident-id", required=True),
             text_arg("--title", required=True),
             text_arg("--lead-investigator", required=True),
-            ("--opened-on", _DATE),
-            ("--due-on", _DATE),
+            ("--opened-on", REQUIRED_DATE_KWARGS),
+            ("--due-on", REQUIRED_DATE_KWARGS),
             text_arg("--notes"),
         ),
     ),
@@ -74,7 +74,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--kind", {"required": True, "choices": list(EVIDENCE_KINDS)}),
             text_arg("--description", required=True),
             text_arg("--collected-by", required=True),
-            ("--collected-on", _DATE),
+            ("--collected-on", REQUIRED_DATE_KWARGS),
             text_arg("--reference-path"),
         ),
     ),
@@ -86,7 +86,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--root-cause-category", {"required": True, "choices": list(ROOT_CAUSE_CATEGORIES)}),
             text_arg("--root-cause-detail", required=True),
             text_arg("--findings-summary", required=True),
-            ("--concluded-on", _DATE),
+            ("--concluded-on", REQUIRED_DATE_KWARGS),
         ),
     ),
     (
@@ -96,7 +96,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             _ID,
             text_arg("--description", required=True),
             text_arg("--owner", required=True),
-            ("--due-on", _DATE),
+            ("--due-on", REQUIRED_DATE_KWARGS),
             ("--priority", {"choices": list(RECOMMENDATION_PRIORITIES), "default": "medium"}),
         ),
     ),
@@ -112,22 +112,22 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "action",
         "convert a recommendation to a corrective action",
-        (id_arg("recommendation_id"), ("--actioned-on", _DATE)),
+        (id_arg("recommendation_id"), ("--actioned-on", REQUIRED_DATE_KWARGS)),
     ),
     (
         "reject",
         "reject a recommendation with a reason",
-        (id_arg("recommendation_id"), reason_arg(), ("--rejected-on", _DATE)),
+        (id_arg("recommendation_id"), reason_arg(), ("--rejected-on", REQUIRED_DATE_KWARGS)),
     ),
     (
         "sign-off",
         "segregated sign-off (not lead or concluder)",
-        (_ID, ("--signed-off-on", _DATE), text_arg("--signoff-notes")),
+        (_ID, ("--signed-off-on", REQUIRED_DATE_KWARGS), text_arg("--signoff-notes")),
     ),
     (
         "cancel",
         "cancel a live investigation with a reason",
-        (_ID, reason_arg(), ("--cancelled-on", _DATE)),
+        (_ID, reason_arg(), ("--cancelled-on", REQUIRED_DATE_KWARGS)),
     ),
     ("summary", "investigation position and sign-off rate", (as_of_arg(),)),
     ("root-causes", "root-cause category counts and shares", ()),

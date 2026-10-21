@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -33,8 +34,6 @@ from standfast.experiments import (
     preview_assignment,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "add",
@@ -45,8 +44,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             int_arg("--control-price-list-id", required=True),
             int_arg("--variant-price-list-id", required=True),
             int_arg("--allocation-bp", required=True),
-            ("--starts-on", {"required": True, **_DATE}),
-            ("--ends-on", {"required": True, **_DATE}),
+            ("--starts-on", {"required": True, **DATE_KWARGS}),
+            ("--ends-on", {"required": True, **DATE_KWARGS}),
             ("--salt", {"help": "assignment hash salt (default: experiment name)"}),
             ("--notes", {}),
         ),
@@ -68,18 +67,18 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             id_arg("experiment_id"),
             int_arg("--customer-id", required=True),
-            ("--assigned-on", _DATE),
+            ("--assigned-on", DATE_KWARGS),
         ),
     ),
     (
         "assign-all",
         "assign every non-closed customer not yet assigned",
-        (id_arg("experiment_id"), ("--assigned-on", _DATE)),
+        (id_arg("experiment_id"), ("--assigned-on", DATE_KWARGS)),
     ),
     (
         "start",
         "start observing an experiment",
-        (id_arg("experiment_id"), ("--started-on", _DATE)),
+        (id_arg("experiment_id"), ("--started-on", DATE_KWARGS)),
     ),
     (
         "preview-rate",
@@ -88,7 +87,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("experiment_id"),
             int_arg("--customer-id", required=True),
             text_arg("--sku", required=True),
-            ("--on-date", _DATE),
+            ("--on-date", DATE_KWARGS),
             int_arg("--weeks", default=1),
         ),
     ),
@@ -99,7 +98,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("experiment_id"),
             int_arg("--customer-id", required=True),
             text_arg("--revenue", required=True, help_text="decimal revenue amount"),
-            ("--recorded-on", _DATE),
+            ("--recorded-on", DATE_KWARGS),
             int_arg("--hire-id"),
             ("--notes", {}),
         ),
@@ -111,18 +110,18 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("experiment_id"),
             ("--decision", {"required": True, "choices": list(EXPERIMENT_DECISIONS)}),
             text_arg("--conclusion", required=True),
-            ("--concluded-on", _DATE),
+            ("--concluded-on", DATE_KWARGS),
         ),
     ),
     (
         "apply",
         "explicitly move variant customers onto the variant list",
-        (id_arg("experiment_id"), ("--applied-on", _DATE)),
+        (id_arg("experiment_id"), ("--applied-on", DATE_KWARGS)),
     ),
     (
         "cancel",
         "cancel a draft or running experiment",
-        (id_arg("experiment_id"), reason_arg(), ("--cancelled-on", _DATE)),
+        (id_arg("experiment_id"), reason_arg(), ("--cancelled-on", DATE_KWARGS)),
     ),
 )
 

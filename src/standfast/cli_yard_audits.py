@@ -6,6 +6,7 @@ import argparse
 from collections.abc import Callable
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -34,8 +35,6 @@ from standfast.yard_audits import (
     verify_action,
 )
 
-_DATE = {"required": True, "help": "ISO date"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "schedule",
@@ -43,7 +42,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             int_arg("--yard-id", required=True),
             text_arg("--auditor", required=True),
-            ("--scheduled-on", _DATE),
+            ("--scheduled-on", REQUIRED_DATE_KWARGS),
             ("--no-standard-checklist", {"action": "store_true", "dest": "no_standard_checklist"}),
             text_arg("--notes"),
         ),
@@ -54,7 +53,11 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (int_arg("--yard-id"), ("--status", {"choices": list(AUDIT_STATUSES)})),
     ),
     ("show", "one yard audit with its checklist", (id_arg("audit_id"),)),
-    ("start", "start a scheduled yard audit", (id_arg("audit_id"), ("--started-on", _DATE))),
+    (
+        "start",
+        "start a scheduled yard audit",
+        (id_arg("audit_id"), ("--started-on", REQUIRED_DATE_KWARGS)),
+    ),
     (
         "item-add",
         "add a checklist item to an audit",
@@ -80,17 +83,17 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "action-complete",
         "complete a corrective action",
-        (id_arg("item_id"), ("--completed-on", _DATE)),
+        (id_arg("item_id"), ("--completed-on", REQUIRED_DATE_KWARGS)),
     ),
     (
         "action-verify",
         "verify a completed action (segregated)",
-        (id_arg("item_id"), ("--verified-on", _DATE)),
+        (id_arg("item_id"), ("--verified-on", REQUIRED_DATE_KWARGS)),
     ),
     (
         "complete",
         "complete the walk and freeze the score",
-        (id_arg("audit_id"), ("--completed-on", _DATE)),
+        (id_arg("audit_id"), ("--completed-on", REQUIRED_DATE_KWARGS)),
     ),
     ("cancel", "cancel a yard audit", (id_arg("audit_id"), text_arg("--reason", required=True))),
     ("actions", "open corrective actions, overdue flagged", (as_of_arg(),)),
