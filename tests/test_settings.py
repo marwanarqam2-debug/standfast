@@ -19,7 +19,7 @@ from standfast.store import Database
 
 def test_defaults_without_overrides(db: Database) -> None:
     rows = list_settings(db)
-    assert len(rows) == 33
+    assert len(rows) == 36
     assert all(row["source"] == "default" for row in rows)
     assert setting_value(db, "defaults.tax_rate_basis_points") == 0
     assert setting_value(db, "defaults.transport_base_cents") == 5000
