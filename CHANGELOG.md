@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.39.0] - 2023-12-27
+
 ### Added
 
 - Crew welfare and near misses (migration 72): fatigue checks
