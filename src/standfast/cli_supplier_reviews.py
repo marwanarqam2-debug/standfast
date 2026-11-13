@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -26,8 +27,6 @@ from standfast.supplier_performance import (
     supplier_scorecard,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "scorecard",
@@ -42,7 +41,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "open",
         "open a review case, snapshotting the derived score",
-        (int_arg("--supplier-id", required=True), ("--opened-on", _DATE), ("--notes", {})),
+        (int_arg("--supplier-id", required=True), ("--opened-on", DATE_KWARGS), ("--notes", {})),
     ),
     (
         "list",
@@ -57,7 +56,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             id_arg("case_id"),
             ("--decision", {"required": True, "choices": list(REVIEW_DECISIONS)}),
             reason_arg(),
-            ("--decided-on", _DATE),
+            ("--decided-on", DATE_KWARGS),
         ),
     ),
     (

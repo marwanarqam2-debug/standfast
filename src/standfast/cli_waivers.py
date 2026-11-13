@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     bind,
@@ -25,7 +26,6 @@ from standfast.waivers import (
     list_waivers,
 )
 
-_DATE = {"required": True, "help": "ISO date"}
 _MONEY = {"help": "amount, e.g. 100.00"}
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -54,7 +54,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             int_arg("--hire-id", required=True),
             int_arg("--product-id", required=True),
-            ("--attached-on", _DATE),
+            ("--attached-on", REQUIRED_DATE_KWARGS),
         ),
     ),
     (
@@ -68,7 +68,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "record a damage claim (excess, offset, customer pays)",
         (
             id_arg("waiver_id"),
-            ("--claim-on", _DATE),
+            ("--claim-on", REQUIRED_DATE_KWARGS),
             ("--damage", {**_MONEY, "required": True}),
             text_arg("--description", required=True),
         ),
@@ -76,7 +76,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "cancel",
         "cancel cover with no claims",
-        (id_arg("waiver_id"), ("--cancelled-on", _DATE), reason_arg()),
+        (id_arg("waiver_id"), ("--cancelled-on", REQUIRED_DATE_KWARGS), reason_arg()),
     ),
     ("exposure", "remaining aggregate cover by customer", ()),
     (

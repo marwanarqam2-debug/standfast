@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from standfast.cli_args import CommandSpec, Handler, bind, cli_module, int_arg, text_arg
+from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
+    CommandSpec,
+    Handler,
+    bind,
+    cli_module,
+    int_arg,
+    text_arg,
+)
 from standfast.lifecycle import (
     EVENT_KINDS,
     component_lifecycle,
@@ -17,7 +25,6 @@ from standfast.lifecycle_reports import (
     replacement_forecast,
 )
 
-_DATE = {"required": True, "help": "ISO date"}
 _AS_OF = ("--as-of", {"help": "ISO date (default today)"})
 _SKU = text_arg("--sku", required=True)
 
@@ -29,7 +36,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             _SKU,
             ("--kind", {"required": True, "choices": list(EVENT_KINDS)}),
             int_arg("--quantity", required=True),
-            ("--occurred-on", _DATE),
+            ("--occurred-on", REQUIRED_DATE_KWARGS),
             int_arg("--unit-cost-cents"),
             text_arg("--supplier-name"),
             text_arg("--notes"),

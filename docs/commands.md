@@ -1399,3 +1399,49 @@ See [handover.md](handover.md).
 | `notify supplier-review-reminders [--as-of DATE]` | Queue reviews open over thirty days (idempotent) |
 
 See [supplier-performance.md](supplier-performance.md).
+
+## Crew welfare and near misses
+
+| Command | Purpose |
+|---|---|
+| `welfare check --member-id ID [--as-of DATE] [--window-days N] [--findings TEXT] [--notes TEXT]` | Snapshot a fatigue window, derive the band with exact weekly minutes |
+| `welfare list [--status STATUS] [--band BAND] [--member-id ID]` / `show ID` | Checks; one with its actions |
+| `welfare action-add --check-id ID --kind KIND --description TEXT --owner NAME --due-on DATE` | Raise an action on an open check |
+| `welfare action-done ID --evidence TEXT [--completed-on DATE]` / `action-cancel ID --reason TEXT` | Settle an action, segregated from its raiser |
+| `welfare complete ID [--completed-on DATE]` / `cancel ID --reason TEXT` | Segregated completion once actions settle |
+| `near-miss log --occurred-on DATE --category CATEGORY --severity SEVERITY --description TEXT [--site-id ID] [--member-id ID] [--welfare-check-id ID] [--immediate-action TEXT]` | Log a near miss for segregated review |
+| `near-miss list [--status STATUS] [--severity SEVERITY] [--category CATEGORY]` / `show ID` | Near misses |
+| `near-miss review ID --review-notes TEXT [--reviewed-on DATE] [--close]` | Segregated review, or close with notes |
+| `report welfare-summary [--as-of DATE]` | Open bands, overdue actions, unchecked crew |
+| `notify welfare-reminders [--as-of DATE]` / `near-miss-reminders [--as-of DATE]` | Queue high-band / serious near-miss reminders (idempotent) |
+
+See [welfare.md](welfare.md).
+
+## Independent design checks
+
+| Command | Purpose |
+|---|---|
+| `design-check open --design-id ID --checker NAME [--requested-on DATE] [--notes TEXT]` | Open a check; checker must not be the designer |
+| `design-check list [--status STATUS] [--design-id ID] [--checker NAME]` / `show ID` | Checks; one with findings |
+| `design-check finding-add --check-id ID --severity SEVERITY --category CATEGORY --description TEXT` | Raise a finding (named checker only) |
+| `design-check finding-resolve ID --resolution TEXT [--accept] [--resolved-on DATE]` | Resolve, or accept a non-critical finding |
+| `design-check decide ID --summary TEXT [--fail] [--decided-on DATE]` | Sign off or reject; verdict derived from open findings |
+| `design-check cancel ID --reason TEXT` | Cancel an open check with a reason |
+| `report design-check-summary [--as-of DATE]` | Open critical findings, stale checks, unchecked finals |
+| `notify design-check-reminders [--as-of DATE]` | Queue stale design-check reminders (idempotent) |
+| `document design-check-signoff CHECK_ID` | Sign-off record with findings and verdict |
+
+See [design-checks.md](design-checks.md).
+
+## Yard slotting
+
+| Command | Purpose |
+|---|---|
+| `slotting frequency --yard-id ID [--as-of DATE] [--window-days N]` | Exact pick events and quantity per component |
+| `slotting plan --yard-id ID [--as-of DATE] [--window-days N] [--notes TEXT]` | Suggest transfers covering pick shortfalls |
+| `slotting list [--status STATUS] [--yard-id ID]` / `show ID` | Plans; one with lines |
+| `slotting apply ID [--applied-on DATE]` | Apply as draft transfers, segregated from creator |
+| `slotting archive ID` | Archive a draft plan |
+| `report slotting-summary [--as-of DATE]` | Plans by status and draft suggestion volume |
+
+See [slotting.md](slotting.md).

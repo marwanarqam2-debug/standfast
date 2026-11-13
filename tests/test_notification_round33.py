@@ -21,7 +21,7 @@ from standfast.yards import create_yard
 def test_templates_installed(db: Database, actor: str) -> None:
     install_default_templates(db, actor=actor)
     codes = {row["code"] for row in list_templates(db)}
-    assert len(codes) == 55
+    assert len(codes) == 58
     assert {"competency_expiry", "yard_audit_action_overdue"} <= codes
 
 

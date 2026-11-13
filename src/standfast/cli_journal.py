@@ -13,6 +13,7 @@ from standfast.accounts import (
     list_accounts,
 )
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -32,8 +33,6 @@ from standfast.journal_reports import (
     trial_balance,
     unposted_report,
 )
-
-_DATE = {"help": "ISO date YYYY-MM-DD"}
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     ("accounts-install", "install the standard chart of accounts", ()),
@@ -60,15 +59,15 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "derive",
         "derive journal entries from operational records (idempotent)",
-        (("--through-date", _DATE),),
+        (("--through-date", DATE_KWARGS),),
     ),
     (
         "list",
         "list journal entries",
         (
             ("--source-type", {"choices": list(SOURCE_TYPES)}),
-            ("--date-from", _DATE),
-            ("--date-to", _DATE),
+            ("--date-from", DATE_KWARGS),
+            ("--date-to", DATE_KWARGS),
         ),
     ),
     ("show", "show one journal entry with lines", (id_arg("entry_id"),)),
@@ -76,7 +75,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "manual",
         "post a manual balanced entry (repeat --line CODE:debit:CENTS)",
         (
-            ("--entry-date", {"required": True, **_DATE}),
+            ("--entry-date", {"required": True, **DATE_KWARGS}),
             text_arg("--memo", required=True),
             (
                 "--line",
@@ -105,8 +104,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "export journal lines as formula-guarded CSV (0600)",
         (
             text_arg("--path", required=True),
-            ("--date-from", _DATE),
-            ("--date-to", _DATE),
+            ("--date-from", DATE_KWARGS),
+            ("--date-to", DATE_KWARGS),
             ("--overwrite", {"action": "store_true"}),
         ),
     ),
@@ -117,13 +116,17 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "account-ledger",
         "one account's journal lines with running balance",
-        (text_arg("--account-code", required=True), ("--date-from", _DATE), ("--date-to", _DATE)),
+        (
+            text_arg("--account-code", required=True),
+            ("--date-from", DATE_KWARGS),
+            ("--date-to", DATE_KWARGS),
+        ),
     ),
     ("journal-summary", "journal entries by source and month", ()),
     (
         "journal-unposted",
         "derivable journal candidates not yet posted",
-        (("--through-date", _DATE),),
+        (("--through-date", DATE_KWARGS),),
     ),
 )
 

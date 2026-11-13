@@ -25,9 +25,9 @@ AS_OF = date(2026, 6, 1)
 
 
 def test_round34_counts(db: Database, actor: str) -> None:
-    assert MIGRATIONS[-1][0] == 71
+    assert MIGRATIONS[-1][0] == 72
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 173
+    assert len(envelope["counts"]) == 180
     for entity in (
         "portal_access_grants",
         "portal_access_log",
@@ -37,15 +37,15 @@ def test_round34_counts(db: Database, actor: str) -> None:
     ):
         assert entity in envelope["counts"], entity
     assert "audit_log" not in envelope["counts"]
-    assert len(doctor_report(db)["checks"]) == 98
+    assert len(doctor_report(db)["checks"]) == 101
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 55
-    assert len(KPI_KEYS) == 63
+    assert len(list_templates(db)) == 58
+    assert len(KPI_KEYS) == 66
     assert "portal_grants_expiring_30_days" in KPI_KEYS
     assert "telematics_stale_vehicles_7_days" in KPI_KEYS
     assert "design_template_uses" in KPI_KEYS
-    assert len(list_settings(db)) == 33
-    assert len(DOCUMENT_KINDS) == 40
+    assert len(list_settings(db)) == 36
+    assert len(DOCUMENT_KINDS) == 41
     assert "portal_grant" in DOCUMENT_KINDS
 
 

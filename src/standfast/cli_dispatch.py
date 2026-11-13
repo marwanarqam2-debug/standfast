@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     GroupSpec,
     Handler,
@@ -36,8 +37,6 @@ def _ids(text: str) -> list[int]:
     return [int(part) for part in text.split(",") if part.strip()]
 
 
-_DATE = {"required": True, "help": "ISO YYYY-MM-DD"}
-
 _GROUPS: tuple[GroupSpec, ...] = (
     (
         "grid",
@@ -63,7 +62,7 @@ _GROUPS: tuple[GroupSpec, ...] = (
                 "plan",
                 "sequence deliveries into a draft route",
                 (
-                    ("--date", _DATE),
+                    ("--date", REQUIRED_DATE_KWARGS),
                     int_arg("--yard-id", required=True),
                     (
                         "--deliveries",
@@ -78,7 +77,7 @@ _GROUPS: tuple[GroupSpec, ...] = (
                 "optimise",
                 "best vehicle assignment for a day (read-only)",
                 (
-                    ("--date", _DATE),
+                    ("--date", REQUIRED_DATE_KWARGS),
                     int_arg("--yard-id", required=True),
                     (
                         "--deliveries",
@@ -142,7 +141,7 @@ _GROUPS: tuple[GroupSpec, ...] = (
                 "record a fuel fill",
                 (
                     int_arg("--vehicle-id", required=True),
-                    ("--date", _DATE),
+                    ("--date", REQUIRED_DATE_KWARGS),
                     int_arg("--odometer-km", required=True),
                     ("--litres", {"required": True, "help": "decimal litres, e.g. 42.5"}),
                     ("--cost", {"required": True, "help": "decimal amount"}),

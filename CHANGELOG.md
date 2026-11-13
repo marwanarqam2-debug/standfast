@@ -6,6 +6,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.39.0] - 2023-12-27
+
+### Added
+
+- Crew welfare and near misses (migration 72): fatigue checks
+  over exact worked-time windows with settings thresholds and
+  stated reasons, segregated actions and completion, and a
+  near-miss log with segregated review, with reminders,
+  export, doctor, metrics/KPI and API.
+- Independent design checks (migration 72): checker never the
+  designer, findings by severity and category, verdict derived
+  from open findings, critical findings never accepted, a
+  sign-off document, reminders, export, doctor, metrics/KPI
+  and API.
+- Yard slotting plans (migration 72): exact pick frequency
+  from the audit trail, shortfall lines from other yards
+  within stated location headroom in velocity order, and
+  segregated apply creating draft transfers, with export,
+  doctor, metrics/KPI and API.
+
+### Changed
+
+- The CLI registry is one ordered list of module names instead
+  of an import block and a module tuple restating them; date
+  argument kwargs are shared instead of a `_DATE` dict per
+  command group; doctor's pending-reference check covers the
+  reference allocator's whole allowlist. Duplication measured
+  under the 0.19% ceiling.
+
 ## [0.38.0] - 2023-12-27
 
 ### Added

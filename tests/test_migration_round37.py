@@ -30,7 +30,7 @@ def test_upgrade_v68_to_v70(tmp_path: Path) -> None:
     conn.close()
 
     db = Database(path)
-    assert db.initialise() == 71
+    assert db.initialise() == 72
     with db.read() as read_conn:
         customer = read_conn.execute("SELECT name FROM customers").fetchone()
         assert customer[0] == "Acme"
@@ -44,4 +44,4 @@ def test_upgrade_v68_to_v70(tmp_path: Path) -> None:
         "customer_health_snapshots",
     ):
         assert table in tables
-    assert db.initialise() == 71
+    assert db.initialise() == 72

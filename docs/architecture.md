@@ -271,6 +271,18 @@ adding a row is a data change, not a new code path.
   the score and record a segregated judgement that by itself
   changes no prices and blocks no orders (see handover.md and
   supplier-performance.md).
+- Welfare checks snapshot worked time from timesheets and
+  derive a fatigue band from exact fractions against stated
+  settings thresholds; completion and action settlement are
+  segregated, and near misses get segregated review.
+  Design checks name an independent checker (never the
+  designer), derive the verdict from open findings, and never
+  accept a critical finding. Slotting plans derive exact
+  pick frequency from the audit trail and suggest yard-to-yard
+  transfers covering shortfalls within stated location
+  headroom; applying is segregated and creates draft
+  transfers only (see welfare.md, design-checks.md and
+  slotting.md).
 - The availability view has one definition
   (`schema_views.availability_view`) parameterised by which pools
   exist at each migration, so migrations 19, 26 and 38 cannot drift

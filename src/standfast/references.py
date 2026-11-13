@@ -14,7 +14,10 @@ import sqlite3
 
 from standfast.errors import ValidationError
 
-_TABLES = frozenset(
+# Every table whose rows carry a stamped reference. Doctor checks
+# this same list for pending placeholders, so a new referenced
+# table is covered by both the allocator and the check at once.
+REFERENCE_TABLES = frozenset(
     {
         "approval_chains",
         "assets",
@@ -84,13 +87,17 @@ _TABLES = frozenset(
         "vehicle_inspections",
         "waste_consignments",
         "weather_records",
+        "welfare_checks",
+        "near_miss_log",
+        "design_checks",
+        "slotting_plans",
     }
 )
 
 
 def assign_reference(conn: sqlite3.Connection, table: str, row_id: int, prefix: str) -> str:
     """Stamp ``{prefix}-{row_id:06d}`` onto a just-inserted row."""
-    if table not in _TABLES:
+    if table not in REFERENCE_TABLES:
         raise ValidationError(f"no references for table {table!r}", code="reference_table")
     reference = f"{prefix}-{row_id:06d}"
     conn.execute(f"UPDATE {table} SET reference = ? WHERE id = ?", (reference, row_id))  # noqa: S608

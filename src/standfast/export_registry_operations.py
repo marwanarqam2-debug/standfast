@@ -402,4 +402,35 @@ ENTITY_SPEC_OPERATIONS: dict[str, str] = {
         "id reference supplier_id status opened_on opened_by score_bp "
         "decision decided_on decided_by decision_reason notes created_at"
     ),
+    "welfare_checks": (
+        "id reference member_id status period_start period_end worked_minutes "
+        "overtime_minutes travel_minutes days_worked rest_days "
+        "longest_streak_days fatigue_band findings checked_by checked_on "
+        "completed_by completed_on cancel_reason notes created_at"
+    ),
+    "welfare_actions": (
+        "id welfare_check_id kind description owner due_on status created_by "
+        "created_at completed_by completed_on evidence cancel_reason"
+    ),
+    "near_miss_log": (
+        "id reference occurred_on site_id member_id welfare_check_id category "
+        "severity description immediate_action status reported_by reviewed_by "
+        "reviewed_on review_notes created_at"
+    ),
+    "design_checks": (
+        "id reference design_id status designer checker requested_by "
+        "requested_on verdict summary decided_on cancel_reason notes created_at"
+    ),
+    "design_check_findings": (
+        "id design_check_id severity category description status raised_by "
+        "created_at resolved_by resolved_on resolution"
+    ),
+    "slotting_plans": (
+        "id reference yard_id status window_days as_of created_by created_at "
+        "applied_by applied_on notes"
+    ),
+    "slotting_plan_lines": (
+        "id slotting_plan_id component_id from_location_id to_location_id "
+        "quantity pick_events pick_quantity velocity_bp transfer_order_id"
+    ),
 }

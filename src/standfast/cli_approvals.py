@@ -26,6 +26,7 @@ from standfast.approvals import (
     list_chains,
 )
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -37,7 +38,6 @@ from standfast.cli_args import (
     text_arg,
 )
 
-_DATE = {"required": True, "help": "ISO date"}
 _ID = id_arg("chain_id")
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -58,8 +58,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
                     "help": "one approval step, repeatable, decided in order",
                 },
             ),
-            ("--requested-on", _DATE),
-            ("--expires-on", _DATE),
+            ("--requested-on", REQUIRED_DATE_KWARGS),
+            ("--expires-on", REQUIRED_DATE_KWARGS),
             text_arg("--amount-cents", help_text="decimal amount for credit limit chains"),
             int_arg("--amount-bp"),
             text_arg("--notes"),
@@ -82,7 +82,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             _ID,
             ("--decision", {"required": True, "choices": list(DECISIONS)}),
-            ("--decided-on", _DATE),
+            ("--decided-on", REQUIRED_DATE_KWARGS),
             ("--as-role", {"choices": list(APPROVAL_ROLES)}),
             text_arg("--notes"),
         ),
@@ -90,12 +90,12 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "apply",
         "apply an approved chain to its subject exactly once",
-        (_ID, ("--applied-on", _DATE)),
+        (_ID, ("--applied-on", REQUIRED_DATE_KWARGS)),
     ),
     (
         "cancel",
         "withdraw a pending chain (requester only)",
-        (_ID, reason_arg(), ("--cancelled-on", _DATE)),
+        (_ID, reason_arg(), ("--cancelled-on", REQUIRED_DATE_KWARGS)),
     ),
     ("expire", "sweep pending chains past expiry", (as_of_arg(),)),
     (
@@ -104,8 +104,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             text_arg("--delegator", required=True),
             text_arg("--delegate", required=True),
-            ("--starts-on", _DATE),
-            ("--ends-on", _DATE),
+            ("--starts-on", REQUIRED_DATE_KWARGS),
+            ("--ends-on", REQUIRED_DATE_KWARGS),
             reason_arg(),
             ("--subject-kind", {"choices": list(SUBJECT_KINDS)}),
         ),
@@ -118,7 +118,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "revoke-delegation",
         "revoke a delegation with a reason",
-        (id_arg("delegation_id"), reason_arg(), ("--revoked-on", _DATE)),
+        (id_arg("delegation_id"), reason_arg(), ("--revoked-on", REQUIRED_DATE_KWARGS)),
     ),
     ("summary", "approval position and approval rate", (as_of_arg(),)),
     ("queue", "pending chains grouped by who must act next", (as_of_arg(),)),

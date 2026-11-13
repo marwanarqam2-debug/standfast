@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     bind,
@@ -27,7 +28,6 @@ from standfast.roster import (
 )
 from standfast.roster_reports import roster_conflicts, roster_fairness, validate_period
 
-_DATE = {"required": True, "help": "ISO date"}
 _PERIOD = id_arg("period_id")
 
 _COMMANDS: tuple[CommandSpec, ...] = (
@@ -53,8 +53,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "create a draft roster period",
         (
             text_arg("--name", required=True),
-            ("--starts-on", _DATE),
-            ("--ends-on", _DATE),
+            ("--starts-on", REQUIRED_DATE_KWARGS),
+            ("--ends-on", REQUIRED_DATE_KWARGS),
             text_arg("--notes"),
         ),
     ),
@@ -70,7 +70,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             _PERIOD,
             int_arg("--member-id", required=True),
-            ("--work-date", _DATE),
+            ("--work-date", REQUIRED_DATE_KWARGS),
             int_arg("--pattern-id"),
             ("--rest", {"action": "store_true"}),
             text_arg("--notes"),
@@ -84,7 +84,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             _PERIOD,
             int_arg("--member-id", required=True),
             int_arg("--pattern-id", required=True),
-            ("--starts-on", _DATE),
+            ("--starts-on", REQUIRED_DATE_KWARGS),
             int_arg("--work-days", required=True),
             int_arg("--rest-days", required=True),
             int_arg("--cycles", default=1),
@@ -96,9 +96,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "publish",
         "publish a draft period (segregated, rest-rule checked)",
-        (_PERIOD, ("--published-on", _DATE)),
+        (_PERIOD, ("--published-on", REQUIRED_DATE_KWARGS)),
     ),
-    ("archive", "archive a period", (_PERIOD, ("--archived-on", _DATE))),
+    ("archive", "archive a period", (_PERIOD, ("--archived-on", REQUIRED_DATE_KWARGS))),
 )
 
 _HANDLERS: dict[tuple[str, str | None], Handler] = {

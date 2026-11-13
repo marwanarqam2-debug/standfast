@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -29,8 +30,6 @@ from standfast.requests import (
     triage_request,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "add",
@@ -43,10 +42,10 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             int_arg("--site-id"),
             ("--priority", {"choices": list(REQUEST_PRIORITIES), "default": "normal"}),
             ("--description", {}),
-            ("--requested-on", _DATE),
+            ("--requested-on", DATE_KWARGS),
             ("--requested-by", {}),
             int_arg("--sla-days"),
-            ("--extend-to-date", _DATE),
+            ("--extend-to-date", DATE_KWARGS),
         ),
     ),
     (
@@ -66,7 +65,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "convert a request to a job or hire extension",
         (
             id_arg("request_id"),
-            ("--scheduled-date", _DATE),
+            ("--scheduled-date", DATE_KWARGS),
             ("--start-time", {"default": "08:00"}),
             ("--end-time", {"default": "10:00"}),
             int_arg("--crew-id"),
@@ -79,7 +78,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "complete a request",
         (
             id_arg("request_id"),
-            ("--completed-on", _DATE),
+            ("--completed-on", DATE_KWARGS),
             ("--outcome-notes", {}),
         ),
     ),
@@ -94,8 +93,8 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "request-sla",
         "SLA attainment per request kind",
         (
-            ("--period-start", {"required": True, **_DATE}),
-            ("--period-end", {"required": True, **_DATE}),
+            ("--period-start", {"required": True, **DATE_KWARGS}),
+            ("--period-end", {"required": True, **DATE_KWARGS}),
             as_of_arg(),
         ),
     ),

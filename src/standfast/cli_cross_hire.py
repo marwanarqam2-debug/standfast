@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -29,7 +30,6 @@ from standfast.cross_hire_reports import (
 )
 
 _ID = id_arg("order_id")
-_DATE = {"required": True, "help": "ISO YYYY-MM-DD"}
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -41,8 +41,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             text_arg("--sku", required=True),
             int_arg("--quantity", required=True),
             ("--weekly-rate", {"required": True, "help": "decimal amount per unit"}),
-            ("--from", {"dest": "period_from", **_DATE}),
-            ("--to", {"dest": "period_to", **_DATE}),
+            ("--from", {"dest": "period_from", **REQUIRED_DATE_KWARGS}),
+            ("--to", {"dest": "period_to", **REQUIRED_DATE_KWARGS}),
             int_arg("--hire-id"),
             text_arg("--notes"),
         ),
@@ -56,7 +56,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "receive",
         "record borrowed kit arriving",
-        (_ID, int_arg("--quantity", required=True), ("--received", _DATE)),
+        (_ID, int_arg("--quantity", required=True), ("--received", REQUIRED_DATE_KWARGS)),
     ),
     (
         "return",
@@ -65,13 +65,17 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             _ID,
             int_arg("--quantity", required=True),
             int_arg("--written-off", default=0),
-            ("--returned", _DATE),
+            ("--returned", REQUIRED_DATE_KWARGS),
         ),
     ),
     (
         "extend",
         "extend the period with the owning firm",
-        (_ID, ("--to", {"dest": "period_to", **_DATE}), text_arg("--reason", required=True)),
+        (
+            _ID,
+            ("--to", {"dest": "period_to", **REQUIRED_DATE_KWARGS}),
+            text_arg("--reason", required=True),
+        ),
     ),
     (
         "cancel",

@@ -24,8 +24,10 @@ from standfast.doctor_finance import FINANCE_SPECS
 from standfast.doctor_handover import HANDOVER_SPECS
 from standfast.doctor_operations import OPERATIONS_SPECS
 from standfast.doctor_renewals import RENEWAL_SPECS
+from standfast.doctor_welfare import WELFARE_SPECS
 from standfast.errors import StandfastError
 from standfast.health import health_check
+from standfast.references import REFERENCE_TABLES
 from standfast.store import Database, Row, fetch_all, fetch_one
 
 # (name, counting SQL returning one row with column n, ok, problem)
@@ -378,39 +380,7 @@ def _run_specs(conn: sqlite3.Connection, specs: tuple[CheckSpec, ...]) -> list[R
 
 def _record_checks(conn: sqlite3.Connection) -> list[Row]:
     pending = 0
-    for table in (
-        "hires",
-        "quotes",
-        "invoices",
-        "designs",
-        "deliveries",
-        "jobs",
-        "insurance_policies",
-        "insurance_claims",
-        "route_plans",
-        "snags",
-        "hp_agreements",
-        "waste_consignments",
-        "intake_batches",
-        "journal_entries",
-        "pay_runs",
-        "erection_plans",
-        "component_tests",
-        "vehicle_inspections",
-        "service_requests",
-        "simulation_scenarios",
-        "optimisation_runs",
-        "checklist_inspections",
-        "portal_packs",
-        "scaffold_tags",
-        "capacity_plans",
-        "disputes",
-        "weather_records",
-        "disposal_lots",
-        "quality_audits",
-        "quality_audit_findings",
-        "onboarding_cases",
-    ):
+    for table in sorted(REFERENCE_TABLES):
         pending += _count(conn, f"SELECT COUNT(*) AS n FROM {table} WHERE reference = 'pending'")  # noqa: S608
     blank_actor = _count(conn, "SELECT COUNT(*) AS n FROM audit_log WHERE TRIM(actor) = ''")
     orphans = len(conn.execute("PRAGMA foreign_key_check").fetchall())
@@ -477,6 +447,7 @@ def doctor_report(db: Database) -> Row:
         EXPERIMENT_SPECS,
         RENEWAL_SPECS,
         HANDOVER_SPECS,
+        WELFARE_SPECS,
     )
     try:
         with db.read() as conn:

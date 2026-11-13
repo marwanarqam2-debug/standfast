@@ -209,6 +209,24 @@ SETTINGS: tuple[Setting, ...] = (
         (0, 3650),
     ),
     _int(
+        "welfare.watch_weekly_minutes",
+        2880,
+        "average worked minutes per week at or above this flags a welfare watch",
+        (60, 10080),
+    ),
+    _int(
+        "welfare.high_weekly_minutes",
+        3600,
+        "average worked minutes per week at or above this flags high fatigue",
+        (60, 10080),
+    ),
+    _int(
+        "welfare.max_streak_days",
+        6,
+        "consecutive worked days beyond this flag a welfare watch",
+        (1, 31),
+    ),
+    _int(
         "roster.min_rest_days_per_week",
         1,
         "rest days required in any rolling seven rostered days",

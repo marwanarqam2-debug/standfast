@@ -28,9 +28,9 @@ from standfast.store import Database
 
 
 def test_round36_counts(db: Database, actor: str) -> None:
-    assert MIGRATIONS[-1][0] == 71
+    assert MIGRATIONS[-1][0] == 72
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 173
+    assert len(envelope["counts"]) == 180
     for entity in (
         "pricing_experiments",
         "pricing_experiment_assignments",
@@ -42,16 +42,16 @@ def test_round36_counts(db: Database, actor: str) -> None:
         assert entity in envelope["counts"]
     assert "audit_log" not in envelope["counts"]
     checks = doctor_report(db)["checks"]
-    assert len(checks) == 98
+    assert len(checks) == 101
     names = {check["name"] for check in checks}
     assert "experiment_assignment_coherence" in names
     assert "dismantle_recovery_coherence" in names
     install_default_templates(db, actor=actor)
-    assert len(list_templates(db)) == 55
-    assert len(KPI_KEYS) == 63
+    assert len(list_templates(db)) == 58
+    assert len(KPI_KEYS) == 66
     assert "experiments_due_for_conclusion" in KPI_KEYS
     assert "dismantle_plans_overdue" in KPI_KEYS
-    assert len(DOCUMENT_KINDS) == 40
+    assert len(DOCUMENT_KINDS) == 41
     assert "pricing_experiment" in DOCUMENT_KINDS
     assert "dismantle_plan" in DOCUMENT_KINDS
 

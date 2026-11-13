@@ -15,6 +15,7 @@ from standfast.api_methods_experiments import EXPERIMENT_METHODS
 from standfast.api_methods_handover import HANDOVER_METHODS
 from standfast.api_methods_operations import OPERATIONS_METHODS
 from standfast.api_methods_renewals import RENEWAL_METHODS
+from standfast.api_methods_welfare import WELFARE_METHODS
 from standfast.api_params import MethodTable, bind_service
 from standfast.audit_analytics import (
     actor_activity,
@@ -97,4 +98,5 @@ METHODS: MethodTable = {
     **EXPERIMENT_METHODS,
     **RENEWAL_METHODS,
     **HANDOVER_METHODS,
+    **WELFARE_METHODS,
 }

@@ -407,4 +407,25 @@ KPI_SPECS: tuple[tuple[Any, ...], ...] = (
         "customers whose latest health snapshot is watch or at risk",
         "customer_health.latest_watch_or_worse",
     ),
+    (
+        "plain",
+        "welfare_open_high_band",
+        "checks",
+        "open welfare checks in the high fatigue band",
+        "welfare.open_high_band",
+    ),
+    (
+        "plain",
+        "design_checks_open_over_14_days",
+        "checks",
+        "independent design checks open more than 14 days",
+        "design_checks.open_over_14_days",
+    ),
+    (
+        "plain",
+        "slotting_draft_lines",
+        "lines",
+        "draft slotting suggestion lines awaiting apply or archive",
+        "slotting.draft_lines",
+    ),
 )

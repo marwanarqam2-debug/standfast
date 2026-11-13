@@ -74,6 +74,11 @@ from standfast.notification_templates import (
     retire_template,
     update_template,
 )
+from standfast.notification_welfare import (
+    run_design_check_reminders,
+    run_near_miss_reminders,
+    run_welfare_reminders,
+)
 from standfast.notifications import (
     cancel_notification,
     get_notification,
@@ -240,6 +245,21 @@ _REMINDERS: tuple[tuple[str, str, Any], ...] = (
         "health-reminders",
         "queue customer-health watchlist reminders (idempotent)",
         run_health_reminders,
+    ),
+    (
+        "welfare-reminders",
+        "queue open high-band welfare-check reminders (idempotent)",
+        run_welfare_reminders,
+    ),
+    (
+        "design-check-reminders",
+        "queue stale independent design-check reminders (idempotent)",
+        run_design_check_reminders,
+    ),
+    (
+        "near-miss-reminders",
+        "queue serious open near-miss reminders (idempotent)",
+        run_near_miss_reminders,
     ),
     (
         "tender-reminders",

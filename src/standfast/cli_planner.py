@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from standfast.board import day_board, week_board
-from standfast.cli_args import CommandSpec, Handler, bind, cli_module, int_arg
+from standfast.cli_args import REQUIRED_DATE_KWARGS, CommandSpec, Handler, bind, cli_module, int_arg
 from standfast.planner import find_slot, suggest_crews
 
 _KINDS = ["erect", "dismantle", "inspect", "deliver", "collect", "repair"]
-_DATE = {"required": True, "help": "ISO YYYY-MM-DD"}
 
 _PLANNER_COMMANDS: tuple[CommandSpec, ...] = (
     (
@@ -16,8 +15,8 @@ _PLANNER_COMMANDS: tuple[CommandSpec, ...] = (
         (
             ("--kind", {"required": True, "choices": _KINDS}),
             int_arg("--duration-minutes", required=True),
-            ("--from", {"dest": "window_from", **_DATE}),
-            ("--to", {"dest": "window_to", **_DATE}),
+            ("--from", {"dest": "window_from", **REQUIRED_DATE_KWARGS}),
+            ("--to", {"dest": "window_to", **REQUIRED_DATE_KWARGS}),
             int_arg("--crew-id"),
             int_arg("--crew-size", default=1),
             int_arg("--vehicle-id"),
@@ -30,7 +29,7 @@ _PLANNER_COMMANDS: tuple[CommandSpec, ...] = (
         "crews that could take a job then",
         (
             ("--kind", {"required": True, "choices": _KINDS}),
-            ("--date", _DATE),
+            ("--date", REQUIRED_DATE_KWARGS),
             ("--start", {"required": True, "help": "HH:MM"}),
             ("--end", {"required": True, "help": "HH:MM"}),
             int_arg("--min-members", default=1),

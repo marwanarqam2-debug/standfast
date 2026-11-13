@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -35,8 +36,6 @@ from standfast.payroll_reports import (
     ytd_report,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "deductions-list",
@@ -60,9 +59,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         "create",
         "create a draft pay run from approved timesheets in the period",
         (
-            ("--period-start", {"required": True, **_DATE}),
-            ("--period-end", {"required": True, **_DATE}),
-            ("--pay-date", {"required": True, **_DATE}),
+            ("--period-start", {"required": True, **DATE_KWARGS}),
+            ("--period-end", {"required": True, **DATE_KWARGS}),
+            ("--pay-date", {"required": True, **DATE_KWARGS}),
             ("--notes", {}),
         ),
     ),
@@ -94,7 +93,7 @@ _REPORTS: tuple[CommandSpec, ...] = (
     (
         "payroll-deductions",
         "paid deduction totals by configured code",
-        (("--date-from", _DATE), ("--date-to", _DATE)),
+        (("--date-from", DATE_KWARGS), ("--date-to", DATE_KWARGS)),
     ),
     ("payroll-unpaid", "approved timesheets not in any pay run", (as_of_arg(),)),
     ("payroll-summary", "pay runs by status with totals", ()),

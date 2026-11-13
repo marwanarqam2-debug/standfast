@@ -446,4 +446,36 @@ DEFAULT_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
         "tenure before extending further credit."
         "\n\n{company_name}",
     ),
+    _email(
+        "welfare_high_band",
+        "Welfare high band: {check_reference} {member_name}",
+        "Welfare check {check_reference} for {member_name} ({crew_name}) "
+        "is in the high fatigue band: {weekly_minutes} worked minutes a "
+        "week over the window, longest streak {longest_streak_days} "
+        "day(s), checked by {checked_by} on {checked_on} "
+        "({days_open} day(s) ago). Raise and complete actions, then "
+        "complete the check segregated from the checker."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "design_check_stale",
+        "Design check stale: {check_reference} {design_reference}",
+        "Independent design check {check_reference} for design "
+        "{design_reference} ({design_name}), designer {designer}, "
+        "checker {checker}, was requested {requested_on} and has "
+        "waited {days_open} day(s) with {open_critical} open critical "
+        "and {open_major} open major finding(s). The checker should "
+        "decide it, or it should be cancelled with a reason."
+        "\n\n{company_name}",
+    ),
+    _email(
+        "near_miss_serious_open",
+        "Serious near miss open: {near_miss_reference}",
+        "Near miss {near_miss_reference} ({category}, {severity}) "
+        "occurred {occurred_on}, was reported by {reported_by}, and "
+        "has waited {days_open} day(s) for segregated review. Review "
+        "it segregated from the reporter, or close it with notes "
+        "saying what changed."
+        "\n\n{company_name}",
+    ),
 )

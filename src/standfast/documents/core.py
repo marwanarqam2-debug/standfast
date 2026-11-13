@@ -73,6 +73,7 @@ _NUMBER_PREFIX = {
     "dismantle_plan": "DISDOC",
     "renewal_case": "RENDOC",
     "handover_record": "HOVDOC",
+    "design_check_signoff": "DCHKDOC",
 }
 
 DOCUMENT_KINDS = tuple(_NUMBER_PREFIX)

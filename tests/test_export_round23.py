@@ -71,7 +71,7 @@ def test_export_fleet_entities(db: Database, actor: str) -> None:
         expires_on=date(2030, 1, 1),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 173
+    assert len(envelope["counts"]) == 180
     assert envelope["counts"]["vehicle_inspections"] == 1
     assert envelope["counts"]["vehicle_defects"] == 1
     assert envelope["counts"]["driver_licences"] == 1
@@ -91,7 +91,7 @@ def test_export_service_requests(db: Database, actor: str) -> None:
         requested_on=date(2026, 12, 25),
     )
     envelope = export_json(db, actor=actor)
-    assert len(envelope["counts"]) == 173
+    assert len(envelope["counts"]) == 180
     assert envelope["counts"]["service_requests"] == 1
     exported = envelope["entities"]["service_requests"][0]
     assert exported["reference"] == "REQ-000001"

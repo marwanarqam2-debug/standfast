@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    REQUIRED_DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -39,8 +40,6 @@ from standfast.programmes import (
     list_programmes,
 )
 
-_DATE = {"required": True, "help": "ISO date"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "create",
@@ -48,8 +47,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             int_arg("--customer-id", required=True),
             text_arg("--title", required=True),
-            ("--starts-on", _DATE),
-            ("--target-end-on", _DATE),
+            ("--starts-on", REQUIRED_DATE_KWARGS),
+            ("--target-end-on", REQUIRED_DATE_KWARGS),
             text_arg("--notes"),
         ),
     ),
@@ -63,7 +62,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "complete",
         "complete a programme whose phases are settled",
-        (id_arg("programme_id"), ("--completed-on", _DATE)),
+        (id_arg("programme_id"), ("--completed-on", REQUIRED_DATE_KWARGS)),
     ),
     ("cancel", "cancel a programme with a reason", (id_arg("programme_id"), reason_arg())),
     (
@@ -72,7 +71,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             id_arg("programme_id"),
             text_arg("--name", required=True),
-            ("--planned-start-on", _DATE),
+            ("--planned-start-on", REQUIRED_DATE_KWARGS),
             int_arg("--duration-days", required=True),
             int_arg("--site-id"),
             text_arg("--notes"),
@@ -81,17 +80,21 @@ _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "phase-reschedule",
         "move a still-planned phase",
-        (id_arg("phase_id"), ("--planned-start-on", _DATE), int_arg("--duration-days")),
+        (
+            id_arg("phase_id"),
+            ("--planned-start-on", REQUIRED_DATE_KWARGS),
+            int_arg("--duration-days"),
+        ),
     ),
     (
         "phase-start",
         "start a planned phase",
-        (id_arg("phase_id"), ("--actual-start-on", _DATE)),
+        (id_arg("phase_id"), ("--actual-start-on", REQUIRED_DATE_KWARGS)),
     ),
     (
         "phase-complete",
         "complete an in-progress phase",
-        (id_arg("phase_id"), ("--actual-end-on", _DATE)),
+        (id_arg("phase_id"), ("--actual-end-on", REQUIRED_DATE_KWARGS)),
     ),
     ("phase-cancel", "cancel a phase with a reason", (id_arg("phase_id"), reason_arg())),
     (

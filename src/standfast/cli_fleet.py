@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -39,8 +40,6 @@ from standfast.fleet_reports import (
     vehicle_cost_report,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "inspect",
@@ -49,7 +48,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             int_arg("--vehicle-id", required=True),
             text_arg("--inspector", required=True),
             ("--defect", {"action": "append", "default": []}),
-            ("--inspected-on", _DATE),
+            ("--inspected-on", DATE_KWARGS),
             int_arg("--odometer-km"),
             ("--notes", {}),
         ),
@@ -79,7 +78,7 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             id_arg("defect_id"),
             text_arg("--rectified-by", required=True),
-            ("--rectified-on", _DATE),
+            ("--rectified-on", DATE_KWARGS),
             ("--notes", {}),
         ),
     ),
@@ -90,8 +89,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             int_arg("--member-id", required=True),
             ("--category", {"choices": list(LICENCE_CATEGORIES), "required": True}),
             text_arg("--licence-number", required=True),
-            ("--issued-on", {"required": True, **_DATE}),
-            ("--expires-on", {"required": True, **_DATE}),
+            ("--issued-on", {"required": True, **DATE_KWARGS}),
+            ("--expires-on", {"required": True, **DATE_KWARGS}),
             ("--notes", {}),
         ),
     ),
@@ -108,8 +107,8 @@ _REPORTS: tuple[CommandSpec, ...] = (
         "vehicle-cost",
         "fuel + maintenance + depreciation per vehicle",
         (
-            ("--period-start", {"required": True, **_DATE}),
-            ("--period-end", {"required": True, **_DATE}),
+            ("--period-start", {"required": True, **DATE_KWARGS}),
+            ("--period-end", {"required": True, **DATE_KWARGS}),
         ),
     ),
     ("licences", "driver licence states and gaps", (as_of_arg(),)),

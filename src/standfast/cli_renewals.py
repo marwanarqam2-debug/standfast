@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -31,14 +32,13 @@ from standfast.renewals import (
     open_renewal_case,
 )
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
 _MONEY = {"help": "decimal amount"}
 
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "open",
         "open a renewal case against an expiring policy",
-        (int_arg("--policy-id", required=True), ("--opened-on", _DATE), ("--notes", {})),
+        (int_arg("--policy-id", required=True), ("--opened-on", DATE_KWARGS), ("--notes", {})),
     ),
     (
         "list",
@@ -56,9 +56,9 @@ _COMMANDS: tuple[CommandSpec, ...] = (
             ("--cover-limit", {"required": True, **_MONEY}),
             ("--excess", {"default": "0", **_MONEY}),
             ("--premium", {"default": "0", **_MONEY}),
-            ("--valid-from", {"required": True, **_DATE}),
-            ("--valid-to", {"required": True, **_DATE}),
-            ("--received-on", _DATE),
+            ("--valid-from", {"required": True, **DATE_KWARGS}),
+            ("--valid-to", {"required": True, **DATE_KWARGS}),
+            ("--received-on", DATE_KWARGS),
             ("--notes", {}),
         ),
     ),
@@ -73,24 +73,24 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             id_arg("case_id"),
             int_arg("--quote-id", required=True),
-            ("--decided-on", _DATE),
+            ("--decided-on", DATE_KWARGS),
             ("--decision-reason", {}),
         ),
     ),
     (
         "decline",
         "decline to renew, by recorded choice",
-        (id_arg("case_id"), reason_arg(), ("--decided-on", _DATE)),
+        (id_arg("case_id"), reason_arg(), ("--decided-on", DATE_KWARGS)),
     ),
     (
         "lapse",
         "mark an open case lapsed after expiry",
-        (id_arg("case_id"), reason_arg(), ("--decided-on", _DATE)),
+        (id_arg("case_id"), reason_arg(), ("--decided-on", DATE_KWARGS)),
     ),
     (
         "cancel",
         "cancel a case opened in error",
-        (id_arg("case_id"), reason_arg(), ("--decided-on", _DATE)),
+        (id_arg("case_id"), reason_arg(), ("--decided-on", DATE_KWARGS)),
     ),
     (
         "expiring",

@@ -257,6 +257,13 @@ def add_reports(report: Any, commands: tuple[CommandSpec, ...]) -> None:
 # every command group; stating them once keeps help text identical.
 ArgSpec = tuple[str, dict[str, Any]]
 
+# The date argument kwargs every group restated as its own _DATE
+# dict, with three spellings of the same help text. One optional
+# and one required form, stated once; callers spread them to add
+# a dest or override required, exactly as they spread _DATE.
+DATE_KWARGS: dict[str, Any] = {"help": "ISO date YYYY-MM-DD"}
+REQUIRED_DATE_KWARGS: dict[str, Any] = {"required": True, "help": "ISO date YYYY-MM-DD"}
+
 
 def id_arg(name: str) -> ArgSpec:
     """A positional integer id argument."""

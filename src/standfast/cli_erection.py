@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from standfast.cli_args import (
+    DATE_KWARGS,
     CommandSpec,
     Handler,
     as_of_arg,
@@ -31,16 +32,14 @@ from standfast.erection_lifecycle import (
 )
 from standfast.erection_reports import delay_report, hold_points_report, progress_report
 
-_DATE = {"help": "ISO date YYYY-MM-DD"}
-
 _COMMANDS: tuple[CommandSpec, ...] = (
     (
         "plan-add",
         "create a draft erection plan",
         (
             text_arg("--name", required=True),
-            ("--planned-start", {"required": True, **_DATE}),
-            ("--planned-end", {"required": True, **_DATE}),
+            ("--planned-start", {"required": True, **DATE_KWARGS}),
+            ("--planned-end", {"required": True, **DATE_KWARGS}),
             int_arg("--design-id"),
             int_arg("--hire-id"),
             int_arg("--site-id"),
@@ -65,8 +64,8 @@ _COMMANDS: tuple[CommandSpec, ...] = (
         (
             id_arg("plan_id"),
             text_arg("--title", required=True),
-            ("--planned-start", {"required": True, **_DATE}),
-            ("--planned-end", {"required": True, **_DATE}),
+            ("--planned-start", {"required": True, **DATE_KWARGS}),
+            ("--planned-end", {"required": True, **DATE_KWARGS}),
             int_arg("--weight-bp", required=True),
             ("--kind", {"choices": list(STEP_KINDS), "default": "other"}),
             int_arg("--sequence"),
